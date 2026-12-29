@@ -137,6 +137,11 @@ oblique start my_project.live:build_patch
 # --debug adds the traceback of a failure
 oblique render projects.demo.demo_audio_file --t 1.0 --json
 
+# New patch (basic, audio or feedback template) or module, from files that already pass the checks.
+# Existing files are never overwritten. A module goes to oblique/modules/<category>/, a patch to projects/
+oblique new patch my_patch --template audio
+oblique new module Halo --category generative
+
 # The tools behind these commands, with the JSON Schema of their parameters
 oblique tools
 oblique tools --json
