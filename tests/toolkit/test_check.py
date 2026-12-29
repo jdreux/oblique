@@ -24,9 +24,11 @@ ERRORS = {
     "uniform_missing",
 }
 WARNINGS = {
+    "double_finish",
     "flash_rate",
     "frame_saturated",
     "not_audio_reactive",
+    "not_finished",
     "slow",
     "static",
     "texture_memory",

@@ -10,13 +10,13 @@ Applies barrel or pincushion distortion to texture UV coordinates.
 
 - effects; cost low, 4.0 ms per frame
 - Tags: distortion, transform, geometric
-- Inputs: input_texture
+- Inputs: input_texture; output display
 - Shown with: strength=0.5
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | strength | 0.1 | -1 to 1 | Distortion strength (positive=barrel, negative=pincushion). |
-| center | (0.5, 0.5) | 0 to 1 | Normalized UV center point of distortion. |
+| center | [0.5, 0.5] | 0 to 1 | Normalized UV center point of distortion. |
 
 ## BloomGradeModule
 
@@ -26,7 +26,7 @@ Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and gra
 
 - effects; cost low, 20.3 ms per frame
 - Tags: bloom, color-grade, clean
-- Inputs: input_texture
+- Inputs: input_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -34,6 +34,27 @@ Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and gra
 | bloom | 0.6 | 0 to 2 | Strength of the glow. |
 | fringe | 0.35 | 0 to 2 | Colour fringing towards the edges. |
 | grain | 0.5 | 0 to 2 | Film grain. Also hides banding on projectors. |
+
+## BloomModule
+
+![BloomModule](BloomModule.png)
+
+Soft glow around bright parts, in linear light. Follow it with GradeModule, or use finish().
+
+- effects; cost high, 33.0 ms per frame
+- Tags: bloom, glow, clean
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| threshold | 0.5 | 0 to 8 | Light below this does not glow. The edge is soft. |
+| intensity | 0.6 | 0 to 4 | Strength of the glow. |
+| radius | 0.5 | 0 to 1 | Share of the glow that reaches far, from tight to wide. |
+| levels | 5 | 1 to 6 | Sizes of glow. Each one more doubles the reach. |
+
+```python
+source.to(BloomModule, threshold=1.0, intensity=0.8).to(GradeModule)  # or source.finish()
+```
 
 ## BlueBackNGrayModule
 
@@ -43,7 +64,7 @@ Renders concentric circles with strip-offset post processing.
 
 - audio_reactive; cost medium, 8.6 ms per frame
 - Tags: geometric, audio-reactive, minimal, monochrome
-- Inputs: audio_level
+- Inputs: audio_level; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -59,7 +80,7 @@ Applies Gaussian blur to upstream textures with configurable kernel size.
 
 - effects; cost medium, 9.0 ms per frame
 - Tags: blur, muted, organic
-- Inputs: input_texture
+- Inputs: input_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -74,7 +95,7 @@ Draws concentric circles driven by independent modulation operators.
 
 - audio_reactive; cost medium, 6.7 ms per frame
 - Tags: geometric, audio-reactive, pulsing, monochrome
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -88,7 +109,7 @@ Raymarched Calabi-Yau manifold cross-section with audio-reactive folds.
 
 - generative; cost medium, 18.1 ms per frame
 - Tags: geometric, 3d, raymarching, audio-reactive, organic
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -108,7 +129,7 @@ Draws concentric circles whose modulation responds to audio bands.
 
 - audio_reactive; cost medium, 9.2 ms per frame
 - Tags: geometric, audio-reactive, pulsing, rhythmic
-- Inputs: audio_level
+- Inputs: audio_level; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -123,7 +144,7 @@ Composites two texture sources using blend and passthrough operations.
 
 - composition; cost medium, 4.9 ms per frame
 - Tags: composite, clean, transform
-- Inputs: top_texture, bottom_texture
+- Inputs: top_texture, bottom_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -138,7 +159,7 @@ Displays numeric debug values with minimal shader output.
 
 - utility; cost low, 2.5 ms per frame
 - Tags: minimal, clean, static
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -152,12 +173,37 @@ Blends current and previous frames to create feedback trails.
 
 - effects; cost low, 4.0 ms per frame
 - Tags: feedback, distortion, evolving
-- Inputs: input_texture
+- Inputs: input_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | feedback_strength | 0.97 | 0 to 1 | Per-frame blend amount from the previous frame. |
-| direction | (0.0, 0.0) | -1 to 1 | UV offset applied when sampling the previous feedback frame. |
+| direction | [0.0, 0.0] | -1 to 1 | UV offset applied when sampling the previous feedback frame. |
+
+## GradeModule
+
+![GradeModule](GradeModule.png)
+
+Finishing step: exposure, contrast, tone map, lens effects and dither, from linear light to sRGB.
+
+- effects; cost low, 7.3 ms per frame
+- Tags: color-grade, tonemap, clean
+- Inputs: input_texture; output display
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| exposure | 0.0 | -8 to 8 stops | Brightness before the tone map. |
+| contrast | 1.0 | 0.25 to 3 | Contrast around mid grey. Black stays black. |
+| saturation | 1.0 | 0 to 2 | Colour strength. 0 is grey. |
+| tonemap | aces | aces, reinhard, none | How light above 1 is brought into range: filmic, plain roll-off, or cut off. |
+| fringe | 0.15 | 0 to 2 | Colour fringing towards the edges. |
+| vignette | 0.35 | 0 to 1 | How much the corners darken. |
+| grain | 0.2 | 0 to 2 | Film grain in the lit parts. |
+| dither | True | 0 to 1 | Noise of one 8-bit step, which prevents banding. |
+
+```python
+source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap="reinhard")
+```
 
 ## GridSwapModule
 
@@ -167,7 +213,7 @@ Swaps grid cells between source textures with rhythmic timing controls.
 
 - audio_reactive; cost medium, 6.4 ms per frame
 - Tags: geometric, glitch, audio-reactive, rhythmic
-- Inputs: swapped_texture
+- Inputs: swapped_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -184,7 +230,7 @@ Generates high-contrast geometric test patterns inspired by Ryoji Ikeda.
 
 - audio_reactive; cost medium, 4.0 ms per frame
 - Tags: geometric, minimal, glitch, monochrome
-- Inputs: none
+- Inputs: none; output display
 
 ## IkedaTinyBarcodeModule
 
@@ -194,7 +240,7 @@ Produces glitchy barcode patterns modulated by FFT band activity.
 
 - audio_reactive; cost medium, 5.7 ms per frame
 - Tags: glitch, geometric, audio-reactive, rhythmic, monochrome
-- Inputs: fft_bands
+- Inputs: fft_bands; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -212,7 +258,7 @@ Applies level controls such as brightness, contrast, and gamma.
 
 - effects; cost low, 3.8 ms per frame
 - Tags: clean, composite, transform, muted
-- Inputs: parent_module
+- Inputs: parent_module; output display
 - Shown with: contrast=1.8, gamma=0.6
 
 | Value | Default | Range | Meaning |
@@ -232,7 +278,7 @@ Simulates and renders an audio-reactive particle field with ping-pong state.
 
 - audio_reactive; cost high, 25.0 ms per frame
 - Tags: particle, audio-reactive, chaotic, evolving, dense
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -251,7 +297,7 @@ Loads image files into textures with configurable aspect handling.
 
 - core; cost low, 2.5 ms per frame
 - Tags: static, clean, muted, composite
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -266,7 +312,7 @@ Renders a mesh-like spectrum shroud driven by FFT amplitudes.
 
 - audio_reactive; cost high, 15.3 ms per frame
 - Tags: audio-reactive, flowing, dense, evolving
-- Inputs: fft_bands
+- Inputs: fft_bands; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -280,7 +326,7 @@ Tiles a motif texture into animated, audio-reactive square patterns.
 
 - audio_reactive; cost medium, 3.4 ms per frame
 - Tags: geometric, audio-reactive, minimal, rhythmic
-- Inputs: motif_texture
+- Inputs: motif_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -294,7 +340,7 @@ Colorful polka dots on transparent background with controllable grid and palette
 
 - effects; cost low, 2.1 ms per frame
 - Tags: geometric, pattern, colorful, overlay
-- Inputs: input_texture
+- Inputs: input_texture; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -314,7 +360,7 @@ Generates organic ray-marched forms modulated by procedural noise.
 
 - audio_reactive; cost high, 39.4 ms per frame
 - Tags: organic, audio-reactive, flowing, chaotic, evolving
-- Inputs: none
+- Inputs: none; output display
 
 ## RotatingCube
 
@@ -324,7 +370,7 @@ Wireframe rotating cube with audio-reactive size, glow, and color.
 
 - generative; cost low, 7.3 ms per frame
 - Tags: geometric, wireframe, 3d, audio-reactive, minimal
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -344,7 +390,7 @@ Renders FFT-driven line fields with spectral brightness modulation.
 
 - audio_reactive; cost medium, 59.1 ms per frame
 - Tags: geometric, minimal, audio-reactive, frequency-split, rhythmic
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -361,7 +407,7 @@ Runs Shadertoy-style fragment shaders with mapped compatibility uniforms.
 
 - utility; cost medium, 3.2 ms per frame
 - Tags: evolving, colorful, frequency-split, audio-reactive
-- Inputs: iChannel0, iChannel1, iChannel2, iChannel3, audio_tex
+- Inputs: iChannel0, iChannel1, iChannel2, iChannel3, audio_tex; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -375,7 +421,7 @@ Displays FFT spectrum bars with dynamic color mapping.
 
 - audio_reactive; cost medium, 5.0 ms per frame
 - Tags: audio-reactive, frequency-split, colorful, rhythmic
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -389,15 +435,15 @@ Applies affine UV transformations using a configurable mat3 pipeline.
 
 - utility; cost low, 3.6 ms per frame
 - Tags: transform, clean, static
-- Inputs: input_texture
-- Shown with: angle=20.0, scale=(0.75, 0.75)
+- Inputs: input_texture; output display
+- Shown with: angle=20.0, scale=[0.75, 0.75]
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| scale | (1.0, 1.0) | 0 to 8 | X/Y scale multipliers applied in the transform matrix. |
+| scale | [1.0, 1.0] | 0 to 8 | X/Y scale multipliers applied in the transform matrix. |
 | angle | 0.0 | -360 to 360 | Rotation angle in degrees. |
-| pivot | (0.5, 0.5) | 0 to 1 | Normalized pivot point used for scaling and rotation. |
-| translate | (0.0, 0.0) | -1 to 1 | Normalized UV translation offset (x, y). |
+| pivot | [0.5, 0.5] | 0 to 1 | Normalized pivot point used for scaling and rotation. |
+| translate | [0.0, 0.0] | -1 to 1 | Normalized UV translation offset (x, y). |
 | transform_order | SRT | SRT, STR, RST, RTS, TSR, TRS | Order of affine operations (permutation of S, R, T). |
 
 ## UmbraModule
@@ -408,7 +454,7 @@ Luminous dye advected through a flow field, with three morphing emitter scenes.
 
 - audio_reactive; cost medium, 14.1 ms per frame
 - Tags: audio-reactive, feedback, fluid, evolving
-- Inputs: audio
+- Inputs: audio; output linear
 - Shown with: sim_height=270
 
 | Value | Default | Range | Meaning |
@@ -429,7 +475,7 @@ Generates animated grayscale or RGBA procedural noise.
 
 - core; cost low, 2.0 ms per frame
 - Tags: noisy, evolving, monochrome, colorful
-- Inputs: none
+- Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |

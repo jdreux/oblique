@@ -260,6 +260,7 @@ Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule
 
 - **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically. `name="grade"` names the new module in its [keys](#values-set-from-outside).
 - **`.mix(other, amount=0.5, op=CompositeOp.SCREEN)`** – Blends this module with another via `CompositeModule`. Returns a `BaseAVModule`, so chains can continue.
+- **`.finish(**grade)`** – Ends a chain: `.to(BloomModule).to(GradeModule, **grade)`. Modules pass linear light to each other and this makes the picture ([docs/colour.md](docs/colour.md)).
 
 <!-- runnable -->
 ```python
@@ -524,3 +525,5 @@ Audio source strings, for `open_source(spec)` and overrides:
 - [ ] `frag_shader_path` class attribute
 - [ ] GLSL shader in `oblique/modules/<category>/shaders/`
 - [ ] `ParamTexture` field if module accepts texture input (chain API compatibility)
+- [ ] `output="linear"` or `"display"` in the decorator ([docs/colour.md](docs/colour.md)); end patches with `.finish()`
+- [ ] A test calls `assert_module_bar(build)` from `tests/module_bar.py`: not blank, uniforms match, same at any size

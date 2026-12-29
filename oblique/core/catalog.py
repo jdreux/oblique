@@ -12,7 +12,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-from oblique.assets.catalog_source import CatalogSource
+from oblique.assets.catalog_source import CatalogEncode, CatalogSource
 from oblique.core.paths import resolve_asset_path
 from oblique.core.registry import ModuleSpec, discover_modules
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
@@ -97,6 +97,7 @@ def preview_patch(name: str, width: int, height: int) -> Any:
     kwargs: dict[str, Any] = {"width": width, "height": height, **values}
     textures = [param.name for param in spec.params if param.semantic == "texture"]
     size = BaseAVParams(width=width, height=height)
+    linear = bool(textures) and (module_cls.expects_linear or spec.output == "linear")
     for param in spec.params:
         field = fields[param.name]
         required = field.default is dataclasses.MISSING and field.default_factory is dataclasses.MISSING
@@ -104,9 +105,9 @@ def preview_patch(name: str, width: int, height: int) -> Any:
             continue
         if param.name in textures:
             if param.name == textures[0]:
-                kwargs[param.name] = CatalogSource(size)
+                kwargs[param.name] = CatalogSource(size, linear=linear)
             elif required:
-                kwargs[param.name] = CatalogSource(size, variant=1)
+                kwargs[param.name] = CatalogSource(size, variant=1, linear=linear)
             continue
         supplied = _supply(param.name, required, audio, bands)
         if supplied is not None:
@@ -114,4 +115,6 @@ def preview_patch(name: str, width: int, height: int) -> Any:
 
     extra = _constructor_arguments(module_cls, audio, bands)
     module: BaseAVModule = module_cls(params_cls(**kwargs), **extra)
+    if linear and spec.output == "linear":
+        module = CatalogEncode(size, module)
     return ObliquePatch(audio_output=audio, tick_callback=lambda t: module)

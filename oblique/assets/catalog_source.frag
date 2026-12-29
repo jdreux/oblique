@@ -3,8 +3,11 @@
 uniform vec2 u_resolution;
 uniform float u_time;
 uniform int u_variant;  // 1: a diagonal gradient with rings, the second input of a two-input module
+uniform int u_linear;   // 1: in linear light with a ring brighter than white, for modules that work in it
 
 out vec4 fragColor;
+
+#include "../shaders/colour.glsl"
 
 vec3 card(vec2 uv, vec2 p) {
     float bar = floor(uv.x * 7.0);
@@ -34,5 +37,10 @@ void main() {
         fragColor = vec4(mix(vec3(0.05, 0.0, 0.35), vec3(0.9, 0.2, 0.4), uv.x * uv.y) + 0.25 * rings, 1.0);
         return;
     }
-    fragColor = vec4(card(uv, p), 1.0);
+    vec3 colour = card(uv, p);
+    if (u_linear == 1) {
+        float ring = 1.0 - smoothstep(0.012, 0.018, abs(length(p - vec2(0.5, 0.0)) - 0.2));
+        colour = srgb_to_linear(colour) * (1.0 + 3.0 * ring);
+    }
+    fragColor = vec4(colour, 1.0);
 }
