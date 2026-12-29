@@ -164,11 +164,12 @@ def _check(options: dict, duration: float, fps: int, findings: list[Finding], st
 def _graph(renderer: HeadlessRenderer, fps: int, stats: CheckStats) -> list[Finding]:
     """Draw the first two frames with the uniform checks on."""
     from oblique.core import renderer as gl
+    from oblique.modules.core.base_av_module import record_feeds
 
     was_on = gl.debug_mode()
     gl.set_debug_mode(True)
     try:
-        with collect_warnings(isolated=True) as warnings, gl.record_draws() as draws:
+        with collect_warnings(isolated=True) as warnings, gl.record_draws() as draws, record_feeds() as feeds:
             renderer.step(0.0)
             first = len(draws)
             renderer.step(1.0 / fps)  # history buffers exist only from the second frame
@@ -176,7 +177,34 @@ def _graph(renderer: HeadlessRenderer, fps: int, stats: CheckStats) -> list[Find
         gl.set_debug_mode(was_on)
     stats.passes = first
     stats.modules = list(dict.fromkeys(name for name, _, _ in draws))
-    return _uniform_findings(warnings, draws)
+    return _uniform_findings(warnings, draws) + _colour_findings(feeds)
+
+
+def _colour_findings(feeds: list) -> list[Finding]:
+    """Whether the picture is finished once: see docs/colour.md."""
+    from oblique.core.registry import output_of
+
+    findings: dict[str, Finding] = {}
+    roots = [module for parent, module in feeds if parent is None]
+    if roots and output_of(type(roots[-1])) == "linear":
+        name = type(roots[-1]).__name__
+        findings[name] = Finding(
+            "NOT_FINISHED",
+            "warn",
+            f"{name} is the last module and draws linear light, which looks dark and clips on screen.",
+            "Return module.finish(), or end the chain with GradeModule.",
+        )
+    for parent, module in feeds:
+        if parent is None or not parent.expects_linear or output_of(type(module)) != "display":
+            continue
+        source, target = type(module).__name__, type(parent).__name__
+        findings[f"{source}>{target}"] = Finding(
+            "DOUBLE_FINISH",
+            "warn",
+            f"{source} draws a finished picture and feeds {target}, which expects linear light.",
+            "Finish once, at the end of the chain.",
+        )
+    return list(findings.values())
 
 
 def _uniform_findings(warnings: Sequence[ObliqueError], draws: list) -> list[Finding]:

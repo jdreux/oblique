@@ -1,4 +1,4 @@
-"""Finishing pass: bloom, lens fringing, filmic tone map, vignette and grain."""
+"""Finishing pass: BloomModule and GradeModule in one, with its own fixed values."""
 
 from __future__ import annotations
 
@@ -15,8 +15,9 @@ from oblique.modules.core.base_av_module import (
     TexturePass,
     Uniforms,
 )
+from oblique.modules.effects.bloom import bloom_passes, size_passes
+from oblique.modules.effects.grade import grain_frame
 
-_DOWN_SHADER = "modules/effects/shaders/bloom-down.frag"
 _LEVELS = 5
 
 
@@ -38,12 +39,12 @@ class BloomGradeParams(BaseAVParams):
 
 
 class BloomGradeUniforms(Uniforms, total=True):
-    u_time: float
-    u_input_texture: BaseAVModule
+    u_source: BaseAVModule
     u_exposure: float
     u_bloom: float
     u_fringe: float
     u_grain: float
+    u_grain_frame: float
     u_bloom0: TexturePass
     u_bloom1: TexturePass
     u_bloom2: TexturePass
@@ -56,6 +57,7 @@ class BloomGradeUniforms(Uniforms, total=True):
     description="Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.",
     tags=["bloom", "color-grade", "clean"],
     cost_hint="low",
+    output="display",
 )
 class BloomGradeModule(BaseAVModule[BloomGradeParams, BloomGradeUniforms]):
     """Turns a linear HDR source into a finished frame. Use it last in a chain."""
@@ -66,22 +68,13 @@ class BloomGradeModule(BaseAVModule[BloomGradeParams, BloomGradeUniforms]):
         "parameters": BloomGradeParams.__annotations__,
     }
     frag_shader_path = "modules/effects/shaders/bloom-grade.frag"
+    expects_linear = True
 
     def __init__(self, params: BloomGradeParams) -> None:
         super().__init__(params)
         self.texture_pass.name = "grade"
-        # Each level halves the one above it, so a wide glow costs a fraction of one full pass.
-        # Levels read the level above through inherited uniforms. Nesting them as TexturePass
-        # inputs instead would re-render every level above, once per parent size.
-        self._levels = [
-            TexturePass(
-                frag_shader_path=_DOWN_SHADER,
-                name=f"bloom{i}",
-                filter=moderngl.LINEAR,
-                uniforms={"u_level": i},
-            )
-            for i in range(_LEVELS)
-        ]
+        # Unlike BloomModule, the pyramid follows the frame size, which is the look this module has had
+        self._levels = bloom_passes(_LEVELS)
 
     def render_texture(self, ctx, width, height, t, filter=moderngl.LINEAR):
         # Fringing and bloom sample between pixels, so the source must be filtered linearly.
@@ -89,17 +82,15 @@ class BloomGradeModule(BaseAVModule[BloomGradeParams, BloomGradeUniforms]):
 
     def prepare_uniforms(self, t: float) -> BloomGradeUniforms:
         width, height = self._resolve_resolution()
-        for i, level in enumerate(self._levels):
-            level.width = max(1, width >> (i + 1))
-            level.height = max(1, height >> (i + 1))
+        size_passes(self._levels, max(1, width >> 1), max(1, height >> 1))
         return {
             "u_resolution": (width, height),
-            "u_time": t,
-            "u_input_texture": self.params.input_texture,
+            "u_source": self.params.input_texture,
             "u_exposure": self.value("exposure"),
             "u_bloom": self.value("bloom"),
             "u_fringe": self.value("fringe"),
             "u_grain": self.value("grain"),
+            "u_grain_frame": grain_frame(t),
             "u_bloom0": self._levels[0],
             "u_bloom1": self._levels[1],
             "u_bloom2": self._levels[2],

@@ -89,6 +89,7 @@ class UmbraUniforms(Uniforms, total=True):
     description="Luminous dye advected through a flow field, with three morphing emitter scenes.",
     tags=["audio-reactive", "feedback", "fluid", "evolving"],
     cost_hint="medium",
+    output="linear",
 )
 class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
     """Feedback dye simulation plus a lit, graded render of it.
