@@ -65,17 +65,19 @@ class ModuleList(Result):
 
 
 @tool("list_modules", "List the available visual modules.", cli="list-modules")
-def list_modules(*, tag: list[str] | None = None, category: str | None = None) -> ModuleList:
+def list_modules(*, tag: list[str] | None = None, category: str | None = None, all: bool = False) -> ModuleList:
     """List the modules a patch can be built from, with their parameters.
 
     Args:
         tag: Only modules with this tag. With several tags, only modules that have them all.
         category: Only modules of this category, for example effects.
+        all: Also the experimental modules, which are left out otherwise.
     """
     from oblique.core.registry import discover_modules, search_modules
 
     discover_modules()
-    return ModuleList([ModuleInfo(**vars(spec)) for spec in search_modules(tags=tag, category=category)])
+    specs = search_modules(tags=tag, category=category, include_experimental=all)
+    return ModuleList([ModuleInfo(**vars(spec)) for spec in specs])
 
 
 @tool("describe_module", "Show everything about one module: parameters, inputs and shader.", cli="describe")

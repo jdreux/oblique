@@ -134,4 +134,5 @@ def test_output_tags() -> None:
         "BloomGradeModule": "display",
         "UmbraModule": "linear",
     }
-    assert specs["LevelModule"].output == "display"
+    assert specs["LevelModule"].output == "linear"
+    assert specs["PolkaDotsModule"].output == "display"

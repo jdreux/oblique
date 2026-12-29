@@ -373,8 +373,12 @@ def search_modules(
     query: str | None = None,
     tags: Sequence[str] | None = None,
     category: str | None = None,
+    include_experimental: bool = False,
 ) -> list[ModuleSpec]:
-    """Search module specs by text query, tags, and/or category."""
+    """Search module specs by text query, tags, and/or category.
+
+    Modules tagged ``experimental`` are left out unless asked for, by *include_experimental* or that tag.
+    """
     registry = get_registry()
     query_text = (query or "").strip().lower()
     wanted_tags = {tag.strip().lower() for tag in (tags or []) if tag.strip()}
@@ -387,6 +391,8 @@ def search_modules(
 
         spec_tags = {tag.lower() for tag in spec.tags}
         if wanted_tags and not wanted_tags.issubset(spec_tags):
+            continue
+        if "experimental" in spec_tags and not (include_experimental or "experimental" in wanted_tags):
             continue
 
         if query_text:

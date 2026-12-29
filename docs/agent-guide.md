@@ -179,10 +179,8 @@ Most sources take only their params. These need more:
 `FFTBands` is in `oblique.processing.fft_bands`, `SpectralCentroid` in
 `oblique.processing.spectral_centroid`.
 
-Known limits today: `circle_echo.mod_depth`, `circle_echo.audio_level`, `visual_noise.intensity`,
-`mesh_shroud.amplitude` and `barrel_distortion.center` have no visible effect.
-`IkedaTestPatternModule` fails `check`. `FeedbackModule` builds up to near white with its default
-`feedback_strength` of 0.97 on bright lines; start around 0.6.
+`FeedbackModule` builds up to near white with its default `feedback_strength` of 0.97 on bright lines;
+start around 0.6.
 
 ## Reading a contact sheet
 
@@ -232,7 +230,7 @@ standard error.
 | `SHADER_COMPILE`, `SHADER_NOT_FOUND`, `SHADER_INCLUDE_MISSING` | Fix your shader at the file and line given. |
 | `MEDIA_NOT_FOUND` | Fix the path; relative paths are resolved from the working directory. |
 | `UNIFORM_MISSING` | The shader expects a value Python does not send. In your own module, make the names match. |
-| `UNIFORM_EXTRA` | Python sends a value the shader ignores. Harmless when the shader is a built-in module's (`FeedbackModule`, `BloomGradeModule`, `UmbraModule` and others report it); fix it only in your own. |
+| `UNIFORM_EXTRA` | Python sends a value the shader ignores. Harmless, but fix it in your own module. |
 | `FRAME_BLANK` | Check `exposure`, `opacity`, mix amounts, and that the tick returns the last module of the chain. |
 | `FRAME_NAN` | Guard divisions, `sqrt`, `log` and `pow` in your shader. |
 | `FRAME_SATURATED` | Lower `exposure`, `bloom`, `feedback_strength`; use `SCREEN` rather than `ADD`. |

@@ -1,8 +1,9 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import List, Optional
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
-from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, Uniforms
 from oblique.processing.fft_bands import FFTBands
 
 SHADER_BANDS_SIZE = 512
@@ -10,13 +11,8 @@ SHADER_BANDS_SIZE = 512
 
 @dataclass
 class SpectralVisualizerParams(BaseAVParams):
-    num_bands: int = field(
-        default=SHADER_BANDS_SIZE,
-        metadata={
-            "min": 1,
-            "max": SHADER_BANDS_SIZE,
-            "description": "Number of FFT bins to visualize as vertical bars.",
-        },
+    num_bands: ParamInt = param(
+        SHADER_BANDS_SIZE, min=1, max=SHADER_BANDS_SIZE, doc="Number of FFT bins to visualize as vertical bars."
     )
     width: int = 800
     height: int = 600
@@ -25,19 +21,24 @@ class SpectralVisualizerParams(BaseAVParams):
 class SpectralVisualizerUniforms(Uniforms, total=True):
     u_bands: List[float]
     u_num_bands: int
-    u_time: float
 
 
 @oblique_module(
     category="audio_reactive",
-    description="Displays FFT spectrum bars with dynamic color mapping.",
+    description="Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.",
     tags=["audio-reactive", "frequency-split", "colorful", "rhythmic"],
-    cost_hint="medium",
+    cost_hint="low",
+    example=(
+        "spectrum = SpectralVisualizerModule(\n"
+        "    SpectralVisualizerParams(width=width, height=height), FFTBands(audio, num_bands=512)\n"
+        ")"
+    ),
+    output="linear",
 )
 class SpectralVisualizerModule(BaseAVModule[SpectralVisualizerParams, SpectralVisualizerUniforms]):
     """
     SpectralVisualizer - Renders a frequency spectrum visualizer using FFT band data.
-    Each bar represents a frequency band, colored by frequency.
+    Each column of dots is a frequency band, coloured by height.
     """
 
     metadata = {
@@ -69,7 +70,6 @@ class SpectralVisualizerModule(BaseAVModule[SpectralVisualizerParams, SpectralVi
             processor_bands = self.band_levels_processor.process()
             self.set_bands(list(processor_bands))
         uniforms: SpectralVisualizerUniforms = {
-            "u_time": t,
             "u_resolution": self._resolve_resolution(),
             "u_bands": self.bands,
             "u_num_bands": self.value("num_bands"),
