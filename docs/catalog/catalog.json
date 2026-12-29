@@ -37,13 +37,13 @@
       "inputs": [
         "input_texture"
       ],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "source.to(BarrelDistortionModule, strength=0.2)",
       "preview_values": {
         "strength": 0.5
       },
-      "ms_per_frame": 4.0,
+      "ms_per_frame": 16.2,
       "preview": "BarrelDistortionModule.png"
     },
     {
@@ -228,37 +228,39 @@
         "muted",
         "organic"
       ],
-      "description": "Applies Gaussian blur to upstream textures with configurable kernel size.",
+      "description": "Gaussian blur, the same at any size. Light above 1 is kept.",
       "values": [
         {
           "name": "blur_amount",
           "type": "number",
-          "default": 10.0,
+          "default": 2.5,
           "min": 0.0,
           "max": 128.0,
-          "unit": "",
+          "unit": "px",
           "choices": null,
-          "description": "Blur radius in pixels (module-level control)."
+          "description": "How far the blur reaches, in pixels of a 900 px high frame."
         },
         {
           "name": "kernel_size",
           "type": "number",
-          "default": 5,
-          "min": 1,
+          "default": 0,
+          "min": 0,
           "max": 64,
           "unit": "",
           "choices": null,
-          "description": "Gaussian kernel radius/size used by the blur shader."
+          "description": "Samples across the blur. 0 takes as many as it needs; a few show stepped copies."
         }
       ],
       "inputs": [
         "input_texture"
       ],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "medium",
-      "example": "",
-      "preview_values": {},
-      "ms_per_frame": 9.0,
+      "example": "source.to(BlurModule, blur_amount=12.0)",
+      "preview_values": {
+        "blur_amount": 20.0
+      },
+      "ms_per_frame": 64.1,
       "preview": "BlurModule.png"
     },
     {
@@ -298,10 +300,11 @@
         "geometric",
         "3d",
         "raymarching",
+        "wireframe",
         "audio-reactive",
         "organic"
       ],
-      "description": "Raymarched Calabi-Yau manifold cross-section with audio-reactive folds.",
+      "description": "Turning wireframe of a lobed Calabi-Yau-like surface; amplitude, bass and centroid drive it.",
       "values": [
         {
           "name": "speed",
@@ -375,11 +378,11 @@
         }
       ],
       "inputs": [],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()",
       "preview_values": {},
-      "ms_per_frame": 18.1,
+      "ms_per_frame": 59.4,
       "preview": "CalabiYau.png"
     },
     {
@@ -432,7 +435,7 @@
         "clean",
         "transform"
       ],
-      "description": "Composites two texture sources using blend and passthrough operations.",
+      "description": "Blends two pictures: add, screen, multiply, alpha-over and more. Light above 1 is kept.",
       "values": [
         {
           "name": "operation",
@@ -487,22 +490,22 @@
         "top_texture",
         "bottom_texture"
       ],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "top.mix(bottom, amount=0.5, op=CompositeOp.SCREEN)",
       "preview_values": {},
-      "ms_per_frame": 4.9,
+      "ms_per_frame": 6.0,
       "preview": "CompositeModule.png"
     },
     {
       "name": "DebugModule",
       "category": "utility",
       "tags": [
-        "minimal",
-        "clean",
+        "test-pattern",
+        "colorful",
         "static"
       ],
-      "description": "Displays numeric debug values with minimal shader output.",
+      "description": "Test pattern: a grid of coloured squares that moves with number.",
       "values": [
         {
           "name": "number",
@@ -518,9 +521,9 @@
       "inputs": [],
       "output": "display",
       "cost_hint": "low",
-      "example": "",
+      "example": "DebugModule(DebugParams(width=width, height=height, number=t))",
       "preview_values": {},
-      "ms_per_frame": 2.5,
+      "ms_per_frame": 2.4,
       "preview": "DebugModule.png"
     },
     {
@@ -528,10 +531,10 @@
       "category": "effects",
       "tags": [
         "feedback",
-        "distortion",
+        "trails",
         "evolving"
       ],
-      "description": "Blends current and previous frames to create feedback trails.",
+      "description": "Trails: each frame is added to what is left of the ones before. Fades at the same rate at any fps.",
       "values": [
         {
           "name": "feedback_strength",
@@ -541,7 +544,7 @@
           "max": 1.0,
           "unit": "",
           "choices": null,
-          "description": "Per-frame blend amount from the previous frame."
+          "description": "Share of the trail left after 1/60 s. 1 never fades."
         },
         {
           "name": "direction",
@@ -554,17 +557,17 @@
           "max": 1.0,
           "unit": "",
           "choices": null,
-          "description": "UV offset applied when sampling the previous feedback frame."
+          "description": "Drift of the trail per 1/60 s, in frame widths and heights."
         }
       ],
       "inputs": [
         "input_texture"
       ],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "source.to(FeedbackModule, feedback_strength=0.92, direction=(0.0, 0.002))",
       "preview_values": {},
-      "ms_per_frame": 4.0,
+      "ms_per_frame": 7.8,
       "preview": "FeedbackModule.png"
     },
     {
@@ -832,20 +835,19 @@
       "tags": [
         "clean",
         "composite",
-        "transform",
-        "muted"
+        "transform"
       ],
-      "description": "Applies level controls such as brightness, contrast, and gamma.",
+      "description": "Black level, contrast, brightness, gamma, invert and opacity. Light above 1 is kept.",
       "values": [
         {
           "name": "invert",
-          "type": "toggle",
+          "type": "number",
           "default": false,
-          "min": null,
-          "max": null,
+          "min": 0,
+          "max": 1,
           "unit": "",
           "choices": null,
-          "description": "Invert output colors after other level operations."
+          "description": "Invert the colours, after the other adjustments."
         },
         {
           "name": "black_level",
@@ -901,14 +903,14 @@
       "inputs": [
         "parent_module"
       ],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "source.to(LevelModule, contrast=1.4, black_level=0.02)",
       "preview_values": {
         "contrast": 1.8,
         "gamma": 0.6
       },
-      "ms_per_frame": 3.8,
+      "ms_per_frame": 6.3,
       "preview": "LevelModule.png"
     },
     {
@@ -996,12 +998,12 @@
       "name": "MediaModule",
       "category": "core",
       "tags": [
+        "image",
         "static",
         "clean",
-        "muted",
         "composite"
       ],
-      "description": "Loads image files into textures with configurable aspect handling.",
+      "description": "An image file as linear light, fitted to the frame. End the chain with finish().",
       "values": [
         {
           "name": "file_path",
@@ -1030,11 +1032,11 @@
         }
       ],
       "inputs": [],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "MediaModule(MediaParams(width=width, height=height, file_path=\"logo.png\")).finish()",
       "preview_values": {},
-      "ms_per_frame": 2.5,
+      "ms_per_frame": 5.7,
       "preview": "MediaModule.png"
     },
     {
@@ -1110,7 +1112,7 @@
         "colorful",
         "overlay"
       ],
-      "description": "Colorful polka dots on transparent background with controllable grid and palette.",
+      "description": "A grid of polka dots in 55 colours, on a transparent background or over the input.",
       "values": [
         {
           "name": "grid_cols",
@@ -1188,9 +1190,9 @@
       ],
       "output": "display",
       "cost_hint": "low",
-      "example": "",
+      "example": "PolkaDotsModule(PolkaDotsParams(width=width, height=height, grid_cols=16, grid_rows=9))",
       "preview_values": {},
-      "ms_per_frame": 2.1,
+      "ms_per_frame": 8.6,
       "preview": "PolkaDotsModule.png"
     },
     {
@@ -1223,7 +1225,7 @@
         "audio-reactive",
         "minimal"
       ],
-      "description": "Wireframe rotating cube with audio-reactive size, glow, and color.",
+      "description": "Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centroid warms the glow.",
       "values": [
         {
           "name": "speed",
@@ -1243,7 +1245,7 @@
           "max": 8.0,
           "unit": "",
           "choices": null,
-          "description": "Width of cube edges in pixels."
+          "description": "Width of the edges, in pixels of a 900 px high frame."
         },
         {
           "name": "cube_size",
@@ -1293,15 +1295,15 @@
           "max": 1.0,
           "unit": "",
           "choices": null,
-          "description": "Vertex displacement strength on transients."
+          "description": "How far amplitude pushes the corners out."
         }
       ],
       "inputs": [],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()",
       "preview_values": {},
-      "ms_per_frame": 7.3,
+      "ms_per_frame": 18.0,
       "preview": "RotatingCube.png"
     },
     {
@@ -1369,12 +1371,10 @@
       "name": "ShadertoyModule",
       "category": "utility",
       "tags": [
-        "evolving",
-        "colorful",
-        "frequency-split",
-        "audio-reactive"
+        "custom-shader",
+        "evolving"
       ],
-      "description": "Runs Shadertoy-style fragment shaders with mapped compatibility uniforms.",
+      "description": "Runs your Shadertoy-style fragment shader file with iTime, iResolution and iChannel0..3.",
       "values": [
         {
           "name": "frag_shader_path",
@@ -1395,10 +1395,10 @@
         "audio_tex"
       ],
       "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "cost_hint": "low",
+      "example": "ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path=\"my.frag\"))",
       "preview_values": {},
-      "ms_per_frame": 3.2,
+      "ms_per_frame": 3.6,
       "preview": "ShadertoyModule.png"
     },
     {
@@ -1439,7 +1439,7 @@
         "clean",
         "static"
       ],
-      "description": "Applies affine UV transformations using a configurable mat3 pipeline.",
+      "description": "Scales, rotates and moves where the input is sampled, so scale above 1 shows it smaller.",
       "values": [
         {
           "name": "scale",
@@ -1511,9 +1511,9 @@
       "inputs": [
         "input_texture"
       ],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "source.to(TransformModule, angle=20.0, scale=(1.3, 1.3))",
       "preview_values": {
         "angle": 20.0,
         "scale": [
@@ -1521,7 +1521,7 @@
           0.75
         ]
       },
-      "ms_per_frame": 3.6,
+      "ms_per_frame": 5.2,
       "preview": "TransformModule.png"
     },
     {
@@ -1678,11 +1678,11 @@
         }
       ],
       "inputs": [],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "low",
-      "example": "",
+      "example": "VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size=\"small\", intensity=0.3))",
       "preview_values": {},
-      "ms_per_frame": 2.0,
+      "ms_per_frame": 2.1,
       "preview": "VisualNoiseModule.png"
     }
   ],

@@ -12,8 +12,10 @@ Modules pass light to each other. One finishing step at the end turns it into a 
 `@oblique_module(..., output="linear")` says a module follows the rules above. `output="display"`
 (the default) says it draws a finished picture. `oblique describe` and the catalogue show the tag.
 
-Older modules are tagged `display` until they have been checked. A module that only passes a
-picture on, such as a transform, is tagged like any other, so for now it counts as `display`.
+A module that only moves, filters or combines its inputs (transform, blur, feedback, level,
+composite) is tagged `linear` and also sets `passes_light = True`: it neither clamps nor applies
+gamma, so `oblique check` judges it by what feeds it. A mix of `linear` and `display` inputs counts
+as `display`. Modules still tagged `display` draw a finished picture.
 
 ## Finishing
 

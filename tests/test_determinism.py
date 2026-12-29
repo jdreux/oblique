@@ -26,7 +26,7 @@ UMBRA = "projects.umbra.patch"
 PATCHES = [*reference_names(), UMBRA]
 # Patches with a ping-pong pass, which carries a picture from one frame into the next.
 FEEDBACK = {
-    "ref_feedback": "FeedbackModule blends each frame into the next: a trail fades per frame, not per second",
+    "ref_feedback": "FeedbackModule blends each frame into the next: a moving picture leaves one copy per frame",
     UMBRA: "UmbraModule advects its dye texture once per frame",
 }
 FRAMES = 60

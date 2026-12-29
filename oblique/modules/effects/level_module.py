@@ -3,6 +3,7 @@ from typing import Tuple
 
 import moderngl
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamBool, ParamFloat, Uniforms
 
@@ -28,60 +29,21 @@ class LevelParams(BaseAVParams):
         }
     )
     # Pre-processing operations
-    invert: ParamBool = field(
-        default=False,
-        metadata={
-            "description": "Invert output colors after other level operations.",
-        },
+    invert: ParamBool = param(False, min=0, max=1, doc="Invert the colours, after the other adjustments.")
+    black_level: ParamFloat = param(
+        0.0, min=0.0, max=1.0, doc="Luminance threshold below which pixels are clamped to black."
     )
-    black_level: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Luminance threshold below which pixels are clamped to black.",
-        },
-    )
-    brightness: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": -1.0,
-            "max": 1.0,
-            "description": "Linear RGB offset added after contrast.",
-        },
-    )
-    gamma: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.1,
-            "max": 4.0,
-            "description": "Gamma correction factor (1.0 leaves gamma unchanged).",
-        },
-    )
-    contrast: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 4.0,
-            "description": "Contrast multiplier around mid-gray.",
-        },
-    )
+    brightness: ParamFloat = param(0.0, min=-1.0, max=1.0, doc="Linear RGB offset added after contrast.")
+    gamma: ParamFloat = param(1.0, min=0.1, max=4.0, doc="Gamma correction factor (1.0 leaves gamma unchanged).")
+    contrast: ParamFloat = param(1.0, min=0.0, max=4.0, doc="Contrast multiplier around mid-gray.")
 
     # Post-processing
-    opacity: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Final alpha multiplier.",
-        },
-    )
+    opacity: ParamFloat = param(1.0, min=0.0, max=1.0, doc="Final alpha multiplier.")
 
 
 class LevelUniforms(Uniforms, total=True):
     """Uniforms for the Level module shader."""
 
-    u_time: float
     u_resolution: Tuple[int, int]
     u_texture: moderngl.Texture
     u_invert: float  # 1.0 if invert enabled, 0.0 otherwise
@@ -94,9 +56,11 @@ class LevelUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="effects",
-    description="Applies level controls such as brightness, contrast, and gamma.",
-    tags=["clean", "composite", "transform", "muted"],
+    description="Black level, contrast, brightness, gamma, invert and opacity. Light above 1 is kept.",
+    tags=["clean", "composite", "transform"],
     cost_hint="low",
+    output="linear",
+    example="source.to(LevelModule, contrast=1.4, black_level=0.02)",
 )
 class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
     """
@@ -128,6 +92,7 @@ class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
         },
     }
     frag_shader_path: str = "modules/effects/shaders/level-module.frag"
+    passes_light = True
 
     def __init__(self, params: LevelParams):
         """
@@ -150,7 +115,6 @@ class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
             Uniforms: Uniform values to pass to the shader
         """
         uniforms: LevelUniforms = {
-            "u_time": t,
             "u_resolution": self._resolve_resolution(),
             "u_texture": self.params.parent_module,
             "u_invert": 1.0 if self.value("invert") else 0.0,
