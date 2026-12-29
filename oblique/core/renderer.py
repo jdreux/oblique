@@ -33,6 +33,39 @@ class ShaderCacheEntry:
     mtime: float
 
 
+@dataclass
+class RenderStats:
+    """Counts of the GL textures and framebuffers made, for ``oblique bench``.
+
+    ``texture_bytes`` estimates the textures still alive: level 0 only, and only textures
+    reported through :meth:`count_texture`.
+    """
+
+    textures_created: int = 0
+    framebuffers_created: int = 0
+    texture_bytes: int = 0
+
+    def count_texture(self, texture: Any, size: tuple[int, int], components: int, dtype: str) -> None:
+        nbytes = size[0] * size[1] * components * int(dtype[1:])
+        texture.extra = nbytes  # read back on release, so a second release counts once
+        self.textures_created += 1
+        self.texture_bytes += nbytes
+
+    def release_texture(self, texture: Any) -> None:
+        nbytes = getattr(texture, "extra", None)
+        if isinstance(nbytes, int):
+            self.texture_bytes -= nbytes
+            texture.extra = None
+
+    def count_framebuffer(self) -> None:
+        self.framebuffers_created += 1
+
+    def reset(self) -> None:
+        self.textures_created = self.framebuffers_created = self.texture_bytes = 0
+
+
+stats = RenderStats()
+
 _shader_cache: dict[str, ShaderCacheEntry] = {}
 _last_good_cache: dict[str, ShaderCacheEntry] = {}
 _texture_cache: OrderedDict[str, moderngl.Texture] = OrderedDict()
@@ -115,10 +148,7 @@ def cleanup_texture_cache() -> None:
     """
     global _texture_cache
     for tex in _texture_cache.values():
-        try:
-            tex.release()
-        except Exception:
-            pass
+        _release_texture(tex)
     _texture_cache.clear()
 
 
@@ -126,10 +156,7 @@ def _enforce_texture_cache_limit() -> None:
     """Evict least-recently-used textures when cache exceeds its size cap."""
     while len(_texture_cache) > _TEXTURE_CACHE_MAX_SIZE:
         _, stale = _texture_cache.popitem(last=False)
-        try:
-            stale.release()
-        except Exception:
-            pass
+        _release_texture(stale)
 
 
 def release_texture_reference(texture: moderngl.Texture) -> None:
@@ -138,6 +165,11 @@ def release_texture_reference(texture: moderngl.Texture) -> None:
     for key in keys:
         _texture_cache.pop(key, None)
 
+    _release_texture(texture)
+
+
+def _release_texture(texture: moderngl.Texture) -> None:
+    stats.release_texture(texture)
     try:
         texture.release()
     except Exception:
@@ -308,11 +340,13 @@ def render_to_texture(
         _texture_cache.move_to_end(cache_key)
     else:
         tex = _ctx.texture((width, height), 4, dtype="f4", alignment=1)
+        stats.count_texture(tex, (width, height), 4, "f4")
         tex.filter = (filter, filter)
         tex.repeat_x = False
         tex.repeat_y = False
 
     fbo = _ctx.framebuffer(color_attachments=[tex])
+    stats.count_framebuffer()
     try:
         _ctx.viewport = (0, 0, width, height)
         fbo.use()
@@ -350,11 +384,13 @@ def blend_textures(
 
     ctx = _ctx
     out_tex = ctx.texture((width, height), 4, dtype="f1", alignment=1)
+    stats.count_texture(out_tex, (width, height), 4, "f1")
     out_tex.filter = (moderngl.NEAREST, moderngl.NEAREST)
     out_tex.repeat_x = False
     out_tex.repeat_y = False
 
     fbo = ctx.framebuffer(color_attachments=[out_tex])
+    stats.count_framebuffer()
     try:
         ctx.viewport = (0, 0, width, height)
         fbo.use()
