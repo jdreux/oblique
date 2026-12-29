@@ -167,6 +167,7 @@ _SIGNALS: dict[str, Callable[[], np.ndarray]] = {
     "silence": _silence,
     "sweep": _sweep,
 }
+SIGNAL_NAMES = tuple(_SIGNALS)
 
 
 def _cache_dir() -> Path:

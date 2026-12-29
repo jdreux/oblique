@@ -306,10 +306,13 @@ class ObliqueEngine:
                 buffer_underruns = 0
                 consecutive_underruns = 0
                 chunks_processed = 0
+                # The input's timeline moves only once a chunk has gone out.
+                next_chunk = getattr(audio_input, "next_chunk", audio_input.read)
+                played = getattr(audio_input, "played", None)
 
                 while self.running:
                     try:
-                        chunk = audio_input.read()
+                        chunk = next_chunk()
 
                         # Check if we got a zero chunk (no audio data)
                         if chunk.shape[0] == 0:
@@ -322,6 +325,8 @@ class ObliqueEngine:
 
                         # Write to stream with error handling
                         stream.write(chunk.astype("float32"))
+                        if played is not None:
+                            played(chunk)
                         chunks_processed += 1
 
                         # Monitor timing for buffer underruns

@@ -23,7 +23,7 @@ from oblique.core.errors import CliError, ExitCode
 from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, stats
-from oblique.inputs.audio.core.audio_file_input import SUPPORTED_FORMATS, override_audio_file
+from oblique.inputs.audio.sources import SUPPORTED_FORMATS, override
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.testing.golden import load_reference, reference_names
 
@@ -88,7 +88,7 @@ def run_bench(
     render_ms = np.zeros(frames)
     created = 0
 
-    with override_audio_file(audio_file):
+    with override(audio_file):
         with HeadlessRenderer(factory(width, height), width, height) as renderer:
             renderer.prime_audio(t=AUDIO_PRIME_SECONDS)
             ctx = renderer.ctx

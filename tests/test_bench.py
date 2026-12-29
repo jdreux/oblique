@@ -9,7 +9,8 @@ import pytest
 
 from oblique.core import bench, renderer
 from oblique.core.errors import CliError, ExitCode
-from oblique.inputs.audio.core.audio_file_input import AudioFileInput, override_audio_file
+from oblique.inputs.audio import override
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from tests.conftest import create_gpu_context
 
@@ -46,7 +47,7 @@ def test_stats_count_a_released_texture_once():
 
 def test_override_replaces_the_file_an_input_reads():
     silence, click = str(ensure_test_audio("silence")), str(ensure_test_audio("click120"))
-    with override_audio_file(click):
+    with override(click):
         assert AudioFileInput(silence).file_path == click
     assert AudioFileInput(silence).file_path == silence
 

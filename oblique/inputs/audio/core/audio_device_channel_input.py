@@ -4,9 +4,11 @@ import numpy as np
 
 from oblique.core.logger import debug
 
+from ..timeline import AudioTimeline, ChannelView
 from .base_audio_input import BaseAudioInput
 
 if TYPE_CHECKING:
+    from ..sources import AudioSource
     from .audio_device_input import AudioDeviceInput
 
 
@@ -37,6 +39,26 @@ class AudioDeviceChannelInput(BaseAudioInput):
         self.from_device = from_device
         self.channels = channels
         debug(f"AudioDeviceChannelInput: {self.channels}")
+
+    @property
+    def source(self) -> "AudioSource":
+        return self.from_device.source
+
+    @property
+    def timeline(self) -> AudioTimeline:
+        """The device's timeline, narrowed to this input's channels."""
+        timeline = self.from_device.source.timeline
+        columns = self.from_device._columns(self.channels, timeline.channels)
+        return ChannelView(timeline, columns)
+
+    def advance_to(self, t: float) -> None:
+        self.from_device.advance_to(t)
+
+    def next_chunk(self) -> np.ndarray:
+        return self.from_device.next_chunk(channels=self.channels)
+
+    def played(self, chunk: np.ndarray) -> None:
+        self.from_device.played(chunk)
 
     def start(self) -> None:
         """

@@ -250,6 +250,19 @@ All inputs extend `BaseInput` (`oblique/inputs/base_input.py`) with `start()`, `
 
 - **`AudioFileInput`** (`oblique.inputs.audio.core.audio_file_input`) – Reads WAV/FLAC/AIFF/OGG files. Constructor: `AudioFileInput(file_path, chunk_size=1024)`.
 - **`AudioDeviceInput`** (`oblique.inputs.audio.core.audio_device_input`) – Captures from a live audio device. Constructor: `AudioDeviceInput(device_id=None, channels=None, samplerate=44100, chunk_size=256)`. Use `audio_device_like("Digitakt")` for fuzzy name matching.
+
+Both read from an **audio source** (`oblique/inputs/audio/sources.py`) that owns an **`AudioTimeline`** (`oblique/inputs/audio/timeline.py`): `input.timeline.read_window(end_time, n)` and `read_between(start, end)` return `(n, channels)` float32. Reads before time zero or past `head_time` are zeros. `head_time` follows what has been played (files) or captured (devices, last 30 s). Offline, `input.advance_to(t)` moves it, forwards or back.
+
+Audio source strings, for `open_source(spec)` and overrides:
+
+| String | Meaning |
+|---|---|
+| `patch` | Whatever the patch itself opens (the default) |
+| `test:groove`, `test:click120`, `test:silence`, `test:sweep` | Synthesised test signals |
+| a file path | Any WAV, FLAC, AIFF or OGG file |
+| `device:<name>` | A live device, matched like `audio_device_like` (live modes only) |
+
+`with oblique.inputs.audio.override(spec):` (or `set_audio_override(spec)`) makes every `AudioFileInput`, `AudioDeviceInput` and `audio_device_like` built inside use that source, so a patch that opens a sound card runs without one. They share one source and so one clock; requested channel `i` maps to source channel `i % n`.
 - **`MidiInput`** (`oblique.inputs.midi.core.midi_input`) – Real-time MIDI via `mido`, buffers note/CC events, tracks transport state.
 
 ### Code Conventions
