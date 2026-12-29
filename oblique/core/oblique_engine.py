@@ -18,6 +18,7 @@ import glfw  # type: ignore
 import moderngl
 import sounddevice as sd
 
+from oblique.core.frame import FrameClock, begin_frame, end_frame
 from oblique.core.logger import debug, error, info, warning
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.paths import resolve_asset_path
@@ -92,6 +93,7 @@ class ObliqueEngine:
         # Timing
         self.start_time = 0.0
         self.running = False
+        self._clock = FrameClock(fps=target_fps, mode="live")
 
         # Shader paths
         self.additive_blend_shader = str(resolve_asset_path("shaders/additive-blend.frag"))
@@ -362,26 +364,27 @@ class ObliqueEngine:
 
     def _render_patch(self, t: float, patch: ObliquePatch):
         """
-        Render all modules in the patch and blend them together.
+        Render and display one frame of the patch. Also called by the loop in ``live.py``.
 
         Args:
             t: Current time in seconds
-
-        Returns:
-            The final composited texture
         """
         if self.ctx is None:
             raise RuntimeError("OpenGL context not initialized")
 
-        module = patch.tick(t)
+        begin_frame(self._clock.advance(t, audio_time=t))
+        try:
+            module = patch.tick(t)
 
-        # Get framebuffer size to account for Retina display scaling
-        fb_width, fb_height = self.ctx.screen.size
+            # Get framebuffer size to account for Retina display scaling
+            fb_width, fb_height = self.ctx.screen.size
 
-        final_tex = module.render_texture(self.ctx, fb_width, fb_height, t)
+            final_tex = module.render_texture(self.ctx, fb_width, fb_height, t)
 
-        # Display frame
-        self._display_frame(final_tex, t)
+            # Display frame
+            self._display_frame(final_tex, t)
+        finally:
+            end_frame()
 
         # Handle events
         glfw.poll_events()

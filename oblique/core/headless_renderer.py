@@ -25,12 +25,15 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import moderngl
 import numpy as np
 from PIL import Image
 
+from oblique.core.frame import FrameClock, begin_frame, end_frame
 from oblique.core.frame_analysis import analyze_frame, analyze_temporal
 from oblique.core.gl_context import create_headless_context
 from oblique.core.logger import info
@@ -55,6 +58,7 @@ class HeadlessRenderer:
         self.patch = patch
         self.width = width
         self.height = height
+        self._clock = FrameClock(fps=60, mode="offline")
 
         self.ctx: moderngl.Context = create_headless_context()
         set_ctx(self.ctx)
@@ -92,15 +96,24 @@ class HeadlessRenderer:
     # Core rendering
     # ------------------------------------------------------------------
 
+    @contextmanager
+    def open_frame(self, t: float) -> Iterator[None]:
+        """Hold the next frame of this renderer open, for tools that tick and render the patch themselves."""
+        begin_frame(self._clock.advance(t, audio_time=t))
+        try:
+            yield
+        finally:
+            end_frame()
+
     def render_frame(self, t: float) -> np.ndarray:
         """Render one frame and return an RGBA float32 array shaped ``(H, W, 4)``.
 
         Pixel values are in ``[0, 1]``.  The array is already Y-flipped so the
         top row of the image is index 0 (Pillow / standard convention).
         """
-        module = self.patch.tick(t)
-        tex = module.render_texture(self.ctx, self.width, self.height, t)
-        raw = tex.read()
+        with self.open_frame(t):
+            module = self.patch.tick(t)
+            raw = module.render_texture(self.ctx, self.width, self.height, t).read()
         arr = np.frombuffer(raw, dtype=np.float32).reshape(self.height, self.width, 4)
         return arr[::-1].copy()  # flip Y: OpenGL origin is bottom-left
 
@@ -170,6 +183,7 @@ class HeadlessRenderer:
         if shutil.which("ffmpeg") is None:
             raise RuntimeError("ffmpeg not found on PATH. Install it to use render_video().")
 
+        self._clock.fps = float(fps)
         n_frames = max(1, int((end_t - start_t) * fps))
         times = [start_t + i / fps for i in range(n_frames)]
 

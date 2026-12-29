@@ -2,6 +2,7 @@ from typing import Any, Dict
 
 import numpy as np
 
+from oblique.core.frame import FrameContext
 from oblique.core.paths import resolve_asset_path
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 from oblique.processing.base_processing_operator import BaseProcessingOperator
@@ -27,7 +28,7 @@ class SpectralCentroid(BaseProcessingOperator[float]):
         self.bright_freq_threshold = 8000.0  # Hz
         self.sample_rate = 44100.0
 
-    def process(self) -> float:
+    def compute(self, frame: FrameContext) -> float:
         data = self.audio_input.peek()
         if data is None or not isinstance(data, np.ndarray) or data.size == 0:
             return 0.0

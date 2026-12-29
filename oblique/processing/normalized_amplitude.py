@@ -2,6 +2,7 @@ from enum import Enum, auto
 
 import numpy as np
 
+from oblique.core.frame import FrameContext
 from oblique.core.paths import resolve_asset_path
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
@@ -38,7 +39,7 @@ class NormalizedAmplitudeOperator(BaseProcessingOperator[float]):
         self.audio_input = audio_input
         self.curve = curve
 
-    def process(self) -> float:
+    def compute(self, frame: FrameContext) -> float:
         """
         Compute the normalized RMS amplitude of the input audio chunk, mapped to [0, 1] using dBFS.
         Optionally applies a non-linear curve for perceptual scaling.

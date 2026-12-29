@@ -1,4 +1,5 @@
 import sys
+import types
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
@@ -39,6 +40,35 @@ def test_render_patch_requires_context():
     engine = engine_mod.ObliqueEngine(patch)
     with pytest.raises(RuntimeError):
         engine._render_patch(0.0, patch)
+
+
+def test_render_patch_opens_one_frame_around_tick_and_display_and_closes_it_after_errors(monkeypatch):
+    engine = _create_engine()
+    engine.ctx = types.SimpleNamespace(screen=types.SimpleNamespace(size=(4, 4)))
+    # Imported here, so that it is the module the engine under test uses.
+    from oblique.core import frame
+
+    seen = []
+    module = types.SimpleNamespace(render_texture=lambda ctx, w, h, t: seen.append(frame.current_frame()))
+    monkeypatch.setattr(engine, "_display_frame", lambda tex, t: seen.append(frame.current_frame()))
+
+    def tick(t):
+        seen.append(frame.current_frame())
+        if t == 1.0:
+            raise ValueError("broken patch")
+        return module
+
+    engine.patch.tick_callback = tick
+    engine._render_patch(0.5, engine.patch)
+    assert seen[0] is seen[1] is seen[2]
+    assert (seen[0].index, seen[0].t, seen[0].dt, seen[0].fps, seen[0].mode) == (0, 0.5, 1 / 60, 60.0, "live")
+
+    with pytest.raises(ValueError):
+        engine._render_patch(1.0, engine.patch)
+    assert frame.frame_serial() is None
+
+    engine._render_patch(1.25, engine.patch)
+    assert (seen[-1].index, seen[-1].dt) == (2, 0.25)
 
 
 def test_display_frame_requires_resources():
@@ -92,8 +122,6 @@ def test_audio_stream_playback(monkeypatch):
 
 
 def test_list_monitors():
-    import types
-
     import glfw
 
     engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")

@@ -106,7 +106,19 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 - **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – Main runtime loop: creates the GLFW/OpenGL window, drives the frame loop, manages audio playback on a background thread.
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering, LRU texture caching, and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.
-- **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value via `process()`. Used as live shader parameters.
+- **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value. Subclasses implement `compute(frame)`; readers call `process()`, which computes once per frame and shares the result, so do not modify it. Overriding `process()` raises `TypeError`. Used as live shader parameters.
+- **`FrameContext`** (`oblique/core/frame.py`) – The frame being rendered. See [Frame Context](#frame-context).
+
+### Frame Context
+
+Every frame loop (`ObliqueEngine`, `oblique live`, `HeadlessRenderer`, `oblique bench`) opens a frame around tick and render. While it is open:
+
+- `current_frame()` returns the `FrameContext`: `index`, `t`, `dt`, `fps`, `audio_time`, `seed` and `mode` (`"live"` or `"offline"`). Outside a frame it raises `RuntimeError`.
+- `rng()` returns a random generator seeded from the run's seed and the frame index. Each call in a frame yields the same numbers.
+- Each operator computes once, and each module renders once per size and filter. A module used in two branches of a chain hands the same texture to both, and its ping-pong history advances once.
+- Textures handed out stay valid until the frame ends.
+
+Outside a frame, for example in a unit test, `process()` computes and `render_texture()` renders on every call. A new frame loop calls `begin_frame(ctx)`, then `end_frame()` in a `finally`. Frames do not nest. Only frame loops call these two.
 
 ### Module Registry
 
@@ -195,7 +207,7 @@ When a shader fails to compile (e.g. during hot-reload), the renderer falls back
 
 ### Texture Cache
 
-The renderer maintains an LRU texture cache (`OrderedDict`, max 64 entries). Textures are keyed by module class, cache tag, dimensions, and filter mode. Least-recently-used textures are evicted and released when the cache exceeds capacity.
+The renderer maintains an LRU texture cache (`OrderedDict`, max 64 entries). Textures are keyed by module class, cache tag, dimensions, and filter mode. Least-recently-used textures are evicted and released when the cache exceeds capacity. While a frame is open, eviction waits until it ends.
 
 ### Debug Mode
 

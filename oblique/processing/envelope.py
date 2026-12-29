@@ -2,6 +2,7 @@ from typing import Any, Callable, Dict
 
 import numpy as np
 
+from oblique.core.frame import FrameContext
 from oblique.processing.base_processing_operator import BaseProcessingOperator
 
 
@@ -23,7 +24,7 @@ class Envelope(BaseProcessingOperator[float]):
         self.decay = decay
         self.value = 0.0
 
-    def process(self) -> float:
+    def compute(self, frame: FrameContext) -> float:
         x = self.input_fn()
         self.value = self.decay * x + (1 - self.decay) * self.value
         return self.value
