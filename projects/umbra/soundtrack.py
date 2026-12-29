@@ -1,0 +1,136 @@
+"""Synthesises the original test track for Umbra: 126 BPM, 24 bars, about 46 seconds.
+
+Audio files are git-ignored in this repository, so the track is generated on
+first use. It is laid out to exercise the patch: a beatless intro, a groove, a
+breakdown and a full drop.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+SR = 44_100
+BPM = 126.0
+BEAT = 60.0 / BPM
+BAR = 4 * BEAT
+BARS = 24
+TRACK_PATH = Path(__file__).parent / "media" / "umbra_test_track.wav"
+
+
+def _filter(x: np.ndarray, low: float = 0.0, high: float = 22_050.0) -> np.ndarray:
+    """Zero-phase band-pass with soft edges."""
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    gain = 1.0 / (1.0 + (f / high) ** 6)
+    if low > 0:
+        gain *= 1.0 - 1.0 / (1.0 + (f / low) ** 6)
+    return np.fft.irfft(np.fft.rfft(x) * gain, len(x))
+
+
+def _reverb(x: np.ndarray, seconds: float, seed: int) -> np.ndarray:
+    """Stereo reverb: convolution with decaying noise."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    size = len(x) + n
+    decay = np.exp(-6.0 * np.arange(n) / n)
+    out = []
+    for _ in range(2):
+        ir = _filter(rng.standard_normal(n) * decay, 200, 6_000)
+        ir /= np.sqrt(np.sum(ir**2))
+        out.append(np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[: len(x)])
+    return np.stack(out, axis=1)
+
+
+def _add(track: np.ndarray, sound: np.ndarray, at: float, gain: float = 1.0) -> None:
+    start = int(at * SR)
+    end = min(start + len(sound), len(track))
+    if start < end:
+        track[start:end] += sound[: end - start] * gain
+
+
+def _tone(seconds: float) -> np.ndarray:
+    return np.arange(int(seconds * SR)) / SR
+
+
+def synthesise() -> np.ndarray:
+    """Return the finished stereo track."""
+    rng = np.random.default_rng(7)
+    total = BARS * BAR + 1.5
+    n = int(total * SR)
+    time = np.arange(n) / SR
+    has_kick = [4 <= b < 12 or 16 <= b < 24 for b in range(BARS)]
+
+    t = _tone(0.42)
+    kick = np.sin(2 * np.pi * (46 * t + 115 * 0.035 * (1 - np.exp(-t / 0.035)))) * np.exp(-t / 0.15)
+    kick += 0.25 * _filter(rng.standard_normal(len(t)), 1_500, 7_000) * np.exp(-t / 0.004)
+    kick = np.tanh(kick * 1.8)
+
+    t = _tone(0.09)
+    closed = _filter(rng.standard_normal(len(t)), 7_500) * np.exp(-t / 0.018)
+    t = _tone(0.3)
+    opened = _filter(rng.standard_normal(len(t)), 6_000) * np.exp(-t / 0.09)
+    t = _tone(0.25)
+    clap = _filter(rng.standard_normal(len(t)), 900, 5_000) * np.exp(-t / 0.05)
+
+    drums, hats, claps, bass, stab = (np.zeros(n) for _ in range(5))
+    duck = np.ones(n)
+    chords = [(174.6, 207.7, 261.6, 311.1), (155.6, 196.0, 233.1, 293.7)]
+    for bar in range(BARS):
+        t0 = bar * BAR
+        full = bar >= 16
+        for step in range(16):
+            at = t0 + step * BEAT / 4
+            if has_kick[bar] and step % 4 == 0:
+                _add(drums, kick, at, 0.95)
+                i = int(at * SR)
+                m = min(int(0.3 * SR), n - i)
+                duck[i : i + m] = np.minimum(duck[i : i + m], np.linspace(0.1, 1.0, m) ** 0.8)
+            if has_kick[bar] and step % 4 != 0:
+                s = _tone(BEAT / 4)
+                note = 43.65 if step % 16 < 11 else 51.9
+                wave = np.sin(2 * np.pi * note * s) + 0.35 * np.sin(4 * np.pi * note * s)
+                _add(bass, np.tanh(1.5 * wave) * np.exp(-s / 0.12), at, 0.42)
+            if bar >= 2 and not 12 <= bar < 14 and (step % 2 == 0 or full or rng.random() < 0.3):
+                _add(hats, closed, at, 0.10 + 0.10 * rng.random())
+            if (6 <= bar < 12 or full) and step % 4 == 2:
+                _add(hats, opened, at, 0.17)
+            if (8 <= bar < 12 or full) and step in (4, 12):
+                _add(claps, clap, at, 0.4)
+        chord = chords[(bar // 2) % 2]
+        for step in (3, 10) if bar % 2 == 0 else (3, 6, 13):
+            s = _tone(0.35)
+            saw = sum(2 * ((f * d * s) % 1) - 1 for f in chord for d in (0.996, 1.004))
+            cutoff = 700 + 2_600 * (bar % 12) / 12
+            _add(stab, _filter(saw, 150, cutoff) * np.exp(-s / 0.09), t0 + step * BEAT / 4, 0.06)
+
+    # Dub delay: dotted eighths
+    echo, wet = int(0.75 * BEAT * SR), stab.copy()
+    for k in range(1, 6):
+        wet[echo * k :] += stab[: n - echo * k] * 0.55**k
+
+    pad = np.zeros(n)
+    for f in (87.3, 130.8, 174.6, 207.7, 261.6):
+        for d in (0.997, 1.003):
+            pad += np.sin(2 * np.pi * f * d * time + 0.8 * np.sin(2 * np.pi * 0.11 * d * time))
+    swell = np.interp(time / BAR, [0, 3, 4, 11, 13, 15.6, 16, 23, 24.5], [0, 1, 0.45, 0.45, 1, 1.2, 0.4, 0.4, 0])
+    pad *= 0.022 * swell
+
+    riser = _filter(rng.standard_normal(n), 1_200, 9_000)
+    riser *= 0.12 * np.interp(time / BAR, [13.5, 15.9, 16.0], [0, 1, 0], left=0, right=0) ** 2
+
+    dry = drums + hats + (bass + wet * 0.8 + pad) * duck + riser + claps * 0.6
+    space = _reverb(wet * 0.8 + claps * 0.5 + pad * 0.8 + hats * 0.12, 2.4, seed=11)
+    mix = dry[:, None] + 0.4 * space * duck[:, None] ** 0.5
+    fade = np.interp(time, [0, 0.05, BARS * BAR, total], [0, 1, 1, 0])
+    mix = np.tanh(mix * 1.1 * fade[:, None])
+    return (mix / np.max(np.abs(mix)) * 0.92).astype(np.float32)
+
+
+def ensure_track() -> Path:
+    """Write the track on first use and return its path."""
+    if not TRACK_PATH.exists():
+        TRACK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(TRACK_PATH, synthesise(), SR, subtype="PCM_16")
+    return TRACK_PATH
