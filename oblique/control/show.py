@@ -16,6 +16,7 @@ from oblique.core.midi_mapper import MidiMapper
 from oblique.core.param_store import ParamStore, set_active_store
 from oblique.core.presets import load_preset, unknown_keys_warning
 from oblique.core.reload import Reloader, default_roots
+from oblique.core.scenes import load_scene_preset
 
 if TYPE_CHECKING:
     from oblique.core.oblique_engine import ObliqueEngine
@@ -97,9 +98,14 @@ class Show:
     def load(
         self, size: tuple[int, int], values: Mapping[str, float] | None = None, preset: str | None = None
     ) -> LoadedPatch:
-        """Build the patch at *size* in pixels, load *preset* if one is named, and set *values* over it."""
+        """Build the patch at *size* in pixels, load *preset* if one is named, and set *values* over it.
+
+        The preset of the initial scene, if the patch has scenes, comes before both.
+        """
         with self.store.rebuild():
             self.loaded = patch_loader.load_patch(self.patch, *size)
+        if self.loaded.patch.scenes:
+            load_scene_preset(self.loaded.patch, self.loaded.patch.initial, self.store)
         if preset is not None:
             done = load_preset(self.loaded.file, preset, self.store)
             if done.unknown:

@@ -57,7 +57,6 @@ def main() -> None:  # noqa: C901
     # -- Live control infrastructure ------------------------------------------
     from oblique.control.show import Show
     from oblique.core.control_subprocess import CRASH_LOG, spawn_panel
-    from oblique.core.live_helpers import make_set_scene_fn
 
     show = Show(f"{args.patch_path}:{args.patch_function}", control=args.control, midi=args.midi)
 
@@ -111,8 +110,6 @@ def main() -> None:  # noqa: C901
         av_offset_ms=args.av_offset_ms,
         fullscreen=args.fullscreen,
     )
-
-    make_set_scene_fn([engine])
 
     # -- Work around each frame ------------------------------------------------
     tui_dead = False

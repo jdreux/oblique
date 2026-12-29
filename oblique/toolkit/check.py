@@ -42,6 +42,7 @@ _NOT_THE_PATCH = {
     "PARAM_FILE_INVALID",
     "PRESET_NOT_FOUND",
     "PRESET_INVALID",
+    "SCENE_NOT_FOUND",
 }
 _SOFTWARE = ("llvmpipe", "softpipe", "swrast", "software")
 
@@ -100,6 +101,7 @@ def check_patch(
     set: dict[str, float] | None = None,
     params: str | None = None,
     preset: str | None = None,
+    scene: str | None = None,
     duration: float = 4.0,
     fps: int = 30,
     width: int = 480,
@@ -126,6 +128,7 @@ def check_patch(
         "set": set,
         "params": params,
         "preset": preset,
+        "scene": scene,
     }
     with collect_warnings(isolated=True), session():
         try:

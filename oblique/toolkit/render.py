@@ -70,6 +70,7 @@ def render_frame(
     set: dict[str, float] | None = None,
     params: str | None = None,
     preset: str | None = None,
+    scene: str | None = None,
     warmup: float = 2.0,
     out_dir: str | None = None,
     output: str | None = None,
@@ -93,6 +94,7 @@ def render_frame(
         "set": set,
         "params": params,
         "preset": preset,
+        "scene": scene,
     }
     with open_renderer(patch, warmup=warmup, **options) as renderer:
         pixels = renderer.render_single(t, fps)
@@ -114,6 +116,7 @@ def render_video(
     set: dict[str, float] | None = None,
     params: str | None = None,
     preset: str | None = None,
+    scene: str | None = None,
     sound: bool = True,
     format: Literal["mp4", "mov", "gif", "png"] = "mp4",
     out_dir: str | None = None,
@@ -150,6 +153,7 @@ def render_video(
         "set": set,
         "params": params,
         "preset": preset,
+        "scene": scene,
     }
     with open_renderer(patch, **options) as renderer:
         if save and output is None and format == "png":
@@ -185,6 +189,7 @@ def render(
     set: dict[str, float] | None = None,
     params: str | None = None,
     preset: str | None = None,
+    scene: str | None = None,
     warmup: float = 2.0,
     output: str | None = None,
     output_dir: str | None = None,
@@ -236,6 +241,7 @@ def render(
         "set": set,
         "params": params,
         "preset": preset,
+        "scene": scene,
         "out_dir": out_dir,
     }
     save = not inspect or output is not None or output_dir is not None
