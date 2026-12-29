@@ -311,6 +311,12 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         help="MIDI inputs to listen to: those whose name contains NAME, all of them, or none (default: all)",
     )
     parser.add_argument(
+        "--audio-required",
+        action="store_true",
+        help="Stop if a sound device of the patch is missing at the start. Without this the show "
+        "starts silent and keeps looking for it",
+    )
+    parser.add_argument(
         "--av-offset-ms",
         type=_milliseconds,
         metavar="N",

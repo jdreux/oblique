@@ -486,6 +486,38 @@ Then run `oblique live projects.demo.demo_audio_file` and, with the terminal foc
 Expected: the picture does the same as with the window's keys, and the status line shows BLACKOUT and
 FROZEN while they last. The single `q` only logs a hint; the two in quick succession end the show.
 
+## S8 · Device recovery
+
+Needs an audio interface and a MIDI controller. Save this as `/tmp/s8_patch.py`, replacing
+`Scarlett` with part of your interface's name:
+
+```python
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.audio.core.audio_device_input import audio_device_like
+from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.processing.fft_bands import FFTBands
+
+
+def patch(width, height):
+    audio = audio_device_like("Scarlett", chunk_size=256)
+    rings = CircleEcho(CircleEchoParams(width, height), FFTBands(audio))
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: rings)
+```
+
+1. `oblique live /tmp/s8_patch.py`, play music into the interface and turn the output monitor down
+   (the input is played back to the default output). Expected: the picture moves, status `audio ok`.
+2. Pull the interface's cable. Expected within 1 s: `audio lost` in yellow, the picture keeps
+   drawing and settles; no traceback, no frozen window.
+3. Wait 30 s, plug it back in. Expected within 2 s (at most 10 s if a warning in the log shows that
+   another stream was working): `audio ok`, the picture follows the music again.
+4. Unplug the MIDI controller. Expected within 2 s: `MIDI lost: <name>`. Plug it in: the text goes,
+   and a mapped knob works again without learning.
+5. Quit, unplug both, start again. Expected: the show starts with `audio lost`, then both come back
+   when plugged in. With `--audio-required` instead it exits with an error naming the pattern.
+6. `oblique live projects.demo.demo_audio_file` with the interface as the system's output. Pull it.
+   Expected: sound moves to the built-in output within about 3 s and the picture never stops.
+   Note whether it did: CoreAudio may move a stream by itself or keep writing to nothing.
+
 ## S6 · Scenes and crossfades
 
 ```bash

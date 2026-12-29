@@ -600,6 +600,10 @@ Audio source strings, for `open_source(spec)` and overrides:
 | `device:<name>` | A live device, matched like `audio_device_like` (live modes only) |
 
 `with oblique.inputs.audio.override(spec):` (or `set_audio_override(spec)`) makes every `AudioFileInput`, `AudioDeviceInput` and `audio_device_like` built inside use that source, so a patch that opens a sound card runs without one. They share one source and so one clock; requested channel `i` maps to source channel `i % n`.
+- **Device recovery** – In `start` and `live` a sound or MIDI device that goes away, or is not there
+  at the start, is looked for by name once a second; meanwhile analysis hears silence and
+  `status.audio` / `status.midi` say `lost`. `--audio-required` makes a missing sound device an error.
+  PortAudio is only opened and listed under `oblique.inputs.audio.devices.lock`.
 - **`MidiInput`** (`oblique.inputs.midi.core.midi_input`) – Real-time MIDI via `mido`, buffers note/CC events, tracks transport state.
 
 ### Code Conventions

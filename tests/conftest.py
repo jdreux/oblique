@@ -299,3 +299,13 @@ def gpu():
     ctx = create_gpu_context()
     yield ctx
     ctx.release()
+
+
+@pytest.fixture(autouse=True)
+def _no_leftover_audio_threads():
+    """A live source that a test leaves open would go on looking for its device during later tests."""
+    yield
+    devices = sys.modules.get("oblique.inputs.audio.devices")
+    if devices is not None and hasattr(devices, "stop_all"):
+        devices.stop_all()
+        devices.set_missing_ok(False)
