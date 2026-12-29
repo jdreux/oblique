@@ -50,6 +50,7 @@ class ModuleSpec:
     shader_path: str
     module_class: str
     example: str = ""  # a short usage snippet, shown in the catalogue
+    output: str = "display"  # "linear" light, or a picture ready for "display": docs/colour.md
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class _DecoratorConfig:
     tags: tuple[str, ...]
     cost_hint: str
     example: str = ""
+    output: str = "display"
 
 
 _registry: dict[str, ModuleSpec] = {}
@@ -263,7 +265,14 @@ def _build_spec(module_cls: type) -> ModuleSpec | None:
         shader_path=shader_path,
         module_class=f"{module_cls.__module__}.{module_cls.__name__}",
         example=config.example,
+        output=config.output,
     )
+
+
+def output_of(module_cls: type) -> str | None:
+    """The ``output`` tag of a module class or of the class it extends, or ``None`` if neither is registered."""
+    config = getattr(module_cls, _REGISTRY_CONFIG_ATTR, None)
+    return None if config is None else config.output
 
 
 def _register_module(module_cls: type) -> None:
@@ -291,8 +300,15 @@ def oblique_module(
     tags: Sequence[str],
     cost_hint: str,
     example: str = "",
+    output: str = "display",
 ) -> Callable[[type], type]:
-    """Decorator used by AV modules to publish registry metadata."""
+    """Decorator used by AV modules to publish registry metadata.
+
+    ``output`` says what the module draws: ``"linear"`` light, which may exceed 1, or a finished
+    ``"display"`` picture. See docs/colour.md.
+    """
+    if output not in ("linear", "display"):
+        raise ValueError(f"output must be 'linear' or 'display', got {output!r}.")
     normalized_tags = _normalize_tags(tags)
     config = _DecoratorConfig(
         category=category,
@@ -300,6 +316,7 @@ def oblique_module(
         tags=tuple(normalized_tags),
         cost_hint=cost_hint,
         example=example,
+        output=output,
     )
 
     def _decorator(module_cls: type) -> type:

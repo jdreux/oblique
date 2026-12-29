@@ -413,3 +413,18 @@ Close the window, then start it again.
 
 Expected: the panel shows `disconnected`, then `connected` within 2 seconds of the new window. `ctrl+q`
 closes only the panel. `kill -9` of an `oblique live` also ends its panel; `reset` if the terminal is left odd.
+
+## S10 · MCP tools for a running show
+
+The container proves the tools against headless shows and a window on Xvfb. On a Mac, check that a
+show started by an MCP client opens a window you can see:
+
+```bash
+claude mcp add oblique -- "$PWD/.venv/bin/oblique" mcp --workdir "$PWD" --allow-live-control
+```
+
+Ask the client to start `projects.demo.demo_audio_file`, set a value, grab a frame and stop the show.
+
+Expected: a window opens and plays with sound, the value changes on screen, the frame shows it, and
+the window closes on stop. Ask it to start the show again and quit the client: the show goes on, and
+`oblique ctl quit` ends it.

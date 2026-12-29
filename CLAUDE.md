@@ -114,6 +114,22 @@ oblique new patch my_patch --template audio
 oblique new module Halo --category generative
 ```
 
+Running shows, as tools only (no command; `oblique ctl` covers the shell). Each takes the `session`
+that live_sessions or live_start returns. The write tools need `oblique mcp --allow-live-control`:
+
+```bash
+# live_sessions: List the running shows.
+# live_get_params: List the values of a running show.
+# live_grab_frame: See the picture of a running show.
+# live_stats: Read the frame times and audio state of a running show.
+# live_set_param: Set a value of a running show. Needs --allow-live-control.
+# live_reload: Make a running show load its files again. Needs --allow-live-control.
+# live_scene_go: Change the scene of a running show. Needs --allow-live-control.
+# live_preset_load: Load a preset in a running show. Needs --allow-live-control.
+# live_start: Start a show in its own window and process. Needs --allow-live-control.
+# live_stop: Stop a show that live_start of this server started. Needs --allow-live-control.
+```
+
 Any command takes `--json`: one JSON object on standard output, the result or the error, with logs
 on standard error. `--debug` adds the traceback of a failure.
 
@@ -161,6 +177,7 @@ oblique tools --json
 # The tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
 oblique mcp
 oblique mcp --workdir .
+oblique mcp --allow-live-control   # the live_* tools may change running shows, and start and stop their own
 
 # Audio/MIDI devices and displays
 oblique list-devices
@@ -277,6 +294,7 @@ Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule
 
 - **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically. `name="grade"` names the new module in its [keys](#values-set-from-outside).
 - **`.mix(other, amount=0.5, op=CompositeOp.SCREEN)`** – Blends this module with another via `CompositeModule`. Returns a `BaseAVModule`, so chains can continue.
+- **`.finish(**grade)`** – Ends a chain: `.to(BloomModule).to(GradeModule, **grade)`. Modules pass linear light to each other and this makes the picture ([docs/colour.md](docs/colour.md)).
 
 <!-- runnable -->
 ```python
@@ -487,7 +505,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` only the panel (in the panel of `live`, both end the show); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` only the panel (ctrl+q closes only the panel); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.
@@ -554,3 +572,5 @@ Audio source strings, for `open_source(spec)` and overrides:
 - [ ] `frag_shader_path` class attribute
 - [ ] GLSL shader in `oblique/modules/<category>/shaders/`
 - [ ] `ParamTexture` field if module accepts texture input (chain API compatibility)
+- [ ] `output="linear"` or `"display"` in the decorator ([docs/colour.md](docs/colour.md)); end patches with `.finish()`
+- [ ] A test calls `assert_module_bar(build)` from `tests/module_bar.py`: not blank, uniforms match, same at any size

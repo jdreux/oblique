@@ -64,7 +64,7 @@ def run_mcp(args: argparse.Namespace) -> None:
     """Run ``mcp``. Standard output is the protocol's, so nothing is printed."""
     from oblique import mcp_server
 
-    mcp_server.serve(args.workdir, log_level=args.log_level)
+    mcp_server.serve(args.workdir, log_level=args.log_level, allow_live_control=args.allow_live_control)
 
 
 def run_ctl(args: argparse.Namespace) -> None:
@@ -209,6 +209,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--workdir", default=".", help="Folder of the session; no path outside it is accepted (default: .)"
     )
     mcp_parser.add_argument("--log-level", default="WARNING", help="Lowest level logged (default: WARNING)")
+    mcp_parser.add_argument(
+        "--allow-live-control",
+        action="store_true",
+        help="Let the live_* tools change running shows, and start and stop their own",
+    )
     mcp_parser.set_defaults(func=run_mcp)
 
     for command in all_commands():
