@@ -1,6 +1,6 @@
 """Standalone subprocess entry point for the Textual TUI.
 
-Invoked as: python -m oblique.core.control_tui_main <tty_path> <socket_path>
+Invoked as: python -m oblique.core.control_tui_main <tty_path> <show_pid>
 
 Never imports cli.py, oblique_engine, glfw, moderngl, or sounddevice.
 """
@@ -9,7 +9,6 @@ import atexit
 import faulthandler
 import io
 import os
-import socket
 import sys
 import traceback
 
@@ -74,11 +73,11 @@ def main() -> None:
     global _tty_out
 
     if len(sys.argv) < 3:
-        _write_crash("usage: python -m oblique.core.control_tui_main <tty_path> <socket_path>\n")
+        _write_crash("usage: python -m oblique.core.control_tui_main <tty_path> <show_pid>\n")
         sys.exit(2)
 
     tty_path = sys.argv[1]
-    sock_path = sys.argv[2]
+    show_pid = int(sys.argv[2])
 
     # Reopen tty for Textual — must replace actual fds 0/1/2, not just
     # sys.stdin wrappers, because Textual checks os.isatty(0) etc.
@@ -107,23 +106,10 @@ def main() -> None:
     sys.stderr = tty_err
     sys.__stderr__ = _tty_out  # type: ignore[assignment]
 
-    # Connect to parent's Unix domain socket, wrap in Connection (pickle framing)
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        sock.connect(sock_path)
-    except OSError as e:
-        _write_crash(f"Failed to connect to IPC socket {sock_path!r}: {e}\n")
-        sys.exit(1)
-
-    from multiprocessing.connection import Connection
-
-    conn = Connection(sock.detach())
-
     # Only now import Textual (heavy dep, but no GPU/audio libs)
     from oblique.core.control_tui import ControlTUI
 
-    app = ControlTUI(conn)
-    app.run()
+    ControlTUI(show_pid, owner=show_pid).run()
 
 
 if __name__ == "__main__":

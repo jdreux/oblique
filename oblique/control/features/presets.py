@@ -34,10 +34,7 @@ def install(show: Show) -> None:
             warning(presets.unknown_keys_warning(done).message)
         return {"name": done.name, "unknown": done.unknown}
 
-    def action(preset: str, morph_s: float = 0.0) -> dict[str, Any]:
-        return load(preset, morph_s)  # 'name' is taken by run_action itself
-
     show.server.register("preset.list", list_all)
     show.server.register("preset.save", save)
     show.server.register("preset.load", load)
-    register_action("preset.load", action)
+    register_action("preset.load", load)

@@ -51,7 +51,6 @@ class Show:
         self.engine: ObliqueEngine | None = None
         self.reloader: Reloader | None = None
         self.server: ControlServer | None = None
-        self._panel: Any = None
         self._hooks: list[Callable[[float], None]] = []
         self._failing: set[int] = set()  # hooks, by position
         self._closing: list[Callable[[], None]] = []
@@ -90,11 +89,6 @@ class Show:
         self.engine.stop()
 
     # -- For start and live ---------------------------------------------------
-
-    def use_panel(self, panel: Any) -> None:
-        """Send new sliders and chart points to *panel*, a :class:`~oblique.core.control_ipc.ControlBridge`, too."""
-        self._panel = panel
-        self._wire()
 
     def load(
         self, size: tuple[int, int], values: Mapping[str, float] | None = None, preset: str | None = None
@@ -195,16 +189,14 @@ class Show:
     def _wire(self) -> None:
         live_api._wire(
             self.store,
-            make_controls_fn(self.store, self._panel),
-            make_slider_fn(self.store, self._panel),
+            make_controls_fn(self.store, None),
+            make_slider_fn(self.store, None),
             make_midi_learn_fn(self.midi),
             make_midi_map_fn(self.midi),
             chart_fn=self._chart,
         )
 
     def _chart(self, channel: str, value: float) -> None:
-        if self._panel is not None:
-            self._panel.send_chart_data(channel, value)
         now = time.monotonic()
         if self.server is None or now - self._charted.get(channel, 0.0) < _CHART_SECONDS:
             return

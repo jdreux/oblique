@@ -53,11 +53,11 @@ def workdir(tmp_path, monkeypatch) -> Path:
     return folder
 
 
-def serve(workdir: Path, script, *, timeout: float = 120.0):
+def serve(workdir: Path, script, *, timeout: float = 120.0, flags: tuple[str, ...] = ()):
     """Start the server in *workdir*, run *script* with a client connected to it, and return its value."""
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-c", SERVER, "mcp", "--workdir", str(workdir)],
+        args=["-c", SERVER, "mcp", "--workdir", str(workdir), *flags],
         env={**os.environ, "PYTHONPATH": str(ROOT)},
         cwd=ROOT,
     )
@@ -88,7 +88,8 @@ def pictures(result) -> list[Image.Image]:
 
 
 def test_every_tool_returns_what_its_command_prints(require_gpu, workdir, monkeypatch):
-    specs = [spec for spec in all_tools() if spec.mcp]
+    served = [spec for spec in all_tools() if spec.mcp]
+    specs = [spec for spec in served if spec.cli]  # the rest, live_*, are in test_mcp_live.py
     examples = {spec.name: local(EXAMPLES[spec.name]) for spec in specs}
 
     async def script(client):
@@ -98,8 +99,8 @@ def test_every_tool_returns_what_its_command_prints(require_gpu, workdir, monkey
 
     listed, results = serve(workdir, script)
 
-    assert [(tool.name, tool.input_schema) for tool in listed] == [(spec.name, spec.params_schema) for spec in specs]
-    for tool, spec in zip(listed, specs):
+    assert [(tool.name, tool.input_schema) for tool in listed] == [(spec.name, spec.params_schema) for spec in served]
+    for tool, spec in zip(listed, served):
         assert tool.description.startswith(spec.summary)
         assert all(f"- {param.name}: {param.doc}" in tool.description for param in spec.params)
 
@@ -224,7 +225,8 @@ def test_paths_inside_and_names_are_accepted(workdir):
 
 def test_every_text_argument_is_known_to_be_a_path_or_not():
     paths = {*mcp_server._PATCH_ARGUMENTS, *mcp_server._PATH_ARGUMENTS, mcp_server._AUDIO_ARGUMENT}
-    names = {"bursts", "category", "format", "kind", "module_name", "name", "preset", "size", "tag", "template"}
+    names = {"bursts", "category", "format", "key", "kind", "module_name", "name", "preset", "session", "size"}
+    names |= {"tag", "template"}
     text = {param.name for spec in all_tools() for param in spec.params if param.hint in (str, list[str])}
 
     assert not text - paths - names, "add a new path argument to mcp_server, or its name here"

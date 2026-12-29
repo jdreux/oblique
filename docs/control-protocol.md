@@ -3,7 +3,8 @@
 Every `oblique start` and `oblique live` opens a socket that local programs of the same user can
 connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
 
-From a shell, `oblique ctl` speaks it. From Python, `oblique.control.client.ControlClient` does:
+The terminal panel (`oblique panel`, and the one `oblique live` opens) is a client like any other. From a
+shell, `oblique ctl` speaks it; an MCP client has the [`live_*` tools](mcp.md#running-shows). From Python, `oblique.control.client.ControlClient` does:
 
 ```bash
 oblique ctl --list
@@ -169,8 +170,8 @@ preset from any other; without `slot`, a preset that is replaced keeps its own.
 that the patch lacks, which are skipped. Numbers are moved into their range. With `morph_s` every value
 moves there linearly in patch time, and an `int` or `bool` switches halfway; another load starts from
 where the values are then. The values that change come as [`param_changed`](#param_changed) events, also
-to the client that asked. The action `preset.load` does the same, for MIDI; it takes the name as `preset`,
-as in `run_action("preset.load", preset="warm", morph_s=2)`.
+to the client that asked. The action `preset.load` does the same, for MIDI, with the same
+parameters: `run_action("preset.load", name="warm", morph_s=2)`.
 
 ### Scenes
 

@@ -144,7 +144,7 @@ def test_list_slots_and_the_action(show_stage, chain) -> None:
     assert [(item["name"], item["slot"]) for item in listed] == [("c", 1), ("b", 2), ("a", None)]
 
     write(chain, "one", {A: 2.0})
-    assert run_action("preset.load", preset="one") == {"name": "one", "unknown": []}
+    assert run_action("preset.load", name="one") == {"name": "one", "unknown": []}
     assert show_stage.store.get(A) == 2.0
 
 

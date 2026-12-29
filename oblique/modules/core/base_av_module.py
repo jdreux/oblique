@@ -11,6 +11,8 @@ import dataclasses
 import itertools
 import weakref
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import (
     Any,
@@ -30,7 +32,7 @@ from oblique.core import building, profiler
 from oblique.core.frame import frame_serial
 from oblique.core.param_store import ParamEntry, active_store, module_name
 from oblique.core.params import STRUCTURAL_FIELDS
-from oblique.core.renderer import render_to_texture, target_pool
+from oblique.core.renderer import PassUniforms, render_to_texture, target_pool
 from oblique.core.targets import DEFAULT_FORMAT, released_owners
 from oblique.processing.base_processing_operator import BaseProcessingOperator
 
@@ -56,6 +58,20 @@ ParamTextureList = Union[
 
 
 _uids = itertools.count(1)
+
+_rendering: list["BaseAVModule"] = []  # modules in render_texture, outermost first
+_feed_logs: list[list[tuple["BaseAVModule | None", "BaseAVModule"]]] = []  # open record_feeds() lists
+
+
+@contextmanager
+def record_feeds() -> Iterator[list[tuple["BaseAVModule | None", "BaseAVModule"]]]:
+    """List what is rendered for what inside the block: (module that asked, or None, and module)."""
+    feeds: list[tuple[BaseAVModule | None, BaseAVModule]] = []
+    _feed_logs.append(feeds)
+    try:
+        yield feeds
+    finally:
+        _feed_logs.pop()
 
 
 @dataclass
@@ -178,6 +194,7 @@ class BaseAVModule(ABC, Generic[P, U]):
     ping_pong: bool = False
     previous_uniform_name: str = "u_previous_frame"
     texture_format: str = DEFAULT_FORMAT
+    expects_linear: bool = False  # its input must be linear light, not a finished picture
 
     def __init__(self, params: P):
         """
@@ -277,9 +294,11 @@ class BaseAVModule(ABC, Generic[P, U]):
         4. When ping_pong is enabled, two cached targets are alternated and the
            previous texture is injected under ``previous_uniform_name`` if available.
         """
+        for feeds in _feed_logs:
+            feeds.append((_rendering[-1] if _rendering else None, self))
         serial = frame_serial()
         if serial is None:
-            return self._render(ctx, width, height, t, filter)
+            return self._render_tracked(ctx, width, height, t, filter)
 
         if serial != self._memo_serial:
             self._memo = {}
@@ -287,8 +306,17 @@ class BaseAVModule(ABC, Generic[P, U]):
         key = (width, height, filter)
         texture = self._memo.get(key)
         if texture is None:
-            texture = self._memo[key] = self._render(ctx, width, height, t, filter)
+            texture = self._memo[key] = self._render_tracked(ctx, width, height, t, filter)
         return texture
+
+    def _render_tracked(
+        self, ctx: moderngl.Context, width: int, height: int, t: float, filter: int
+    ) -> moderngl.Texture:
+        _rendering.append(self)
+        try:
+            return self._render(ctx, width, height, t, filter)
+        finally:
+            _rendering.pop()
 
     def _render(self, ctx: moderngl.Context, width: int, height: int, t: float, filter: int) -> moderngl.Texture:
         serial = frame_serial()
@@ -377,15 +405,15 @@ class BaseAVModule(ABC, Generic[P, U]):
         This method is side-effect free except for updating the provided `processed`
         cache and the module's internal ping-pong history.
         """
-        # Memoisation within a frame
-        memo_key = f"{id(pass_obj)}:{parent_width}x{parent_height}"
+        pass_width = pass_obj.width if pass_obj.width is not None else parent_width
+        pass_height = pass_obj.height if pass_obj.height is not None else parent_height
+
+        # Memoisation within a frame, by the size drawn: a pass of fixed size is the same for every parent
+        memo_key = f"{id(pass_obj)}:{pass_width}x{pass_height}"
         if memo_key in processed:
             return processed[memo_key]
 
         name = _pass_name(pass_obj, path, names)
-
-        pass_width = pass_obj.width if pass_obj.width is not None else parent_width
-        pass_height = pass_obj.height if pass_obj.height is not None else parent_height
         pass_filter = pass_obj.filter if pass_obj.filter is not None else texture_filter
 
         # Build uniforms for this pass from inherited values (opt-in per pass).
@@ -420,6 +448,8 @@ class BaseAVModule(ABC, Generic[P, U]):
             uniforms[key] = tex
 
         fmt = pass_obj.format or self.texture_format
+        if pass_obj is not self.texture_pass:  # it is offered all the module's uniforms, so those are not extra
+            uniforms = PassUniforms(uniforms, set(pass_obj.uniforms or {}))
 
         # A ping-pong pass draws into one of two persistent targets and reads the other (zeros at first).
         slot = None
@@ -617,6 +647,16 @@ class BaseAVModule(ABC, Generic[P, U]):
 
         params_dict.update(kwargs)
         return module_cls(params_cls(**params_dict))
+
+    def finish(self, **grade: Any) -> "BaseAVModule":
+        """Turn linear light into a finished picture: ``.to(BloomModule).to(GradeModule, **grade)``.
+
+        Use it last. The values of the two are keyed ``bloom.*`` and ``grade.*``.
+        """
+        from oblique.modules.effects.bloom import BloomModule
+        from oblique.modules.effects.grade import GradeModule
+
+        return self.to(BloomModule, name="bloom").to(GradeModule, **{"name": "grade", **grade})
 
     def mix(
         self,
