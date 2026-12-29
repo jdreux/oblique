@@ -22,7 +22,10 @@ NAMES = [
     "ref_flow",
     "ref_generative",
     "ref_nested",
+    "ref_palette",
+    "ref_shapes",
     "ref_shared",
+    "ref_symmetry",
 ]
 UPDATE_COMMAND = "python -m oblique.testing.golden --update"
 
