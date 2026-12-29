@@ -16,10 +16,11 @@ from typing import TYPE_CHECKING, Any
 import moderngl
 import numpy as np
 
+from oblique.core.errors import NotFoundError, ObliqueError, add_warning, format_error
 from oblique.core.frame import frame_serial, run_at_frame_end
 from oblique.core.logger import error, warning
 from oblique.core.paths import resolve_asset_path
-from oblique.core.shader_preprocessor import preprocess_shader
+from oblique.core.shader_preprocessor import compile_error, preprocess_shader
 
 if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule, Uniforms
@@ -204,8 +205,40 @@ def _release_shader_cache_entry(entry: ShaderCacheEntry) -> None:
             warning("Failed to release program")
 
 
+def _shader_mtime(path: str, name: str) -> float:
+    try:
+        return os.path.getmtime(path)
+    except FileNotFoundError as exc:
+        raise NotFoundError("SHADER_NOT_FOUND", f"Shader file not found: {name}", details={"path": path}) from exc
+
+
+def _compile(ctx: moderngl.Context, path: str, vertex_shader: str) -> moderngl.Program:
+    """Compile the fragment shader at *path*; a failure names the file and line at fault."""
+    shader = preprocess_shader(path)
+    try:
+        return ctx.program(vertex_shader=vertex_shader, fragment_shader=shader.source)
+    except moderngl.Error as exc:
+        raise compile_error(str(exc), shader) from exc
+
+
+def _warn_uniforms(code: str, names: list[str], shader_path: str, module: str | None) -> None:
+    """Report a mismatch between a module's uniforms and its shader."""
+    what = (
+        "Python provides but shader ignores" if code == "UNIFORM_EXTRA" else "Shader expects but Python doesn't provide"
+    )
+    diagnostic = ObliqueError(
+        code,
+        f"{module or 'a pass'}: {what}: {names}",
+        "Make the uniform names returned by prepare_uniforms match the shader's.",
+        shader_path,
+        details={"module": module, "uniforms": names},
+    )
+    add_warning(diagnostic)
+    warning(format_error(diagnostic, "warning"))
+
+
 def render_fullscreen_quad(  # noqa: C901
-    ctx: moderngl.Context, frag_shader_path: str, uniforms: dict[str, Any]
+    ctx: moderngl.Context, frag_shader_path: str, uniforms: dict[str, Any], module_name: str | None = None
 ) -> tuple[moderngl.Program, moderngl.VertexArray, moderngl.Buffer]:
     """Draw a fullscreen quad with a stock vertex shader.
 
@@ -223,7 +256,7 @@ def render_fullscreen_quad(  # noqa: C901
 
     resolved_path = str(resolve_asset_path(frag_shader_path))
 
-    current_mtime = os.path.getmtime(resolved_path)
+    current_mtime = _shader_mtime(resolved_path, frag_shader_path)
     if resolved_path in _shader_cache:
         cached = _shader_cache[resolved_path]
         if _hot_reload_shaders_enabled and current_mtime > cached.mtime:
@@ -233,8 +266,6 @@ def render_fullscreen_quad(  # noqa: C901
             del _shader_cache[resolved_path]
 
     if resolved_path not in _shader_cache:
-        # Pre-process the shader to resolve includes
-        fragment_shader = preprocess_shader(resolved_path)
         vertex_shader = """
             #version 330
             in vec2 in_vert;
@@ -246,15 +277,12 @@ def render_fullscreen_quad(  # noqa: C901
             }
         """
         try:
-            program = ctx.program(
-                vertex_shader=vertex_shader,
-                fragment_shader=fragment_shader,
-            )
-        except moderngl.Error as compile_error:
+            program = _compile(ctx, resolved_path, vertex_shader)
+        except ObliqueError as failure:
             fallback = _last_good_cache.get(resolved_path)
             if fallback is None:
                 raise
-            warning(f"Shader compile failed for {frag_shader_path}; using last good shader: {compile_error}")
+            warning(f"Shader compile failed for {frag_shader_path}; using last good shader: {format_error(failure)}")
             _shader_cache[resolved_path] = fallback
             program, vao, vbo = fallback.program, fallback.vao, fallback.vbo
         else:
@@ -298,10 +326,11 @@ def render_fullscreen_quad(  # noqa: C901
         provided_uniforms = {str(name) for name in uniforms}
         extra = provided_uniforms - shader_uniforms
         missing = shader_uniforms - provided_uniforms - {"in_vert", "in_uv"}
+        extra.discard("u_resolution")  # offered to every shader
         if extra:
-            warning(f"[{frag_shader_path}] Python provides but shader ignores: {sorted(extra)}")
+            _warn_uniforms("UNIFORM_EXTRA", sorted(extra), resolved_path, module_name)
         if missing:
-            warning(f"[{frag_shader_path}] Shader expects but Python doesn't provide: {sorted(missing)}")
+            _warn_uniforms("UNIFORM_MISSING", sorted(missing), resolved_path, module_name)
 
     # Set uniforms efficiently
     texture_unit = 0
@@ -364,7 +393,7 @@ def render_to_texture(
         _ctx.clear(0.0, 0.0, 0.0, 1.0)
 
         # Render the shader to the texture
-        render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms))
+        render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__)
     except Exception as e:
         error(f"Error rendering to texture: {e}")
         raise e
@@ -409,7 +438,7 @@ def blend_textures(
 
         global _shader_cache, _hot_reload_shaders_enabled
 
-        current_mtime = os.path.getmtime(blend_shader_path)
+        current_mtime = _shader_mtime(blend_shader_path, blend_shader_path)
         if blend_shader_path in _shader_cache:
             cached = _shader_cache[blend_shader_path]
             if _hot_reload_shaders_enabled and current_mtime > cached.mtime:
@@ -417,8 +446,6 @@ def blend_textures(
                 del _shader_cache[blend_shader_path]
 
         if blend_shader_path not in _shader_cache:
-            # Pre-process the shader to resolve includes
-            fragment_shader = preprocess_shader(blend_shader_path)
             vertex_shader = """
                 #version 330
                 in vec2 in_vert;
@@ -429,10 +456,7 @@ def blend_textures(
                     gl_Position = vec4(in_vert, 0.0, 1.0);
                 }
             """
-            program = ctx.program(
-                vertex_shader=vertex_shader,
-                fragment_shader=fragment_shader,
-            )
+            program = _compile(ctx, blend_shader_path, vertex_shader)
             vertices = np.array(
                 [
                     -1.0,

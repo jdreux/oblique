@@ -100,7 +100,7 @@ def test_bad_arguments(args, code):
 
     assert completed.returncode == code
     assert completed.stdout == ""
-    assert completed.stderr.startswith("error: ")
+    assert completed.stderr.startswith("error[")
 
 
 def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
