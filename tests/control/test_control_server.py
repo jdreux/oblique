@@ -333,7 +333,11 @@ def test_an_error_of_the_patch_is_reported_until_it_is_over(open_stage) -> None:
 def test_log_and_list_events(stage) -> None:
     client = stage.connect("log", "params_list_changed")
     logger.info("hello there")
-    assert stage.event(client, "log") == {"level": "INFO", "message": "hello there"}
+    # Another test may have left a logger that announces itself first; wait for our own line.
+    seen = stage.event(client, "log")
+    while seen["message"] != "hello there":
+        seen = stage.event(client, "log")
+    assert seen == {"level": "INFO", "message": "hello there"}
     stage.store.register("size", group="mine")
     assert stage.event(client, "params_list_changed") == {}
     stage.store.register("size", group="mine")  # as a patch does that makes a slider in its tick
