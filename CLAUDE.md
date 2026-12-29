@@ -66,6 +66,12 @@ oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp
 oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --inspect
 oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio test:groove --output-dir /tmp/frames/
 
+# Contact sheet — one PNG of a patch across a piece of music (24 cells over the audio, at most 60 s,
+# 8 s without audio), with loudness, kicks and cell times drawn under each row, and measurements.
+# --bursts adds strips of 8 consecutive frames, from a time in seconds or at two kicks
+oblique sheet projects.demo.demo_audio_file --audio test:groove
+oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
+
 # Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
 oblique bench projects.demo.demo_audio_file
 oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json

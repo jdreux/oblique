@@ -25,6 +25,7 @@ SMALL = {"width": 64, "height": 36}
 # One call per tool. A new tool needs an entry.
 EXAMPLES = {
     "bench": {"patch": CHAIN, "size": "64x36", "frames": 2, "warmup": 1},
+    "contact_sheet": {"patch": AUDIO, "duration": 0.5, "bursts": ["0.1"], "out_dir": "sheet", **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
     "list_params": {"patch": CHAIN},
