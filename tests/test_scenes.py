@@ -70,9 +70,7 @@ def make(gpu, patch_file) -> Iterator[Callable[..., FrameRunner]]:
         store = ParamStore()
         with store.rebuild():
             patch = load_patch(str(patch_file), *SIZE).patch
-        made.append(
-            FrameRunner(patch, OfflineClock(0.0, FPS), store=store, mode="offline", ctx=gpu, size=SIZE)
-        )
+        made.append(FrameRunner(patch, OfflineClock(0.0, FPS), store=store, mode="offline", ctx=gpu, size=SIZE))
         return made[-1]
 
     yield build

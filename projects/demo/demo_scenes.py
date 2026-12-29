@@ -42,8 +42,9 @@ def _build(width: int, height: int, every_s: float | None) -> ObliquePatch:
     def shapes(shape: str, name: str, **values) -> ShapesModule:
         return ShapesModule(ShapesParams(width=width, height=height, shape=shape, name=name, **values))
 
+    radius, light = pulse(0.25, 0.2, "bass"), pulse(0.8, 2.5, "energy")
     rings = (
-        shapes("ring", "rings", count=6, spread=0.05, radius=pulse(0.25, 0.2, "bass"), intensity=pulse(0.8, 2.5, "energy"))
+        shapes("ring", "rings", count=6, spread=0.05, radius=radius, intensity=light)
         .to(EchoModule, name="rings_echo", interval=0.12, zoom=1.12, decay=0.6)
         .to(PaletteModule, name="rings_colour", palette="ember")
         .finish(name="rings_grade")

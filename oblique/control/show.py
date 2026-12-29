@@ -104,7 +104,7 @@ class Show:
         """
         with self.store.rebuild():
             self.loaded = patch_loader.load_patch(self.patch, *size)
-        if self.loaded.patch.scenes:
+        if getattr(self.loaded.patch, "scenes", None):
             load_scene_preset(self.loaded.patch, self.loaded.patch.initial, self.store)
         if preset is not None:
             done = load_preset(self.loaded.file, preset, self.store)
