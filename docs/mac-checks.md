@@ -429,6 +429,34 @@ Expected: a window opens and plays with sound, the value changes on screen, the 
 the window closes on stop. Ask it to start the show again and quit the client: the show goes on, and
 `oblique ctl quit` ends it.
 
+## S4 · MIDI with learn
+
+Tested with a fake MIDI port only. With a controller plugged in:
+
+```bash
+oblique list-devices
+oblique start projects.umbra.patch --log-level INFO
+# in another terminal
+oblique ctl midi.list
+oblique ctl params.list | head -40
+oblique ctl midi.learn key=grade.exposure      # then turn a knob, within 10 s
+# repeat for three more keys and knobs
+oblique ctl midi.list
+oblique ctl quit
+oblique start projects.umbra.patch             # again
+```
+
+Expected: the start log and `midi.list` name the controller under `devices`. Each learn adds a mapping
+with that device, its channel and CC number. Turning a learned knob does nothing until it passes the
+current value, then moves it smoothly, without steps or jumps. After the restart the four knobs still
+work, and `projects/umbra/midi.json` holds them. Delete that file afterwards if the mappings are not
+wanted. `oblique start projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
+
+In `oblique live projects.umbra.patch`, focus a slider, press `M` (shift+m) and turn a knob within 10 s.
+Expected: the status line shows `MIDI learn <key>: move a control`, then `MIDI CC <n> → <key>`, and the
+slider follows the knob once the knob has passed its value. Press `M` again and wait: it shows
+`MIDI learn <key> timed out`.
+
 ## S7 · Blackout, freeze and panic
 
 ```bash

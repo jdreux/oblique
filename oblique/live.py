@@ -34,6 +34,7 @@ def main() -> None:  # noqa: C901
     add_monitor_arguments(parser)
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--no-control", dest="control", action="store_false")
+    parser.add_argument("--midi", default="all")
     parser.add_argument("--av-offset-ms", type=float, default=None)
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
@@ -58,7 +59,7 @@ def main() -> None:  # noqa: C901
     from oblique.core.control_subprocess import CRASH_LOG, spawn_panel
     from oblique.core.live_helpers import make_set_scene_fn
 
-    show = Show(f"{args.patch_path}:{args.patch_function}", control=args.control)
+    show = Show(f"{args.patch_path}:{args.patch_function}", control=args.control, midi=args.midi)
 
     # Save a tty fd for terminal reset on exit (before stdout gets redirected)
     try:

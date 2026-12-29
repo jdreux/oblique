@@ -171,6 +171,8 @@ oblique panel                        # or --session PID
 oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
 oblique ctl frame.grab path=now.png --json
+oblique ctl midi.learn key=grade.exposure                     # then move a knob; kept in midi.json beside the patch
+oblique live projects.umbra.patch --midi launch               # MIDI inputs: part of a name, all (default) or none
 oblique ctl subscribe events=status,error,log                  # prints events until interrupted
 
 # Presets: values saved under a name in presets/<name>.json beside the patch
@@ -513,6 +515,8 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 - **`show.py`** — `Show`, the shared work around the frames of `start` and `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
 - **`features/`** — one file per feature with `install(show)`, found by itself, for both commands. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
 - **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
+- **`actions.py`** — `register_action(name, fn)`, `run_action(name, **kw)`: what a MIDI note can trigger. A feature registers a closure over `show` in its `install`.
+- **`features/midi.py`** — opens the inputs (`MidiPorts`, `oblique/inputs/midi/core/midi_ports.py`, the only place that opens and reads them) and feeds `MidiMapper` (`oblique/core/midi_mapper.py`): mappings, pickup, 30 ms slew, learn and `midi.json`. `midi_map(cc, key)` in a patch is a default that the file overrides.
 - **`ramps.py`** — `server.ramps.start({key: target}, seconds)` moves values over patch time.
 - **`sessions.py`** — `live_sessions()`, `find_session()`, `wait_for_session(process)`.
 
@@ -525,7 +529,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules, and `M` starts MIDI learn for the focused slider (the status line shows what it learns, or that it timed out). It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.

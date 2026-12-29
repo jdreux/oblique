@@ -41,6 +41,7 @@ class LaunchPlan(Result):
     control: bool = True  # the control socket
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
     fullscreen: bool = False
+    midi: str = "all"  # the MIDI inputs: all, none or part of a name
     preset: str | None = None  # loaded before the values
 
     def summary(self) -> str:
@@ -74,6 +75,8 @@ class LaunchPlan(Result):
             lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if not self.control:
             lines.append("Control socket: disabled")
+        if self.midi != "all":
+            lines.append(f"MIDI inputs: {self.midi}")
         if self.preset is not None:
             lines.append(f"Preset: {self.preset}")
         if self.values:
@@ -154,7 +157,7 @@ def _run_engine(plan: LaunchPlan) -> None:
     size = startup_render_size(
         plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
     )
-    with Show(plan.patch, control=plan.control) as show:
+    with Show(plan.patch, control=plan.control, midi=plan.midi) as show:
         loaded = show.load(size, plan.values, plan.preset)
         engine = ObliqueEngine(
             patch=loaded.patch,
@@ -181,7 +184,7 @@ def _run_live(plan: LaunchPlan) -> None:
     arguments = ["live", module, function]
     arguments += ["--width", str(plan.width), "--height", str(plan.height), "--fps", str(plan.fps)]
     arguments += ["--pixel-density", str(plan.pixel_density), "--render-scale", str(plan.render_scale)]
-    arguments += ["--log-level", plan.log_level]
+    arguments += ["--log-level", plan.log_level, f"--midi={plan.midi}"]
     if plan.log_file:
         arguments += ["--log-file", plan.log_file]
     if plan.monitor is not None:

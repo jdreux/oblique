@@ -19,7 +19,7 @@ from oblique import cli
 from oblique.control import sessions
 from oblique.control.client import ControlClient
 from oblique.core import control_tui
-from oblique.core.control_tui import ControlTUI, status_line
+from oblique.core.control_tui import ControlTUI, PanelState, status_line
 from oblique.core.control_tui_widgets import ChartRow, GroupHeader, LogBuffer, LogPanel, ParamBar, widget_id
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -416,3 +416,51 @@ def test_no_pickle_and_no_multiprocessing_connection() -> None:
                 names = [f"{node.module}.{alias.name}" for alias in node.names]
             for name in names:
                 assert name.split(".")[0] not in ("pickle", "multiprocessing"), f"{path.name}: {name}"
+
+
+def test_shift_m_starts_midi_learn_for_the_focused_slider() -> None:
+    app = panel()
+    calls: list[tuple[str, dict]] = []
+    app.send = lambda method, on_result=None, **params: calls.append((method, params))
+
+    async def test(pilot) -> None:
+        await pilot.press("M")
+        await app.show_params([entry("test.level"), entry("test.other")])
+        await pilot.pause()
+        bar(app, "test.other").focus()
+        await pilot.press("M")
+        assert calls == [("midi.learn", {"key": "test.other"})]
+        await until(pilot, lambda: "focus a slider first" in logged(app))
+
+    drive(test, app)
+
+
+def test_the_status_shows_what_midi_learn_does() -> None:
+    state = PanelState(connected=True)
+
+    def line(**midi) -> str:
+        state.status["midi"] = {"devices": ["Knobs"], "learning": None, "outcome": None, **midi}
+        return status_line(state).plain
+
+    assert "MIDI" not in line()
+    assert "MIDI learn a[0]: move a control" in line(learning={"key": "a[0]"})
+    assert "no MIDI input" in line(learning={"key": "a"}, devices=[])
+    learned = {"result": "learned", "mapping": {"cc": 7, "key": "a.b"}}
+    assert "MIDI CC 7 \u2192 a.b" in line(outcome=learned)
+    assert "MIDI note 36 \u2192 blackout" in line(outcome={**learned, "mapping": {"note": 36, "action": "blackout"}})
+    assert "MIDI learn a.b timed out" in line(outcome={"result": "timeout", "key": "a.b"})
+
+
+def test_learning_from_the_panel_reaches_the_show(start_show) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4)
+        bar(app, DOTTED).focus()
+        await pilot.press("M")
+        await until(pilot, lambda: f"MIDI learn {DOTTED}: move a control" in status_line(app.state).plain)
+        with ControlClient.connect(pid) as show:
+            assert show.call("midi.list")["learning"] == {"key": DOTTED}
+
+    drive(test, app)

@@ -113,6 +113,26 @@ def _display(state: PanelState) -> Text | None:
     return Text("display lost", style="bold yellow") if state.status.get("display") else None
 
 
+def _midi(state: PanelState) -> Text | None:
+    midi = state.status.get("midi")
+    if not midi:
+        return None
+    learning, outcome = midi.get("learning"), midi.get("outcome")
+    if learning:
+        text = f"MIDI learn {learning.get('key') or learning.get('action')}: move a control"
+        if not midi.get("devices"):
+            text += " (no MIDI input is open)"
+        return Text(text, style="bold yellow")
+    if not outcome:
+        return None
+    if outcome.get("result") == "timeout":
+        return Text(f"MIDI learn {outcome.get('key') or outcome.get('action')} timed out", style="yellow")
+    mapping = outcome.get("mapping") or {}
+    control = f"CC {mapping['cc']}" if "cc" in mapping else f"note {mapping.get('note')}"
+    target = mapping.get("key") or mapping.get("action")
+    return Text(f"MIDI {control} \u2192 {target}", style="green")
+
+
 def _error(state: PanelState) -> Text | None:
     if state.error is None:
         return None
@@ -132,6 +152,7 @@ STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _audio,
     _reload,
     _display,
+    _midi,
     _error,
 ]
 
@@ -176,6 +197,7 @@ class ControlTUI(App):
         ("d", "list('devices')", "Devices"),
         ("m", "list('monitors')", "Monitors"),
         ("l", "list('modules')", "Modules"),
+        ("M", "midi_learn", "MIDI learn"),
         ("s", "save_preset", "Save preset"),
         *(
             Binding(f"{key},shift+{slot}", f"load_slot({slot})", f"Preset {slot}", show=False)
@@ -255,6 +277,14 @@ class ControlTUI(App):
     def action_reload(self) -> None:
         self.logs.add("INFO", "Reload requested")
         self.send("reload")
+
+    def action_midi_learn(self) -> None:
+        """Bind the next MIDI control moved to the focused slider."""
+        key = self.focused_key
+        if key is None:
+            self.logs.add("WARNING", "MIDI learn: focus a slider first")
+            return
+        self.send("midi.learn", key=key)
 
     def action_call(self, method: str) -> None:
         """Call a method of the show that needs no parameters."""
