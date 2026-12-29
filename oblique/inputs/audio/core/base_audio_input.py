@@ -25,6 +25,11 @@ class BaseAudioInput(BaseInput, ABC):
         """This input's audio by time."""
         return self.source.timeline
 
+    @property
+    def is_live(self) -> bool:
+        """True when audio arrives on its own clock, as from a sound card."""
+        return False
+
     def advance_to(self, t: float) -> None:
         """Offline: make audio up to *t* seconds readable. Live devices ignore it."""
         self.source.advance_to(t)

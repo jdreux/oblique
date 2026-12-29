@@ -57,6 +57,10 @@ class SourceAudioInput(BaseAudioInput):
             return timeline
         return ChannelView(timeline, columns)
 
+    @property
+    def is_live(self) -> bool:
+        return getattr(self._source, "live", False)
+
     def advance_to(self, t: float) -> None:
         self._source.advance_to(t)
         if not self._source.live:

@@ -2,16 +2,16 @@ from typing import Any, Dict
 
 import numpy as np
 
-from oblique.core.frame import FrameContext
 from oblique.core.paths import resolve_asset_path
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
-from oblique.processing.base_processing_operator import BaseProcessingOperator
+from oblique.processing.base_processing_operator import HopOperator
 
 
-class SpectralCentroid(BaseProcessingOperator[float]):
+class SpectralCentroid(HopOperator[float]):
     """
     Computes the spectral centroid (brightness) of the audio signal.
-    Returns a float in [0, 1] humanized for techno music.
+    Returns a float in [0, 1] humanized for techno music. ``centroid_hz`` holds the same
+    centroid in Hz. Each is taken over the last ``window`` samples, under a Hann window.
     """
 
     metadata: Dict[str, Any] = {
@@ -26,23 +26,24 @@ class SpectralCentroid(BaseProcessingOperator[float]):
         # Techno music typically has meaningful brightness content up to ~8kHz
         # We'll use this as our "bright" reference instead of Nyquist
         self.bright_freq_threshold = 8000.0  # Hz
-        self.sample_rate = 44100.0
+        self.sample_rate = float(audio_input.timeline.samplerate)
+        self.reset()
 
-    def compute(self, frame: FrameContext) -> float:
-        data = self.audio_input.peek()
-        if data is None or not isinstance(data, np.ndarray) or data.size == 0:
-            return 0.0
+    def reset(self) -> None:
+        self.centroid_hz = 0.0
+        self._humanized = 0.0
 
-        if data.ndim == 2:
-            mono = data.mean(axis=1)
-        else:
-            mono = data
+    def value(self) -> float:
+        return self._humanized
 
-        spectrum = np.abs(np.fft.rfft(mono))
+    def step(self, window: np.ndarray, hop_time: float) -> None:
+        mono = window.mean(axis=1)
+        spectrum = np.abs(np.fft.rfft(mono * np.hanning(len(mono))))
         freqs = np.fft.rfftfreq(len(mono), d=1.0 / self.sample_rate)
 
         # Calculate raw centroid
-        centroid = np.sum(freqs * spectrum) / np.sum(spectrum) if np.sum(spectrum) > 0 else 0.0
+        total = np.sum(spectrum)
+        centroid = self.centroid_hz = float(np.sum(freqs * spectrum) / total) if total > 0 else 0.0
 
         # Humanize the centroid for techno music:
         # 1. Normalize by our "bright" threshold instead of Nyquist
@@ -71,7 +72,7 @@ class SpectralCentroid(BaseProcessingOperator[float]):
         # Ensure we stay in [0, 1] range
         humanized = np.clip(humanized, 0.0, 1.0)
 
-        return float(humanized)
+        self._humanized = float(humanized)
 
 
 if __name__ == "__main__":  # pragma: no cover

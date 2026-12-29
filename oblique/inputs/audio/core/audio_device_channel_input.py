@@ -57,6 +57,10 @@ class AudioDeviceChannelInput(BaseAudioInput):
     def next_chunk(self) -> np.ndarray:
         return self.from_device.next_chunk(channels=self.channels)
 
+    @property
+    def is_live(self) -> bool:
+        return self.from_device.is_live
+
     def played(self, chunk: np.ndarray) -> None:
         self.from_device.played(chunk)
 

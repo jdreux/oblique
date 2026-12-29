@@ -59,6 +59,7 @@ class HeadlessRenderer:
         self.width = width
         self.height = height
         self._clock = FrameClock(fps=60, mode="offline")
+        self._primed_time: float | None = None  # where prime_audio left the audio
 
         self.ctx: moderngl.Context = create_headless_context()
         set_ctx(self.ctx)
@@ -91,6 +92,7 @@ class HeadlessRenderer:
             chunk = audio.read()
             if chunk.shape[0] == 0:
                 break
+        self._primed_time = audio.timeline.head_time
 
     # ------------------------------------------------------------------
     # Core rendering
@@ -99,7 +101,9 @@ class HeadlessRenderer:
     @contextmanager
     def open_frame(self, t: float) -> Iterator[None]:
         """Hold the next frame of this renderer open, for tools that tick and render the patch themselves."""
-        begin_frame(self._clock.advance(t, audio_time=t))
+        # Primed audio stays where it is, so every frame analyses the audio at that point.
+        audio_time = t if self._primed_time is None else self._primed_time
+        begin_frame(self._clock.advance(t, audio_time=audio_time))
         try:
             yield
         finally:

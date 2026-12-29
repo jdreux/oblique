@@ -175,3 +175,20 @@ def test_audio_playback_moves_the_head_after_writing(monkeypatch):
     engine.running = True
     engine._audio_stream_playback(TimedInput())
     assert events == ["write", "played"]
+
+
+def test_render_patch_analyses_up_to_what_has_been_played(monkeypatch):
+    engine = _create_engine()
+    engine.ctx = types.SimpleNamespace(screen=types.SimpleNamespace(size=(4, 4)))
+    from oblique.core import frame
+
+    seen = []
+    module = types.SimpleNamespace(render_texture=lambda ctx, w, h, t: seen.append(frame.current_frame().audio_time))
+    monkeypatch.setattr(engine, "_display_frame", lambda tex, t: None)
+    engine.patch.tick_callback = lambda t: module
+
+    engine._render_patch(0.5, engine.patch)
+    engine.audio_output = types.SimpleNamespace(timeline=types.SimpleNamespace(head_time=0.25))
+    engine._render_patch(0.6, engine.patch)
+
+    assert seen == [0.5, 0.25]

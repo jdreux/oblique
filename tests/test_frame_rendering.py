@@ -14,7 +14,10 @@ import pytest
 from oblique import BaseAVModule, BaseAVParams, ObliquePatch
 from oblique.core import frame, renderer
 from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.inputs.audio.core import AudioFileInput
+from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.modules.core import base_av_module
+from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
 from oblique.testing.golden import load_reference
 
 SIZE = 8
@@ -176,3 +179,21 @@ def test_render_frame_describes_the_frame(rig) -> None:
         (0, 1.0, 1 / 60, 1.0, "offline"),
         (1, 1.5, 0.5, 1.5, "offline"),
     ]
+
+
+def test_primed_audio_is_what_every_frame_analyses(gpu) -> None:
+    """Until renders step audio with time, frames hear the audio where priming left it."""
+    seen: list[float] = []
+
+    def tick(t: float):
+        seen.append(frame.current_frame().audio_time)
+        return solid
+
+    solid = VisualNoiseModule(VisualNoiseParams(width=16, height=16))
+    audio = AudioFileInput(str(ensure_test_audio("click120")))
+    with HeadlessRenderer(ObliquePatch(audio_output=audio, tick_callback=tick), 16, 16) as renderer:
+        renderer.prime_audio(t=1.0)
+        renderer.render_frame(0.0)
+        renderer.render_frame(0.5)
+
+    assert seen == [43 * 1024 / 44100] * 2

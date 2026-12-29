@@ -195,7 +195,7 @@ def _fake_audio_input(monkeypatch: pytest.MonkeyPatch) -> None:
     inputs_pkg.__path__ = []
     monkeypatch.setitem(sys.modules, "oblique.inputs", inputs_pkg)
     audio_pkg = types.ModuleType("oblique.inputs.audio")
-    audio_pkg.__path__ = []
+    audio_pkg.__path__ = [str(_ROOT / "oblique/inputs/audio")]  # the timeline is plain NumPy
     monkeypatch.setitem(sys.modules, "oblique.inputs.audio", audio_pkg)
     audio_core_pkg = types.ModuleType("oblique.inputs.audio.core")
     audio_core_pkg.__path__ = []

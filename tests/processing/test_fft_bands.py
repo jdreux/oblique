@@ -1,38 +1,27 @@
 import numpy as np
+from fakes import FakeInput
 
 from oblique.processing import fft_bands as mod
 
 
-class DummyAudio:
-    def __init__(self, chunks, sample_rate: int = 48000) -> None:
-        self.chunks = list(chunks)
-        self.sample_rate = sample_rate
-
-    def peek(self, n_buffers: int = 1, channels=None):  # pragma: no cover - interface placeholder
-        return self.chunks.pop(0) if self.chunks else None
-
-
 def test_fft_bands_basic() -> None:
 
-    chunks = [
-        np.array([], dtype=np.float32),
-        np.ones((4, 2), dtype=np.float32),
-        np.ones(10, dtype=np.float32),
-        np.ones(8, dtype=np.float32) * 2,
-    ]
-    audio = DummyAudio(chunks)
+    audio = FakeInput(sample_rate=48000, channels=2)
     fft = mod.FFTBands(audio, n_fft=8, num_bands=4, smoothing_factor=0.5)
+    fft.hop = 4
 
-    assert fft.process() == [0.0] * 4  # empty chunk
+    assert fft.process() == [0.0] * 4  # no audio
+    audio.write(np.ones((4, 2)))
     assert fft.process() == [0.0] * 4  # still filling buffer
+    audio.write(np.ones(10))
     res = fft.process()
-    assert len(res) == 4 and all(0.0 <= v <= 1.0 for v in res)
+    assert len(res) == 4 and all(0.0 <= v <= 1.0 for v in res) and any(res)
+    audio.write(np.ones(8) * 2)
     res2 = fft.process()
-    assert len(res2) == 4 and all(0.0 <= v <= 1.0 for v in res2)
+    assert len(res2) == 4 and all(0.0 <= v <= 1.0 for v in res2) and res2 != res
 
 
 def test_fft_bands_missing_audio() -> None:
 
-    audio = DummyAudio([None])
-    fft = mod.FFTBands(audio, n_fft=8, num_bands=2)
+    fft = mod.FFTBands(FakeInput(sample_rate=48000), n_fft=8, num_bands=2)
     assert fft.process() == [0.0, 0.0]

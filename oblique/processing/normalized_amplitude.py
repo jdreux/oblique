@@ -2,11 +2,10 @@ from enum import Enum, auto
 
 import numpy as np
 
-from oblique.core.frame import FrameContext
 from oblique.core.paths import resolve_asset_path
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
-from .base_processing_operator import BaseProcessingOperator
+from .base_processing_operator import HopOperator
 
 
 class CurveType(Enum):
@@ -16,10 +15,9 @@ class CurveType(Enum):
     SIGMOID = auto()
 
 
-class NormalizedAmplitudeOperator(BaseProcessingOperator[float]):
+class NormalizedAmplitudeOperator(HopOperator[float]):
     """
-    Computes the normalized amplitude (RMS) of an audio chunk.
-    Expects input as a numpy ndarray of shape (chunk_size, channels).
+    Computes the normalized amplitude (RMS) of the last ``window`` samples.
     Returns a float in [0, 1].
     """
 
@@ -39,19 +37,21 @@ class NormalizedAmplitudeOperator(BaseProcessingOperator[float]):
         self.audio_input = audio_input
         self.curve = curve
 
-    def compute(self, frame: FrameContext) -> float:
+    def reset(self) -> None:
+        self.amplitude = 0.0
+
+    def value(self) -> float:
+        return self.amplitude
+
+    def step(self, window: np.ndarray, hop_time: float) -> None:
+        self.amplitude = self._level(window)
+
+    def _level(self, data: np.ndarray) -> float:
         """
-        Compute the normalized RMS amplitude of the input audio chunk, mapped to [0, 1] using dBFS.
+        Compute the normalized RMS amplitude of the samples, mapped to [0, 1] using dBFS.
         Optionally applies a non-linear curve for perceptual scaling.
         :return: float, normalized amplitude in [0, 1]
         """
-        data = self.audio_input.peek()
-        if data is None:
-            return 0.0
-        if not isinstance(data, np.ndarray):
-            raise ValueError("Input data must be a numpy ndarray.")
-        if data.size == 0:
-            return 0.0
         # Flatten to mono if multi-channel
         if data.ndim == 2:
             mono = data.mean(axis=1)

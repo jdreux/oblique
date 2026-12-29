@@ -38,7 +38,7 @@ from oblique.processing.fft_bands import FFTBands
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     audio = AudioFileInput(str(ensure_test_audio("groove")))  # or the path of your own file
-    fft = FFTBands(audio, n_fft=1024)  # one audio chunk fills it, so single frames react too
+    fft = FFTBands(audio, n_fft=1024)
     circle = CircleEcho(CircleEchoParams(width=width, height=height), fft)
 
     # Chain API: pipe through effects fluently

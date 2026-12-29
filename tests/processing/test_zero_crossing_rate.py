@@ -1,33 +1,28 @@
 import numpy as np
+from fakes import FakeInput, whole
 
 from oblique.processing.zero_crossing_rate import ZeroCrossingRate
 
 
-class DummyAudio:
-    def __init__(self, data: np.ndarray) -> None:
-        self._data = data
-
-    def peek(self) -> np.ndarray:
-        return self._data
+def crossing_rate(data):
+    op = ZeroCrossingRate(FakeInput(data))
+    return whole(op, len(data)) if data is not None and len(data) else op
 
 
 def test_zero_crossing_rate_basic() -> None:
-    audio = DummyAudio(np.array([1.0, -1.0, 1.0, -1.0]))
-    zcr = ZeroCrossingRate(audio)
+    zcr = crossing_rate(np.array([1.0, -1.0, 1.0, -1.0]))
     assert np.isclose(zcr.process(), 0.75)
 
 
 def test_zero_crossing_rate_empty() -> None:
-    audio = DummyAudio(np.array([]))
-    zcr = ZeroCrossingRate(audio)
+    zcr = crossing_rate(np.array([]))
     assert zcr.process() == 0.0
 
 
 def test_zero_crossing_rate_none_and_stereo() -> None:
-    audio_none = DummyAudio(None)
-    zcr = ZeroCrossingRate(audio_none)
+    zcr = crossing_rate(None)
     assert zcr.process() == 0.0
 
     stereo = np.array([[1.0, 1.0], [-1.0, -1.0], [1.0, 1.0], [-1.0, -1.0]])
-    zcr = ZeroCrossingRate(DummyAudio(stereo))
+    zcr = crossing_rate(stereo)
     assert np.isclose(zcr.process(), 0.75)

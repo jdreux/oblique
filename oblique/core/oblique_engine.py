@@ -372,7 +372,10 @@ class ObliqueEngine:
         if self.ctx is None:
             raise RuntimeError("OpenGL context not initialized")
 
-        begin_frame(self._clock.advance(t, audio_time=t))
+        # Analyse up to what the audience has heard, when audio is playing.
+        audio = self.audio_output
+        audio_time = t if audio is None else audio.timeline.head_time
+        begin_frame(self._clock.advance(t, audio_time=audio_time))
         try:
             module = patch.tick(t)
 
