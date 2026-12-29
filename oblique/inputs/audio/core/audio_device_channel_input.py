@@ -51,6 +51,10 @@ class AudioDeviceChannelInput(BaseAudioInput):
         columns = self.from_device._columns(self.channels, timeline.channels)
         return ChannelView(timeline, columns)
 
+    @property
+    def is_started(self) -> bool:
+        return self.from_device.is_started
+
     def advance_to(self, t: float) -> None:
         self.from_device.advance_to(t)
 

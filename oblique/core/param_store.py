@@ -177,7 +177,7 @@ class ParamStore:
                 entry.shown = True
 
     @contextmanager
-    def rebuild(self) -> Iterator[None]:
+    def rebuild(self, keep: bool = True) -> Iterator[None]:
         """Build a patch inside this block, in place of the one built before::
 
             with store.rebuild():
@@ -185,24 +185,26 @@ class ParamStore:
 
         The store is active in the block. Names are given out afresh, values that were set are kept
         where the new patch has the same key, and sliders stay. If the block raises, everything is
-        as it was before.
+        as it was before. That also happens at the end of a block with *keep* false, for a patch that
+        is only tried.
         """
         entries, names = dict(self._entries), self._names
         self._before, self._names, self._building = entries, set(), True
         for key, entry in entries.items():
             if entry.module is not None:
                 del self._entries[key]
+        kept = False
         try:
             with use_store(self):
                 yield
             for module in self._built:  # again, as the patch may have changed params after building the module
                 self._describe(module)
-        except BaseException:
-            self._entries.clear()
-            self._entries.update(entries)
-            self._names = names
-            raise
+            kept = keep
         finally:
+            if not kept:
+                self._entries.clear()
+                self._entries.update(entries)
+                self._names = names
             self._before, self._built, self._building = {}, [], False
 
     # -- Values ---------------------------------------------------------------

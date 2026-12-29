@@ -139,31 +139,42 @@ def _run_engine(plan: LaunchPlan) -> None:
     from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
     from oblique.core.param_store import ParamStore, use_store
     from oblique.core.patch_loader import load_patch
+    from oblique.core.reload import Reloader
 
     configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
     info(plan.summary())
     size = startup_render_size(plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale)
     store = ParamStore()
     with store.rebuild():
-        patch = load_patch(plan.patch, *size).patch
+        loaded = load_patch(plan.patch, *size)
     store.apply(plan.values)
     engine = ObliqueEngine(
-        patch=patch,
+        patch=loaded.patch,
         width=plan.width,
         height=plan.height,
         target_fps=plan.fps,
-        hot_reload_shaders=plan.hot_reload_shaders,
         monitor=plan.monitor,
         vsync=plan.vsync,
         av_offset_ms=plan.av_offset_ms,
         pixel_density=plan.pixel_density,
         render_scale=plan.render_scale,
     )
+    reloader: Reloader | None = None
+
+    def before_frame() -> None:
+        nonlocal reloader
+        if reloader is None:  # the runner is there once the engine runs
+            reloader = Reloader(engine.runner, loaded, [], python=False)
+        reloader.poll()
+
     try:
         with use_store(store):
-            engine.run()
+            engine.run(before_frame if plan.hot_reload_shaders else None)
     except KeyboardInterrupt:
         info("Shutting down…")
+    finally:
+        if reloader is not None:
+            reloader.close()
 
 
 def _run_live(plan: LaunchPlan) -> None:

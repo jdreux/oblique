@@ -268,6 +268,34 @@ Expected: the picture is in the bone palette, and the panel lists `umbra` and `g
 `palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
 (`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.
 
+## E6 · Safe hot reload
+
+From the repository root, in the environment from F6, with sound on and an editor open next to the
+window:
+
+```bash
+cp projects/umbra/patch.py /tmp/umbra-before.py
+cp oblique/modules/effects/shaders/bloom-grade.frag /tmp/bloom-before.frag
+oblique live projects.umbra.patch
+```
+
+Move two sliders in the panel, then make 20 edits, saving after each: about ten in
+`projects/umbra/patch.py` (such as adding `trail=0.9` or `flow=2.0` to `UmbraParams(...)`) and ten in
+`oblique/modules/effects/shaders/bloom-grade.frag` (such as a factor on the final colour). Make one of
+the Python edits a syntax error and one of the shader edits a misspelt name, and fix each with the
+next edit.
+
+Expected: every edit shows within half a second. The music never stops, clicks or starts over. The
+sliders keep their values and the glowing trails go on through each reload; the flow under them may
+jump, as Umbra starts its own clock afresh. Each of the two errors appears once in the panel's log with
+its file and line, while the picture goes on. Note the times in `Reloaded in N ms` and the `dropped`
+count: a Python edit may hold up a few frames.
+
+```bash
+cp /tmp/umbra-before.py projects/umbra/patch.py
+cp /tmp/bloom-before.frag oblique/modules/effects/shaders/bloom-grade.frag
+```
+
 ## A9 · MCP server with a Mac's OpenGL
 
 The server draws on a worker thread with a standalone context, which has only been run on Linux.

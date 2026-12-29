@@ -1,5 +1,7 @@
 import time
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Deque, List, Optional
 
 import mido
@@ -95,6 +97,17 @@ class MidiInput(BaseInput):
         """Return queued MIDI messages without clearing them."""
         self._poll()
         return list(self._queue)
+
+    @contextmanager
+    def undisturbed(self) -> Iterator[None]:
+        """Inside, reads see what is queued now, and afterwards it is queued as before."""
+        waiting, port = self.peek(), self._port
+        self._port = None  # what arrives in the meantime stays there
+        try:
+            yield
+        finally:
+            self._port = port
+            self._queue = deque(waiting)
 
 
 def list_midi_input_ports() -> List[str]:

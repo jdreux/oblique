@@ -188,7 +188,7 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
     state = "on" if hot_reload else "off"
-    for name, what in (("shaders", "GLSL shaders"), ("python", "the patch module")):
+    for name, what in (("shaders", "GLSL shaders"), ("python", "the patch and the modules it imports")):
         parser.add_argument(
             f"--hot-reload-{name}",
             action=argparse.BooleanOptionalAction,

@@ -26,7 +26,7 @@ from typing import (
 
 import moderngl
 
-from oblique.core import profiler
+from oblique.core import building, profiler
 from oblique.core.frame import frame_serial
 from oblique.core.param_store import ParamEntry, active_store, module_name
 from oblique.core.params import STRUCTURAL_FIELDS
@@ -201,6 +201,8 @@ class BaseAVModule(ABC, Generic[P, U]):
         # Names this module's persistent targets in the pool. Unlike id(), it is never reused.
         self.uid: int = next(_uids)
         weakref.finalize(self, released_owners.append, self.uid)
+
+        building.note_module(self)
 
         # Sane defaults for development: a single main pass with the module's shader
         self.texture_pass: TexturePass = TexturePass(
@@ -472,6 +474,15 @@ class BaseAVModule(ABC, Generic[P, U]):
             del self._history[key]
             for parity in (0, 1):
                 target_pool().release_persistent(self.uid, f"{tag}:{parity}", old_width, old_height)
+
+    def take_over_from(self, old: "BaseAVModule") -> None:
+        """Go on where *old* stopped: read and draw into its ping-pong targets from the next frame on.
+
+        For a module just built in place of *old*, which must not render again.
+        """
+        target_pool().move_owner(old.uid, self.uid)
+        self._history, old._history = old._history, {}
+        self._frame_index, self._has_rendered = old._frame_index, old._has_rendered
 
     def value(self, field: str) -> Any:
         """The numeric param *field* for this frame, with what was set from outside the patch laid over it.

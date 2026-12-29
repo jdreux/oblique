@@ -13,7 +13,7 @@ import sysconfig
 import time
 import traceback
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
@@ -21,7 +21,7 @@ import moderngl
 
 from oblique.core import profiler, renderer
 from oblique.core.errors import ObliqueError, format_error
-from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame
+from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame, unframed_context
 from oblique.core.logger import debug, error
 from oblique.core.pacing import FrameIntervals
 from oblique.core.paths import package_root
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from oblique.core.param_store import ParamStore
     from oblique.core.playback import AudioPlayback
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+    from oblique.modules.core.base_av_module import BaseAVModule
 
 _PRESENT_SHADER = "shaders/present.frag"
 _MAX_LIVE_DT = 0.1  # seconds; a stall is not one long step for what moves with dt
@@ -202,13 +203,13 @@ class FrameRunner:
         self.source = source
         self.playback: AudioPlayback | None = None
         self.av_offset = 0.0
-        self._file_audio_time = float("-inf")  # never goes back
         self.store = store
         self.seed = seed
         self.mode: Mode = mode
         self.ctx = ctx
         self.size = size
         self._index = 0
+        self._last_frame = replace(unframed_context(), dt=1.0 / clock.fps, fps=clock.fps, seed=seed, mode=mode)
         # Filled by presented(). Whoever shows the frames may set the display's period.
         self.intervals = FrameIntervals(1.0 / clock.fps)
         # A window's own framebuffer, or the empty one of a context without a window.
@@ -229,6 +230,15 @@ class FrameRunner:
         self._patch = patch
         # Errors reported since the last good frame. A new patch reports its own, even the same one.
         self._reported: set[tuple[str, str | None, int | None]] = set()
+
+    @property
+    def source(self) -> BaseAudioInput | None:
+        return self._source
+
+    @source.setter
+    def source(self, source: BaseAudioInput | None) -> None:
+        self._source = source
+        self._file_audio_time = float("-inf")  # never goes back in one file
 
     @property
     def present(self) -> moderngl.Texture:
@@ -262,6 +272,7 @@ class FrameRunner:
             audio_delay=max(0.0, -self.av_offset) if self._hears_a_device() else 0.0,
         )
         self._index += 1
+        self._last_frame = frame
 
         # An error may have left any framebuffer bound.
         self._default_fbo.use()
@@ -274,8 +285,7 @@ class FrameRunner:
             try:
                 with self.profiler.frame():
                     began = time.perf_counter()
-                    with profiler.cpu("tick"):
-                        module = self.patch.tick(t)
+                    module = self._tick(self.patch, t)
                     ticked = time.perf_counter()
                     tick_ms = (ticked - began) * 1000.0
                     output = module.render_texture(self.ctx, *self.size, t)
@@ -298,6 +308,33 @@ class FrameRunner:
         stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped, self._audio_lag() * 1000.0)
         return StepResult(self.present, frame, failure, stats)
 
+    def try_out(self, patch: ObliquePatch) -> None:
+        """Draw two frames of *patch* at a quarter of the width and height and keep nothing of them.
+
+        They follow the last frame in number and time, and hear what it heard: the clock, the audio
+        and ``present`` are not touched. Raises :class:`~oblique.core.errors.ObliqueError` if either
+        fails. *patch* itself has then been through two frames, so do not show it.
+        """
+        last = self._last_frame
+        width, height = (max(1, side // 4) for side in self.size)
+        with self._pool.scratch():
+            try:
+                for i in (0, 1):
+                    frame = replace(last, index=self._index + i, t=last.t + i * last.dt)
+                    self.ctx.viewport = (0, 0, width, height)
+                    begin_frame(frame)
+                    try:
+                        self._tick(patch, frame.t).render_texture(self.ctx, width, height, frame.t)
+                    finally:
+                        end_frame()
+            except Exception as exc:
+                failure = _as_oblique_error(exc)
+                if failure is exc:
+                    raise
+                raise failure from exc
+            finally:
+                self._default_fbo.use()  # not one that is about to be released
+
     def presented(self) -> None:
         """Say that the last step's picture has just reached the screen."""
         self.intervals.presented(time.perf_counter())
@@ -305,6 +342,11 @@ class FrameRunner:
     def release(self) -> None:
         """Free the runner's target."""
         self._pool.release(self._present)
+
+    @staticmethod
+    def _tick(patch: ObliquePatch, t: float) -> BaseAVModule:
+        with profiler.cpu("tick"):
+            return patch.tick(t)
 
     def _hears_a_device(self) -> bool:
         return self.mode == "live" and self.source is not None and self.source.is_live

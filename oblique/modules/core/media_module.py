@@ -89,14 +89,9 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
         self.img_width, self.img_height = self.image.size
         self.texture = None
 
-    def _upload_texture(self, ctx: moderngl.Context):
+    def _upload_texture(self) -> None:
         if self.texture is None:
-            self.texture = ctx.texture(
-                (self.img_width, self.img_height),
-                4,
-                self.image.tobytes(),
-            )
-            target_pool().count_image(self.img_width * self.img_height * 4)
+            self.texture = target_pool().upload(self.uid, self.img_width, self.img_height, self.image.tobytes())
             self.texture.build_mipmaps()
             self.texture.repeat_x = False
             self.texture.repeat_y = False
@@ -160,5 +155,5 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
         t: float,
         filter=moderngl.NEAREST,
     ) -> moderngl.Texture:
-        self._upload_texture(ctx)
+        self._upload_texture()
         return super().render_texture(ctx, width, height, t)

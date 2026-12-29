@@ -102,14 +102,6 @@ class AudioDeviceInput(SourceAudioInput):
         return AudioDeviceChannelInput(from_device=self, channels=channels)
 
     @property
-    def is_started(self) -> bool:
-        """
-        Check if the audio input stream is started.
-        :return: True if the stream is started, False otherwise.
-        """
-        return self._running
-
-    @property
     def sample_rate(self) -> int:
         """
         Get the sample rate of the input source in Hz.

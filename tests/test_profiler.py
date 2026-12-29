@@ -147,6 +147,5 @@ def test_passes_that_share_a_name_keep_their_own_history(tmp_path) -> None:
         values.append(read_pixels(kept.texture)[0, 0, 0])
     assert values == [3 * 0.125, 3 * 0.25]
     renderer.cleanup_shader_cache()
-    renderer.cleanup_last_good_cache()
     renderer.cleanup_texture_cache()
     ctx.release()

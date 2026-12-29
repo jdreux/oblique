@@ -10,14 +10,13 @@ import argparse
 import os
 import resource
 import sys
-import threading
-from pathlib import Path
 
 from oblique.cli import add_render_size_arguments
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
 from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
-from oblique.core.patch_loader import load_patch, unload_patch
+from oblique.core.patch_loader import load_patch
+from oblique.core.reload import Reloader, ReloadEvent, default_roots
 from oblique.core.runner import StepResult
 from oblique.toolkit.registry import KeyValue
 
@@ -110,7 +109,6 @@ def main() -> None:  # noqa: C901
         size = startup_render_size(args.width, args.height, args.monitor, args.pixel_density, args.render_scale)
         with store.rebuild():
             loaded = load_patch(patch_ref, *size)
-        patch = loaded.patch
         store.apply(args.set)
     except Exception as exc:
         message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
@@ -129,15 +127,12 @@ def main() -> None:  # noqa: C901
     sys.stdout = _devnull
     sys.stderr = _devnull
 
-    module_file: Path = loaded.file
-
     # Create engine
     engine = ObliqueEngine(
-        patch=patch,
+        patch=loaded.patch,
         width=args.width,
         height=args.height,
         target_fps=args.fps,
-        hot_reload_shaders=args.hot_reload_shaders,
         monitor=args.monitor,
         pixel_density=args.pixel_density,
         render_scale=args.render_scale,
@@ -159,38 +154,25 @@ def main() -> None:  # noqa: C901
     # Send initial params snapshot
     bridge.send_params_snapshot()
 
-    # -- File watchers --------------------------------------------------------
-    python_watcher_stop = threading.Event()
-    reload_requested = threading.Event()
-    python_watcher_thread = None
-
-    if args.hot_reload_python and module_file.is_file():
-        info(f"Watching {module_file} for Python changes")
-
-        def watch_python_patch() -> None:
-            try:
-                last_mtime = module_file.stat().st_mtime
-            except FileNotFoundError:
-                last_mtime = 0.0
-            while not python_watcher_stop.wait(0.5):
-                try:
-                    current_mtime = module_file.stat().st_mtime
-                except FileNotFoundError:
-                    continue
-                if current_mtime <= last_mtime:
-                    continue
-                last_mtime = current_mtime
-                reload_requested.set()
-                info("Patch file change detected; reload queued")
-
-        python_watcher_thread = threading.Thread(target=watch_python_patch, daemon=True)
-        python_watcher_thread.start()
-
     # -- Work around each frame ------------------------------------------------
     tui_dead = False
+    reloader: Reloader | None = None
+
+    def on_reload(event: ReloadEvent) -> None:
+        if event.kind != "reload_started":
+            bridge.send_params_snapshot()
 
     def before_frame() -> None:
-        nonlocal tui_dead
+        nonlocal tui_dead, reloader
+        if reloader is None:  # the runner is there once the engine runs
+            reloader = Reloader(
+                engine.runner,
+                loaded,
+                default_roots(loaded),
+                python=args.hot_reload_python,
+                shaders=args.hot_reload_shaders,
+                on_event=on_reload,
+            )
         # Poll IPC from TUI — graceful degradation if TUI dies
         if not tui_dead and tui_process.poll() is not None:
             tui_dead = True
@@ -201,22 +183,10 @@ def main() -> None:  # noqa: C901
         if signal == "quit":
             engine.stop()
             return
-        if signal == "reload" or reload_requested.is_set():
-            reload_requested.clear()
-            reload_patch()
+        if signal == "reload":
+            reloader.request()
+        reloader.poll()
         midi_mapper.poll()
-
-    def reload_patch() -> None:
-        try:
-            unload_patch(patch_ref)
-            with store.rebuild():  # values set by hand stay
-                patch = load_patch(patch_ref, *engine.runner.size).patch
-            engine.runner.patch = patch
-            info("Patch reloaded successfully")
-        except Exception as e:
-            message = format_error(e) if isinstance(e, ObliqueError) else str(e)
-            error(f"Failed to reload patch: {message}")
-        bridge.send_params_snapshot()  # also after a failure, as controls() may have sent half of one
 
     def after_frame(result: StepResult) -> None:
         stats = engine.get_performance_stats()
@@ -235,9 +205,8 @@ def main() -> None:  # noqa: C901
     finally:
         set_log_sink(None)
         set_active_store(None)
-        python_watcher_stop.set()
-        if python_watcher_thread is not None:
-            python_watcher_thread.join(timeout=1.0)
+        if reloader is not None:
+            reloader.close()
         bridge.close()
         if tui_process.poll() is None:
             tui_process.terminate()

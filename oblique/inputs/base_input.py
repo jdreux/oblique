@@ -1,8 +1,17 @@
-from abc import ABC, abstractmethod
+from abc import ABCMeta, abstractmethod
 from typing import Any
 
+from oblique.core import building
 
-class BaseInput(ABC):
+
+class _InputType(ABCMeta):
+    """Lets a patch that is loaded again get its running inputs back; see :mod:`oblique.core.building`."""
+
+    def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+        return building.make_input(cls, super().__call__, args, kwargs)
+
+
+class BaseInput(metaclass=_InputType):
     """Universal interface for all input sources.
 
     Concrete input classes must provide start/stop lifecycle methods and expose
