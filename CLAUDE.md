@@ -114,6 +114,22 @@ oblique new patch my_patch --template audio
 oblique new module Halo --category generative
 ```
 
+Running shows, as tools only (no command; `oblique ctl` covers the shell). Each takes the `session`
+that live_sessions or live_start returns. The write tools need `oblique mcp --allow-live-control`:
+
+```bash
+# live_sessions: List the running shows.
+# live_get_params: List the values of a running show.
+# live_grab_frame: See the picture of a running show.
+# live_stats: Read the frame times and audio state of a running show.
+# live_set_param: Set a value of a running show. Needs --allow-live-control.
+# live_reload: Make a running show load its files again. Needs --allow-live-control.
+# live_scene_go: Change the scene of a running show. Needs --allow-live-control.
+# live_preset_load: Load a preset in a running show. Needs --allow-live-control.
+# live_start: Start a show in its own window and process. Needs --allow-live-control.
+# live_stop: Stop a show that live_start of this server started. Needs --allow-live-control.
+```
+
 Any command takes `--json`: one JSON object on standard output, the result or the error, with logs
 on standard error. `--debug` adds the traceback of a failure.
 
@@ -158,6 +174,7 @@ oblique tools --json
 # The tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
 oblique mcp
 oblique mcp --workdir .
+oblique mcp --allow-live-control   # the live_* tools may change running shows, and start and stop their own
 
 # Audio/MIDI devices and displays
 oblique list-devices

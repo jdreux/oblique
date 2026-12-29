@@ -3,7 +3,7 @@
 Every `oblique start` and `oblique live` opens a socket that local programs of the same user can
 connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
 
-From a shell, `oblique ctl` speaks it. From Python, `oblique.control.client.ControlClient` does:
+From a shell, `oblique ctl` speaks it; an MCP client has the [`live_*` tools](mcp.md#running-shows). From Python, `oblique.control.client.ControlClient` does:
 
 ```bash
 oblique ctl --list
