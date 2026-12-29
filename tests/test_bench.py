@@ -130,7 +130,7 @@ def test_suite_writes_one_file(require_gpu, tmp_path):
 
     assert completed.returncode == 0, completed.stderr
     patches = json.loads(output.read_text())["patches"]
-    assert len(patches) == 7 and "projects.umbra.patch" in patches
+    assert len(patches) == 8 and "projects.umbra.patch" in patches
     assert all(RESULT_KEYS <= run.keys() for run in patches.values())
 
 

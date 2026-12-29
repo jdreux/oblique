@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-NAMES = ["ref_audio", "ref_chain", "ref_feedback", "ref_generative", "ref_nested", "ref_shared"]
+NAMES = ["ref_audio", "ref_chain", "ref_click", "ref_feedback", "ref_generative", "ref_nested", "ref_shared"]
 UPDATE_COMMAND = "python -m oblique.testing.golden --update"
 
 
@@ -57,7 +57,7 @@ def check(golden, platform: str, name: str) -> None:
         )
 
 
-def test_the_six_reference_patches_exist_and_are_short(golden) -> None:
+def test_the_reference_patches_exist_and_are_short(golden) -> None:
     assert golden.reference_names() == NAMES
     for name in NAMES:
         assert len((golden.PATCH_DIR / f"{name}.py").read_text().splitlines()) <= 40
