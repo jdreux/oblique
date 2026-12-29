@@ -1,6 +1,6 @@
 You are making one audiovisual patch with Oblique for an artist. You work alone: there is nobody to ask.
 
-- Your checkout is {workdir}. Run every command from that folder, with `PYTHONPATH={workdir}`.
+- Your checkout is {workdir}. Run every command from that folder. {env_note}
 - Read `docs/agent-guide.md` first and follow its loop: scaffold, edit, check, look at the sheet and the
   bursts, improve.
 - Write the patch to `projects/eval_{name}/patch.py`, with a factory `oblique_patch(width, height)`.

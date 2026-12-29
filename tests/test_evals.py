@@ -125,7 +125,9 @@ def test_the_prompt_holds_the_brief_and_the_frame(tmp_path):
     prompt = run.build_prompt(brief, tmp_path, (run.BRIEFS / "_frame.md").read_text())
     assert brief.text.strip() in prompt and str(tmp_path) in prompt
     assert f"projects/eval_{brief.slug}/patch.py" in prompt and brief.audio in prompt
-    assert "{" not in prompt
+    assert "{" not in prompt and "PYTHONPATH" not in prompt
+    by_hand = run.build_prompt(brief, tmp_path, (run.BRIEFS / "_frame.md").read_text(), by_hand=True)
+    assert f"PYTHONPATH={tmp_path}" in by_hand
     assert BRIEFS[1].text.splitlines()[0] not in prompt
 
 

@@ -101,8 +101,14 @@ def fill(template: str, values: dict[str, str]) -> list[str]:
     return [pattern.sub(lambda match: values[match.group(0)[1:-1]], token) for token in shlex.split(template)]
 
 
-def build_prompt(brief: Brief, workdir: Path, frame: str) -> str:
+def build_prompt(brief: Brief, workdir: Path, frame: str, by_hand: bool = False) -> str:
+    """The frame and the brief. *by_hand*: the runner does not start the agent, so it sets up its own shell."""
+    if by_hand:
+        env_note = f"Begin every command with `PYTHONPATH={workdir} PATH={Path(sys.executable).parent}:$PATH`."
+    else:
+        env_note = "`oblique` is on your PATH and uses this checkout: run it plainly, as `oblique ...`."
     values = {
+        "{env_note}": env_note,
         "{workdir}": str(workdir),
         "{name}": brief.slug,
         "{audio}": brief.audio,
@@ -285,7 +291,7 @@ class Suite:
 
     # -- stages ----------------------------------------------------------
 
-    def prepare(self, brief: Brief) -> Path:
+    def prepare(self, brief: Brief, by_hand: bool = False) -> Path:
         """Make the worktree and the prompt. An existing one is left as it is."""
         folder, workdir = self.folder(brief), self.workdir(brief)
         folder.mkdir(parents=True, exist_ok=True)
@@ -302,7 +308,7 @@ class Suite:
             if kept.is_dir():  # the worktree was lost after the agent ran
                 shutil.copytree(kept, workdir / brief.patch_dir)
         frame = (BRIEFS / "_frame.md").read_text(encoding="utf-8")
-        (folder / "prompt.md").write_text(build_prompt(brief, workdir, frame), encoding="utf-8")
+        (folder / "prompt.md").write_text(build_prompt(brief, workdir, frame, by_hand), encoding="utf-8")
         (folder / "brief.md").write_text(brief.text, encoding="utf-8")
         return workdir
 
@@ -448,6 +454,9 @@ class Suite:
         if row["check"] and row["check"]["status"] == "fail":
             failed.append("check failed")
         row["failed"] = failed
+        minutes = folder / "minutes.txt"  # for an agent that was run by hand
+        agent = state.get("agent", {})
+        row["minutes"] = agent.get("minutes", minutes.read_text().strip() if minutes.exists() else "-")
         row["rating"] = rate(row["verdict"])[1] if row["verdict"] else None
         return row
 
@@ -491,7 +500,7 @@ class Suite:
             else:
                 result = "awaiting verdict" if row["packet"] else "not scored"
             sheet = f"[sheet](briefs/{name}/critique/sheet.png)" if row["packet"] else "-"
-            cells = [name, agent.get("status", "-"), str(agent.get("minutes", "-")), check_text, " ".join(hard) or "-"]
+            cells = [name, agent.get("status", "by hand"), str(row["minutes"]), check_text, " ".join(hard) or "-"]
             lines.append("| " + " | ".join([*cells, *scores, mean, result, sheet]) + " |")
             if verdict:
                 notes.append(f"- **{name}** ({state.get('verdicts', '?')} verdicts): {verdict['overall']}")
@@ -591,7 +600,7 @@ def run_brief(suite: Suite, brief: Brief, args: argparse.Namespace, tools: Toolc
             git("worktree", "remove", "--force", str(suite.workdir(brief)), cwd=suite.repo)
         shutil.rmtree(suite.folder(brief), ignore_errors=True)
     if args.stage in ("all", "prepare"):
-        workdir = suite.prepare(brief)
+        workdir = suite.prepare(brief, by_hand=args.stage == "prepare")
         if args.stage == "prepare":
             print(f"{brief.name}\n  workdir: {workdir}\n  prompt:  {suite.folder(brief) / 'prompt.md'}")
     if args.stage == "all":
