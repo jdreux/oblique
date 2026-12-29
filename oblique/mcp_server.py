@@ -1,0 +1,239 @@
+"""``oblique mcp``: the toolkit as a Model Context Protocol server on standard input and output.
+
+One MCP tool per entry of the table in :mod:`oblique.toolkit.registry`. A call checks its arguments,
+runs the tool's function and wraps the result; there is no other logic here. Standard output belongs
+to the protocol, and everything else goes to standard error.
+
+The ``mcp`` package is an optional extra, so it is only imported inside :func:`serve` and
+:func:`build_server`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import importlib
+import io
+import json
+import os
+import sys
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from oblique.core.errors import ObliqueError, as_oblique_error
+from oblique.core.logger import configure_logging
+from oblique.core.patch_loader import parse_patch_reference
+from oblique.toolkit import all_tools, session
+from oblique.toolkit.registry import ToolSpec, call
+from oblique.toolkit.results import image_paths, to_json
+
+if TYPE_CHECKING:
+    from mcp.server import MCPServer
+    from mcp.types import CallToolResult, ImageContent
+
+# Arguments by name that name a patch or a file, wherever a tool has them.
+_PATCH_ARGUMENTS = ("patch", "a", "b")
+_PATH_ARGUMENTS = ("out_dir", "output", "params", "dest", "compare")
+_AUDIO_ARGUMENT = "audio"
+
+MAX_EDGE = 1568  # longest side of an image that is sent
+MAX_PNG_BYTES = 1_000_000  # a larger PNG is sent as JPEG
+JPEG_QUALITY = 85
+_LINE = 300  # longest text line of a result
+
+_RESOURCES = {
+    "oblique://guide": ("guide", "docs/agent-guide.md", "text/markdown", "How to build a patch with these tools."),
+    "oblique://catalog": ("catalog", "docs/catalog/catalog.json", "application/json", "Every module and its values."),
+}
+
+
+def refuse_outside(arguments: dict[str, Any], root: Path) -> None:
+    """Raise if an argument names a file or folder that is not inside *root*, the working directory.
+
+    Module references such as ``package.module`` are names that Python looks up, not paths.
+    """
+    paths = [arguments[name] for name in _PATH_ARGUMENTS if arguments.get(name)]
+    for name in _PATCH_ARGUMENTS:
+        reference = arguments.get(name)
+        if not reference:
+            continue
+        if reference.startswith("git:"):
+            reference = reference[len("git:") :].partition(":")[2]
+        parsed = parse_patch_reference(reference)
+        if parsed.kind == "file":
+            paths.append(parsed.source)
+    audio = arguments.get(_AUDIO_ARGUMENT)
+    if audio and audio != "patch" and not audio.startswith(("test:", "device:")):
+        paths.append(audio)
+
+    root = root.resolve()
+    for path in paths:
+        # expanduser too, as some tools expand "~" and some do not.
+        for candidate in {Path(path), Path(os.path.expanduser(path))}:
+            if not candidate.resolve().is_relative_to(root):
+                raise ObliqueError(
+                    "USAGE_ERROR",
+                    f"'{path}' is outside the working directory '{root}'.",
+                    "Use a path inside it, or start 'oblique mcp --workdir' at a folder that holds it.",
+                )
+
+
+def read_arguments(spec: ToolSpec, arguments: dict[str, Any]) -> dict[str, Any]:
+    """*arguments* checked against the tool's schema, with numbers as the types the command line gives."""
+    from jsonschema import Draft202012Validator
+
+    errors = sorted(Draft202012Validator(spec.params_schema).iter_errors(arguments), key=lambda error: str(error.path))
+    if errors:
+        where = ".".join(str(part) for part in errors[0].path)
+        message = f"{spec.name}: {where + ': ' if where else ''}{errors[0].message}"
+        raise ObliqueError("USAGE_ERROR", message, "See the tool's input schema.")
+    read = dict(arguments)
+    for param in spec.params:
+        value = read.get(param.name)
+        if value is None:
+            continue
+        if param.hint in (int, float):
+            read[param.name] = param.hint(value)
+        elif param.hint == dict[str, float]:
+            read[param.name] = {key: float(number) for key, number in value.items()}
+    return read
+
+
+def encode_image(path: str) -> ImageContent:
+    """The image at *path* as a PNG of at most ``MAX_EDGE`` on its long side, or as a JPEG if that is large."""
+    from mcp.server.mcpserver import Image
+    from PIL import Image as Pictures
+
+    with Pictures.open(path) as opened:
+        picture = opened.convert("RGBA" if opened.has_transparency_data else "RGB")
+    picture.thumbnail((MAX_EDGE, MAX_EDGE), Pictures.Resampling.LANCZOS)  # only ever makes it smaller
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG")
+    kind = "png"
+    if buffer.tell() > MAX_PNG_BYTES:
+        buffer = io.BytesIO()
+        picture.convert("RGB").save(buffer, format="JPEG", quality=JPEG_QUALITY)
+        kind = "jpeg"
+    return Image(data=buffer.getvalue(), format=kind).to_image_content()
+
+
+def _one_line(text: str) -> str:
+    line = "; ".join(part.strip() for part in text.splitlines() if part.strip())
+    return line if len(line) <= _LINE else f"{line[: _LINE - 3]}..."
+
+
+def run_tool(spec: ToolSpec, arguments: dict[str, Any], root: Path) -> CallToolResult:
+    """Run one call. Every failure comes back as a result with ``is_error``, never as an exception."""
+    from mcp.types import CallToolResult, TextContent
+
+    try:
+        # Standard output carries the protocol; patches and tools may print.
+        with contextlib.redirect_stdout(sys.stderr):
+            importlib.invalidate_caches()  # so that files written since the last call are found
+            arguments = read_arguments(spec, arguments)
+            refuse_outside(arguments, root)
+            outcome = call(spec.func, arguments)
+            result = outcome.result
+            images = [encode_image(path) for path in image_paths(result)]
+            text = _one_line(result.summary())
+            if outcome.warnings:
+                text = _one_line(f"{text} (warnings: {'; '.join(f'{w.code}: {w.message}' for w in outcome.warnings)})")
+        return CallToolResult(
+            content=[TextContent(type="text", text=text), *images], structured_content=result.to_dict()
+        )
+    except (Exception, SystemExit) as exc:  # a patch may call sys.exit
+        if isinstance(exc, SystemExit):
+            exc = ObliqueError("PATCH_TICK_FAILED", f"The patch called sys.exit({exc.code!r}).", "Remove the call.")
+        err = as_oblique_error(exc)
+        if err.code == "INTERNAL":
+            traceback.print_exc(file=sys.stderr)
+        text = f"{err.code}: {err.message.rstrip('.')}. {err.hint}".rstrip()
+        return CallToolResult(
+            content=[TextContent(type="text", text=text)],
+            structured_content=json.loads(json.dumps(to_json(err.to_dict()), default=str)),
+            is_error=True,
+        )
+
+
+def _describe(spec: ToolSpec) -> str:
+    arguments = [f"- {param.name}: {param.doc}" for param in spec.params]
+    return "\n".join([spec.summary, *(["", "Arguments:", *arguments] if arguments else [])])
+
+
+def _read_document(root: Path, relative: str) -> str:
+    """A file of the working directory's docs, or else of the Oblique repository's."""
+    for folder in (root, Path(__file__).resolve().parents[1]):
+        path = folder / relative
+        if path.is_file() and (folder != root or path.resolve().is_relative_to(root)):
+            return path.read_text(encoding="utf-8")
+    from mcp.server.mcpserver.exceptions import ResourceError
+
+    raise ResourceError(f"{relative} does not exist in the working directory or the Oblique repository.")
+
+
+def build_server(root: Path, worker: ThreadPoolExecutor) -> MCPServer:
+    """The server. Tools run one at a time on *worker*, the thread that holds the toolkit session."""
+    from mcp.server import MCPServer
+    from mcp.types import CallToolResult, TextContent, Tool
+
+    specs = {spec.name: spec for spec in all_tools() if spec.mcp}
+
+    class ObliqueServer(MCPServer):
+        # The SDK derives schemas from signatures; these two methods serve the registry's instead.
+        async def list_tools(self) -> list[Tool]:
+            return [
+                Tool(name=spec.name, description=_describe(spec), input_schema=spec.params_schema)
+                for spec in specs.values()
+            ]
+
+        async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> CallToolResult:
+            spec = specs.get(name)
+            if spec is None:
+                text = f"USAGE_ERROR: Unknown tool '{name}'."
+                return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
+            return await asyncio.get_running_loop().run_in_executor(worker, run_tool, spec, arguments, root)
+
+    server = ObliqueServer("oblique", log_level="WARNING")
+    for uri, (name, relative, mime_type, description) in _RESOURCES.items():
+        read = _reader(root, relative)
+        server.resource(uri, name=name, mime_type=mime_type, description=description)(read)
+    return server
+
+
+def _reader(root: Path, relative: str) -> Any:
+    """A resource function. It takes no parameters, which would make the URI a template."""
+
+    def read() -> str:
+        return _read_document(root, relative)
+
+    return read
+
+
+def serve(workdir: str = ".", log_level: str = "WARNING") -> None:
+    """Serve MCP on standard input and output until the client closes it, with *workdir* as the root."""
+    try:
+        from mcp.server import MCPServer  # noqa: F401
+    except ImportError as exc:
+        raise ObliqueError(
+            "MISSING_DEPENDENCY",
+            f"'oblique mcp' needs the mcp package, version 2.4 or later: {exc}",
+            "Install it with: pip install 'oblique[mcp]' (from a source checkout: pip install -e '.[mcp]')",
+        ) from exc
+
+    root = Path(workdir).expanduser().resolve()
+    if not root.is_dir():
+        raise ObliqueError("USAGE_ERROR", f"The working directory '{workdir}' is not a folder.")
+    os.chdir(root)
+    sys.dont_write_bytecode = True  # an edit within the same second must not meet bytecode of the old text
+    with contextlib.redirect_stdout(sys.stderr):  # the log handler keeps the stream it is given
+        configure_logging(level=log_level, log_to_file=False)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="oblique-tools") as worker:
+        shared = session()  # entered and left on the worker: a GL context belongs to one thread
+        worker.submit(shared.__enter__).result()
+        try:
+            build_server(root, worker).run("stdio")
+        finally:
+            worker.submit(shared.__exit__, None, None, None).result()

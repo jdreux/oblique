@@ -1,6 +1,6 @@
 """The ``oblique`` command: parse the arguments, call a function, print its result.
 
-Every command but ``start`` and ``live`` comes from the table in :mod:`oblique.toolkit.registry`.
+Every command but ``start``, ``live`` and ``mcp`` comes from the table in :mod:`oblique.toolkit.registry`.
 Nothing here may import the graphics stack: a command loads what it needs when it runs.
 """
 
@@ -56,6 +56,13 @@ def run_command(command: Command, args: argparse.Namespace) -> int:
         outcome = call(command.func, command.arguments(args), debug=args.debug)
     print(json.dumps(outcome.envelope(), indent=2) if args.json else outcome.result.summary())
     return getattr(outcome.result, "exit_code", 0)  # not 0 for a check that failed
+
+
+def run_mcp(args: argparse.Namespace) -> None:
+    """Run ``mcp``. Standard output is the protocol's, so nothing is printed."""
+    from oblique import mcp_server
+
+    mcp_server.serve(args.workdir, log_level=args.log_level)
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -123,6 +130,13 @@ def build_parser() -> argparse.ArgumentParser:
     live_parser = add_parser("live", help="Launch a patch with TUI control surface, file watching, and hot reload")
     live_parser.add_argument("target", nargs="?", help="Patch module path or file (defaults to .oblique/repl_patch.py)")
     _add_window_arguments(live_parser, hot_reload=True)
+
+    mcp_parser = add_parser("mcp", help="Serve the tools to an MCP client on standard input and output")
+    mcp_parser.add_argument(
+        "--workdir", default=".", help="Folder of the session; no path outside it is accepted (default: .)"
+    )
+    mcp_parser.add_argument("--log-level", default="WARNING", help="Lowest level logged (default: WARNING)")
+    mcp_parser.set_defaults(func=run_mcp)
 
     for command in all_commands():
         command_parser = add_parser(command.name, help=command.summary, description=command.summary)
