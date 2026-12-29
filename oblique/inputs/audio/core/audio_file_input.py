@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import List, Optional
 
 import numpy as np
@@ -80,9 +81,9 @@ class AudioFileInput(SourceAudioInput):
     def device_name(self) -> str:
         """
         Get a human-readable name for the input device/source.
-        :return: Human-readable device name (file path).
+        :return: Human-readable device name.
         """
-        return self.file_path
+        return f"File: {Path(self.file_path).name}"
 
 
 if __name__ == "__main__":
