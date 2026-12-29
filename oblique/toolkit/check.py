@@ -184,9 +184,21 @@ def _colour_findings(feeds: list) -> list[Finding]:
     """Whether the picture is finished once: see docs/colour.md."""
     from oblique.core.registry import output_of
 
+    inputs: dict[int, list] = {}
+    for parent, module in feeds:
+        if parent is not None:
+            inputs.setdefault(id(parent), []).append(module)
+
+    def light(module) -> str | None:
+        """What *module* draws; for one that passes light through, what its inputs draw."""
+        if not module.passes_light:
+            return output_of(type(module))
+        seen = {light(source) for source in inputs.get(id(module), [])}
+        return "display" if "display" in seen else "linear" if "linear" in seen else None
+
     findings: dict[str, Finding] = {}
     roots = [module for parent, module in feeds if parent is None]
-    if roots and output_of(type(roots[-1])) == "linear":
+    if roots and light(roots[-1]) == "linear":
         name = type(roots[-1]).__name__
         findings[name] = Finding(
             "NOT_FINISHED",
@@ -195,7 +207,7 @@ def _colour_findings(feeds: list) -> list[Finding]:
             "Return module.finish(), or end the chain with GradeModule.",
         )
     for parent, module in feeds:
-        if parent is None or not parent.expects_linear or output_of(type(module)) != "display":
+        if parent is None or not parent.expects_linear or light(module) != "display":
             continue
         source, target = type(module).__name__, type(parent).__name__
         findings[f"{source}>{target}"] = Finding(

@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 import moderngl
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamTexture, Uniforms
 
@@ -13,21 +14,11 @@ class BarrelDistortionParams(BaseAVParams):
             "description": "Input texture to apply radial distortion to.",
         }
     )
-    strength: ParamFloat = field(
-        default=0.1,
-        metadata={
-            "min": -1.0,
-            "max": 1.0,
-            "description": "Distortion strength (positive=barrel, negative=pincushion).",
-        },
+    strength: ParamFloat = param(
+        0.1, min=-1.0, max=1.0, doc="Distortion strength (positive=barrel, negative=pincushion)."
     )
-    center: tuple[ParamFloat, ParamFloat] = field(
-        default=(0.5, 0.5),
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Normalized UV center point of distortion.",
-        },
+    center: tuple[ParamFloat, ParamFloat] = param(
+        (0.5, 0.5), min=0.0, max=1.0, doc="Normalized UV center point of distortion."
     )
 
 
@@ -42,6 +33,8 @@ class BarrelDistortionUniforms(Uniforms, total=True):
     description="Applies barrel or pincushion distortion to texture UV coordinates.",
     tags=["distortion", "transform", "geometric"],
     cost_hint="low",
+    output="linear",
+    example="source.to(BarrelDistortionModule, strength=0.2)",
 )
 class BarrelDistortionModule(BaseAVModule[BarrelDistortionParams, BarrelDistortionUniforms]):
     """
@@ -60,6 +53,7 @@ class BarrelDistortionModule(BaseAVModule[BarrelDistortionParams, BarrelDistorti
         },
     }
     frag_shader_path: str = "modules/effects/shaders/barrel-distortion.frag"
+    passes_light = True
 
     def __init__(self, params: BarrelDistortionParams):
         """
@@ -88,27 +82,3 @@ class BarrelDistortionModule(BaseAVModule[BarrelDistortionParams, BarrelDistorti
         }
 
         return uniforms
-
-
-if __name__ == "__main__":
-    # Test the barrel distortion module
-    from oblique.modules.utility.debug import DebugModule, DebugParams
-
-    # Create a debug module as parent
-    debug_params = DebugParams(width=800, height=600)
-    debug_module = DebugModule(debug_params)
-
-    # Create barrel distortion module
-    barrel_params = BarrelDistortionParams(
-        width=800,
-        height=600,
-        input_texture=debug_module,
-        strength=0.2,  # Barrel distortion
-        center=(0.5, 0.5),
-    )
-
-    barrel_module = BarrelDistortionModule(barrel_params)
-
-    print("Barrel Distortion Module created successfully!")
-    print(f"Parameters: {barrel_params}")
-    print(f"Metadata: {barrel_module.metadata}")

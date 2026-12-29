@@ -195,6 +195,10 @@ class BaseAVModule(ABC, Generic[P, U]):
     previous_uniform_name: str = "u_previous_frame"
     texture_format: str = DEFAULT_FORMAT
     expects_linear: bool = False  # its input must be linear light, not a finished picture
+    # It only moves, filters or combines its inputs, without clamp or gamma, so its picture is
+    # whatever theirs is: oblique check looks at them instead of at its output tag.
+    passes_light: bool = False
+    optional_uniforms: frozenset[str] = frozenset()  # offered to the shader, which may ignore them
 
     def __init__(self, params: P):
         """
@@ -448,8 +452,7 @@ class BaseAVModule(ABC, Generic[P, U]):
             uniforms[key] = tex
 
         fmt = pass_obj.format or self.texture_format
-        if pass_obj is not self.texture_pass:  # it is offered all the module's uniforms, so those are not extra
-            uniforms = PassUniforms(uniforms, set(pass_obj.uniforms or {}))
+        uniforms = self._report_only_own(pass_obj, uniforms)
 
         # A ping-pong pass draws into one of two persistent targets and reads the other (zeros at first).
         slot = None
@@ -488,6 +491,14 @@ class BaseAVModule(ABC, Generic[P, U]):
             self._evict_ping_pong_history(name, pass_width, pass_height)
 
         return tex
+
+    def _report_only_own(self, pass_obj: TexturePass, uniforms: dict[str, Any]) -> dict[str, Any]:
+        """*uniforms*, marked with those a shader may ignore without a warning."""
+        if pass_obj is not self.texture_pass:  # it is offered all the module's uniforms, so those are not extra
+            return PassUniforms(uniforms, set(pass_obj.uniforms or {}))
+        if self.optional_uniforms:
+            return PassUniforms(uniforms, set(uniforms) - self.optional_uniforms)
+        return uniforms
 
     def _evict_ping_pong_history(self, name: str, width: int, height: int) -> None:
         """Give up the history of a pass at sizes it is no longer rendered at.

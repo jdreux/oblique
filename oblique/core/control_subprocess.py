@@ -1,13 +1,8 @@
-"""Spawn the Textual TUI in a subprocess and return an IPC bridge.
+"""Start the panel of ``oblique live`` in a process of its own.
 
-Uses ``subprocess.Popen`` with a dedicated entry point to avoid
-re-importing ``__main__`` (the ``spawn`` problem on Python 3.13) and
-to avoid ``fork`` with loaded ObjC libs on macOS.
-
-IPC uses a Unix domain socket wrapped in
-``multiprocessing.connection.Connection`` for pickle-framed messaging.
-The child connects to a named socket (no ``pass_fds``, so ``Popen``
-can use ``posix_spawn`` instead of ``fork+exec``).
+Uses ``subprocess.Popen`` with a dedicated entry point, to avoid re-importing ``__main__`` (the
+``spawn`` problem on Python 3.13) and ``fork`` with loaded ObjC libs on macOS. The panel reaches the
+show over its control socket, like any other client.
 
 Crash log: ~/.oblique_tui_crash.log
 """
@@ -15,14 +10,8 @@ Crash log: ~/.oblique_tui_crash.log
 from __future__ import annotations
 
 import os
-import socket
 import subprocess
 import sys
-import tempfile
-from multiprocessing.connection import Connection
-
-from oblique.core.control_ipc import ControlBridge
-from oblique.core.param_store import ParamStore
 
 CRASH_LOG = os.path.expanduser("~/.oblique_tui_crash.log")
 
@@ -65,49 +54,14 @@ def _resolve_tty_path() -> str:
     return "/dev/tty"
 
 
-def spawn_control_tui(store: ParamStore) -> tuple[ControlBridge, subprocess.Popen]:
-    """Spawn the TUI subprocess and return (bridge, process).
+def spawn_panel(show_pid: int) -> subprocess.Popen:
+    """Start the panel on this terminal for the show of process *show_pid*, which starts it.
 
-    Uses ``subprocess.Popen`` with a dedicated entry point module
-    (``oblique.core.control_tui_main``), avoiding both the ``spawn`` re-import
-    problem and the ``fork`` ObjC crash on macOS.
-
-    IPC uses a Unix domain socket.  The parent binds and listens; the
-    child connects by path.  No ``pass_fds`` means ``Popen`` can use
-    ``posix_spawn`` on macOS — no ``fork``, no ObjC issues.
+    It waits for the show's socket, and leaves when that process is gone.
     """
-    tty_path = _resolve_tty_path()
-
-    # Create a Unix domain socket for IPC
-    sock_path = tempfile.mktemp(prefix="oblique_ipc_", suffix=".sock")
-    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(sock_path)
-    server.listen(1)
-
-    process = subprocess.Popen(
-        [sys.executable, "-m", "oblique.core.control_tui_main", tty_path, sock_path],
+    return subprocess.Popen(
+        [sys.executable, "-m", "oblique.core.control_tui_main", _resolve_tty_path(), str(show_pid)],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-
-    # Wait for child to connect (with timeout so we don't hang if it dies)
-    server.settimeout(10.0)
-    try:
-        conn_sock, _ = server.accept()
-    except socket.timeout:
-        server.close()
-        os.unlink(sock_path)
-        process.kill()
-        raise RuntimeError("TUI subprocess failed to connect (see ~/.oblique_tui_crash.log)")
-    finally:
-        server.close()
-        try:
-            os.unlink(sock_path)
-        except FileNotFoundError:
-            pass
-
-    # Wrap in Connection for pickle framing
-    parent_conn = Connection(conn_sock.detach())
-    bridge = ControlBridge(parent_conn, store)
-    return bridge, process

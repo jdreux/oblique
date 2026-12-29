@@ -30,6 +30,7 @@ class PauricSquaresUniforms(Uniforms, total=True):
     description="Repeats its input in a grid of small squares.",
     tags=["geometric", "minimal", "dense"],
     cost_hint="low",
+    output="linear",
     example=("tiled = source.to(PauricSquaresModule, tile_size=8)"),
 )
 class PauricSquaresModule(BaseAVModule[PauricSquaresParams, PauricSquaresUniforms]):
@@ -43,6 +44,7 @@ class PauricSquaresModule(BaseAVModule[PauricSquaresParams, PauricSquaresUniform
         "parameters": PauricSquaresParams.__annotations__,
     }
     frag_shader_path = "modules/audio_reactive/shaders/pauric-squares.frag"
+    passes_light = True
 
     def __init__(self, params: PauricSquaresParams):
         super().__init__(params)

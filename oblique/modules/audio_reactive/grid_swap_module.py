@@ -38,6 +38,7 @@ class GridSwapModuleUniforms(Uniforms, total=True):
     description="Cuts its input into a grid and swaps cells around on a timer.",
     tags=["geometric", "glitch", "rhythmic"],
     cost_hint="low",
+    output="linear",
     example=("swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)"),
 )
 class GridSwapModule(BaseAVModule[GridSwapModuleParams, GridSwapModuleUniforms]):
@@ -52,6 +53,7 @@ class GridSwapModule(BaseAVModule[GridSwapModuleParams, GridSwapModuleUniforms])
         "parameters": GridSwapModuleParams.__annotations__,
     }
     frag_shader_path: str = "modules/audio_reactive/shaders/grid-swap-module.frag"
+    passes_light = True
 
     def __init__(self, params: GridSwapModuleParams):
         """

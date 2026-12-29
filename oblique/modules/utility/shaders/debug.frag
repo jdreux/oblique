@@ -42,7 +42,11 @@ void main() {
     float pulse = 0.15 + 0.05 * sin(t * 2.0 + grid.x + grid.y);
 
     // Draw a filled square in each cell if inside pulse x pulse region
-    float square = step(pulse, cell_uv.x) * step(pulse, cell_uv.y);
+    // Edges are a pixel soft, so that the pattern looks the same at any size
+    vec2 px = u_resolution / 5.0;
+    vec2 cover = clamp((cell_uv - pulse) * px + 0.5, 0.0, 1.0) * clamp((1.0 - cell_uv) * px + 0.5, 0.0, 1.0);
+    cover = max(cover, clamp(0.5 - cell_uv * px, 0.0, 1.0)); // the end of the square before
+    float square = cover.x * cover.y;
 
     // Color gradient based on animated UV coordinates (simple rainbow)
     vec3 gradient_color = vec3(animated_uv.x, animated_uv.y, 1.0 - animated_uv.x);

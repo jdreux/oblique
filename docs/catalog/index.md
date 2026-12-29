@@ -8,9 +8,9 @@ Written by `oblique catalog`; do not edit. Modules with a texture input are show
 
 Applies barrel or pincushion distortion to texture UV coordinates.
 
-- effects; cost low, 4.0 ms per frame
+- effects; cost low, 16.2 ms per frame
 - Tags: distortion, transform, geometric
-- Inputs: input_texture; output display
+- Inputs: input_texture; output linear
 - Shown with: strength=0.5
 
 | Value | Default | Range | Meaning |
@@ -18,13 +18,17 @@ Applies barrel or pincushion distortion to texture UV coordinates.
 | strength | 0.1 | -1 to 1 | Distortion strength (positive=barrel, negative=pincushion). |
 | center | [0.5, 0.5] | 0 to 1 | Normalized UV center point of distortion. |
 
+```python
+source.to(BarrelDistortionModule, strength=0.2)
+```
+
 ## BloomGradeModule
 
 ![BloomGradeModule](BloomGradeModule.png)
 
 Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.
 
-- effects; cost low, 20.3 ms per frame
+- effects; cost high, 20.3 ms per frame
 - Tags: bloom, color-grade, clean
 - Inputs: input_texture; output display
 
@@ -34,6 +38,10 @@ Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and gra
 | bloom | 0.6 | 0 to 2 | Strength of the glow. |
 | fringe | 0.35 | 0 to 2 | Colour fringing towards the edges. |
 | grain | 0.5 | 0 to 2 | Film grain. Also hides banding on projectors. |
+
+```python
+source.to(BloomGradeModule, bloom=0.8, exposure=1.1)  # new patches: source.finish()
+```
 
 ## BloomModule
 
@@ -82,16 +90,21 @@ rings = BlueBackNGrayModule(
 
 ![BlurModule](BlurModule.png)
 
-Applies Gaussian blur to upstream textures with configurable kernel size.
+Gaussian blur, the same at any size. Light above 1 is kept.
 
-- effects; cost medium, 9.0 ms per frame
+- effects; cost medium, 64.1 ms per frame
 - Tags: blur, muted, organic
-- Inputs: input_texture; output display
+- Inputs: input_texture; output linear
+- Shown with: blur_amount=20.0
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| blur_amount | 10.0 | 0 to 128 | Blur radius in pixels (module-level control). |
-| kernel_size | 5 | 1 to 64 | Gaussian kernel radius/size used by the blur shader. |
+| blur_amount | 2.5 | 0 to 128 px | How far the blur reaches, in pixels of a 900 px high frame. |
+| kernel_size | 0 | 0 to 64 | Samples across the blur. 0 takes as many as it needs; a few show stepped copies. |
+
+```python
+source.to(BlurModule, blur_amount=12.0)
+```
 
 ## BrokenCirclesModule
 
@@ -117,11 +130,11 @@ rings = BrokenCirclesModule(
 
 ![CalabiYau](CalabiYau.png)
 
-Raymarched Calabi-Yau manifold cross-section with audio-reactive folds.
+Turning wireframe of a lobed Calabi-Yau-like surface; amplitude, bass and centroid drive it.
 
-- generative; cost medium, 18.1 ms per frame
-- Tags: geometric, 3d, raymarching, audio-reactive, organic
-- Inputs: none; output display
+- generative; cost low, 59.4 ms per frame
+- Tags: geometric, 3d, raymarching, wireframe, audio-reactive, organic
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -132,6 +145,10 @@ Raymarched Calabi-Yau manifold cross-section with audio-reactive folds.
 | amplitude | 0.0 | 0 to 1 | Audio amplitude. |
 | bass | 0.0 | 0 to 1 | Low-frequency energy. |
 | centroid | 0.0 | 0 to 1 | Spectral centroid. |
+
+```python
+CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()
+```
 
 ## CircleEcho
 
@@ -156,45 +173,124 @@ rings = CircleEcho(CircleEchoParams(width=width, height=height, n_circles=12), F
 
 ![CompositeModule](CompositeModule.png)
 
-Composites two texture sources using blend and passthrough operations.
+Blends two pictures: add, screen, multiply, alpha-over and more. Light above 1 is kept.
 
-- composition; cost medium, 4.9 ms per frame
+- composition; cost low, 6.0 ms per frame
 - Tags: composite, clean, transform
-- Inputs: top_texture, bottom_texture; output display
+- Inputs: top_texture, bottom_texture; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | operation | ADD | add, average, multiply, screen, overlay, difference, subtract, hardlight, colorburn, colordodge, hue, color, reflect, glow, pinlight, exclusion, negation, linearburn, lineardodge, linearlight, vividlight, hardmix, darken, lighten, passthrough_top, passthrough_bottom, atop | Blend/composite operation used to combine top and bottom textures. |
 | mix | 1.0 | 0 to 1 | Blend amount. 0.0=bottom only, 1.0=full blend |
 
+```python
+top.mix(bottom, amount=0.5, op=CompositeOp.SCREEN)
+```
+
 ## DebugModule
 
 ![DebugModule](DebugModule.png)
 
-Displays numeric debug values with minimal shader output.
+Test pattern: a grid of coloured squares that moves with number.
 
-- utility; cost low, 2.5 ms per frame
-- Tags: minimal, clean, static
+- utility; cost low, 2.4 ms per frame
+- Tags: test-pattern, colorful, static
 - Inputs: none; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | number | 0.0 | -1e+06 to 1e+06 | Numeric value exposed to the debug shader for inspection. |
 
+```python
+DebugModule(DebugParams(width=width, height=height, number=t))
+```
+
+## DisplaceModule
+
+![DisplaceModule](DisplaceModule.png)
+
+Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.
+
+- effects; cost low, 20.3 ms per frame
+- Tags: warp, distortion, fluid
+- Inputs: input_texture, map_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| mode | noise | noise, map, radial | What shifts the picture. |
+| amount | 0.025 | -0.5 to 0.5 | Largest shift, as a share of the frame height. |
+| scale | 2.0 | 0.1 to 40 | Noise swirls or ripples per frame height. |
+| speed | 0.2 | -4 to 4 | How fast noise and ripples move. |
+
+```python
+source.to(DisplaceModule, mode="radial", amount=0.02, scale=8.0).finish()
+```
+
+## EchoModule
+
+![EchoModule](EchoModule.png)
+
+Shows delayed copies of its input, each dimmer and optionally zoomed, turned and recoloured.
+
+- effects; cost medium, 15.3 ms per frame
+- Tags: echo, trails, rhythmic, feedback
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| taps | 4 | 2 to 8 | Copies, counting the undelayed one. |
+| interval | 0.25 | 0.02 to 1 s | Delay between one copy and the next. |
+| decay | 0.6 | 0 to 1 | Brightness of each copy relative to the one before. |
+| zoom | 1.0 | 0.5 to 2 | Size of each copy relative to the one before. |
+| rotate | 0.0 | -180 to 180 deg | Turn of each copy, anticlockwise. |
+| hue_shift | 0.0 | -1 to 1 | Turn of the colour of each copy. 1 is a full circle. |
+| sim_scale | 0.5 | 0.25 to 1 | Height of the 64 stored copies, at most this share of 1080 rows. Limits memory. |
+
+```python
+source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()
+```
+
 ## FeedbackModule
 
 ![FeedbackModule](FeedbackModule.png)
 
-Blends current and previous frames to create feedback trails.
+Trails: each frame is added to what is left of the ones before. Fades at the same rate at any fps.
 
-- effects; cost low, 4.0 ms per frame
-- Tags: feedback, distortion, evolving
-- Inputs: input_texture; output display
+- effects; cost low, 7.8 ms per frame
+- Tags: feedback, trails, evolving
+- Inputs: input_texture; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| feedback_strength | 0.97 | 0 to 1 | Per-frame blend amount from the previous frame. |
-| direction | [0.0, 0.0] | -1 to 1 | UV offset applied when sampling the previous feedback frame. |
+| feedback_strength | 0.97 | 0 to 1 | Share of the trail left after 1/60 s. 1 never fades. |
+| direction | [0.0, 0.0] | -1 to 1 | Drift of the trail per 1/60 s, in frame widths and heights. |
+
+```python
+source.to(FeedbackModule, feedback_strength=0.92, direction=(0.0, 0.002))
+```
+
+## FlowFieldModule
+
+![FlowFieldModule](FlowFieldModule.png)
+
+Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().
+
+- effects; cost medium, 210.2 ms per frame
+- Tags: flow, trails, fluid, evolving
+- Inputs: source, velocity; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| flow | 1.0 | 0 to 8 | Speed of the flow. 0 holds the dye still. |
+| curl_scale | 1.0 | 0.25 to 4 | Size of the curl noise's swirls; higher is smaller. |
+| decay | 0.7 | 0 to 10 1/s | Rate at which trails fade. |
+| inject | 8.0 | 0 to 60 1/s | Rate at which dye takes up the source. It never piles up. |
+| sim_scale | 0.6 | 0.25 to 1 | Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper. |
+
+```python
+source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()
+```
 
 ## GradeModule
 
@@ -229,7 +325,7 @@ Cuts its input into a grid and swaps cells around on a timer.
 
 - audio_reactive; cost low, 19.1 ms per frame
 - Tags: geometric, glitch, rhythmic
-- Inputs: swapped_texture; output display
+- Inputs: swapped_texture; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -284,21 +380,25 @@ barcode = IkedaTinyBarcodeModule(
 
 ![LevelModule](LevelModule.png)
 
-Applies level controls such as brightness, contrast, and gamma.
+Black level, contrast, brightness, gamma, invert and opacity. Light above 1 is kept.
 
-- effects; cost low, 3.8 ms per frame
-- Tags: clean, composite, transform, muted
-- Inputs: parent_module; output display
+- effects; cost low, 6.3 ms per frame
+- Tags: clean, composite, transform
+- Inputs: parent_module; output linear
 - Shown with: contrast=1.8, gamma=0.6
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| invert | False |  | Invert output colors after other level operations. |
+| invert | False | 0 to 1 | Invert the colours, after the other adjustments. |
 | black_level | 0.0 | 0 to 1 | Luminance threshold below which pixels are clamped to black. |
 | brightness | 0.0 | -1 to 1 | Linear RGB offset added after contrast. |
 | gamma | 1.0 | 0.1 to 4 | Gamma correction factor (1.0 leaves gamma unchanged). |
 | contrast | 1.0 | 0 to 4 | Contrast multiplier around mid-gray. |
 | opacity | 1.0 | 0 to 1 | Final alpha multiplier. |
+
+```python
+source.to(LevelModule, contrast=1.4, black_level=0.02)
+```
 
 ## MITParticlesModule
 
@@ -327,16 +427,20 @@ ring = MITParticlesModule(MITParticlesParams(width=width, height=height, circle_
 
 ![MediaModule](MediaModule.png)
 
-Loads image files into textures with configurable aspect handling.
+An image file as linear light, fitted to the frame. End the chain with finish().
 
-- core; cost low, 2.5 ms per frame
-- Tags: static, clean, muted, composite
-- Inputs: none; output display
+- core; cost low, 5.7 ms per frame
+- Tags: image, static, clean, composite
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | file_path |  |  | Path to the image file to load as a texture. |
 | aspect_mode | PRESERVE | stretch, preserve, cover, fill | How the source image is fit into the output frame. |
+
+```python
+MediaModule(MediaParams(width=width, height=height, file_path="logo.png")).finish()
+```
 
 ## MeshShroudModule
 
@@ -359,6 +463,27 @@ shroud = MeshShroudModule(
 )
 ```
 
+## PaletteModule
+
+![PaletteModule](PaletteModule.png)
+
+Colours the input by its brightness through a palette (ember, ultraviolet, bone, ice, mono or your colours), keeping how bright each pixel is.
+
+- effects; cost low, 9.5 ms per frame
+- Tags: color-grade, palette, clean
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| palette | ember | ember, ultraviolet, bone, ice, mono | A name, or a list of 2 to 5 colours from shadows to highlights, each "#rrggbb" or (r, g, b) from 0 to 1, as seen on screen. |
+| shift | 0.0 | -2 to 2 | Moves along the palette, turning back at its ends; 2 is a full round trip. |
+| contrast | 1.0 | 0 to 4 | How far apart in the palette dark and bright are. Brightness itself does not change. |
+| mix | 1.0 | 0 to 1 | 0 is the input, 1 the coloured picture. |
+
+```python
+source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3d00", "#fff1dd"]
+```
+
 ## PauricSquaresModule
 
 ![PauricSquaresModule](PauricSquaresModule.png)
@@ -367,7 +492,7 @@ Repeats its input in a grid of small squares.
 
 - audio_reactive; cost low, 25.2 ms per frame
 - Tags: geometric, minimal, dense
-- Inputs: motif_texture; output display
+- Inputs: motif_texture; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -381,9 +506,9 @@ tiled = source.to(PauricSquaresModule, tile_size=8)
 
 ![PolkaDotsModule](PolkaDotsModule.png)
 
-Colorful polka dots on transparent background with controllable grid and palette.
+A grid of polka dots in 55 colours, on a transparent background or over the input.
 
-- effects; cost low, 2.1 ms per frame
+- effects; cost low, 8.6 ms per frame
 - Tags: geometric, pattern, colorful, overlay
 - Inputs: input_texture; output display
 
@@ -397,35 +522,33 @@ Colorful polka dots on transparent background with controllable grid and palette
 | brightness | 1.0 | 0 to 2 | Brightness multiplier for dot colors. |
 | edge_softness | 0.02 | 0 to 0.2 | Anti-aliasing softness at dot edges. |
 
-## ProtoplasmModule
-
-![ProtoplasmModule](ProtoplasmModule.png)
-
-Generates organic ray-marched forms modulated by procedural noise.
-
-- audio_reactive; cost high, 39.4 ms per frame
-- Tags: organic, audio-reactive, flowing, chaotic, evolving
-- Inputs: none; output display
+```python
+PolkaDotsModule(PolkaDotsParams(width=width, height=height, grid_cols=16, grid_rows=9))
+```
 
 ## RotatingCube
 
 ![RotatingCube](RotatingCube.png)
 
-Wireframe rotating cube with audio-reactive size, glow, and color.
+Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centroid warms the glow.
 
-- generative; cost low, 7.3 ms per frame
+- generative; cost low, 18.0 ms per frame
 - Tags: geometric, wireframe, 3d, audio-reactive, minimal
-- Inputs: none; output display
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | speed | 1.0 | 0 to 5 | Rotation speed multiplier. |
-| edge_width | 2.0 | 0.5 to 8 | Width of cube edges in pixels. |
+| edge_width | 2.0 | 0.5 to 8 | Width of the edges, in pixels of a 900 px high frame. |
 | cube_size | 0.2 | 0.1 to 0.8 | Size of the cube relative to the viewport. |
 | amplitude | 0.0 | 0 to 1 | Overall audio amplitude (RMS). |
 | bass | 0.0 | 0 to 1 | Low-frequency energy for bass-driven effects. |
 | centroid | 0.0 | 0 to 1 | Spectral centroid for color temperature. |
-| explode | 0.0 | 0 to 1 | Vertex displacement strength on transients. |
+| explode | 0.0 | 0 to 1 | How far amplitude pushes the corners out. |
+
+```python
+RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()
+```
 
 ## RyojiLines
 
@@ -456,15 +579,46 @@ lines = RyojiLines(
 
 ![ShadertoyModule](ShadertoyModule.png)
 
-Runs Shadertoy-style fragment shaders with mapped compatibility uniforms.
+Runs your Shadertoy-style fragment shader file with iTime, iResolution and iChannel0..3.
 
-- utility; cost medium, 3.2 ms per frame
-- Tags: evolving, colorful, frequency-split, audio-reactive
+- utility; cost low, 3.6 ms per frame
+- Tags: custom-shader, evolving
 - Inputs: iChannel0, iChannel1, iChannel2, iChannel3, audio_tex; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | frag_shader_path |  |  | Path to the Shadertoy-style fragment shader to run. |
+
+```python
+ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path="my.frag"))
+```
+
+## ShapesModule
+
+![ShapesModule](ShapesModule.png)
+
+Thin, precise rings, lines, grids, dot lattices and nested polygons on true black, in linear white light. Colour it with PaletteModule.
+
+- generative; cost low, 22.6 ms per frame
+- Tags: geometric, minimal, generator, clean
+- Inputs: none; output linear
+- Shown with: shape=polygon, count=12, spread=0.028, rotation=5.0, thickness_px=3.5
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| shape | ring | ring, line, grid, dot, polygon | ring: concentric circles. line: parallel lines. grid: square cells. dot: a count by count lattice. polygon: nested regular polygons. |
+| count | 5 | 1 to 64 | Copies: rings, lines or polygons; grid cells or dots along each side. |
+| radius | 0.4 | 0 to 2 | Radius of the outermost ring or polygon, or half the length of a line. Not used by grid and dot. |
+| spread | 0.06 | 0 to 1 | Step between copies: inward for ring and polygon, else the spacing of lines, cells or dots. |
+| thickness_px | 2.0 | 0 to 100 px | Stroke width on a frame 900 pixels high; it scales with the frame. A dot is four strokes wide. |
+| rotation | 0.0 | -360 to 360 degrees | line, grid, dot: turns the whole figure. polygon: each one in turns this much further than the one outside it, a twist. ring: no effect. |
+| glow | 0.3 | 0 to 1 | Reach of a tight halo, which ends in true black. |
+| intensity | 1.0 | 0 to 8 | Brightness in linear light. Above 1 blooms. |
+| sides | 6 | 3 to 16 | Sides of a polygon. |
+
+```python
+ShapesModule(ShapesParams(width=width, height=height, shape="polygon", count=12, spread=0.03, rotation=lambda: 4 * features.energy)).finish()
+```
 
 ## SpectralVisualizerModule
 
@@ -486,15 +640,36 @@ spectrum = SpectralVisualizerModule(
 )
 ```
 
+## SymmetryModule
+
+![SymmetryModule](SymmetryModule.png)
+
+Mirrors the input left to right, top to bottom, in quarters, or as a kaleidoscope.
+
+- effects; cost low, 12.2 ms per frame
+- Tags: transform, geometric, kaleidoscope, clean
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| mode | kaleido | mirror_x, mirror_y, quad, kaleido | mirror_x: the left side mirrored onto the right. mirror_y: the top onto the bottom. quad: the top left quarter in all four. kaleido: mirrored wedges around the center. |
+| segments | 6 | 1 to 32 | Kaleido only: how often the pattern repeats around. |
+| rotation | 0.0 | -360 to 360 degrees | Turns the picture behind the mirrors, which stay where they are. |
+| center | [0.5, 0.5] | 0 to 1 | Where the mirrors meet, as fractions of the frame from the bottom left. |
+
+```python
+source.to(SymmetryModule, mode="kaleido", segments=8, rotation=lambda: 10 * features.energy)
+```
+
 ## TransformModule
 
 ![TransformModule](TransformModule.png)
 
-Applies affine UV transformations using a configurable mat3 pipeline.
+Scales, rotates and moves where the input is sampled, so scale above 1 shows it smaller.
 
-- utility; cost low, 3.6 ms per frame
+- utility; cost low, 5.2 ms per frame
 - Tags: transform, clean, static
-- Inputs: input_texture; output display
+- Inputs: input_texture; output linear
 - Shown with: angle=20.0, scale=[0.75, 0.75]
 
 | Value | Default | Range | Meaning |
@@ -504,6 +679,10 @@ Applies affine UV transformations using a configurable mat3 pipeline.
 | pivot | [0.5, 0.5] | 0 to 1 | Normalized pivot point used for scaling and rotation. |
 | translate | [0.0, 0.0] | -1 to 1 | Normalized UV translation offset (x, y). |
 | transform_order | SRT | SRT, STR, RST, RTS, TSR, TRS | Order of affine operations (permutation of S, R, T). |
+
+```python
+source.to(TransformModule, angle=20.0, scale=(1.3, 1.3))
+```
 
 ## UmbraModule
 
@@ -536,9 +715,9 @@ umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(
 
 Generates animated grayscale or RGBA procedural noise.
 
-- core; cost low, 2.0 ms per frame
+- core; cost low, 2.1 ms per frame
 - Tags: noisy, evolving, monochrome, colorful
-- Inputs: none; output display
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -546,3 +725,23 @@ Generates animated grayscale or RGBA procedural noise.
 | color_mode | gray | gray, rgba | Output color mode for generated noise. |
 | intensity | 1.0 | 0 to 1 | Overall output intensity multiplier. |
 | speed | 1.0 | 0 to 4 | Animation speed multiplier for time-based noise updates. |
+
+```python
+VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size="small", intensity=0.3))
+```
+
+## ProtoplasmModule
+
+**Experimental:** does not meet the module bar, and `list-modules` hides it.
+
+![ProtoplasmModule](ProtoplasmModule.png)
+
+Slow ray-marched organic forms. Fine detail changes with the frame size, and it is slow to draw.
+
+- experimental; cost medium, 39.4 ms per frame
+- Tags: experimental, organic, flowing, chaotic, evolving
+- Inputs: none; output display
+
+```python
+ProtoplasmModule(ProtoplasmParams(width=width, height=height))
+```

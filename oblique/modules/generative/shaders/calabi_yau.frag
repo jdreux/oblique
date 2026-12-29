@@ -13,6 +13,13 @@ uniform float u_amplitude;
 uniform float u_bass;
 uniform float u_centroid;
 
+// A grid line lw wide either side of every whole x. Where lw is under a pixel, it is drawn a pixel
+// wide and fainter.
+float grid_line(float x, float lw) {
+    float drawn = clamp(fwidth(x), lw, 0.25);
+    return (1.0 - smoothstep(0.0, drawn, abs(fract(x + 0.5) - 0.5))) * (lw / drawn);
+}
+
 mat3 rot_y(float a) {
     float c = cos(a), s = sin(a);
     return mat3(c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c);
@@ -134,9 +141,9 @@ void main() {
         float n_folds = u_n_folds;
         float lw = 0.015;  // line width in parameter space
         // Latitude lines
-        float line_theta = 1.0 - smoothstep(0.0, lw, abs(fract(theta * 5.0 + 0.5) - 0.5));
+        float line_theta = grid_line(theta * 5.0, lw);
         // Longitude lines (n-fold symmetric)
-        float line_phi = 1.0 - smoothstep(0.0, lw, abs(fract(phi * n_folds / 6.2832 * 2.5 + 0.5) - 0.5));
+        float line_phi = grid_line(phi * n_folds / 6.2832 * 2.5, lw);
         float grid = clamp(line_theta + line_phi, 0.0, 1.0);
 
         // Wireframe only — no fill at all

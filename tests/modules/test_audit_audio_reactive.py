@@ -28,10 +28,10 @@ from oblique.modules.audio_reactive.ikeda_tiny_barcode import IkedaTinyBarcodeMo
 from oblique.modules.audio_reactive.mesh_shroud import MeshShroudModule, MeshShroudParams
 from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
 from oblique.modules.audio_reactive.pauric_squares_module import PauricSquaresModule
-from oblique.modules.audio_reactive.protoplasm import ProtoplasmModule, ProtoplasmParams
 from oblique.modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
 from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
 from oblique.modules.audio_reactive.umbra import UmbraModule, UmbraParams
+from oblique.modules.experimental.protoplasm import ProtoplasmModule, ProtoplasmParams
 from oblique.processing.audio_features import AudioFeatures
 from oblique.processing.fft_bands import FFTBands
 from oblique.processing.normalized_amplitude import NormalizedAmplitudeOperator
@@ -160,7 +160,7 @@ def test_renders_with_the_uniforms_its_shaders_use(name: str) -> None:
     assert frame.max() > 0.05
 
 
-# Protoplasm is as it was: it has no example, since it does not meet the bar.
+# Protoplasm is experimental: it does not meet the bar.
 AUDITED = sorted(set(BUILDERS) - {"ProtoplasmModule"})
 
 
