@@ -1,14 +1,16 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 
-from tests.utils.stubs import load_module, setup_stubs
+import pytest
 
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
+
 
 def test_texture_uniforms_use_moderngl_texture_type():
-    setup_stubs()
     texture_type = sys.modules["moderngl"].Texture
 
     composite = load_module(

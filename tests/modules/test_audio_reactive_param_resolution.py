@@ -2,10 +2,13 @@ import sys
 import types
 from pathlib import Path
 
-from tests.utils.stubs import load_module, setup_stubs
+import pytest
 
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _ensure_fft_bands_stub() -> None:
@@ -26,7 +29,6 @@ def _ensure_fft_bands_stub() -> None:
 
 
 def test_circle_echo_resolves_callable_params():
-    setup_stubs()
     _ensure_fft_bands_stub()
     module = load_module(
         "modules.audio_reactive.circle_echo",
@@ -66,7 +68,6 @@ def test_circle_echo_resolves_callable_params():
 
 
 def test_spectral_visualizer_resolves_callable_params():
-    setup_stubs()
     _ensure_fft_bands_stub()
     module = load_module(
         "modules.audio_reactive.spectral_visualizer",

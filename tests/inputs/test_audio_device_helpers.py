@@ -2,32 +2,16 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
 import types
-from pathlib import Path
 
 import pytest
 
-
-def _reload_audio_module() -> types.ModuleType:
-    """Load the real audio_device_input module, clearing any stubs first."""
-
-    root = Path(__file__).resolve().parents[2]
-    root_str = str(root)
-    if root_str not in sys.path:
-        sys.path.insert(0, root_str)
-
-    for name in list(sys.modules):
-        if name == "inputs" or name.startswith("inputs."):
-            del sys.modules[name]
-
-    return importlib.import_module("inputs.audio.core.audio_device_input")
+from inputs.audio.core import audio_device_input
 
 
 @pytest.fixture
 def audio_module():
-    return _reload_audio_module()
+    return audio_device_input
 
 
 @pytest.fixture

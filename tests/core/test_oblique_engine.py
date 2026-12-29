@@ -1,19 +1,21 @@
 import sys
 from pathlib import Path
+
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-import numpy as np
+from pathlib import Path
+
 import numpy as np
 import pytest
-from pathlib import Path
-from tests.utils.stubs import setup_stubs, load_module
 
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
+
 
 def _create_engine():
-    setup_stubs()
     patch_mod = load_module("core.oblique_patch", ROOT / "core" / "oblique_patch.py")
     engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
     patch = patch_mod.ObliquePatch(lambda t: None)
@@ -31,7 +33,6 @@ def test_get_performance_stats():
 
 
 def test_render_patch_requires_context():
-    setup_stubs()
     patch_mod = load_module("core.oblique_patch", ROOT / "core" / "oblique_patch.py")
     engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
     patch = patch_mod.ObliquePatch(lambda t: None)
@@ -47,7 +48,6 @@ def test_display_frame_requires_resources():
 
 
 def test_audio_stream_playback(monkeypatch):
-    setup_stubs()
     patch_mod = load_module("core.oblique_patch", ROOT / "core" / "oblique_patch.py")
     engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
     import sounddevice as sd
@@ -92,8 +92,8 @@ def test_audio_stream_playback(monkeypatch):
 
 
 def test_list_monitors():
-    setup_stubs()
     import types
+
     import glfw
     engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
 
