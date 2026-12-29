@@ -15,15 +15,15 @@ from pathlib import Path
 # brief -> (recipe in projects/cookbook, patch to fall back to)
 CHOICES = {
     "mono_grid": ("safe_flash", "tests/reference_patches/ref_shapes.py"),
-    "warm_ambient": ("ambient", "tests/reference_patches/ref_flow.py"),
+    "warm_ambient": ("ambient", "tests/reference_patches/ref_generative.py"),
     "hard_techno": ("kick_pulse", "tests/reference_patches/ref_chain.py"),
-    "glitch": ("echo_hits", "tests/reference_patches/ref_displace.py"),
+    "glitch": ("echo_hits", "tests/reference_patches/ref_nested.py"),
     "organic": ("energy_flow", "tests/reference_patches/ref_audio.py"),
     "geometric": ("kaleido_media", "tests/reference_patches/ref_symmetry.py"),
     "two_scenes": ("two_scenes", "projects/umbra/patch.py"),
     "line_field": ("tunnel", "tests/reference_patches/ref_feedback.py"),
     "one_red": ("finish", "tests/reference_patches/ref_palette.py"),
-    "dub_haze": ("spectrum", "tests/reference_patches/ref_echo.py"),
+    "dub_haze": ("spectrum", "tests/reference_patches/ref_shared.py"),
 }
 
 
