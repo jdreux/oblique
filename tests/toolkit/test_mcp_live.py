@@ -129,7 +129,7 @@ def test_with_the_flag_a_set_value_shows_in_the_picture(show, workdir) -> None:
 
     (listed,) = results["listed"].structured_content["sessions"]
     assert (listed["session"], listed["patch"], listed["started_by_this_server"]) == (show, "patch.py", False)
-    assert [entry["key"] for entry in results["params"].structured_content["params"]] == [KEY]
+    assert [entry["key"] for entry in results["params"].structured_content["params"]] == ["master.level", KEY]
     assert red(results["before"]) == pytest.approx(0.25, abs=0.01)
     assert results["set"].structured_content["result"] == {"key": KEY, "value": 1.0}
     assert red(results["after"]) == pytest.approx(1.0, abs=0.01)
