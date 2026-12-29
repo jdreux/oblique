@@ -16,8 +16,8 @@ from textual.message import Message
 from textual.reactive import reactive
 from textual.widgets import Footer, Header, Label, RichLog, Sparkline, Static
 
-
 # -- Custom slider widget -----------------------------------------------------
+
 
 class ParamBar(Static, can_focus=True):
     """A focusable horizontal slider bar with value overlay."""
@@ -87,14 +87,8 @@ class ParamBar(Static, can_focus=True):
         empty_part = "".join(bar[filled:])
 
         if self.has_focus:
-            return (
-                f"[bold white on dodger_blue]{filled_part}[/]"
-                f"[bold white on grey27]{empty_part}[/]"
-            )
-        return (
-            f"[white on grey37]{filled_part}[/]"
-            f"[grey62 on grey15]{empty_part}[/]"
-        )
+            return f"[bold white on dodger_blue]{filled_part}[/][bold white on grey27]{empty_part}[/]"
+        return f"[white on grey37]{filled_part}[/][grey62 on grey15]{empty_part}[/]"
 
     def _nudge(self, direction: int, coarse: bool = False) -> None:
         multiplier = 10 if coarse else 1
@@ -179,6 +173,7 @@ class ParamBar(Static, can_focus=True):
 
 # -- Telemetry ----------------------------------------------------------------
 
+
 class TelemetryPanel(Static):
     fps = reactive(0.0)
     frame_time = reactive(0.0)
@@ -197,6 +192,7 @@ class TelemetryPanel(Static):
 
 
 # -- Param row ----------------------------------------------------------------
+
 
 class ParamSlider(Vertical, can_focus=False):
     DEFAULT_CSS = """
@@ -264,6 +260,7 @@ class ParamSlider(Vertical, can_focus=False):
 
 
 # -- Group header -------------------------------------------------------------
+
 
 class GroupHeader(Static):
     DEFAULT_CSS = """
@@ -363,6 +360,7 @@ class ChartArea(Vertical):
 
 # -- Log panel ----------------------------------------------------------------
 
+
 class LogPanel(RichLog):
     DEFAULT_CSS = """
     LogPanel {
@@ -375,6 +373,7 @@ class LogPanel(RichLog):
 
 
 # -- App ----------------------------------------------------------------------
+
 
 class ControlTUI(App):
     TITLE = "Oblique Controls"
@@ -431,6 +430,7 @@ class ControlTUI(App):
         try:
             if self._log_fh.tell() == 0:
                 import os
+
                 size = os.path.getsize(self._LOG_FILE)
                 if size > self._LOG_MAX_BYTES:
                     self._log_fh.close()
@@ -450,7 +450,7 @@ class ControlTUI(App):
     def on_mount(self) -> None:
         self.set_interval(0.05, self._poll_ipc)
 
-    def _poll_ipc(self) -> None:
+    def _poll_ipc(self) -> None:  # noqa: C901
         """Drain all pending messages from the engine."""
         drained = 0
         while drained < 50:
@@ -527,6 +527,7 @@ class ControlTUI(App):
 
     def _append_log(self, level: str, message: str) -> None:
         import time as _time
+
         ts = _time.strftime("%H:%M:%S")
         try:
             self._log_fh.write(f"{ts} [{level}] {message}\n")

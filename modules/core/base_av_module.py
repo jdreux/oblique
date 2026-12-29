@@ -47,6 +47,7 @@ ParamTextureList = Union[
     list["BaseAVModule"],
 ]
 
+
 # --- Base params dataclass ---
 @dataclass
 class BaseAVParams:
@@ -108,9 +109,6 @@ class TexturePass:
     inherit_parent_uniforms: bool = True
 
 
-
-
-
 class Uniforms(TypedDict, total=True):
     # Extend this in each module for specific uniforms
     u_resolution: tuple[int, int]
@@ -144,8 +142,7 @@ class BaseAVModule(ABC, Generic[P, U]):
     metadata: dict[str, Any] = {
         "name": "BaseAVModule",
         "description": (
-            "Abstract base class for AV modules. "
-            "Subclasses must define metadata, update, and render methods."
+            "Abstract base class for AV modules. Subclasses must define metadata, update, and render methods."
         ),
         "parameters": {},
     }
@@ -160,12 +157,8 @@ class BaseAVModule(ABC, Generic[P, U]):
         Args:
             params (BaseAVParams): Initial parameters for the module.
         """
-        if not hasattr(self, "frag_shader_path") or not isinstance(
-            self.frag_shader_path, str
-        ):
-            raise TypeError(
-                f"{self.__class__.__name__} must define a class attribute 'frag_shader_path' (str)!"
-            )
+        if not hasattr(self, "frag_shader_path") or not isinstance(self.frag_shader_path, str):
+            raise TypeError(f"{self.__class__.__name__} must define a class attribute 'frag_shader_path' (str)!")
         self.params = params
 
         # Sane defaults for development: a single main pass with the module's shader
@@ -185,11 +178,11 @@ class BaseAVModule(ABC, Generic[P, U]):
     def prepare_uniforms(self, t: float) -> U:
         """
         Prepare the uniform data and shader information needed for rendering.
-        
+
         This method is called by render_texture() to compute the current state
         of uniforms (shader parameters) and return the shader path. The returned
         data is used by the renderer to draw the module.
-        
+
         Args:
             t (float): Current time in seconds, used for animation and time-based effects.
 
@@ -197,7 +190,7 @@ class BaseAVModule(ABC, Generic[P, U]):
             RenderData: Dictionary containing:
                 - 'frag_shader_path': str - Path to the fragment shader file
                 - 'uniforms': Uniforms - TypedDict of uniform values to pass to the shader
-                
+
         Note:
             This method should be stateless and deterministic for the same input time.
             All time-varying effects should be computed here based on the time parameter.
@@ -236,7 +229,9 @@ class BaseAVModule(ABC, Generic[P, U]):
         base_uniforms: dict[str, Any] = {}
         for key, value in list(initial_uniforms.items()):
             # Resolve BaseAVModule or list[BaseAVModule] to texture(s)
-            if isinstance(value, BaseAVModule) or (isinstance(value, list) and all(isinstance(v, BaseAVModule) for v in value)):
+            if isinstance(value, BaseAVModule) or (
+                isinstance(value, list) and all(isinstance(v, BaseAVModule) for v in value)
+            ):
                 value = self._resolve_texture_param(value, ctx, width, height, t, filter)
                 initial_uniforms[key] = value  # update in-place for later use
 
@@ -438,8 +433,17 @@ class BaseAVModule(ABC, Generic[P, U]):
     @overload
     def _resolve_param(self, param: ParamStrList) -> list[str]: ...
 
-    def _resolve_param(self, param: ParamInt | ParamFloat | ParamBool | ParamStr | ParamIntList | ParamFloatList |
-        ParamBoolList | ParamStrList) -> int | float | bool | str | list[int] | list[float] | list[bool] | list[str]:
+    def _resolve_param(
+        self,
+        param: ParamInt
+        | ParamFloat
+        | ParamBool
+        | ParamStr
+        | ParamIntList
+        | ParamFloatList
+        | ParamBoolList
+        | ParamStrList,
+    ) -> int | float | bool | str | list[int] | list[float] | list[bool] | list[str]:
         if isinstance(param, BaseProcessingOperator):
             return param.process()
         elif isinstance(param, Callable):
@@ -448,15 +452,24 @@ class BaseAVModule(ABC, Generic[P, U]):
             return param
 
     @overload
-    def _resolve_texture_param(self, param: ParamTexture, ctx: moderngl.Context, width: int,
-        height: int, t: float, filter: int) -> moderngl.Texture: ...
+    def _resolve_texture_param(
+        self, param: ParamTexture, ctx: moderngl.Context, width: int, height: int, t: float, filter: int
+    ) -> moderngl.Texture: ...
 
     @overload
-    def _resolve_texture_param(self, param: ParamTextureList, ctx: moderngl.Context, width: int,
-        height: int, t: float, filter: int) -> list[moderngl.Texture]: ...
+    def _resolve_texture_param(
+        self, param: ParamTextureList, ctx: moderngl.Context, width: int, height: int, t: float, filter: int
+    ) -> list[moderngl.Texture]: ...
 
-    def _resolve_texture_param(self, param: ParamTexture | ParamTextureList, ctx: moderngl.Context, width: int,
-        height: int, t: float, filter: int) -> moderngl.Texture | list[moderngl.Texture]:
+    def _resolve_texture_param(
+        self,
+        param: ParamTexture | ParamTextureList,
+        ctx: moderngl.Context,
+        width: int,
+        height: int,
+        t: float,
+        filter: int,
+    ) -> moderngl.Texture | list[moderngl.Texture]:
         if isinstance(param, Callable):
             return param()
         elif isinstance(param, BaseAVModule):
@@ -467,7 +480,7 @@ class BaseAVModule(ABC, Generic[P, U]):
             return param
 
     def _resolve_resolution(self) -> tuple[int, int]:
-        """ Helper method to resolve the resolution of the module. """
+        """Helper method to resolve the resolution of the module."""
         return (self._resolve_param(self.params.width), self._resolve_param(self.params.height))
 
     # ------------------------------------------------------------------
@@ -551,6 +564,7 @@ class BaseAVModule(ABC, Generic[P, U]):
 # Helpers for the chainable API
 # ------------------------------------------------------------------
 
+
 def _get_params_class(module_cls: type[BaseAVModule]) -> type[BaseAVParams]:
     """Extract the ``Params`` dataclass from a module class's generic base."""
     for base in getattr(module_cls, "__orig_bases__", ()):
@@ -585,9 +599,7 @@ def _find_texture_input_field(params_cls: type[BaseAVParams]) -> str | None:
 def _hint_contains_base_av_module(hint: Any) -> bool:
     """Check whether a type hint is or contains ``BaseAVModule``."""
     # Bare class
-    if hint is BaseAVModule or (
-        isinstance(hint, type) and issubclass(hint, BaseAVModule)
-    ):
+    if hint is BaseAVModule or (isinstance(hint, type) and issubclass(hint, BaseAVModule)):
         return True
 
     # Union containing BaseAVModule (e.g. ParamTexture)

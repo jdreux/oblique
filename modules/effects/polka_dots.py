@@ -90,7 +90,6 @@ class PolkaDotsUniforms(Uniforms, total=True):
     cost_hint="low",
 )
 class PolkaDotsModule(BaseAVModule[PolkaDotsParams, PolkaDotsUniforms]):
-
     metadata = {
         "name": "PolkaDotsModule",
         "description": "Colorful polka dots on transparent background.",

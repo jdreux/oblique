@@ -2,9 +2,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from core.registry import oblique_module
-from processing.base_processing_operator import BaseProcessingOperator
 
-from .base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
+from .base_av_module import BaseAVModule, BaseAVParams, ParamFloat, Uniforms
 
 
 @dataclass
@@ -41,6 +40,7 @@ class VisualNoiseParams(BaseAVParams):
             "description": "Animation speed multiplier for time-based noise updates.",
         },
     )
+
 
 class VisualNoiseUniforms(Uniforms, total=True):
     u_noise_scale: float

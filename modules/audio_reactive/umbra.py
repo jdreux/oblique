@@ -52,9 +52,7 @@ class UmbraParams(BaseAVParams):
     intensity: ParamFloat = field(
         default=1.0, metadata={"min": 0.0, "max": 2.0, "description": "How much dye the music emits."}
     )
-    flow: ParamFloat = field(
-        default=1.0, metadata={"min": 0.0, "max": 3.0, "description": "Speed of the flow field."}
-    )
+    flow: ParamFloat = field(default=1.0, metadata={"min": 0.0, "max": 3.0, "description": "Speed of the flow field."})
     trail: ParamFloat = field(
         default=1.0, metadata={"min": 0.2, "max": 3.0, "description": "How long dye hangs in the air."}
     )

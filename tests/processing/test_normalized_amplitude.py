@@ -45,4 +45,3 @@ def test_normalized_amplitude_edge_cases() -> None:
 
     op = mod.NormalizedAmplitudeOperator(DummyInput(np.array([0.1, 0.1])))
     assert op.process() > 0.0
-

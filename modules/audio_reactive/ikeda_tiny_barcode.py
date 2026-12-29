@@ -1,14 +1,13 @@
 from dataclasses import dataclass, field
 
-from processing.fft_bands import FFTBands
-
 from core.registry import oblique_module
-from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamFloatList, ParamInt, Uniforms
+from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamFloatList, Uniforms
 
 
 @dataclass
 class IkedaTinyBarcodeParams(BaseAVParams):
     """Parameters for the Ikeda Tiny Barcode pattern module."""
+
     fft_bands: ParamFloatList = field(
         metadata={
             "description": "FFT amplitude array used to modulate barcode thresholds.",
@@ -54,7 +53,6 @@ class IkedaTinyBarcodeParams(BaseAVParams):
             "description": "Threshold subtracted from FFT values before pattern gating.",
         },
     )
-
 
 
 class IkedaTinyBarcodeUniforms(Uniforms, total=True):

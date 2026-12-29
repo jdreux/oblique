@@ -59,9 +59,7 @@ class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
     }
     frag_shader_path: str = "modules/audio_reactive/shaders/circle-echo.frag"
 
-    def __init__(
-        self, params: CircleEchoParams, band_levels_processor: FFTBands
-    ):
+    def __init__(self, params: CircleEchoParams, band_levels_processor: FFTBands):
         """
         Initialize CircleEcho module.
         Args:
@@ -80,6 +78,6 @@ class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
             "u_n_circles": self._resolve_param(self.params.n_circles),
             "u_mod_depth": self._resolve_param(self.params.mod_depth),
             "u_audio_level": self._resolve_param(self.params.audio_level),
-            "u_band_amps": tuple(self.band_levels_processor.process())
+            "u_band_amps": tuple(self.band_levels_processor.process()),
         }
         return uniforms

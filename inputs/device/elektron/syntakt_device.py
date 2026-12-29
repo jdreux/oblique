@@ -36,26 +36,24 @@ class SyntaktChannel(IntEnum):
         return [cls.MAIN_L.value, cls.MAIN_R.value]
 
 
-
 class SyntaktDevice:
     """
     Wrapper class for Elektron Syntakt devices connected in Overbridge mode.
-    
+
     Provides unified access to both audio and MIDI inputs from a Syntakt device.
     Can auto-discover Syntakt devices or use specified device IDs.
     """
-
 
     def __init__(
         self,
         audio_device_id: Optional[int] = None,
         midi_port_name: Optional[str] = None,
         samplerate: int = 44100,
-        chunk_size: int = 256
+        chunk_size: int = 256,
     ):
         """
         Initialize Syntakt device wrapper.
-        
+
         Args:
             audio_device_id: Specific audio device ID. If None, auto-discovers Syntakt audio device.
             midi_port_name: Specific MIDI port name. If None, auto-discovers Syntakt MIDI port.
@@ -85,17 +83,17 @@ class SyntaktDevice:
     def _discover_syntakt_audio_device(self) -> Optional[int]:
         """
         Auto-discover Syntakt audio device by searching for 'syntakt' in device names.
-        
+
         Returns:
             Device ID if found, None otherwise.
         """
         audio_devices = list_audio_devices()
 
         for device in audio_devices:
-            device_name = device['name'].lower()
-            if 'syntakt' in device_name:
+            device_name = device["name"].lower()
+            if "syntakt" in device_name:
                 info(f"Found Syntakt audio device: {device['name']} (ID: {device['id']})")
-                return device['id']
+                return device["id"]
 
         warning("No Syntakt audio device found. Available devices:")
         for device in audio_devices:
@@ -106,14 +104,14 @@ class SyntaktDevice:
     def _discover_syntakt_midi_port(self) -> Optional[str]:
         """
         Auto-discover Syntakt MIDI port by searching for 'syntakt' in port names.
-        
+
         Returns:
             MIDI port name if found, None otherwise.
         """
         midi_ports = list_midi_input_ports()
 
         for port_name in midi_ports:
-            if 'syntakt' in port_name.lower():
+            if "syntakt" in port_name.lower():
                 info(f"Found Syntakt MIDI port: {port_name}")
                 return port_name
 
@@ -128,15 +126,11 @@ class SyntaktDevice:
         if self.audio_device_id is not None:
             try:
                 self.audio_input = AudioDeviceInput(
-                    device_id=self.audio_device_id,
-                    samplerate=self.samplerate,
-                    chunk_size=self.chunk_size
+                    device_id=self.audio_device_id, samplerate=self.samplerate, chunk_size=self.chunk_size
                 )
 
                 expected_channel_count = len([member for member in SyntaktChannel])
-                assert (
-                    self.audio_input.num_channels == expected_channel_count
-                ), (
+                assert self.audio_input.num_channels == expected_channel_count, (
                     f"Syntakt audio input has {self.audio_input.num_channels} channels, "
                     f"expected {expected_channel_count} - are you connected in Overbridge mode?"
                 )
@@ -207,14 +201,13 @@ class SyntaktDevice:
             except Exception as e:
                 error(f"Failed to stop Syntakt MIDI input: {e}")
 
-    def get_main_lr_track(self) ->  AudioDeviceChannelInput:
+    def get_main_lr_track(self) -> AudioDeviceChannelInput:
         """Get the mix L/R audio device channel input."""
         return self.get_audio_device.get_channel_audio_input(channels=SyntaktChannel.main_lr_channels())
 
     def get_track(self, track_number: SyntaktChannel) -> AudioDeviceChannelInput:
         """Get the track L/R audio device channel input."""
         return self.get_audio_device.get_channel_audio_input(channels=[track_number.value])
-
 
     @property
     def get_audio_device(self) -> AudioDeviceInput:

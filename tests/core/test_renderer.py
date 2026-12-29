@@ -38,9 +38,7 @@ def test_cleanup_shader_cache():
         def release(self):
             released[self.key] = True
 
-    renderer._shader_cache["test"] = renderer.ShaderCacheEntry(
-        Dummy("program"), Dummy("vao"), Dummy("vbo"), 0.0
-    )
+    renderer._shader_cache["test"] = renderer.ShaderCacheEntry(Dummy("program"), Dummy("vao"), Dummy("vbo"), 0.0)
     renderer.cleanup_shader_cache()
     assert renderer._shader_cache == {}
     assert all(released.values())
@@ -59,9 +57,7 @@ def test_cleanup_last_good_cache():
             released[self.key] = True
 
     renderer._shader_cache.clear()
-    renderer._last_good_cache["test"] = renderer.ShaderCacheEntry(
-        Dummy("program"), Dummy("vao"), Dummy("vbo"), 0.0
-    )
+    renderer._last_good_cache["test"] = renderer.ShaderCacheEntry(Dummy("program"), Dummy("vao"), Dummy("vbo"), 0.0)
     renderer.cleanup_last_good_cache()
     assert renderer._last_good_cache == {}
     assert all(released.values())
@@ -205,9 +201,7 @@ def test_texture_cache_lru_enforces_capacity():
         def release(self):
             released.append(self.key)
 
-    renderer._texture_cache = OrderedDict(
-        (f"key_{idx}", DummyTexture(f"key_{idx}")) for idx in range(70)
-    )
+    renderer._texture_cache = OrderedDict((f"key_{idx}", DummyTexture(f"key_{idx}")) for idx in range(70))
     renderer._enforce_texture_cache_limit()
 
     assert len(renderer._texture_cache) == 64
@@ -265,9 +259,7 @@ def test_render_fullscreen_quad_preserves_input_texture_filter(monkeypatch):
     monkeypatch.setattr(
         ctx,
         "program",
-        lambda *args, **kwargs: DummyProgram(
-            {"u_texture": None, "u_time": None, "u_resolution": None}
-        ),
+        lambda *args, **kwargs: DummyProgram({"u_texture": None, "u_time": None, "u_resolution": None}),
     )
 
     texture = moderngl.Texture()

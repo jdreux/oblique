@@ -1,15 +1,11 @@
 from dataclasses import dataclass
 
-from dataclasses import dataclass
-
-import moderngl
-
 from core.registry import oblique_module
 from modules.core.base_av_module import (
     BaseAVModule,
     BaseAVParams,
-    Uniforms,
     TexturePass,
+    Uniforms,
 )
 
 
@@ -68,8 +64,4 @@ class ProtoplasmModule(BaseAVModule[ProtoplasmParams, ProtoplasmUniforms]):
         Returns:
             Uniforms: Uniform values to pass to the shader
         """
-        return ProtoplasmUniforms(
-            u_resolution=self._resolve_resolution(),
-            u_time=t,
-            u_noise_texture=self.noise_pass
-        )
+        return ProtoplasmUniforms(u_resolution=self._resolve_resolution(), u_time=t, u_noise_texture=self.noise_pass)

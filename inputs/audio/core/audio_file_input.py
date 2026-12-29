@@ -10,7 +10,8 @@ from core.paths import resolve_asset_path
 
 from .base_audio_input import BaseAudioInput
 
-SUPPORTED_FORMATS = ('.wav', '.flac', '.aiff', '.aif', '.ogg')
+SUPPORTED_FORMATS = (".wav", ".flac", ".aiff", ".aif", ".ogg")
+
 
 class AudioFileInput(BaseAudioInput):
     HISTORY_SIZE = 4  # Class-level constant for buffer history size
@@ -18,9 +19,7 @@ class AudioFileInput(BaseAudioInput):
     Input class that reads audio from a file for testing and prototyping.
     """
 
-    def __init__(
-        self, file_path: str, chunk_size: int = 1024
-    ) -> None:
+    def __init__(self, file_path: str, chunk_size: int = 1024) -> None:
         """
         :param file_path: Path to the audio file to read.
         :param chunk_size: Number of samples per read.
@@ -47,9 +46,7 @@ class AudioFileInput(BaseAudioInput):
                 break
         else:
             searched = ", ".join(str(path) for path in candidate_paths)
-            raise FileNotFoundError(
-                f"Audio file '{file_path}' was not found. Checked: {searched}."
-            )
+            raise FileNotFoundError(f"Audio file '{file_path}' was not found. Checked: {searched}.")
 
         self.file_path = str(source_path)
         self.file = None
@@ -58,7 +55,7 @@ class AudioFileInput(BaseAudioInput):
         self._buffer = None
         self._pos = 0
         self._last_chunk = None  # Initialize for peek()
-        self._chunk_history = collections.deque(maxlen=self.HISTORY_SIZE)    
+        self._chunk_history = collections.deque(maxlen=self.HISTORY_SIZE)
         try:
             self._buffer, self.samplerate = sf.read(self.file_path, always_2d=True)
         except Exception as e:
@@ -101,7 +98,8 @@ class AudioFileInput(BaseAudioInput):
 
     def peek(self, n_buffers: int = 1, channels: Optional[List[int]] = None) -> Optional[np.ndarray]:
         """
-        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance the buffer position.
+        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance
+        the buffer position.
         :param n_buffers: Number of previous chunks to return (concatenated). If None, returns the most recent chunk.
         :param channels: Ignored for file input (all channels are returned).
         :return: Numpy array of shape (n*chunk_size, channels) or None if not available
@@ -143,6 +141,7 @@ class AudioFileInput(BaseAudioInput):
         :return: Human-readable device name.
         """
         import os
+
         filename = os.path.basename(self.file_path)
         return f"File: {filename}"
 
@@ -154,11 +153,7 @@ if __name__ == "__main__":
     file_path = (
         sys.argv[1]
         if len(sys.argv) > 1
-        else str(
-            resolve_asset_path(
-                "projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"
-            )
-        )
+        else str(resolve_asset_path("projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"))
     )
     input_device = AudioFileInput(file_path, chunk_size=2048)
     input_device.start()

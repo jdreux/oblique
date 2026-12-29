@@ -1,4 +1,4 @@
-from typing import Callable, List, Optional
+from typing import Callable, Optional
 
 from inputs.audio.core.base_audio_input import BaseAudioInput
 from modules.core.base_av_module import BaseAVModule
@@ -10,7 +10,8 @@ class ObliquePatch:
     Manages modules, connections, and output selection.
     """
 
-    def __init__(self,
+    def __init__(
+        self,
         tick_callback: Callable[[float], BaseAVModule],
         audio_output: Optional[BaseAudioInput] = None,
     ) -> None:

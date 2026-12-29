@@ -29,11 +29,46 @@ def _to_bytes(frame: np.ndarray) -> np.ndarray:
 
 def _encoder(args: argparse.Namespace, soundtrack: str) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
-        ["ffmpeg", "-y", "-loglevel", "error",
-         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{args.width}x{args.height}", "-r", str(args.fps), "-i", "-",
-         "-ss", str(args.start), "-i", soundtrack, "-map", "0:v", "-map", "1:a",
-         "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
-         "-c:a", "aac", "-b:a", "256k", "-shortest", "-movflags", "+faststart", args.output],
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{args.width}x{args.height}",
+            "-r",
+            str(args.fps),
+            "-i",
+            "-",
+            "-ss",
+            str(args.start),
+            "-i",
+            soundtrack,
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "slow",
+            "-crf",
+            "17",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "256k",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            args.output,
+        ],
         stdin=subprocess.PIPE,
     )
 
@@ -52,7 +87,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> None:
+def main() -> None:  # noqa: C901
     parser = _parser()
     args = parser.parse_args()
 

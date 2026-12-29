@@ -117,12 +117,8 @@ class AudioFeatures:
         kick_like = low > KICK_SHARE * self._level(short_mag, 35.0, 16_000.0)
         # The references lag behind in both directions. Going up, that sums a rise that is
         # spread over several frames; going down, it keeps a decay from looking like a new hit.
-        self._prev_low += (low - self._prev_low) * (
-            1.0 - math.exp(-dt / (0.05 if low > self._prev_low else 0.11))
-        )
-        self._prev_high += (high - self._prev_high) * (
-            1.0 - math.exp(-dt / (0.02 if high > self._prev_high else 0.04))
-        )
+        self._prev_low += (low - self._prev_low) * (1.0 - math.exp(-dt / (0.05 if low > self._prev_low else 0.11)))
+        self._prev_high += (high - self._prev_high) * (1.0 - math.exp(-dt / (0.02 if high > self._prev_high else 0.04)))
 
         if kick_like and kick_onset > 0.35 and t - self._last_kick_t > 0.18:
             self.kick = max(self.kick, min(1.0, 0.55 + 0.45 * kick_onset))
@@ -149,9 +145,7 @@ class AudioFeatures:
         rate = np.where(target > self.spectrum, 1.0 - math.exp(-dt / 0.02), 1.0 - math.exp(-dt / 0.18))
         self.spectrum += ((target - self.spectrum) * rate).astype(np.float32)
 
-    def _follow(
-        self, current: float, gain: str, level: float, dt: float, attack: float, release: float
-    ) -> float:
+    def _follow(self, current: float, gain: str, level: float, dt: float, attack: float, release: float) -> float:
         target = min(1.0, self._gains[gain](level, dt))
         tau = attack if target > current else release
         return current + (target - current) * (1.0 - math.exp(-dt / tau))

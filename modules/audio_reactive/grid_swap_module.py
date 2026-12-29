@@ -47,6 +47,7 @@ class GridSwapModuleParams(BaseAVParams):
         },
     )
 
+
 class GridSwapModuleUniforms(Uniforms, total=True):
     u_time: float
     u_resolution: Tuple[int, int]

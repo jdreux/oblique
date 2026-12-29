@@ -9,6 +9,7 @@ from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, 
 @dataclass
 class BlurParams(BaseAVParams):
     """Parameters for the Blur module."""
+
     input_texture: ParamTexture = field(
         metadata={
             "description": "Input texture to blur.",
@@ -48,7 +49,7 @@ class BlurUniforms(Uniforms, total=True):
 class BlurModule(BaseAVModule[BlurParams, BlurUniforms]):
     """
     Blur module that applies Gaussian blur to input textures using Lygia's gaussianBlur function.
-    
+
     The module takes an input texture and applies configurable Gaussian blur with
     adjustable amount, direction, and kernel size for various blur effects.
     """

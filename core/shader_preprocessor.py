@@ -15,7 +15,7 @@ from core.paths import resolve_asset_path
 class ShaderPreprocessor:
     """
     Pre-processor for GLSL shaders that handles #include directives.
-    
+
     Supports:
     - #include "path/to/file.glsl" (relative to shader directory)
     - #include <lygia/path/to/file.glsl> (from lygia library)
@@ -30,7 +30,7 @@ class ShaderPreprocessor:
     ):
         """
         Initialize the pre-processor.
-        
+
         Args:
             shader_dir: Directory containing shader files
             lygia_dir: Directory containing lygia library files
@@ -45,13 +45,13 @@ class ShaderPreprocessor:
     def preprocess_shader(self, shader_path: str) -> str:
         """
         Pre-process a shader file, resolving all #include directives.
-        
+
         Args:
             shader_path: Path to the shader file to pre-process
-            
+
         Returns:
             Pre-processed shader source code
-            
+
         Raises:
             FileNotFoundError: If an included file cannot be found
             RuntimeError: If circular dependencies are detected
@@ -73,10 +73,10 @@ class ShaderPreprocessor:
     def _process_file(self, file_path: str) -> str:
         """
         Process a single file, handling includes recursively.
-        
+
         Args:
             file_path: Path to the file to process
-            
+
         Returns:
             Processed file content
         """
@@ -93,7 +93,7 @@ class ShaderPreprocessor:
             if not full_path.exists():
                 raise FileNotFoundError(f"Shader file not found: {file_path}")
 
-            with open(full_path, 'r', encoding='utf-8') as f:
+            with open(full_path, "r", encoding="utf-8") as f:
                 content = f.read()
 
             # Process includes
@@ -107,11 +107,11 @@ class ShaderPreprocessor:
     def _process_includes(self, content: str, base_dir: Path) -> str:
         """
         Process #include directives in the content.
-        
+
         Args:
             content: Shader source code
             base_dir: Base directory for relative includes
-            
+
         Returns:
             Content with includes resolved
         """
@@ -122,23 +122,23 @@ class ShaderPreprocessor:
             include_path = match.group(1)
             included_content = self._resolve_include(include_path, base_dir)
             # Add a newline after each include to prevent syntax errors
-            return included_content + '\n'
+            return included_content + "\n"
 
         return re.sub(include_pattern, replace_include, content)
 
     def _resolve_include(self, include_path: str, base_dir: Path) -> str:
         """
         Resolve an include path and return the processed content.
-        
+
         Args:
             include_path: The include path from the directive
             base_dir: Base directory for relative includes
-            
+
         Returns:
             Processed content of the included file
         """
         # Determine if this is a lygia include
-        if include_path.startswith('lygia/'):
+        if include_path.startswith("lygia/"):
             # Lygia library include
             lygia_path = self.lygia_dir / include_path[6:]  # Remove 'lygia/' prefix
             return self._process_file(str(lygia_path))
@@ -150,10 +150,10 @@ class ShaderPreprocessor:
     def _resolve_path(self, file_path: str) -> Path:
         """
         Resolve a file path, checking both shader directory and lygia directory.
-        
+
         Args:
             file_path: Path to resolve
-            
+
         Returns:
             Resolved Path object
         """
@@ -164,7 +164,7 @@ class ShaderPreprocessor:
             return path
 
         # Check if it's a lygia path
-        if file_path.startswith('lygia/'):
+        if file_path.startswith("lygia/"):
             return self.lygia_dir / file_path[6:]
 
         # Check in shader directory
@@ -188,7 +188,7 @@ _shader_preprocessor: Optional[ShaderPreprocessor] = None
 def get_shader_preprocessor() -> ShaderPreprocessor:
     """
     Get the global shader pre-processor instance.
-    
+
     Returns:
         ShaderPreprocessor instance
     """
@@ -201,10 +201,10 @@ def get_shader_preprocessor() -> ShaderPreprocessor:
 def preprocess_shader(shader_path: str) -> str:
     """
     Pre-process a shader file using the global pre-processor.
-    
+
     Args:
         shader_path: Path to the shader file
-        
+
     Returns:
         Pre-processed shader source code
     """

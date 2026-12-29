@@ -62,8 +62,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
     # --- Effect chain using .to() / .mix() ---
 
     composite_transform = (
-        ryoji_lines_module
-        .to(PauricSquaresModule)
+        ryoji_lines_module.to(PauricSquaresModule)
         .to(TransformModule, transform_order="SRT")
         .to(BarrelDistortionModule)
         .to(GridSwapModule, grid_size=0, swap_frequency=2.0, swap_phase=0.0, num_swaps=128)

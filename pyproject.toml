@@ -28,6 +28,7 @@ dev = [
     "pytest>=8.4.0",
     "pytest-cov>=6.0.0",
     "pytest-randomly>=3.16.0",
+    "ruff==0.16.9",
 ]
 
 [project.scripts]
@@ -60,6 +61,7 @@ include = [
 "external.lygia" = ["*.glsl"]
 
 [tool.ruff]
+extend-exclude = ["external", "*.md"]
 lint.select = ["E", "F", "W", "C90", "I"]
 lint.ignore = []
 line-length = 120

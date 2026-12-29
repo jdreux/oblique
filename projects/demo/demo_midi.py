@@ -1,5 +1,3 @@
-
-
 from core.errors import CliError, ExitCode
 from core.oblique_patch import ObliquePatch
 from inputs.midi.core.midi_input import MidiInput
@@ -9,9 +7,7 @@ from modules.utility.debug import DebugModule, DebugParams
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
 
-    midi_input = MidiInput(
-        port_name='IAC Driver Bus 1'
-    )
+    midi_input = MidiInput(port_name="IAC Driver Bus 1")
 
     try:
         midi_input.start()

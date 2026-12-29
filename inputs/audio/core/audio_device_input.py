@@ -207,7 +207,8 @@ class AudioDeviceInput(BaseAudioInput):
 
     def peek(self, n_buffers: int = 1, channels: Optional[List[int]] = None) -> Optional[np.ndarray]:
         """
-        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance the buffer position.
+        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance
+        the buffer position.
         :param n_buffers: Number of previous chunks to return (concatenated). If None, returns the most recent chunk.
         :param channels: List of channel indices to return. If None, uses the default channel selection.
         :return: Numpy array of shape (n*chunk_size, selected_channels) or None if not available
@@ -239,6 +240,7 @@ class AudioDeviceInput(BaseAudioInput):
         Get a new AudioDeviceChannelInput instance that captures only the specified channels.
         """
         from .audio_device_channel_input import AudioDeviceChannelInput
+
         return AudioDeviceChannelInput(from_device=self, channels=channels)
 
     @property
@@ -358,11 +360,7 @@ def iter_audio_devices() -> Iterable[AudioDeviceDescriptor]:
             continue
 
         hostapi_index = int(device_info.get("hostapi", 0))
-        backend = (
-            hostapi_names[hostapi_index]
-            if 0 <= hostapi_index < len(hostapi_names)
-            else "Unknown"
-        )
+        backend = hostapi_names[hostapi_index] if 0 <= hostapi_index < len(hostapi_names) else "Unknown"
 
         yield AudioDeviceDescriptor(
             id=index,

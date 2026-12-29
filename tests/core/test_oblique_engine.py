@@ -95,6 +95,7 @@ def test_list_monitors():
     import types
 
     import glfw
+
     engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
 
     monitors = [object()]

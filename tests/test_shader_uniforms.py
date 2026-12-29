@@ -112,7 +112,8 @@ def _try_instantiate(module_cls: type, params: Any) -> BaseAVModule | None:
     sig = inspect.signature(module_cls.__init__)
     # Expect (self, params) — anything more means extra required dependencies.
     required = [
-        name for name, p in sig.parameters.items()
+        name
+        for name, p in sig.parameters.items()
         if name != "self"
         and p.default is inspect.Parameter.empty
         and p.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
@@ -157,6 +158,7 @@ _BUILDERS = {
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture(scope="module")
 def ctx(gpu):
     return gpu
@@ -174,8 +176,8 @@ def all_modules():
 # Modules whose __init__ requires extra positional args (e.g. FFTBands processor)
 # or whose prepare_uniforms has side-effects that prevent headless invocation.
 _SKIP_INSTANTIATION = {
-    "CircleEcho",       # needs FFTBands processor
-    "MediaModule",      # needs a real image file on disk
+    "CircleEcho",  # needs FFTBands processor
+    "MediaModule",  # needs a real image file on disk
     "ShadertoyModule",  # frag_shader_path comes from params at runtime
 }
 
@@ -183,6 +185,7 @@ _SKIP_INSTANTIATION = {
 # ---------------------------------------------------------------------------
 # Test
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("module_name", sorted(discover_modules().keys()))
 def test_shader_uniforms_match_python(module_name, ctx, all_modules):  # noqa: C901

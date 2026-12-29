@@ -9,7 +9,6 @@ from modules.core.base_av_module import (
 )
 
 
-
 @dataclass
 class IkedaTestPatternParams(BaseAVParams):
     """Parameters for the Ikeda Test Pattern module."""
@@ -19,9 +18,11 @@ class IkedaTestPatternUniforms(Uniforms, total=True):
     u_time: float
     u_noise_texture: TexturePass
 
+
 debug_texture: TexturePass = TexturePass(
     frag_shader_path="modules/utility/shaders/debug.frag",
 )
+
 
 @oblique_module(
     category="audio_reactive",
@@ -54,8 +55,7 @@ class IkedaTestPatternModule(BaseAVModule[IkedaTestPatternParams, IkedaTestPatte
     debug_texture: TexturePass = debug_texture
 
     noise_texture: TexturePass = TexturePass(
-        frag_shader_path="modules/core/shaders/noise.frag",
-        uniforms={"u_debug_texture": debug_texture}
+        frag_shader_path="modules/core/shaders/noise.frag", uniforms={"u_debug_texture": debug_texture}
     )
 
     def __init__(self, params: IkedaTestPatternParams):
@@ -74,7 +74,7 @@ class IkedaTestPatternModule(BaseAVModule[IkedaTestPatternParams, IkedaTestPatte
         uniforms: IkedaTestPatternUniforms = {
             "u_resolution": self._resolve_resolution(),
             "u_time": t,
-            "u_noise_texture": self.noise_texture
+            "u_noise_texture": self.noise_texture,
         }
 
         return uniforms

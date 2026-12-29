@@ -231,9 +231,7 @@ def test_render_inspect_uses_temporal_analysis_for_multi_frame(
 
 def test_parser_supports_module_registry_commands() -> None:
     parser = cli_module.build_parser()
-    args = parser.parse_args(
-        ["list-modules", "--json", "--tag", "feedback", "--category", "effects"]
-    )
+    args = parser.parse_args(["list-modules", "--json", "--tag", "feedback", "--category", "effects"])
     assert args.command == "list-modules"
     assert args.json is True
     assert args.tag == ["feedback"]
@@ -254,6 +252,7 @@ def test_parser_supports_debug_flags() -> None:
     render_args = parser.parse_args(["render", "projects.demo.demo_audio_file", "--debug", "--inspect"])
     assert render_args.command == "render"
     assert render_args.debug is True
+
 
 def test_list_modules_json_output(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     class DummySpec:

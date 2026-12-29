@@ -116,9 +116,7 @@ class PerformanceMonitor:
         """
         if self.frame_count % every_n_frames == 0 and self.frame_count > 0:
             stats = self.get_stats()
-            tex_count = sum(
-                1 for o in gc.get_objects() if isinstance(o, moderngl.Texture)
-            )
+            tex_count = sum(1 for o in gc.get_objects() if isinstance(o, moderngl.Texture))
             mem_usage = self.get_memory_usage_mb()
             # Print total run time and total number of frames played first
             debug(

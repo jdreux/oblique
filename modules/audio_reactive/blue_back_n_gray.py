@@ -67,7 +67,7 @@ class BlueBackNGrayModule(BaseAVModule[BlueBackNGrayParams, BlueBackNGrayUniform
     circles_pass = TexturePass(
         frag_shader_path="modules/audio_reactive/shaders/blue-back-n-gray-circles.frag",
         uniforms={},  # Will be populated in prepare_uniforms
-        name="circles_background"
+        name="circles_background",
     )
 
     def __init__(self, params: BlueBackNGrayParams):

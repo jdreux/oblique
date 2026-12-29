@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Tuple
 
 import moderngl
 
@@ -37,6 +36,7 @@ class CompositeOp(int, Enum):
     PASSTHROUGH_BOTTOM = 25
     ATOP = 26
 
+
 @dataclass
 class CompositeParams(BaseAVParams):
     """
@@ -46,6 +46,7 @@ class CompositeParams(BaseAVParams):
         height (int): Output height
         operation (CompositeOp): Blend/composite operation to use
     """
+
     top_texture: ParamTexture = field(
         metadata={
             "description": "Foreground/top texture input.",
@@ -72,11 +73,13 @@ class CompositeParams(BaseAVParams):
         },
     )
 
+
 class CompositeUniforms(Uniforms, total=True):
     u_top_tex: moderngl.Texture
     u_bottom_tex: moderngl.Texture
     u_op: int
     u_mix: float
+
 
 @oblique_module(
     category="composition",
@@ -89,6 +92,7 @@ class CompositeModule(BaseAVModule[CompositeParams, CompositeUniforms]):
     Composite module that blends two input modules using a selectable blend/composite operation.
     Supported operations: see CompositeOp enum.
     """
+
     metadata = {
         "name": "CompositeModule",
         "description": "Blends two input modules using a selectable blend/composite operation.",

@@ -1,7 +1,6 @@
+from enum import Enum, auto
 
 import numpy as np
-from enum import Enum, auto
-from typing import Optional
 
 from core.paths import resolve_asset_path
 from inputs.audio.core.base_audio_input import BaseAudioInput
@@ -81,11 +80,7 @@ if __name__ == "__main__":  # pragma: no cover
     file_path = (
         sys.argv[1]
         if len(sys.argv) > 1
-        else str(
-            resolve_asset_path(
-                "projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"
-            )
-        )
+        else str(resolve_asset_path("projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"))
     )
     input_device = AudioFileInput(file_path, chunk_size=2048)
     input_device.start()

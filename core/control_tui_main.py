@@ -16,14 +16,14 @@ import traceback
 CRASH_LOG = os.path.expanduser("~/.oblique_tui_crash.log")
 
 _TERMINAL_RESET = (
-    "\033[?1049l"   # exit alternate screen buffer
-    "\033[?1000l"   # disable mouse click tracking
-    "\033[?1002l"   # disable mouse drag tracking
-    "\033[?1003l"   # disable mouse any-event tracking
-    "\033[?1006l"   # disable SGR mouse mode
-    "\033[?1015l"   # disable urxvt mouse mode
-    "\033[?25h"     # show cursor
-    "\033[0m"       # reset all attributes
+    "\033[?1049l"  # exit alternate screen buffer
+    "\033[?1000l"  # disable mouse click tracking
+    "\033[?1002l"  # disable mouse drag tracking
+    "\033[?1003l"  # disable mouse any-event tracking
+    "\033[?1006l"  # disable SGR mouse mode
+    "\033[?1015l"  # disable urxvt mouse mode
+    "\033[?25h"  # show cursor
+    "\033[0m"  # reset all attributes
 )
 
 # -- Early crash capture ------------------------------------------------------

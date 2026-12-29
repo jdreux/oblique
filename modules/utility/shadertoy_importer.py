@@ -14,7 +14,6 @@ from dataclasses import dataclass, field
 from typing import Tuple
 
 import moderngl
-from typing_extensions import TypedDict
 
 from core.registry import oblique_module
 from modules.core.base_av_module import (
@@ -80,8 +79,7 @@ class ShadertoyModule(BaseAVModule[ShadertoyParams, ShadertoyUniforms]):
     metadata = {
         "name": "ShadertoyModule",
         "description": (
-            "Renders a Shadertoy fragment shader and maps common uniforms "
-            "(iResolution, iTime, iChannel0..3, audioTex)."
+            "Renders a Shadertoy fragment shader and maps common uniforms (iResolution, iTime, iChannel0..3, audioTex)."
         ),
         "parameters": ShadertoyParams.__annotations__,
     }

@@ -34,9 +34,7 @@ class ControlBridge:
         # Background sender — keeps the render loop non-blocking
         self._queue: queue.Queue[tuple] = queue.Queue(maxsize=_SEND_QUEUE_MAX)
         self._sender_stop = threading.Event()
-        self._sender_thread = threading.Thread(
-            target=self._sender_loop, daemon=True
-        )
+        self._sender_thread = threading.Thread(target=self._sender_loop, daemon=True)
         self._sender_thread.start()
 
     # -- Outbound -------------------------------------------------------------
@@ -90,7 +88,7 @@ class ControlBridge:
 
     # -- Inbound --------------------------------------------------------------
 
-    def poll_incoming(self) -> Optional[str]:
+    def poll_incoming(self) -> Optional[str]:  # noqa: C901
         """Drain all pending TUI messages.
 
         Applies ``set_param`` immediately.  Returns ``"quit"`` or
@@ -143,7 +141,7 @@ class ControlBridge:
                 pass
             self._sender_thread.join(timeout=1.0)
 
-    def _run_list_command(self, kind: str) -> None:
+    def _run_list_command(self, kind: str) -> None:  # noqa: C901
         """Run a list-* command and send the output as log messages."""
         import io
 
@@ -151,6 +149,7 @@ class ControlBridge:
         try:
             if kind == "devices":
                 import sounddevice as sd
+
                 all_devs = sd.query_devices()
                 buf.write("Audio Devices:\n")
                 for i, dev in enumerate(all_devs):
@@ -159,12 +158,10 @@ class ControlBridge:
                         direction += "IN"
                     if dev["max_output_channels"] > 0:
                         direction += "/OUT" if direction else "OUT"
-                    buf.write(
-                        f"  [{i}] {dev['name']}  "
-                        f"({direction}, {int(dev['default_samplerate'])} Hz)\n"
-                    )
+                    buf.write(f"  [{i}] {dev['name']}  ({direction}, {int(dev['default_samplerate'])} Hz)\n")
             elif kind == "monitors":
                 import glfw
+
                 monitors = glfw.get_monitors()
                 buf.write("Monitors:\n")
                 for i, mon in enumerate(monitors):
@@ -174,14 +171,12 @@ class ControlBridge:
                     buf.write(f"  [{i}] {name}  ({w}x{h} @ {mode.refresh_rate}Hz)\n")
             elif kind == "modules":
                 from core.registry import discover_modules, search_modules
+
                 discover_modules()
                 specs = search_modules()
                 buf.write("Modules:\n")
                 for spec in specs:
-                    buf.write(
-                        f"  {spec.name}  "
-                        f"[{spec.category}]  {spec.description}\n"
-                    )
+                    buf.write(f"  {spec.name}  [{spec.category}]  {spec.description}\n")
         except Exception as e:
             buf.write(f"Error: {e}\n")
 

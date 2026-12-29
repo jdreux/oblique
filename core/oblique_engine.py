@@ -20,8 +20,8 @@ import sounddevice as sd
 
 from core.logger import debug, error, info, warning
 from core.oblique_patch import ObliquePatch
-from core.performance_monitor import PerformanceMonitor
 from core.paths import resolve_asset_path
+from core.performance_monitor import PerformanceMonitor
 from inputs.audio.core.base_audio_input import BaseAudioInput
 
 
@@ -160,8 +160,6 @@ class ObliqueEngine:
         finally:
             self.cleanup()
 
-
-
     def _create_window(self) -> None:
         """Create and configure the GLFW window."""
         if not glfw.init():
@@ -172,9 +170,7 @@ class ObliqueEngine:
         glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
 
         # Create windowed window (not fullscreen)
-        self.window = glfw.create_window(
-            self.width, self.height, self.title, None, None
-        )
+        self.window = glfw.create_window(self.width, self.height, self.title, None, None)
         if not self.window:
             glfw.terminate()
             raise RuntimeError("Failed to create GLFW window")
@@ -203,6 +199,7 @@ class ObliqueEngine:
 
         # Set the context globally
         from core.renderer import set_ctx
+
         set_ctx(self.ctx)
 
         # Create cached display resources
@@ -233,22 +230,30 @@ class ObliqueEngine:
 
         # Create vertex data for fullscreen quad
         import numpy as np
+
         vertices = np.array(
             [
-                -1.0, -1.0, 0.0, 0.0,
-                1.0, -1.0, 1.0, 0.0,
-                -1.0, 1.0, 0.0, 1.0,
-                1.0, 1.0, 1.0, 1.0,
+                -1.0,
+                -1.0,
+                0.0,
+                0.0,
+                1.0,
+                -1.0,
+                1.0,
+                0.0,
+                -1.0,
+                1.0,
+                0.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
             ],
             dtype="f4",
         )
         self._display_vbo = self.ctx.buffer(vertices.tobytes())
-        self._display_vao = self.ctx.simple_vertex_array(
-            self._display_program,
-            self._display_vbo,
-            "in_vert",
-            "in_uv"
-        )
+        self._display_vao = self.ctx.simple_vertex_array(self._display_program, self._display_vbo, "in_vert", "in_uv")
 
     @staticmethod
     def list_monitors() -> None:
@@ -264,9 +269,7 @@ class ObliqueEngine:
             name = glfw.get_monitor_name(monitor)
             video_mode = glfw.get_video_mode(monitor)
             if video_mode:
-                info(
-                    f"  Monitor {i}: {name} ({video_mode.size[0]}x{video_mode.size[1]} @ {video_mode.refresh_rate}Hz)"
-                )
+                info(f"  Monitor {i}: {name} ({video_mode.size[0]}x{video_mode.size[1]} @ {video_mode.refresh_rate}Hz)")
             else:
                 info(f"  Monitor {i}: {name} (no video mode available)")
 
@@ -282,8 +285,10 @@ class ObliqueEngine:
         channels = audio_input.num_channels
         chunk_size = audio_input.chunk_size
 
-        info(f"[AUDIO] Streaming audio from {audio_input.device_name} at {samplerate} Hz with {channels} channels, "
-        f"chunk size: {chunk_size} samples ({chunk_size / samplerate * 1000:.1f}ms)")
+        info(
+            f"[AUDIO] Streaming audio from {audio_input.device_name} at {samplerate} Hz with {channels} channels, "
+            f"chunk size: {chunk_size} samples ({chunk_size / samplerate * 1000:.1f}ms)"
+        )
 
         try:
             with sd.OutputStream(
@@ -291,9 +296,8 @@ class ObliqueEngine:
                 channels=channels,
                 dtype="float32",
                 blocksize=chunk_size,
-                latency="low"  # Match input latency mode
+                latency="low",  # Match input latency mode
             ) as stream:
-
                 # Timing monitoring for buffer underruns
                 last_chunk_time = time.time()
                 expected_interval = chunk_size / samplerate
@@ -330,8 +334,11 @@ class ObliqueEngine:
                             buffer_underruns += 1
                             consecutive_underruns += 1
                             if consecutive_underruns >= 10:  # Log after 3 consecutive underruns
-                                warning(f"[AUDIO] Sustained buffer underruns detected (total: {buffer_underruns}). "
-                                f"Last expected: {expected_interval*1000:.1f}ms, actual: {actual_interval*1000:.1f}ms")
+                                warning(
+                                    f"[AUDIO] Sustained buffer underruns detected (total: {buffer_underruns}). "
+                                    f"Last expected: {expected_interval * 1000:.1f}ms, "
+                                    f"actual: {actual_interval * 1000:.1f}ms"
+                                )
                                 consecutive_underruns = 0
                         else:
                             consecutive_underruns = 0
@@ -374,7 +381,6 @@ class ObliqueEngine:
         # Handle events
         glfw.poll_events()
 
-
     def _display_frame(self, final_tex: moderngl.Texture, t: float) -> None:
         """
         Display the final composited texture to the screen using cached resources.
@@ -395,14 +401,11 @@ class ObliqueEngine:
         # Bind texture to texture unit 0
         final_tex.use(location=0)
 
-
         # Render using cached VAO
         self._display_vao.render(moderngl.TRIANGLE_STRIP)
 
         # Swap buffers
         glfw.swap_buffers(self.window)
-
-
 
     def get_performance_stats(self) -> Optional[Dict[str, float]]:
         """Get current performance statistics."""
@@ -440,6 +443,7 @@ class ObliqueEngine:
 
         # Clean up shader cache
         from core.renderer import cleanup_last_good_cache, cleanup_shader_cache
+
         cleanup_shader_cache()
         cleanup_last_good_cache()
 
