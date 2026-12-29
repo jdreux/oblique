@@ -42,7 +42,7 @@ def test_resolve_param():
     assert module._resolve_param(lambda: 3) == 3
 
     class DummyOperator(BaseProcessingOperator[int]):
-        def process(self) -> int:
+        def compute(self, frame) -> int:
             return 7
 
     assert module._resolve_param(DummyOperator()) == 7
@@ -57,7 +57,7 @@ def test_resolve_param_prefers_processing_operator_over_callable():
         def __call__(self) -> int:
             return 3
 
-        def process(self) -> int:
+        def compute(self, frame) -> int:
             return 11
 
     assert module._resolve_param(CallableOperator()) == 11
