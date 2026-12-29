@@ -29,6 +29,7 @@ PREVIEW_VALUES: dict[str, dict[str, Any]] = {
     "BarrelDistortionModule": {"strength": 0.5},
     "BlurModule": {"blur_amount": 20.0},
     "LevelModule": {"contrast": 1.8, "gamma": 0.6},
+    "ShapesModule": {"shape": "polygon", "count": 12, "spread": 0.028, "rotation": 5.0, "thickness_px": 3.5},
     "TransformModule": {"angle": 20.0, "scale": (0.75, 0.75)},
     "UmbraModule": {"sim_height": 270},
 }

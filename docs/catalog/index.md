@@ -186,6 +186,51 @@ Test pattern: a grid of coloured squares that moves with number.
 DebugModule(DebugParams(width=width, height=height, number=t))
 ```
 
+## DisplaceModule
+
+![DisplaceModule](DisplaceModule.png)
+
+Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.
+
+- effects; cost low, 20.3 ms per frame
+- Tags: warp, distortion, fluid
+- Inputs: input_texture, map_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| mode | noise | noise, map, radial | What shifts the picture. |
+| amount | 0.025 | -0.5 to 0.5 | Largest shift, as a share of the frame height. |
+| scale | 2.0 | 0.1 to 40 | Noise swirls or ripples per frame height. |
+| speed | 0.2 | -4 to 4 | How fast noise and ripples move. |
+
+```python
+source.to(DisplaceModule, mode="radial", amount=0.02, scale=8.0).finish()
+```
+
+## EchoModule
+
+![EchoModule](EchoModule.png)
+
+Shows delayed copies of its input, each dimmer and optionally zoomed, turned and recoloured.
+
+- effects; cost medium, 15.3 ms per frame
+- Tags: echo, trails, rhythmic, feedback
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| taps | 4 | 2 to 8 | Copies, counting the undelayed one. |
+| interval | 0.25 | 0.02 to 1 s | Delay between one copy and the next. |
+| decay | 0.6 | 0 to 1 | Brightness of each copy relative to the one before. |
+| zoom | 1.0 | 0.5 to 2 | Size of each copy relative to the one before. |
+| rotate | 0.0 | -180 to 180 deg | Turn of each copy, anticlockwise. |
+| hue_shift | 0.0 | -1 to 1 | Turn of the colour of each copy. 1 is a full circle. |
+| sim_scale | 0.5 | 0.25 to 1 | Height of the 64 stored copies, at most this share of 1080 rows. Limits memory. |
+
+```python
+source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()
+```
+
 ## FeedbackModule
 
 ![FeedbackModule](FeedbackModule.png)
@@ -203,6 +248,28 @@ Trails: each frame is added to what is left of the ones before. Fades at the sam
 
 ```python
 source.to(FeedbackModule, feedback_strength=0.92, direction=(0.0, 0.002))
+```
+
+## FlowFieldModule
+
+![FlowFieldModule](FlowFieldModule.png)
+
+Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().
+
+- effects; cost medium, 210.2 ms per frame
+- Tags: flow, trails, fluid, evolving
+- Inputs: source, velocity; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| flow | 1.0 | 0 to 8 | Speed of the flow. 0 holds the dye still. |
+| curl_scale | 1.0 | 0.25 to 4 | Size of the curl noise's swirls; higher is smaller. |
+| decay | 0.7 | 0 to 10 1/s | Rate at which trails fade. |
+| inject | 8.0 | 0 to 60 1/s | Rate at which dye takes up the source. It never piles up. |
+| sim_scale | 0.6 | 0.25 to 1 | Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper. |
+
+```python
+source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()
 ```
 
 ## GradeModule
@@ -351,6 +418,27 @@ Renders a mesh-like spectrum shroud driven by FFT amplitudes.
 | --- | --- | --- | --- |
 | amplitude |  | 0 to 4 | Global amplitude scaling applied to mesh motion. |
 
+## PaletteModule
+
+![PaletteModule](PaletteModule.png)
+
+Colours the input by its brightness through a palette (ember, ultraviolet, bone, ice, mono or your colours), keeping how bright each pixel is.
+
+- effects; cost low, 9.5 ms per frame
+- Tags: color-grade, palette, clean
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| palette | ember | ember, ultraviolet, bone, ice, mono | A name, or a list of 2 to 5 colours from shadows to highlights, each "#rrggbb" or (r, g, b) from 0 to 1, as seen on screen. |
+| shift | 0.0 | -2 to 2 | Moves along the palette, turning back at its ends; 2 is a full round trip. |
+| contrast | 1.0 | 0 to 4 | How far apart in the palette dark and bright are. Brightness itself does not change. |
+| mix | 1.0 | 0 to 1 | 0 is the input, 1 the coloured picture. |
+
+```python
+source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3d00", "#fff1dd"]
+```
+
 ## PauricSquaresModule
 
 ![PauricSquaresModule](PauricSquaresModule.png)
@@ -458,6 +546,33 @@ Runs your Shadertoy-style fragment shader file with iTime, iResolution and iChan
 ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path="my.frag"))
 ```
 
+## ShapesModule
+
+![ShapesModule](ShapesModule.png)
+
+Thin, precise rings, lines, grids, dot lattices and nested polygons on true black, in linear white light. Colour it with PaletteModule.
+
+- generative; cost low, 22.6 ms per frame
+- Tags: geometric, minimal, generator, clean
+- Inputs: none; output linear
+- Shown with: shape=polygon, count=12, spread=0.028, rotation=5.0, thickness_px=3.5
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| shape | ring | ring, line, grid, dot, polygon | ring: concentric circles. line: parallel lines. grid: square cells. dot: a count by count lattice. polygon: nested regular polygons. |
+| count | 5 | 1 to 64 | Copies: rings, lines or polygons; grid cells or dots along each side. |
+| radius | 0.4 | 0 to 2 | Radius of the outermost ring or polygon, or half the length of a line. Not used by grid and dot. |
+| spread | 0.06 | 0 to 1 | Step between copies: inward for ring and polygon, else the spacing of lines, cells or dots. |
+| thickness_px | 2.0 | 0 to 100 px | Stroke width on a frame 900 pixels high; it scales with the frame. A dot is four strokes wide. |
+| rotation | 0.0 | -360 to 360 degrees | line, grid, dot: turns the whole figure. polygon: each one in turns this much further than the one outside it, a twist. ring: no effect. |
+| glow | 0.3 | 0 to 1 | Reach of a tight halo, which ends in true black. |
+| intensity | 1.0 | 0 to 8 | Brightness in linear light. Above 1 blooms. |
+| sides | 6 | 3 to 16 | Sides of a polygon. |
+
+```python
+ShapesModule(ShapesParams(width=width, height=height, shape="polygon", count=12, spread=0.03, rotation=lambda: 4 * features.energy)).finish()
+```
+
 ## SpectralVisualizerModule
 
 ![SpectralVisualizerModule](SpectralVisualizerModule.png)
@@ -471,6 +586,27 @@ Displays FFT spectrum bars with dynamic color mapping.
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | num_bands | 512 | 1 to 512 | Number of FFT bins to visualize as vertical bars. |
+
+## SymmetryModule
+
+![SymmetryModule](SymmetryModule.png)
+
+Mirrors the input left to right, top to bottom, in quarters, or as a kaleidoscope.
+
+- effects; cost low, 12.2 ms per frame
+- Tags: transform, geometric, kaleidoscope, clean
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| mode | kaleido | mirror_x, mirror_y, quad, kaleido | mirror_x: the left side mirrored onto the right. mirror_y: the top onto the bottom. quad: the top left quarter in all four. kaleido: mirrored wedges around the center. |
+| segments | 6 | 1 to 32 | Kaleido only: how often the pattern repeats around. |
+| rotation | 0.0 | -360 to 360 degrees | Turns the picture behind the mirrors, which stay where they are. |
+| center | [0.5, 0.5] | 0 to 1 | Where the mirrors meet, as fractions of the frame from the bottom left. |
+
+```python
+source.to(SymmetryModule, mode="kaleido", segments=8, rotation=lambda: 10 * features.energy)
+```
 
 ## TransformModule
 

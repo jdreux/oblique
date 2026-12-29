@@ -28,6 +28,7 @@ from oblique.core.patch_loader import parse_patch_reference
 from oblique.toolkit import all_tools, session
 from oblique.toolkit.registry import ToolSpec, call
 from oblique.toolkit.results import image_paths, to_json
+from oblique.toolkit.running import allow_control
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -211,8 +212,11 @@ def _reader(root: Path, relative: str) -> Any:
     return read
 
 
-def serve(workdir: str = ".", log_level: str = "WARNING") -> None:
-    """Serve MCP on standard input and output until the client closes it, with *workdir* as the root."""
+def serve(workdir: str = ".", log_level: str = "WARNING", allow_live_control: bool = False) -> None:
+    """Serve MCP on standard input and output until the client closes it, with *workdir* as the root.
+
+    With *allow_live_control* the tools may change running shows, and start and stop their own.
+    """
     try:
         from mcp.server import MCPServer  # noqa: F401
     except ImportError as exc:
@@ -227,6 +231,7 @@ def serve(workdir: str = ".", log_level: str = "WARNING") -> None:
         raise ObliqueError("USAGE_ERROR", f"The working directory '{workdir}' is not a folder.")
     os.chdir(root)
     sys.dont_write_bytecode = True  # an edit within the same second must not meet bytecode of the old text
+    allow_control(allow_live_control)
     with contextlib.redirect_stdout(sys.stderr):  # the log handler keeps the stream it is given
         configure_logging(level=log_level, log_to_file=False)
 
