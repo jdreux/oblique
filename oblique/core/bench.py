@@ -75,17 +75,13 @@ def run_bench(
                 created = stats.textures_created + stats.framebuffers_created
             t = START_SECONDS + index / FPS
             start = time.perf_counter()
-            with renderer.open_frame(t):
-                module = renderer.patch.tick(t)
-                ticked = time.perf_counter()
-                module.render_texture(ctx, width, height, t)
-                rendered = time.perf_counter()
-                ctx.finish()
+            step = renderer.step(t).stats
+            ctx.finish()
             done = time.perf_counter()
             if index >= warmup:
                 i = index - warmup
-                tick_ms[i] = (ticked - start) * 1000.0
-                render_ms[i] = (rendered - ticked) * 1000.0
+                tick_ms[i] = step.tick_ms
+                render_ms[i] = step.render_ms
                 frame_ms[i] = (done - start) * 1000.0
         created = stats.textures_created + stats.framebuffers_created - created
         texture_bytes = stats.texture_bytes

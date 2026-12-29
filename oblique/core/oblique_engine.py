@@ -12,17 +12,18 @@ not been tested.
 
 import threading
 import time
+from collections.abc import Callable
 from typing import Dict, Optional
 
 import glfw  # type: ignore
 import moderngl
 import sounddevice as sd
 
-from oblique.core.frame import FrameClock, begin_frame, end_frame
 from oblique.core.logger import debug, error, info, warning
 from oblique.core.oblique_patch import ObliquePatch
-from oblique.core.paths import resolve_asset_path
 from oblique.core.performance_monitor import PerformanceMonitor
+from oblique.core.renderer import render_fullscreen_quad
+from oblique.core.runner import FrameRunner, LiveClock, StepResult
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 
@@ -90,32 +91,29 @@ class ObliqueEngine:
 
         self.audio_output = patch.audio_output
 
-        # Timing
-        self.start_time = 0.0
+        # False stops the audio thread and the render loop
         self.running = False
-        self._clock = FrameClock(fps=target_fps, mode="live")
+        # Draws the frames; made with the window. It holds the patch being shown.
+        self.runner: Optional[FrameRunner] = None
 
-        # Shader paths
-        self.additive_blend_shader = str(resolve_asset_path("shaders/additive-blend.frag"))
-        self.passthrough_shader = str(resolve_asset_path("shaders/passthrough.frag"))
-
-        # Cached display resources (created in _create_display_resources)
-        self._display_program: Optional[moderngl.Program] = None
-        self._display_vao: Optional[moderngl.VertexArray] = None
-        self._display_vbo: Optional[moderngl.Buffer] = None
-
-    def run(self) -> None:
+    def run(
+        self,
+        before_frame: Optional[Callable[[], None]] = None,
+        after_frame: Optional[Callable[[StepResult], None]] = None,
+    ) -> None:
         """
-        Run the Oblique engine with the given patch.
+        Open the window, play the audio and show frames until the window closes or :meth:`stop`.
+
+        An error in the patch leaves the last good picture on screen; see :class:`FrameRunner`.
 
         Args:
+            before_frame: Called before each frame, where ``runner.patch`` may be replaced
+            after_frame: Called with the result once a frame is on screen. Without it, performance
+                is logged every 60 frames
         """
         try:
             # Setup window and OpenGL context
             self._create_window()
-
-            # Initialize timing
-            self.start_time = time.time()
             self.running = True
 
             info(f"Starting Oblique engine with patch {self.patch}")
@@ -132,27 +130,21 @@ class ObliqueEngine:
                 )
                 self.audio_thread.start()
 
-            # Main render loop
             while not glfw.window_should_close(self.window):
-                # Performance monitoring
-                if self.performance_monitor:
-                    self.performance_monitor.begin_frame()
+                if before_frame is not None:
+                    before_frame()
+                if not self.running:
+                    break
 
                 frame_start = time.time()
-                t = frame_start - self.start_time
-
-                # Render modules
-                self._render_patch(t, self.patch)
-
-                # Performance monitoring
-                if self.performance_monitor:
-                    self.performance_monitor.end_frame()
+                result = self._show_next_frame()
+                if after_frame is not None:
+                    after_frame(result)
+                else:
                     self.performance_monitor.print_stats(every_n_frames=60)
 
                 # Frame rate limiting
-                frame_end = time.time()
-                elapsed = frame_end - frame_start
-                sleep_time = self.frame_duration - elapsed
+                sleep_time = self.frame_duration - (time.time() - frame_start)
                 if sleep_time > 0:
                     time.sleep(sleep_time)
 
@@ -161,6 +153,10 @@ class ObliqueEngine:
             raise
         finally:
             self.cleanup()
+
+    def stop(self) -> None:
+        """Leave the render loop before the next frame."""
+        self.running = False
 
     def _create_window(self) -> None:
         """Create and configure the GLFW window."""
@@ -204,58 +200,13 @@ class ObliqueEngine:
 
         set_ctx(self.ctx)
 
-        # Create cached display resources
-        self._create_display_resources()
-
-    def _create_display_resources(self) -> None:
-        """Create and cache the display shader resources for efficient reuse."""
-        if self.ctx is None:
-            raise RuntimeError("OpenGL context not initialized")
-
-        # Create the passthrough shader program once
-        with open(self.passthrough_shader, "r") as f:
-            fragment_shader = f.read()
-        vertex_shader = """
-            #version 330
-            in vec2 in_vert;
-            in vec2 in_uv;
-            out vec2 v_uv;
-            void main() {
-                v_uv = in_uv;
-                gl_Position = vec4(in_vert, 0.0, 1.0);
-            }
-        """
-        self._display_program = self.ctx.program(
-            vertex_shader=vertex_shader,
-            fragment_shader=fragment_shader,
+        self.runner = FrameRunner(
+            self.patch,
+            LiveClock(self.target_fps),
+            source=self.audio_output,
+            ctx=self.ctx,
+            size=self.ctx.screen.size,
         )
-
-        # Create vertex data for fullscreen quad
-        import numpy as np
-
-        vertices = np.array(
-            [
-                -1.0,
-                -1.0,
-                0.0,
-                0.0,
-                1.0,
-                -1.0,
-                1.0,
-                0.0,
-                -1.0,
-                1.0,
-                0.0,
-                1.0,
-                1.0,
-                1.0,
-                1.0,
-                1.0,
-            ],
-            dtype="f4",
-        )
-        self._display_vbo = self.ctx.buffer(vertices.tobytes())
-        self._display_vao = self.ctx.simple_vertex_array(self._display_program, self._display_vbo, "in_vert", "in_uv")
 
     @staticmethod
     def list_monitors() -> None:
@@ -362,60 +313,26 @@ class ObliqueEngine:
         except Exception as e:
             error(f"[AUDIO ERROR] Stream setup failed: {e}")
 
-    def _render_patch(self, t: float, patch: ObliquePatch):
-        """
-        Render and display one frame of the patch. Also called by the loop in ``live.py``.
-
-        Args:
-            t: Current time in seconds
-        """
-        if self.ctx is None:
+    def _show_next_frame(self) -> StepResult:
+        """Draw one frame, put it on screen and handle window events."""
+        if self.runner is None:
             raise RuntimeError("OpenGL context not initialized")
 
-        # Analyse up to what the audience has heard, when audio is playing.
-        audio = self.audio_output
-        audio_time = t if audio is None else audio.timeline.head_time
-        begin_frame(self._clock.advance(t, audio_time=audio_time))
-        try:
-            module = patch.tick(t)
-
-            # Get framebuffer size to account for Retina display scaling
-            fb_width, fb_height = self.ctx.screen.size
-
-            final_tex = module.render_texture(self.ctx, fb_width, fb_height, t)
-
-            # Display frame
-            self._display_frame(final_tex, t)
-        finally:
-            end_frame()
-
-        # Handle events
+        self.performance_monitor.begin_frame()
+        # Framebuffer size, to account for Retina display scaling
+        self.runner.size = self.ctx.screen.size
+        result = self.runner.step()
+        self._display(result.texture)
         glfw.poll_events()
+        self.performance_monitor.end_frame()
+        return result
 
-    def _display_frame(self, final_tex: moderngl.Texture, t: float) -> None:
-        """
-        Display the final composited texture to the screen using cached resources.
-
-        Args:
-            final_tex: The final composited texture
-            t: Current time in seconds
-        """
-        if self.ctx is None or self._display_program is None or self._display_vao is None:
-            raise RuntimeError("OpenGL context or display resources not initialized")
-
-        fb_width, fb_height = self.ctx.screen.size
-        self.ctx.viewport = (0, 0, fb_width, fb_height)
-
-        # Clear the screen
-        self.ctx.clear(1.0, 1.0, 1.0, 1.0)
-
-        # Bind texture to texture unit 0
-        final_tex.use(location=0)
-
-        # Render using cached VAO
-        self._display_vao.render(moderngl.TRIANGLE_STRIP)
-
-        # Swap buffers
+    def _display(self, texture: moderngl.Texture) -> None:
+        """Fill the window with *texture* and swap buffers."""
+        self.ctx.screen.use()
+        self.ctx.viewport = (0, 0, *self.ctx.screen.size)
+        self.ctx.clear(0.0, 0.0, 0.0, 1.0)
+        render_fullscreen_quad(self.ctx, "shaders/passthrough.frag", {"u_texture": texture})
         glfw.swap_buffers(self.window)
 
     def get_performance_stats(self) -> Optional[Dict[str, float]]:
@@ -435,22 +352,9 @@ class ObliqueEngine:
         if self.audio_thread is not None and self.audio_thread.is_alive():
             self.audio_thread.join(timeout=1.0)
 
-        # Clean up cached display resources
-        if self._display_vao is not None:
-            try:
-                self._display_vao.release()
-            except Exception:
-                pass
-        if self._display_vbo is not None:
-            try:
-                self._display_vbo.release()
-            except Exception:
-                pass
-        if self._display_program is not None:
-            try:
-                self._display_program.release()
-            except Exception:
-                pass
+        if self.runner is not None:
+            self.runner.release()
+            self.runner = None
 
         # Clean up shader cache
         from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache
