@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 
+STATIC_MOTION = 0.001  # a sequence that moves less than this on average stands still
 _LUMA_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 _HUE_NAMES = [
     "red",
@@ -176,7 +177,7 @@ def analyze_temporal(frames: list[np.ndarray]) -> dict[str, Any]:
         "mean_motion": mean_motion,
         "motion_variance": motion_variance,
         "peak_motion": peak_motion,
-        "is_static": mean_motion < 0.001,
+        "is_static": mean_motion < STATIC_MOTION,
         "is_chaotic": motion_variance > 0.01,
         "motion_profile": motion_profile,
     }

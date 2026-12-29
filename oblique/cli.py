@@ -48,13 +48,14 @@ def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
     return err.exit_code
 
 
-def run_command(command: Command, args: argparse.Namespace) -> None:
+def run_command(command: Command, args: argparse.Namespace) -> int:
     """Run a command of the table."""
     # Standard output carries only the result, so logs and patch chatter go to standard error.
     with contextlib.redirect_stdout(sys.stderr):
         configure_logging(level=args.log_level, log_to_file=False)
         outcome = call(command.func, command.arguments(args), debug=args.debug)
     print(json.dumps(outcome.envelope(), indent=2) if args.json else outcome.result.summary())
+    return getattr(outcome.result, "exit_code", 0)  # not 0 for a check that failed
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -168,10 +169,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ObliqueError as err:
         return int(report_error(err, argparse.Namespace(json=True, debug=False)))
     try:
-        args.func(args)
+        status = args.func(args)
     except Exception as exc:
         return int(report_error(exc, args))
-    return int(ExitCode.OK)
+    return int(status or ExitCode.OK)
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry

@@ -90,6 +90,10 @@ oblique list-modules --json --tag audio-reactive --category effects
 oblique describe CircleEcho
 oblique describe CircleEcho --json
 
+# Is the patch sound? Loads, compiles and renders it on test:groove. Exit 1 on status fail;
+# --strict counts warnings as failures. Findings carry code, severity, hint, file and line
+oblique check projects.demo.demo_audio_file
+oblique check tests/reference_patches/ref_chain.py --duration 2 --strict --json
 # List the values of a patch that can be set from outside, then render with some of them set
 oblique params projects.umbra.patch
 oblique render projects.umbra.patch --t 5 --set grade.exposure=1.5 --set umbra.palette=2

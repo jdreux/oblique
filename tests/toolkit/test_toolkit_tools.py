@@ -25,6 +25,7 @@ SMALL = {"width": 64, "height": 36}
 # One call per tool. A new tool needs an entry.
 EXAMPLES = {
     "bench": {"patch": CHAIN, "size": "64x36", "frames": 2, "warmup": 1},
+    "check_patch": {"patch": AUDIO, "duration": 0.2, "fps": 10, **SMALL},
     "contact_sheet": {"patch": AUDIO, "duration": 0.5, "bursts": ["0.1"], "out_dir": "sheet", **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
@@ -87,6 +88,9 @@ def steady(result: dict) -> dict:
         runs = result["patches"].items()
         patches = {name: {key: run[key] for key in run if key not in _MEASURED} for name, run in runs}
         return {**result, "patches": patches}
+    if "stats" in result:
+        stats = {key: value for key, value in result["stats"].items() if not key.startswith("frame_ms")}
+        return {**result, "stats": stats}
     if "passes" in result:  # a profile: the times differ, and with them the order of the passes
         rows = [{key: row[key] for key in row if key != "gpu_ms"} for row in result["passes"]]
         rest = {key: result[key] for key in result if key not in _MEASURED}

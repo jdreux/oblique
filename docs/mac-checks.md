@@ -146,6 +146,20 @@ except Exception as e:
 
 Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
 
+## A3 · Frame times in `oblique check`
+
+The SLOW rule is skipped on a software renderer. From the repository root:
+
+```bash
+for p in tests/reference_patches/ref_{audio,chain,click,feedback,generative,nested,shared}.py projects.umbra.patch; do
+    oblique check $p --json | python -c "import json,sys; r=json.load(sys.stdin)['result']; print(r['status'], r['stats']['frame_ms_1080p_p95'], [f['code'] for f in r['findings']])"
+done
+python -m pytest tests/toolkit/test_check.py
+```
+
+Expected: every line has a number for the 1080p frame time and no `error` status, SLOW appears only
+where that number is over 16.7, and the tests pass.
+
 ## E4 · Frame pacing
 
 From the repository root, in the environment from F6, on a 60 Hz display (or a ProMotion display set
