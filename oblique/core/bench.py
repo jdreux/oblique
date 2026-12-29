@@ -174,10 +174,11 @@ def load_result(path: str) -> dict[str, Any]:
 
 
 def _runs(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The single runs of a result, by patch name."""
+    """The single runs of a result, by patch name. A patch file goes by its stem, as in the suite."""
     if "patches" in result:
         return dict(result["patches"].items())
-    return {result["patch"]: result}
+    name = result["patch"]
+    return {Path(name).stem if name.endswith(".py") else name: result}
 
 
 def _numbers(run: dict[str, Any]) -> dict[str, float]:
@@ -202,10 +203,13 @@ def format_result(result: dict[str, Any]) -> str:
 
 
 def compare(old: dict[str, Any], new: dict[str, Any]) -> str:
-    """Return the change of every number from *old* to *new*, patch by patch."""
+    """Return the change of every number from *old* to *new*, patch by patch.
+
+    A single run compared with a suite reports that patch alone.
+    """
     before, after = _runs(old), _runs(new)
     lines: list[str] = []
-    for name in sorted(before.keys() | after.keys()):
+    for name in sorted(before.keys() | after.keys() if "patches" in new else after):
         if name not in before or name not in after:
             lines.append(f"{name}: only in the {'new' if name in after else 'old'} result")
             continue

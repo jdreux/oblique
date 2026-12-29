@@ -79,6 +79,10 @@ def test_compare_prints_the_change_per_number():
     assert "note" not in text
     assert "q: only in the new result" in bench.compare(old, {"patches": {"p": new, "q": new}})
 
+    single = bench.compare({"patches": {"p": old, "q": old}}, {**new, "patch": "some/dir/p.py"})
+    assert "fps                    50.0 -> 60.0" in single
+    assert "only in" not in single
+
 
 @pytest.mark.parametrize(
     ("args", "code"),
