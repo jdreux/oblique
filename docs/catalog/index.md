@@ -165,6 +165,27 @@ Displays numeric debug values with minimal shader output.
 | --- | --- | --- | --- |
 | number | 0.0 | -1e+06 to 1e+06 | Numeric value exposed to the debug shader for inspection. |
 
+## DisplaceModule
+
+![DisplaceModule](DisplaceModule.png)
+
+Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.
+
+- effects; cost low, 20.3 ms per frame
+- Tags: warp, distortion, fluid
+- Inputs: input_texture, map_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| mode | noise | noise, map, radial | What shifts the picture. |
+| amount | 0.025 | -0.5 to 0.5 | Largest shift, as a share of the frame height. |
+| scale | 2.0 | 0.1 to 40 | Noise swirls or ripples per frame height. |
+| speed | 0.2 | -4 to 4 | How fast noise and ripples move. |
+
+```python
+source.to(DisplaceModule, mode="radial", amount=0.02, scale=8.0).finish()
+```
+
 ## FeedbackModule
 
 ![FeedbackModule](FeedbackModule.png)

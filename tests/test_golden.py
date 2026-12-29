@@ -15,6 +15,7 @@ NAMES = [
     "ref_audio",
     "ref_chain",
     "ref_click",
+    "ref_displace",
     "ref_feedback",
     "ref_finish",
     "ref_flow",
