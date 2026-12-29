@@ -10,11 +10,13 @@ Apple Silicon.
 import os
 from collections import OrderedDict
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import moderngl
 import numpy as np
 
+from oblique.core.frame import frame_serial, run_at_frame_end
 from oblique.core.logger import error, warning
 from oblique.core.paths import resolve_asset_path
 from oblique.core.shader_preprocessor import preprocess_shader
@@ -153,19 +155,28 @@ def cleanup_texture_cache() -> None:
 
 
 def _enforce_texture_cache_limit() -> None:
-    """Evict least-recently-used textures when cache exceeds its size cap."""
+    """Evict least-recently-used textures when cache exceeds its size cap.
+
+    A texture may be read until the frame that handed it out ends, so an open frame puts this off.
+    """
+    if len(_texture_cache) > _TEXTURE_CACHE_MAX_SIZE and frame_serial() is not None:
+        run_at_frame_end(_enforce_texture_cache_limit)
+        return
     while len(_texture_cache) > _TEXTURE_CACHE_MAX_SIZE:
         _, stale = _texture_cache.popitem(last=False)
         _release_texture(stale)
 
 
 def release_texture_reference(texture: moderngl.Texture) -> None:
-    """Remove a texture from cache and release its GPU resources."""
+    """Remove a texture from cache and release its GPU resources, at the end of the frame if one is open."""
     keys = [key for key, cached in _texture_cache.items() if cached is texture]
     for key in keys:
         _texture_cache.pop(key, None)
 
-    _release_texture(texture)
+    if frame_serial() is not None:
+        run_at_frame_end(partial(_release_texture, texture))
+    else:
+        _release_texture(texture)
 
 
 def _release_texture(texture: moderngl.Texture) -> None:
