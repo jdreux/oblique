@@ -333,3 +333,27 @@ The soak alone:
 ```bash
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 ```
+
+## S1 · Fullscreen on a chosen display
+
+Connect a projector or second display, leave the panel on the laptop, and from the repository root:
+
+```bash
+oblique list-monitors
+oblique live projects.demo.demo_audio_file --fullscreen --monitor <index or part of its name>
+```
+
+Expected:
+
+1. The picture fills the external display, with no title bar, menu bar or dock, and the display does
+   not change mode. The pointer is hidden while it is over the picture.
+2. Clicking in the terminal does not minimise the output.
+3. `pgrep -fl "caffeinate -d"` lists one process. Left alone for 15 minutes with the display set to
+   sleep sooner than that, it stays on. After quitting, `pgrep` lists none.
+4. Unplugging the display: the show goes on in a window on the laptop, with the pointer visible, and
+   the panel's log says `Monitor '<name>' was disconnected`. Sound does not stop.
+5. `oblique start projects.demo.demo_audio_file --fullscreen --monitor nosuch` exits with
+   `error[USAGE_ERROR]` and the names of the connected displays.
+
+Also on the Retina screen, `--fullscreen --pixel-density auto` (no `--monitor`) is sharp and fills
+the whole screen.

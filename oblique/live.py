@@ -11,10 +11,10 @@ import os
 import resource
 import sys
 
-from oblique.cli import add_render_size_arguments
+from oblique.cli import add_monitor_arguments, add_render_size_arguments
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
-from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
+from oblique.core.oblique_engine import ObliqueEngine, check_monitor, startup_render_size
 from oblique.core.patch_loader import load_patch
 from oblique.core.reload import Reloader, ReloadEvent, default_roots
 from oblique.core.runner import StepResult
@@ -39,7 +39,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--no-hot-reload-shaders", dest="hot_reload_shaders", action="store_false")
     parser.add_argument("--hot-reload-python", action="store_true", default=True)
     parser.add_argument("--no-hot-reload-python", dest="hot_reload_python", action="store_false")
-    parser.add_argument("--monitor", type=int, default=None)
+    add_monitor_arguments(parser)
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--av-offset-ms", type=float, default=None)
     parser.add_argument("--log-level", default="INFO")
@@ -54,6 +54,9 @@ def main() -> None:  # noqa: C901
         log_file_path=args.log_file,
         log_to_console=False,  # TUI owns the terminal
     )
+
+    if args.monitor is not None or args.fullscreen:
+        check_monitor(args.monitor)  # fail before the control surface takes the terminal
 
     # -- Live control infrastructure ------------------------------------------
     from oblique.core.control_subprocess import spawn_control_tui
@@ -106,7 +109,9 @@ def main() -> None:  # noqa: C901
     # Load patch
     patch_ref = f"{args.patch_path}:{args.patch_function}"
     try:
-        size = startup_render_size(args.width, args.height, args.monitor, args.pixel_density, args.render_scale)
+        size = startup_render_size(
+            args.width, args.height, args.monitor, args.pixel_density, args.render_scale, args.fullscreen
+        )
         with store.rebuild():
             loaded = load_patch(patch_ref, *size)
         store.apply(args.set)
@@ -138,6 +143,7 @@ def main() -> None:  # noqa: C901
         render_scale=args.render_scale,
         vsync=args.vsync,
         av_offset_ms=args.av_offset_ms,
+        fullscreen=args.fullscreen,
     )
 
     make_set_scene_fn([engine])

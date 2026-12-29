@@ -28,7 +28,7 @@ class LaunchPlan(Result):
     width: int
     height: int
     fps: int
-    monitor: int | None
+    monitor: int | str | None
     hot_reload_shaders: bool
     hot_reload_python: bool
     log_level: str
@@ -39,6 +39,7 @@ class LaunchPlan(Result):
     pixel_density: int | str = 1
     render_scale: float = 1.0
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
+    fullscreen: bool = False
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
@@ -64,6 +65,9 @@ class LaunchPlan(Result):
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
             ]
+        if self.fullscreen:
+            where = self.monitor if self.monitor is not None else "primary"
+            lines.append(f"Fullscreen: monitor {where}")
         if self.av_offset_ms is not None:
             lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if self.values:
@@ -143,7 +147,9 @@ def _run_engine(plan: LaunchPlan) -> None:
 
     configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
     info(plan.summary())
-    size = startup_render_size(plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale)
+    size = startup_render_size(
+        plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
+    )
     store = ParamStore()
     with store.rebuild():
         loaded = load_patch(plan.patch, *size)
@@ -158,6 +164,7 @@ def _run_engine(plan: LaunchPlan) -> None:
         av_offset_ms=plan.av_offset_ms,
         pixel_density=plan.pixel_density,
         render_scale=plan.render_scale,
+        fullscreen=plan.fullscreen,
     )
     reloader: Reloader | None = None
 
@@ -189,6 +196,8 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments += ["--log-file", plan.log_file]
     if plan.monitor is not None:
         arguments += ["--monitor", str(plan.monitor)]
+    if plan.fullscreen:
+        arguments.append("--fullscreen")
     if not plan.hot_reload_shaders:
         arguments.append("--no-hot-reload-shaders")
     if not plan.hot_reload_python:

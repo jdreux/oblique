@@ -181,12 +181,33 @@ def add_render_size_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _monitor(text: str) -> int | str:
+    return int(text) if text.isdecimal() else text
+
+
+def add_monitor_arguments(parser: argparse.ArgumentParser) -> None:
+    """The flags of ``start`` and ``live`` that place the output window."""
+    parser.add_argument(
+        "--monitor",
+        type=_monitor,
+        default=None,
+        metavar="INDEX|NAME",
+        help="Monitor to show on: its index (0-based) or part of its name (default: the primary one)",
+    )
+    parser.add_argument(
+        "--fullscreen",
+        action="store_true",
+        help="Fill that monitor at its current video mode, cursor hidden; --width and --height "
+        "then only size the window used if the monitor is disconnected",
+    )
+
+
 def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> None:
     parser.add_argument("--width", type=int, default=800)
     parser.add_argument("--height", type=int, default=600)
     add_render_size_arguments(parser)
     parser.add_argument("--fps", type=int, default=60)
-    parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
+    add_monitor_arguments(parser)
     state = "on" if hot_reload else "off"
     for name, what in (("shaders", "GLSL shaders"), ("python", "the patch and the modules it imports")):
         parser.add_argument(
