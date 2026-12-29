@@ -164,14 +164,20 @@ _collectors: list[list[ObliqueError]] = []
 
 
 @contextmanager
-def collect_warnings() -> Iterator[list[ObliqueError]]:
-    """Collect the warnings reported inside the block, each distinct one once."""
+def collect_warnings(isolated: bool = False) -> Iterator[list[ObliqueError]]:
+    """Collect the warnings reported inside the block, each distinct one once.
+
+    With *isolated*, blocks around this one do not see them.
+    """
     found: list[ObliqueError] = []
+    outer = _collectors[:]
+    if isolated:
+        _collectors.clear()
     _collectors.append(found)
     try:
         yield found
     finally:
-        _collectors.pop()
+        _collectors[:] = outer
 
 
 def add_warning(diagnostic: ObliqueError) -> None:

@@ -80,6 +80,11 @@ oblique list-modules --json --tag audio-reactive --category effects
 oblique describe CircleEcho
 oblique describe CircleEcho --json
 
+# Is the patch sound? Loads, compiles and renders it on test:groove. Exit 1 on status fail;
+# --strict counts warnings as failures. Findings carry code, severity, hint, file and line
+oblique check projects.demo.demo_audio_file
+oblique check tests/reference_patches/ref_chain.py --duration 2 --strict --json
+
 # Launch a patch
 oblique start projects.demo.demo_audio_file
 

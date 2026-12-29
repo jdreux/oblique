@@ -25,6 +25,7 @@ SMALL = {"width": 64, "height": 36}
 # One call per tool. A new tool needs an entry.
 EXAMPLES = {
     "bench": {"patch": CHAIN, "size": "64x36", "frames": 2, "warmup": 1},
+    "check_patch": {"patch": AUDIO, "duration": 0.2, "fps": 10, **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
     "render_frame": {"patch": AUDIO, "t": 1.0, "audio": "test:groove", "output": "out.png", **SMALL},
@@ -77,6 +78,9 @@ def steady(result: dict) -> dict:
         runs = result["patches"].items()
         patches = {name: {key: run[key] for key in run if key not in _MEASURED} for name, run in runs}
         return {**result, "patches": patches}
+    if "stats" in result:
+        stats = {key: value for key, value in result["stats"].items() if not key.startswith("frame_ms")}
+        return {**result, "stats": stats}
     return result
 
 
