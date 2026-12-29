@@ -270,6 +270,21 @@ Key files:
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
 
+### AudioFeatures
+
+`AudioFeatures(audio_input, num_bands=64)` (`from oblique import AudioFeatures`) is the standard
+set of musical signals: `kick`, `hat`, `kick_count`, `hat_count`, `kick_times`, `hat_times`,
+`kick_age`, `bass`, `mid`, `high`, `energy`, `spectrum`, `groove`, `tempo_bpm`, `beat_phase` and
+`section`. The class docstring gives each one's meaning.
+
+It is a `HopOperator`: read an attribute, or pass `features.bind("kick")` as a module value.
+There is nothing to call each frame (`update(t)` is a no-op that warns once). Values are the same
+at any frame rate. After the first read, a jump backwards or a gap over 2 seconds, it rebuilds
+from the last 2 seconds, so counts, tempo and `section` restart from what was heard there.
+Beats come from kicks only: with no kick drum, `tempo_bpm` stays 0.
+
+`testsignals.groove_kick_times()` is the ground truth for the kicks of `test:groove`.
+
 ### Inputs
 
 All inputs extend `BaseInput` (`oblique/inputs/base_input.py`) with `start()`, `stop()`, `read()`, `peek()`.

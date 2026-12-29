@@ -65,13 +65,25 @@ def _tone(seconds: float) -> np.ndarray:
     return np.arange(int(seconds * SR)) / SR
 
 
+def _has_kick(bar: int) -> bool:
+    """The groove's bars with a kick on every beat; the others are intro and breakdown."""
+    return 4 <= bar < 12 or 16 <= bar < 24
+
+
+def groove_kick_times() -> list[float]:
+    """Where each kick of ``test:groove`` starts, in seconds: the ground truth for detectors."""
+    return [
+        int((bar * BAR + step * BEAT / 4) * SR) / SR for bar in range(BARS) if _has_kick(bar) for step in (0, 4, 8, 12)
+    ]
+
+
 def _groove() -> np.ndarray:  # noqa: C901
     """126 BPM, 24 bars: beatless intro, groove, breakdown and full drop. About 47 seconds."""
     rng = np.random.default_rng(7)
     total = BARS * BAR + 1.5
     n = int(total * SR)
     time = np.arange(n) / SR
-    has_kick = [4 <= b < 12 or 16 <= b < 24 for b in range(BARS)]
+    has_kick = [_has_kick(b) for b in range(BARS)]
 
     t = _tone(0.42)
     kick = np.sin(2 * np.pi * (46 * t + 115 * 0.035 * (1 - np.exp(-t / 0.035)))) * np.exp(-t / 0.15)

@@ -140,12 +140,10 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
         dt = 1.0 / 60.0 if self._last_t is None else min(max(t - self._last_t, 0.0), 0.05)
         self._last_t = t
         audio = self.params.audio
-        if audio is not None:
-            audio.update(t)
         kick, bass, mid, hat, energy = (
             (audio.kick, audio.bass, audio.mid, audio.hat, audio.energy) if audio else (0.0, 0.2, 0.3, 0.0, 0.3)
         )
-        spectrum = audio.spectrum.tolist() if audio else [0.2] * 64
+        spectrum = audio.spectrum if audio else [0.2] * 64
 
         target = self._scene_target(audio)
         self._weights += (target - self._weights) * (1.0 - math.exp(-dt / 0.35))
