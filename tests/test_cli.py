@@ -243,7 +243,7 @@ def test_describe(capsys) -> None:
 def test_debug_reports_uniform_mismatches_and_is_switched_off_again(require_gpu, tmp_path, capsys) -> None:
     from oblique.core import renderer
 
-    command = ["render", PATCH, *SMALL, "--warmup", "0", "--inspect", "--json", "--audio", "test:groove"]
+    command = ["render", "tests/check_fixtures/uniform_extra.py", *SMALL, "--warmup", "0", "--inspect", "--json", "--audio", "test:groove"]
 
     assert cli.main([*command, "--debug"]) == 0
     warnings = json.loads(capsys.readouterr().out)["warnings"]
