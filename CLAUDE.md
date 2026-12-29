@@ -72,6 +72,12 @@ oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio tes
 oblique sheet projects.demo.demo_audio_file --audio test:groove
 oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
 
+# Compare — two patches on the same moments of the same music: A above B (6 frames a row, twice), and
+# the difference of brightness, saturation, edges, motion and audio correlation (B minus A).
+# git:<rev>:<patch> takes the patch and the project's own files from that revision (not oblique/ itself)
+oblique compare projects.umbra.patch projects.umbra.patch --audio test:groove --set-b grade.exposure=0.8
+oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio test:groove --json
+
 # Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
 oblique bench projects.demo.demo_audio_file
 oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
