@@ -146,6 +146,31 @@ except Exception as e:
 
 Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
 
+## E3 · Half-float targets and render scale
+
+From the repository root. First the bench, before and after, on the same machine:
+
+```bash
+git checkout bd00799   # rework before E3
+oblique bench --suite --size 1920x1080 --output /tmp/e3-before.json
+git checkout rework
+oblique bench --suite --size 1920x1080 --output /tmp/e3-after.json --compare /tmp/e3-before.json
+```
+
+Expected: both files are attached to the pull request, and `texture_bytes` of
+`projects.umbra.patch` is about half of before.
+
+```bash
+oblique start projects.umbra.patch
+oblique start projects.umbra.patch --pixel-density auto
+oblique live projects.umbra.patch --width 1920 --height 1080 --render-scale 0.5
+```
+
+Expected: watch each for 2 minutes. The dark gradients show no banding. The first command draws
+800x600 and the window scales it up smoothly; the second draws 1600x1200 on a Retina screen and
+is as sharp as before this change; the third draws 960x540. Resizing a window keeps the
+picture's proportions and fills the window, and no extra window flashes up at start.
+
 ## A3 · Frame times in `oblique check`
 
 The SLOW rule is skipped on a software renderer. From the repository root:

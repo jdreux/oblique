@@ -1,0 +1,26 @@
+"""$name: a patch whose picture is fed back into itself, so it leaves trails.
+
+Check it with ``oblique check projects.$name.patch``.
+"""
+
+from __future__ import annotations
+
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+
+
+class TrailModule(FeedbackModule):
+    """FeedbackModule without u_time: its shader declares that uniform but never reads it."""
+
+    def prepare_uniforms(self, t: float) -> dict:
+        uniforms = super().prepare_uniforms(t)
+        del uniforms["u_time"]
+        return uniforms
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    """Build the patch: the cube, chained into feedback."""
+    cube = RotatingCube(RotatingCubeParams(width=width, height=height))
+    trails = cube.to(TrailModule, feedback_strength=0.9)
+    return ObliquePatch(tick_callback=lambda t: trails)

@@ -3,6 +3,7 @@
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -28,6 +29,7 @@ EXAMPLES = {
     "bench": {"patch": CHAIN, "size": "64x36", "frames": 2, "warmup": 1},
     "catalog": {"out_dir": "catalog"},
     "check_patch": {"patch": AUDIO, "duration": 0.2, "fps": 10, **SMALL},
+    "compare": {"a": CHAIN, "b": CHAIN, "duration": 0.2, "set_b": {"level.contrast": 2.0}, "out_dir": "cmp", **SMALL},
     "contact_sheet": {"patch": AUDIO, "duration": 0.5, "bursts": ["0.1"], "out_dir": "sheet", **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
@@ -42,6 +44,7 @@ EXAMPLES = {
         **SMALL,
     },
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
+    "scaffold": {"kind": "patch", "name": "parity_probe", "template": "audio"},
 }
 # Results that differ between two runs of the same call.
 _MEASURED = ("frame_ms", "fps", "cpu_ms", "cpu")
@@ -112,6 +115,8 @@ def test_command_and_function_agree(spec, require_gpu, workdir, capsys, monkeypa
     envelope = json.loads(capsys.readouterr().out)
 
     assert envelope["ok"] is True and envelope["warnings"] == []
+    if spec.name == "scaffold":  # it never overwrites, so the function call starts from no files
+        shutil.rmtree(Path("projects") / arguments["name"], ignore_errors=True)
     assert steady(envelope["result"]) == steady(spec.func(**arguments).to_dict())
 
 

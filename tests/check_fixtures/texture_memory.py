@@ -1,4 +1,4 @@
-"""Seventeen full-size passes: little at a preview size, over 512 MB at 1080p."""
+"""Seventeen full-size 32-bit passes: little at a preview size, over 512 MB at 1080p."""
 
 from oblique import ObliquePatch, TexturePass
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams
@@ -10,6 +10,7 @@ PASS_SHADER = str(HERE / "texture_memory_pass.frag")
 
 class Wasteful(BaseAVModule):
     frag_shader_path = SHADER
+    texture_format = "rgba32f"
 
     def __init__(self, params: BaseAVParams) -> None:
         super().__init__(params)

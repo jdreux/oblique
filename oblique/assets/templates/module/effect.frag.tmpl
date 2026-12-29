@@ -1,0 +1,18 @@
+#version 330 core
+// $Name: $description
+// Made by 'oblique new module'. Every uniform here is returned by prepare_uniforms.
+
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_intensity;
+uniform float u_speed;
+uniform sampler2D u_input_texture;
+
+in vec2 v_uv;
+out vec4 fragColor;
+
+void main() {
+    float wave = sin(v_uv.y * 24.0 + u_time * u_speed * 6.2831853);
+    vec2 offset = vec2(wave * 0.02 * u_intensity, 0.0);
+    fragColor = texture(u_input_texture, v_uv + offset);
+}

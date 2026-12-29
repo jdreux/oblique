@@ -1,0 +1,18 @@
+#version 330 core
+// $Name: $description
+// Made by 'oblique new module'. Every uniform here is returned by prepare_uniforms.
+
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform float u_intensity;
+uniform float u_speed;
+
+out vec4 fragColor;
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 p = (uv * 2.0 - 1.0) * vec2(u_resolution.x / u_resolution.y, 1.0);
+    float rings = 0.5 + 0.5 * sin(40.0 * length(p) - 6.2831853 * u_speed * u_time);
+    vec3 color = mix(vec3(0.02, 0.02, 0.04), vec3(0.95, 0.85, 0.7), rings * u_intensity);
+    fragColor = vec4(color, 1.0);
+}

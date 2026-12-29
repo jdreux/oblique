@@ -351,6 +351,7 @@ def render_to_texture(
     uniforms: "Uniforms",
     filter: int = moderngl.NEAREST,
     slot: str | None = None,
+    fmt: str = DEFAULT_FORMAT,
 ) -> moderngl.Texture:
     """Render a module pass to an off‑screen texture.
 
@@ -360,15 +361,16 @@ def render_to_texture(
 
     Without *slot* the texture is leased until the frame ends. With one it is the
     target *module* keeps under that name, for reading in a later frame.
+    *fmt* is the texture format: ``rgba8``, ``rgba16f`` or ``rgba32f``.
     The framebuffer bound before the call is bound again afterwards.
     """
     if _ctx is None:
         raise RuntimeError("OpenGL Context not set")
 
     if slot is None:
-        target = target_pool().acquire(width, height, DEFAULT_FORMAT, filter)
+        target = target_pool().acquire(width, height, fmt, filter)
     else:
-        target = target_pool().acquire_persistent(module.uid, slot, width, height, DEFAULT_FORMAT, filter)
+        target = target_pool().acquire_persistent(module.uid, slot, width, height, fmt, filter)
 
     previous = _ctx.fbo
     try:

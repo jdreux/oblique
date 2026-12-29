@@ -72,6 +72,12 @@ oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio tes
 oblique sheet projects.demo.demo_audio_file --audio test:groove
 oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
 
+# Compare — two patches on the same moments of the same music: A above B (6 frames a row, twice), and
+# the difference of brightness, saturation, edges, motion and audio correlation (B minus A).
+# git:<rev>:<patch> takes the patch and the project's own files from that revision (not oblique/ itself)
+oblique compare projects.umbra.patch projects.umbra.patch --audio test:groove --set-b grade.exposure=0.8
+oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio test:groove --json
+
 # Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
 oblique bench projects.demo.demo_audio_file
 oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
@@ -111,6 +117,9 @@ oblique start projects.demo.demo_audio_file
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
 oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
 
+# Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
+oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
+
 # Live mode — TUI control surface + file watching + hot reload (preferred)
 oblique live
 oblique live projects.demo.demo_audio_file
@@ -132,6 +141,11 @@ oblique start my_project.live:build_patch
 # Any command: one JSON object on standard output, the result or the error; logs go to standard error.
 # --debug adds the traceback of a failure
 oblique render projects.demo.demo_audio_file --t 1.0 --json
+
+# New patch (basic, audio or feedback template) or module, from files that already pass the checks.
+# Existing files are never overwritten. A module goes to oblique/modules/<category>/, a patch to projects/
+oblique new patch my_patch --template audio
+oblique new module Halo --category generative
 
 # The tools behind these commands, with the JSON Schema of their parameters
 oblique tools
@@ -376,6 +390,7 @@ When a shader fails to compile or an include is missing (e.g. during hot-reload)
 - **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
+- **Format**: `rgba16f` by default. A module's class attribute `texture_format` (`rgba8`, `rgba16f` or `rgba32f`) applies to all its passes, and `TexturePass(format=...)` overrides it. A pass that stores state rather than colour, such as particle positions, needs `rgba32f`. Read a texture back with `read_pixels(texture)`, which returns float32 for any format.
 
 ### Profiler
 
@@ -465,7 +480,7 @@ Audio source strings, for `open_source(spec)` and overrides:
 - Prefer absolute imports (`from oblique.core...`).
 - Prefer `.to()` / `.mix()` over nested module constructors.
 - Prefer adding new modules over modifying the core engine.
-- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — the engine passes `width * 2` / `height * 2` internally for Retina displays.
+- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — `start` and `live` pass the window size times `--pixel-density` (default 1; `auto` is 2 on Retina) times `--render-scale` (default 1.0).
 - Targets macOS / Apple Silicon (Linux renders headless for development and CI); GLSL 330 required.
 - Target 60 FPS at 1080p; avoid blocking CPU calls and large CPU↔GPU transfers.
 
