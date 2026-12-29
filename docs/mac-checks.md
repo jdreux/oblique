@@ -392,3 +392,18 @@ command it asks for.
 Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
 the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
 `docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
+
+## S10 · MCP tools for a running show
+
+The container proves the tools against headless shows and a window on Xvfb. On a Mac, check that a
+show started by an MCP client opens a window you can see:
+
+```bash
+claude mcp add oblique -- "$PWD/.venv/bin/oblique" mcp --workdir "$PWD" --allow-live-control
+```
+
+Ask the client to start `projects.demo.demo_audio_file`, set a value, grab a frame and stop the show.
+
+Expected: a window opens and plays with sound, the value changes on screen, the frame shows it, and
+the window closes on stop. Ask it to start the show again and quit the client: the show goes on, and
+`oblique ctl quit` ends it.

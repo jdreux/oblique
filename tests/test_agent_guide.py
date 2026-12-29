@@ -13,7 +13,7 @@ from oblique.toolkit.registry import all_commands
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/agent-guide.md"
 DOCS = [GUIDE, *sorted((ROOT / ".claude/skills").rglob("*.md"))]
-LAUNCHERS = {"live", "mcp", "start"}  # commands of oblique/cli.py that are not in the registry
+LAUNCHERS = {"ctl", "live", "mcp", "start"}  # commands of oblique/cli.py that are not in the registry
 _CODE = re.compile(r"^```\w*\n(.*?)^```|`([^`\n]+)`", re.MULTILINE | re.DOTALL)
 _TOOL_ROW = re.compile(r"^\|[^|]*\|[^|]*`oblique[^|]*\|([^|]*)\|$", re.MULTILINE)
 

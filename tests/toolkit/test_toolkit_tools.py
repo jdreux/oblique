@@ -103,7 +103,8 @@ def steady(result: dict) -> dict:
     return result
 
 
-@pytest.mark.parametrize("spec", all_tools(), ids=lambda spec: spec.name)
+# The live_* tools have no command; test_mcp_live.py covers them.
+@pytest.mark.parametrize("spec", [spec for spec in all_tools() if spec.cli], ids=lambda spec: spec.name)
 def test_command_and_function_agree(spec, require_gpu, workdir, capsys, monkeypatch):
     assert spec.name in EXAMPLES, "add an example call of the new tool to EXAMPLES"
     if spec.name == "catalog":  # test_catalog.py builds all of it
