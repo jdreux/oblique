@@ -110,7 +110,7 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
         self._flow_pass = TexturePass(
             frag_shader_path=_FLOW_SHADER,
             ping_pong=True,
-            name=f"umbra-flow:{id(self)}",
+            name="flow",
             filter=moderngl.LINEAR,
             inherit_parent_uniforms=False,
         )

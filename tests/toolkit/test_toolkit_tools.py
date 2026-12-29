@@ -27,11 +27,12 @@ EXAMPLES = {
     "bench": {"patch": CHAIN, "size": "64x36", "frames": 2, "warmup": 1},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
+    "profile": {"patch": AUDIO, "duration": 0.05, **SMALL},
     "render_frame": {"patch": AUDIO, "t": 1.0, "audio": "test:groove", "output": "out.png", **SMALL},
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
 }
 # Results that differ between two runs of the same call.
-_MEASURED = ("frame_ms", "fps", "cpu_ms")
+_MEASURED = ("frame_ms", "fps", "cpu_ms", "cpu")
 
 SHADER = '#version 330 core\n#include "part.glsl"\nout vec4 color;\nvoid main() { color = vec4(LEVEL, 0, 0, 1); }\n'
 PATCH = """\
@@ -77,6 +78,10 @@ def steady(result: dict) -> dict:
         runs = result["patches"].items()
         patches = {name: {key: run[key] for key in run if key not in _MEASURED} for name, run in runs}
         return {**result, "patches": patches}
+    if "passes" in result:  # a profile: the times differ, and with them the order of the passes
+        rows = [{key: row[key] for key in row if key != "gpu_ms"} for row in result["passes"]]
+        rest = {key: result[key] for key in result if key not in _MEASURED}
+        return {**rest, "passes": sorted(rows, key=str)}
     return result
 
 

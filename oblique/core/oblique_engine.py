@@ -108,8 +108,8 @@ class ObliqueEngine:
 
         Args:
             before_frame: Called before each frame, where ``runner.patch`` may be replaced
-            after_frame: Called with the result once a frame is on screen. Without it, performance
-                is logged every 60 frames
+            after_frame: Called with the result once a frame is on screen. Without it, the frame
+                rate is logged every 60 frames
         """
         try:
             # Setup window and OpenGL context
@@ -140,8 +140,12 @@ class ObliqueEngine:
                 result = self._show_next_frame()
                 if after_frame is not None:
                     after_frame(result)
-                else:
-                    self.performance_monitor.print_stats(every_n_frames=60)
+                elif result.frame.index % 60 == 59:
+                    stats = self.performance_monitor.get_stats()
+                    debug(
+                        f"{result.frame.t:.1f}s, {result.frame.index + 1} frames: {stats['avg_fps']:.1f} FPS, "
+                        f"{stats['frame_time_ms']:.1f} ms per frame"
+                    )
 
                 # Frame rate limiting
                 sleep_time = self.frame_duration - (time.time() - frame_start)

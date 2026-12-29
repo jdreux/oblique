@@ -72,6 +72,10 @@ oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --
 # The reference patches and Umbra into one file (default bench.json); --compare prints changes
 oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
 
+# Profile — GPU time per pass, CPU time, frame time percentiles, texture bytes (5 s at 1920x1080)
+oblique profile projects.umbra.patch
+oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
+
 # List all registered modules
 oblique list-modules
 oblique list-modules --json --tag audio-reactive --category effects
@@ -321,6 +325,14 @@ When a shader fails to compile or an include is missing (e.g. during hot-reload)
 - **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
+
+### Profiler
+
+`oblique profile <patch>` (tool `profile`) lists a patch's passes by GPU time, with the CPU time of `tick`, `uniforms`, `audio` and `present`. A `FrameRunner` has the same measurements in `runner.profiler`: `enable()`, step, then `snapshot()` (plain JSON data). It is off by default and then issues no queries.
+
+- A pass is named by its module (`bloom_grade`; class name in snake case without `Module`, `_2` for a second instance) and its pass name: `main` for a module's own shader unless it sets `self.texture_pass.name`, a `TexturePass`'s `name`, or else the uniform it is bound to (`u_outer/u_inner` when nested). Passes of one module that would share a name get `_2`. `engine` / `present` is the runner's copy of the picture.
+- CPU sections exclude what runs inside them, so audio analysis asked for by a tick or `prepare_uniforms` counts as `audio` only.
+- GPU time comes from timer queries read four frames later. On software renderers, whose queries do not count the drawing, and where queries are refused, each pass is timed between `ctx.finish()` calls.
 
 ### Debug Mode
 
