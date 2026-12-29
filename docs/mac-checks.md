@@ -37,7 +37,7 @@ open tests/golden/mac
 python -m pytest tests/test_golden.py
 ```
 
-Expected: the update prints 18 paths under `tests/golden/mac/` (frames 0, 15 and 45 of six
+Expected: the update prints 21 paths under `tests/golden/mac/` (frames 0, 15 and 45 of seven
 patches). Look at the images: none is blank or visibly broken, and they match their counterparts in
 `tests/golden/llvmpipe/` apart from small shading differences. Commit `tests/golden/mac/`; then
 `tests/test_golden.py` passes.
@@ -50,7 +50,56 @@ From the repository root, plugged in and with other heavy applications closed.
 oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json
 ```
 
-Expected: the command ends without an error, prints seven patches (six references and
+Expected: the command ends without an error, prints eight patches (seven references and
 `projects.umbra.patch`) and writes the file. Each `renderer` names the Apple GPU, not `llvmpipe`.
 `gl_objects_per_frame` equals the value in `docs/bench/baseline-llvmpipe.json` for each patch; the
 times are not comparable with it. Commit `docs/bench/baseline-mac.json`.
+
+## Phase 1 · Sound and picture
+
+From the repository root, in the environment from F6, with `brew install ffmpeg` done. Run F7
+first if `tests/golden/mac/` is older than this phase: `ref_audio` changed and `ref_click` is new.
+
+```bash
+tools/gate1.sh
+```
+
+Expected: five lines, each starting with `PASS`, in about a minute, and exit status 0.
+
+```bash
+oblique live projects.demo.demo_audio_file
+```
+
+Expected: the test track plays, the rings move with it, and the panel shows no import error. Press
+`q` to quit.
+
+A live input needs a patch that opens one. Wear headphones, as `oblique live` plays what it
+captures. Replace `MacBook` with part of another input's name if need be.
+
+```bash
+cat > /tmp/mic_patch.py <<'EOF'
+from oblique import AudioFeatures, ObliquePatch
+from oblique.inputs.audio.core.audio_device_input import audio_device_like
+from oblique.modules.audio_reactive.umbra import UmbraModule, UmbraParams
+from oblique.modules.effects.bloom_grade import BloomGradeModule
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    audio = audio_device_like("MacBook")
+    umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(audio)))
+    grade = umbra.to(BloomGradeModule)
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: grade)
+EOF
+oblique live /tmp/mic_patch.py
+```
+
+Expected: macOS asks once for microphone access, what the microphone hears comes out of the
+headphones, claps and music move the picture with no visible delay, and the panel shows no error.
+
+```bash
+oblique render projects.umbra.patch --audio test:groove --duration 20 --fps 30 --width 1280 --height 720 --output /tmp/umbra.mp4
+open -a "QuickTime Player" /tmp/umbra.mp4
+```
+
+Expected: QuickTime plays 20 seconds with sound, and from 7.6 s, where the kick comes in, the
+picture pulses with it.

@@ -54,6 +54,9 @@ oblique render projects.demo.demo_audio_file --t 1.0 --inspect
 # Headless render — PNG sequence (time sweep)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir /tmp/frames/
 
+# Gate 1: determinism, click sync, video sound, no wall clock (run in the virtual environment)
+tools/gate1.sh
+
 # Headless render — video with its sound (requires ffmpeg; --no-audio for picture only)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 
@@ -123,6 +126,17 @@ Every frame loop (`ObliqueEngine`, `oblique live`, `HeadlessRenderer`, `oblique 
 - Textures handed out stay valid until the frame ends.
 
 Outside a frame, for example in a unit test, `process()` computes and `render_texture()` renders on every call. A new frame loop calls `begin_frame(ctx)`, then `end_frame()` in a `finally`. Frames do not nest. Only frame loops call these two.
+
+### Determinism
+
+The same patch, audio and settings give the same frames. In the render path (`oblique/modules/`, `oblique/processing/`):
+
+- Take time from `current_frame()` (`t`, `dt`) and random numbers from `rng()`. `tests/test_no_wallclock.py` fails on `time`, `datetime`, `random`, `uuid`, `os.urandom`, `glfw.get_time` and unseeded `np.random`. A module that draws random numbers in its constructor, where there is no frame, seeds them with a constant: `np.random.default_rng(7)`.
+- State that advances by itself is scaled by `frame.dt`, never by a fixed step per call.
+- Patches without feedback look the same at 30 and 60 fps at equal times. Feedback patches (a ping-pong pass: `FeedbackModule`, `UmbraModule`, `MITParticlesModule`) differ across frame rates by design, as each frame adds one step of history.
+- `tests/test_determinism.py` renders every reference patch and Umbra twice. `tests/test_click.py` checks that `ref_click` flashes on the first frame after every click of `test:click120`. Analysis advances in 5.8 ms hops, so a frame less than about 11 ms after a sound may not see it yet.
+
+`tools/gate1.sh` runs these checks and the video soundtrack tests, and prints a pass or fail line for each. It needs ffmpeg.
 
 ### Writing Operators
 
