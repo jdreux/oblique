@@ -24,7 +24,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.4,<3"]
 dev = [
+    "mcp>=2.4,<3",  # the server's tests
     "pytest>=8.4.0",
     "pytest-cov>=6.0.0",
     "pytest-randomly>=3.16.0",
@@ -46,7 +48,7 @@ include = [
 ]
 
 [tool.setuptools.package-data]
-"oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl"]
+"oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl", "assets/*.png", "assets/templates/*/*"]
 "projects.demo" = ["media/*"]
 
 [tool.ruff]

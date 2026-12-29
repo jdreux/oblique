@@ -1,0 +1,15 @@
+"""$name: one module, animated by time alone.
+
+Check it with ``oblique check projects.$name.patch``.
+"""
+
+from __future__ import annotations
+
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    """Build the patch: the cube turns with the time of the patch."""
+    cube = RotatingCube(RotatingCubeParams(width=width, height=height))
+    return ObliquePatch(tick_callback=lambda t: cube)

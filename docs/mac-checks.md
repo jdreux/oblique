@@ -267,3 +267,17 @@ oblique live projects.umbra.patch --set umbra.palette=2
 Expected: the picture is in the bone palette, and the panel lists `umbra` and `grade` with the
 `palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
 (`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.
+
+## A9 · MCP server with a Mac's OpenGL
+
+The server draws on a worker thread with a standalone context, which has only been run on Linux.
+From the repository root:
+
+```bash
+pip install -e '.[dev]'
+python -m pytest tests/toolkit/test_mcp.py
+claude mcp add oblique -- "$(which oblique)" mcp
+```
+
+Expected: all tests pass. In a new Claude Code session started here, asking for a contact sheet of
+`projects.umbra.patch` on `test:groove` shows the picture.

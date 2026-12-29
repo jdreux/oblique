@@ -72,6 +72,12 @@ oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio tes
 oblique sheet projects.demo.demo_audio_file --audio test:groove
 oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
 
+# Compare — two patches on the same moments of the same music: A above B (6 frames a row, twice), and
+# the difference of brightness, saturation, edges, motion and audio correlation (B minus A).
+# git:<rev>:<patch> takes the patch and the project's own files from that revision (not oblique/ itself)
+oblique compare projects.umbra.patch projects.umbra.patch --audio test:groove --set-b grade.exposure=0.8
+oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio test:groove --json
+
 # Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
 oblique bench projects.demo.demo_audio_file
 oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
@@ -89,6 +95,11 @@ oblique list-modules --json --tag audio-reactive --category effects
 # Describe a specific module
 oblique describe CircleEcho
 oblique describe CircleEcho --json
+
+# Pictures of every module: docs/catalog/ (index.md, catalog.json, <Name>.png). Rebuild it after
+# adding or changing a module; describe returns the module's picture from there
+oblique catalog
+oblique catalog --out-dir /tmp/catalog --json
 
 # Is the patch sound? Loads, compiles and renders it on test:groove. Exit 1 on status fail;
 # --strict counts warnings as failures. Findings carry code, severity, hint, file and line
@@ -133,9 +144,18 @@ oblique start my_project.live:build_patch
 # --debug adds the traceback of a failure
 oblique render projects.demo.demo_audio_file --t 1.0 --json
 
+# New patch (basic, audio or feedback template) or module, from files that already pass the checks.
+# Existing files are never overwritten. A module goes to oblique/modules/<category>/, a patch to projects/
+oblique new patch my_patch --template audio
+oblique new module Halo --category generative
+
 # The tools behind these commands, with the JSON Schema of their parameters
 oblique tools
 oblique tools --json
+
+# The same tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
+oblique mcp
+oblique mcp --workdir .
 ```
 
 ## Architecture
@@ -209,7 +229,7 @@ Offline `audio_time` is `t`: the renderer advances the patch's `audio_output` to
 
 ### Module Registry
 
-Modules are registered via the `@oblique_module` decorator (`oblique/core/registry.py`). The decorator attaches metadata and enables discovery via `oblique list-modules` and `oblique describe`.
+Modules are registered via the `@oblique_module` decorator (`oblique/core/registry.py`). The decorator attaches metadata and enables discovery via `oblique list-modules` and `oblique describe`. An optional `example="..."` argument adds a short usage snippet to the catalogue.
 
 ```python
 from oblique.core.registry import oblique_module

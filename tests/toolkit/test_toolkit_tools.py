@@ -3,6 +3,7 @@
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,8 +12,9 @@ import pytest
 from PIL import Image
 
 from oblique import cli
-from oblique.core import renderer
+from oblique.core import catalog, renderer
 from oblique.core.errors import ObliqueError
+from oblique.core.registry import discover_modules
 from oblique.toolkit import all_tools, bench, describe_module, list_params, profile, render_frame, render_video, session
 from oblique.toolkit.registry import command_line
 from tests.conftest import create_gpu_context
@@ -25,7 +27,9 @@ SMALL = {"width": 64, "height": 36}
 # One call per tool. A new tool needs an entry.
 EXAMPLES = {
     "bench": {"patch": CHAIN, "size": "64x36", "frames": 2, "warmup": 1},
+    "catalog": {"out_dir": "catalog"},
     "check_patch": {"patch": AUDIO, "duration": 0.2, "fps": 10, **SMALL},
+    "compare": {"a": CHAIN, "b": CHAIN, "duration": 0.2, "set_b": {"level.contrast": 2.0}, "out_dir": "cmp", **SMALL},
     "contact_sheet": {"patch": AUDIO, "duration": 0.5, "bursts": ["0.1"], "out_dir": "sheet", **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
@@ -40,6 +44,7 @@ EXAMPLES = {
         **SMALL,
     },
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
+    "scaffold": {"kind": "patch", "name": "parity_probe", "template": "audio"},
 }
 # Results that differ between two runs of the same call.
 _MEASURED = ("frame_ms", "fps", "cpu_ms", "cpu")
@@ -99,14 +104,19 @@ def steady(result: dict) -> dict:
 
 
 @pytest.mark.parametrize("spec", all_tools(), ids=lambda spec: spec.name)
-def test_command_and_function_agree(spec, require_gpu, workdir, capsys):
+def test_command_and_function_agree(spec, require_gpu, workdir, capsys, monkeypatch):
     assert spec.name in EXAMPLES, "add an example call of the new tool to EXAMPLES"
+    if spec.name == "catalog":  # test_catalog.py builds all of it
+        few = [found for name, found in discover_modules().items() if name in ("DebugModule", "LevelModule")]
+        monkeypatch.setattr(catalog, "module_specs", lambda: few)
     arguments = EXAMPLES[spec.name]
 
     assert cli.main([*command_line(spec, arguments), "--json"]) == 0
     envelope = json.loads(capsys.readouterr().out)
 
     assert envelope["ok"] is True and envelope["warnings"] == []
+    if spec.name == "scaffold":  # it never overwrites, so the function call starts from no files
+        shutil.rmtree(Path("projects") / arguments["name"], ignore_errors=True)
     assert steady(envelope["result"]) == steady(spec.func(**arguments).to_dict())
 
 
