@@ -456,7 +456,7 @@ def test_learning_from_the_panel_reaches_the_show(start_show) -> None:
     app = panel()
 
     async def test(pilot) -> None:
-        await until(pilot, lambda: len(app.query(ParamBar)) == 3)
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4)
         bar(app, DOTTED).focus()
         await pilot.press("M")
         await until(pilot, lambda: f"MIDI learn {DOTTED}: move a control" in status_line(app.state).plain)
