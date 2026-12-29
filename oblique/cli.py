@@ -148,6 +148,12 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
     )
     parser.add_argument("--params", default=argparse.SUPPRESS, help=SHARED_DOCS["params"])
+    parser.add_argument(
+        "--no-vsync",
+        dest="vsync",
+        action="store_false",
+        help="Do not wait for the display's refresh; pace frames to --fps by a timer",
+    )
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
     parser.add_argument("--dry-run", action="store_true", help="Print the resolved configuration and stop")

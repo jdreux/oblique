@@ -13,7 +13,7 @@ from PIL import Image
 from oblique import cli
 from oblique.core import renderer
 from oblique.core.errors import ObliqueError
-from oblique.toolkit import all_tools, bench, describe_module, list_params, render_frame, render_video, session
+from oblique.toolkit import all_tools, bench, describe_module, list_params, profile, render_frame, render_video, session
 from oblique.toolkit.registry import command_line
 from tests.conftest import create_gpu_context
 
@@ -28,6 +28,7 @@ EXAMPLES = {
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
     "list_params": {"patch": CHAIN},
+    "profile": {"patch": AUDIO, "duration": 0.05, **SMALL},
     "render_frame": {
         "patch": CHAIN,
         "t": 1.0,
@@ -39,7 +40,7 @@ EXAMPLES = {
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
 }
 # Results that differ between two runs of the same call.
-_MEASURED = ("frame_ms", "fps", "cpu_ms")
+_MEASURED = ("frame_ms", "fps", "cpu_ms", "cpu")
 
 SHADER = '#version 330 core\n#include "part.glsl"\nout vec4 color;\nvoid main() { color = vec4(LEVEL, 0, 0, 1); }\n'
 PATCH = """\
@@ -85,6 +86,10 @@ def steady(result: dict) -> dict:
         runs = result["patches"].items()
         patches = {name: {key: run[key] for key in run if key not in _MEASURED} for name, run in runs}
         return {**result, "patches": patches}
+    if "passes" in result:  # a profile: the times differ, and with them the order of the passes
+        rows = [{key: row[key] for key in row if key != "gpu_ms"} for row in result["passes"]]
+        rest = {key: result[key] for key in result if key not in _MEASURED}
+        return {**rest, "passes": sorted(rows, key=str)}
     return result
 
 
@@ -309,6 +314,17 @@ def test_umbra_lists_its_values(capsys):
     assert len(listed) >= 10
     assert {"umbra.intensity", "grade.exposure"} <= {info["key"] for info in listed}
     assert all(info["min"] < info["max"] and info["doc"] for info in listed)
+
+
+def test_profile_measures_the_patch_with_its_values_set(require_gpu, workdir):
+    def heights(**options) -> dict[str, int]:
+        shown = profile(
+            patch="projects.umbra.patch", audio="test:groove", duration=0.02, height=180, width=320, **options
+        )
+        return {row["pass"]: row["height"] for row in shown.passes if row["module"] == "umbra"}
+
+    assert heights() == {"flow": 180, "main": 180}
+    assert heights(set={"umbra.sim_height": 90}) == {"flow": 90, "main": 180}
 
 
 def test_listing_values_needs_no_sound_card(workdir):

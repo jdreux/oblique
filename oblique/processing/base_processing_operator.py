@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import numpy as np
 
+from oblique.core import profiler
 from oblique.core.frame import FrameContext, current_frame, frame_serial, unframed_context
 from oblique.inputs.audio.timeline import sample_index
 
@@ -71,7 +72,8 @@ class BaseProcessingOperator(ABC, Generic[T]):
         if serial is None:
             return self.compute(unframed_context())
         if serial != self._cached_serial:
-            self._cached_value = self.compute(current_frame())
+            with profiler.cpu("audio"):
+                self._cached_value = self.compute(current_frame())
             self._cached_serial = serial
         return self._cached_value
 

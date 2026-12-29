@@ -72,6 +72,10 @@ oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --
 # The reference patches and Umbra into one file (default bench.json); --compare prints changes
 oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
 
+# Profile — GPU time per pass, CPU time, frame time percentiles, texture bytes (5 s at 1920x1080)
+oblique profile projects.umbra.patch
+oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
+
 # List all registered modules
 oblique list-modules
 oblique list-modules --json --tag audio-reactive --category effects
@@ -90,6 +94,7 @@ oblique start projects.demo.demo_audio_file
 
 # Launch with options
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
+oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
 
 # Live mode — TUI control surface + file watching + hot reload (preferred)
 oblique live
@@ -147,10 +152,14 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 
 `FrameRunner(patch, clock, source=None, store=None, seed=0, mode="live", *, ctx, size)` is the one place that ticks a patch (`tests/core/test_runner.py` checks this). A new way to run patches uses it and does not call `patch.tick()`.
 
-- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller.
-- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, or `LiveClock()`, which counts from the first frame.
+- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller, which calls `presented()` once the picture is on screen; `stats` then also carries `interval_p50_ms`, `interval_p99_ms` (last 600 frames) and `dropped` (intervals over 1.5 frame periods, since the start).
+- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, `LiveClock()`, which counts from the first frame, or `AudioClock(playback.position)`. Live clocks limit `dt` to 0.1 s.
 - `patch`, `clock`, `source` and `size` may be replaced between steps.
 - **Live**, an exception in the tick or a render does not stop the loop. `present` keeps the last good picture (black before the first), `error` is an `ObliqueError` (`PATCH_TICK_FAILED`) with file and line, and it is logged once until a good frame has been drawn or the patch is replaced. **Offline** the `ObliqueError` is raised, with the original exception as its cause.
+
+### Frame Pacing
+
+`oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and the `live` panel shows them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
 
 ### Determinism
 
@@ -175,7 +184,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
 
-Live, `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. Offline, `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input.
+`audio_time` is `t`, except live on a device, where it is the head of the input's timeline (what has been captured). Offline the renderer advances the patch's `audio_output` to `t` before each frame, and a `HopOperator` advances its own input. Live, a file `audio_output` is advanced by playback, or by the runner once nothing plays it that far.
 
 ### Module Registry
 
@@ -352,6 +361,14 @@ When a shader fails to compile or an include is missing (e.g. during hot-reload)
 - **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
+
+### Profiler
+
+`oblique profile <patch>` (tool `profile`) lists a patch's passes by GPU time, with the CPU time of `tick`, `uniforms`, `audio` and `present`. A `FrameRunner` has the same measurements in `runner.profiler`: `enable()`, step, then `snapshot()` (plain JSON data). It is off by default and then issues no queries.
+
+- A pass is named by its module (`bloom_grade`; class name in snake case without `Module`, `_2` for a second instance) and its pass name: `main` for a module's own shader unless it sets `self.texture_pass.name`, a `TexturePass`'s `name`, or else the uniform it is bound to (`u_outer/u_inner` when nested). Passes of one module that would share a name get `_2`. `engine` / `present` is the runner's copy of the picture.
+- CPU sections exclude what runs inside them, so audio analysis asked for by a tick or `prepare_uniforms` counts as `audio` only.
+- GPU time comes from timer queries read four frames later. On software renderers, whose queries do not count the drawing, and where queries are refused, each pass is timed between `ctx.finish()` calls.
 
 ### Debug Mode
 

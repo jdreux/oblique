@@ -40,6 +40,8 @@ PATCH_DIR = _TESTS_DIR / "reference_patches"
 GOLDEN_ROOT = _TESTS_DIR / "golden"
 # Raises on purpose, so it has no frames to compare or time.
 FAULTY_PATCH = "ref_faulty"
+# Watched by eye on a real display (see docs/mac-checks.md), so it has none either.
+PAN_PATCH = "ref_pan"
 
 
 @dataclass(frozen=True)
@@ -66,8 +68,8 @@ def diff(a: np.ndarray, b: np.ndarray) -> GoldenDiff:
 
 
 def reference_names() -> list[str]:
-    """The reference patches that render, which is all but :data:`FAULTY_PATCH`."""
-    return sorted(path.stem for path in PATCH_DIR.glob("ref_*.py") if path.stem != FAULTY_PATCH)
+    """The reference patches that are compared and timed: all but the two kept for checks by hand."""
+    return sorted(path.stem for path in PATCH_DIR.glob("ref_*.py") if path.stem not in (FAULTY_PATCH, PAN_PATCH))
 
 
 def load_reference(name: str) -> Callable[[int, int], ObliquePatch]:
