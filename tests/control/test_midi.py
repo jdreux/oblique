@@ -169,9 +169,9 @@ def test_learn_times_out_after_10_seconds() -> None:
 
 def test_notes_and_buttons_run_actions() -> None:
     ran = []
-    actions.register_action("go", lambda scene="": ran.append(scene))
+    actions.register_action("go", lambda name="": ran.append(name))
     rig = Rig()
-    rig.mapper.learn(action="go", args={"scene": "drop"})
+    rig.mapper.learn(action="go", args={"name": "drop"})
     rig.backend.note(90)
     rig.mapper.poll()
     assert ran == []  # the press that teaches does not run it
@@ -315,6 +315,7 @@ def test_a_show_opens_the_ports_and_answers_the_methods(tmp_path, monkeypatch) -
     backend = Backend("Knobs")
     monkeypatch.setattr(mido, "get_input_names", backend.get_input_names)
     monkeypatch.setattr(mido, "open_input", backend.open_input)
+    monkeypatch.chdir(tmp_path)  # a reload takes the modules under the working folder for the patch's own
     patch = tmp_path / "patch.py"
     patch.write_text(PATCH)
     create_gpu_context().release()

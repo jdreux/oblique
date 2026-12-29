@@ -393,6 +393,42 @@ Expected: it names the patch, a check report with no errors and a contact sheet;
 the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
 `docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
 
+## S3 · Panel on the socket, hardened
+
+The panel was run in the container on a pseudo terminal, not in a Mac terminal. From the repository:
+
+```bash
+oblique live projects.demo.demo_audio_file
+```
+
+For 10 minutes move sliders with the arrows, shift+arrows and by dragging, filter with `/`, save the patch
+file a few times, once with a syntax error, and press `d`, `m` and `l`.
+
+Expected: the sliders follow at once and the picture does not stutter. The status line shows `connected`,
+fps, p99, dropped, audio and reload, and names the file and line of the error until the next good save.
+The log stays readable. `q` ends the show and leaves the shell usable.
+
+Then run `oblique start projects.demo.demo_audio_file` in one terminal and `oblique panel` in a second.
+Close the window, then start it again.
+
+Expected: the panel shows `disconnected`, then `connected` within 2 seconds of the new window. `ctrl+q`
+closes only the panel. `kill -9` of an `oblique live` also ends its panel; `reset` if the terminal is left odd.
+
+## S10 · MCP tools for a running show
+
+The container proves the tools against headless shows and a window on Xvfb. On a Mac, check that a
+show started by an MCP client opens a window you can see:
+
+```bash
+claude mcp add oblique -- "$PWD/.venv/bin/oblique" mcp --workdir "$PWD" --allow-live-control
+```
+
+Ask the client to start `projects.demo.demo_audio_file`, set a value, grab a frame and stop the show.
+
+Expected: a window opens and plays with sound, the value changes on screen, the frame shows it, and
+the window closes on stop. Ask it to start the show again and quit the client: the show goes on, and
+`oblique ctl quit` ends it.
+
 ## S4 · MIDI with learn
 
 Tested with a fake MIDI port only. With a controller plugged in:
@@ -415,3 +451,8 @@ with that device, its channel and CC number. Turning a learned knob does nothing
 current value, then moves it smoothly, without steps or jumps. After the restart the four knobs still
 work, and `projects/umbra/midi.json` holds them. Delete that file afterwards if the mappings are not
 wanted. `oblique start projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
+
+In `oblique live projects.umbra.patch`, focus a slider, press `M` (shift+m) and turn a knob within 10 s.
+Expected: the status line shows `MIDI learn <key>: move a control`, then `MIDI CC <n> → <key>`, and the
+slider follows the knob once the knob has passed its value. Press `M` again and wait: it shows
+`MIDI learn <key> timed out`.

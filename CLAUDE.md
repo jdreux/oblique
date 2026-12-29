@@ -114,6 +114,22 @@ oblique new patch my_patch --template audio
 oblique new module Halo --category generative
 ```
 
+Running shows, as tools only (no command; `oblique ctl` covers the shell). Each takes the `session`
+that live_sessions or live_start returns. The write tools need `oblique mcp --allow-live-control`:
+
+```bash
+# live_sessions: List the running shows.
+# live_get_params: List the values of a running show.
+# live_grab_frame: See the picture of a running show.
+# live_stats: Read the frame times and audio state of a running show.
+# live_set_param: Set a value of a running show. Needs --allow-live-control.
+# live_reload: Make a running show load its files again. Needs --allow-live-control.
+# live_scene_go: Change the scene of a running show. Needs --allow-live-control.
+# live_preset_load: Load a preset in a running show. Needs --allow-live-control.
+# live_start: Start a show in its own window and process. Needs --allow-live-control.
+# live_stop: Stop a show that live_start of this server started. Needs --allow-live-control.
+```
+
 Any command takes `--json`: one JSON object on standard output, the result or the error, with logs
 on standard error. `--debug` adds the traceback of a failure.
 
@@ -141,6 +157,9 @@ oblique start projects.demo.demo_audio_file --fullscreen --monitor 1
 oblique live --fullscreen --monitor hdmi
 oblique start repl   # deprecated, redirects to `oblique live`
 
+# The terminal panel of a running start or live
+oblique panel                        # or --session PID
+
 # Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
 oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
@@ -160,6 +179,7 @@ oblique tools --json
 # The tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
 oblique mcp
 oblique mcp --workdir .
+oblique mcp --allow-live-control   # the live_* tools may change running shows, and start and stop their own
 
 # Audio/MIDI devices and displays
 oblique list-devices
@@ -276,6 +296,7 @@ Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule
 
 - **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically. `name="grade"` names the new module in its [keys](#values-set-from-outside).
 - **`.mix(other, amount=0.5, op=CompositeOp.SCREEN)`** – Blends this module with another via `CompositeModule`. Returns a `BaseAVModule`, so chains can continue.
+- **`.finish(**grade)`** – Ends a chain: `.to(BloomModule).to(GradeModule, **grade)`. Modules pass linear light to each other and this makes the picture ([docs/colour.md](docs/colour.md)).
 
 <!-- runnable -->
 ```python
@@ -481,21 +502,22 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 
 `python -m oblique.testing.headless_show <patch> --size 320x180 --seconds 120` is such a show without a window or sound, for containers and tests.
 
-### Live Mode (`oblique live`)
+### Live Mode (`oblique live`) and the Panel
 
 Two-process architecture for live performance:
 
-- **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, MIDI polling.
-- **Process B (subprocess):** Textual TUI in the terminal — param sliders, telemetry bar, error log, status footer.
-- **IPC:** a Unix domain socket wrapped in `multiprocessing.connection.Connection` (pickle framing), with a background sender thread (never blocks the render loop).
+- **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
+- **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
+
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` closes only the panel; `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules, and `M` starts MIDI learn for the focused slider (the status line shows what it learns, or that it timed out). It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
-- **`oblique/live.py`** — Entry point. Spawns the TUI, wires IPC, and runs a [`Show`](#control-socket) with the TUI's messages as a hook before each frame and its telemetry after.
-- **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
-- **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
-- **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
-- **`oblique/core/param_store.py`** — `ParamStore` with `_on_change` callback. The panel gets the entries with `shown`; see [Values Set from Outside](#values-set-from-outside). Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
-- **`oblique/core/logger.py`** — `set_log_sink(callback)` forwards all log messages to the TUI log panel.
+- **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.
+- **`oblique/core/control_tui.py`** — `ControlTUI`, the Textual app. Its module docstring says where to add a key, a method call or a status entry.
+- **`oblique/core/control_tui_link.py`** — `PanelLink`: threads that connect, reconnect, listen and call.
+- **`oblique/core/control_tui_widgets.py`** — sliders, charts and the log, at most 20 lines a second. Keys, names and messages are never read as markup.
+- **`oblique/core/control_subprocess.py`** — `spawn_panel(pid)`. The child reopens the terminal so Textual can drive it.
+- **`oblique/core/param_store.py`** — `ParamStore`; see [Values Set from Outside](#values-set-from-outside).
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
 
@@ -554,3 +576,5 @@ Audio source strings, for `open_source(spec)` and overrides:
 - [ ] `frag_shader_path` class attribute
 - [ ] GLSL shader in `oblique/modules/<category>/shaders/`
 - [ ] `ParamTexture` field if module accepts texture input (chain API compatibility)
+- [ ] `output="linear"` or `"display"` in the decorator ([docs/colour.md](docs/colour.md)); end patches with `.finish()`
+- [ ] A test calls `assert_module_bar(build)` from `tests/module_bar.py`: not blank, uniforms match, same at any size

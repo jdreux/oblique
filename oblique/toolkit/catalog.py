@@ -152,6 +152,7 @@ def _entry(spec: Any, preview_values: dict[str, Any]) -> dict[str, Any]:
         "description": spec.description,
         "values": values,
         "inputs": spec.inputs,
+        "output": spec.output,
         "cost_hint": spec.cost_hint,
         "example": spec.example,
         "preview_values": preview_values,
@@ -182,7 +183,7 @@ def _markdown(entries: list[dict[str, Any]], failed: list[dict[str, Any]]) -> st
         if "ms_per_frame" in entry:
             cost += f", {entry['ms_per_frame']} ms per frame"
         lines += [entry["description"], "", f"- {entry['category']}; {cost}", f"- Tags: {', '.join(entry['tags'])}"]
-        lines.append(f"- Inputs: {', '.join(entry['inputs']) or 'none'}")
+        lines.append(f"- Inputs: {', '.join(entry['inputs']) or 'none'}; output {entry['output']}")
         if entry["preview_values"]:
             shown = ", ".join(f"{name}={value}" for name, value in entry["preview_values"].items())
             lines.append(f"- Shown with: {shown}")

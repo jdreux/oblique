@@ -1,21 +1,21 @@
 """Entry point for ``oblique live`` — TUI control surface + file watching.
 
 Runs the GLFW render window on the main thread and spawns a Textual TUI
-in a subprocess for parameter sliders, telemetry, and log output.
+in a subprocess, a client of the control socket, for parameter sliders, status and log output.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
+import subprocess
 import sys
 
 from oblique.cli import add_monitor_arguments, add_render_size_arguments
 from oblique.core.errors import ObliqueError, format_error
-from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
+from oblique.core.logger import configure_logging, error, info, warning
 from oblique.core.oblique_engine import ObliqueEngine, check_monitor, startup_render_size
-from oblique.core.reload import ReloadEvent
-from oblique.core.runner import StepResult
 from oblique.toolkit.registry import KeyValue
 
 
@@ -46,20 +46,18 @@ def main() -> None:  # noqa: C901
         level=args.log_level,
         log_to_file=args.log_file is not None,
         log_file_path=args.log_file,
-        log_to_console=False,  # TUI owns the terminal
+        log_to_console=not args.control,  # otherwise the TUI owns the terminal
     )
 
     if args.monitor is not None or args.fullscreen:
         check_monitor(args.monitor)  # fail before the control surface takes the terminal
 
     # -- Live control infrastructure ------------------------------------------
-    from oblique.control.server import peak_memory_mb
     from oblique.control.show import Show
-    from oblique.core.control_subprocess import spawn_control_tui
+    from oblique.core.control_subprocess import CRASH_LOG, spawn_panel
     from oblique.core.live_helpers import make_set_scene_fn
 
     show = Show(f"{args.patch_path}:{args.patch_function}", control=args.control, midi=args.midi)
-    store = show.store
 
     # Save a tty fd for terminal reset on exit (before stdout gets redirected)
     try:
@@ -67,18 +65,18 @@ def main() -> None:  # noqa: C901
     except OSError:
         _tty_reset_fd = -1
 
-    # Spawn TUI subprocess (must happen before stdout is redirected)
-    bridge, tui_process = spawn_control_tui(store)
-
-    # Wire on_change so MIDI/code param changes forward to TUI
-    store._on_change = bridge.send_param_update
-
-    # Forward log messages to TUI
-    set_log_sink(bridge.send_log)
+    # The panel is a client of the control socket, so there is none without it. It must be
+    # started before stdout is redirected.
+    tui_process = None
+    if args.control:
+        with contextlib.suppress(OSError):
+            os.unlink(CRASH_LOG)  # of an earlier run
+        tui_process = spawn_panel(os.getpid())
+    else:
+        warning("--no-control: no control socket, and so no panel")
 
     # Load patch
     show.__enter__()
-    show.use_panel(bridge)
     try:
         size = startup_render_size(
             args.width, args.height, args.monitor, args.pixel_density, args.render_scale, args.fullscreen
@@ -86,20 +84,17 @@ def main() -> None:  # noqa: C901
         loaded = show.load(size, args.set)
     except Exception as exc:
         message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
+        _end_panel(tui_process, _tty_reset_fd)
         error(f"Failed to load patch: {message}")
-        bridge.send_log("ERROR", f"Failed to load patch: {message}")
-        bridge.close()
-        tui_process.terminate()
         show.close()
         raise
 
     # TUI owns the terminal — silence the parent's stdout/stderr so stray
     # prints from patches or libraries don't corrupt the TUI.
     # This is done AFTER patch loading so that load errors are visible.
-    _devnull = open(os.devnull, "w")
     _streams = (sys.stdout, sys.stderr)
-    sys.stdout = _devnull
-    sys.stderr = _devnull
+    if tui_process is not None:
+        sys.stdout = sys.stderr = open(os.devnull, "w")
 
     # Create engine
     engine = ObliqueEngine(
@@ -117,99 +112,52 @@ def main() -> None:  # noqa: C901
 
     make_set_scene_fn([engine])
 
-    # Send initial status to TUI
-    bridge.send_status(
-        {
-            "patch": args.patch_path,
-            "shaders": args.hot_reload_shaders,
-            "python": args.hot_reload_python,
-        }
-    )
-
-    # Send initial params snapshot
-    bridge.send_params_snapshot()
-
     # -- Work around each frame ------------------------------------------------
     tui_dead = False
 
-    def on_reload(event: ReloadEvent) -> None:
-        if event.kind != "reload_started":
-            bridge.send_params_snapshot()
-
-    def poll_panel(dt: float) -> None:
+    def watch_panel(dt: float) -> None:
         nonlocal tui_dead
-        if on_reload not in show.reloader.listeners:
-            show.reloader.listeners.append(on_reload)
-        # Poll IPC from TUI — graceful degradation if TUI dies
         if not tui_dead and tui_process.poll() is not None:
             tui_dead = True
-            bridge._closed = True
             warning("TUI subprocess exited — render continues without control surface")
 
-        signal = None if tui_dead else bridge.poll_incoming()
-        if signal == "quit":
-            show.quit()
-        elif signal == "reload":
-            show.reloader.request()
-
-    show.on_frame(poll_panel)
-
-    def after_frame(result: StepResult) -> None:
-        stats = engine.get_performance_stats()
-        stats["frame_count"] = result.frame.index + 1
-        stats["runtime"] = result.frame.t
-        stats["memory"] = f"{peak_memory_mb():.1f}"
-        stats["interval_p50_ms"] = result.stats.interval_p50_ms
-        stats["interval_p99_ms"] = result.stats.interval_p99_ms
-        stats["dropped"] = result.stats.dropped
-        stats["audio_lag_ms"] = result.stats.audio_lag_ms
-        bridge.send_telemetry(stats)
+    if tui_process is not None:
+        show.on_frame(watch_panel)
 
     try:
         info(f"Starting Oblique live mode with patch {args.patch_path}")
-        show.run(engine, python=args.hot_reload_python, shaders=args.hot_reload_shaders, after_frame=after_frame)
+        show.run(engine, python=args.hot_reload_python, shaders=args.hot_reload_shaders)
     finally:
-        set_log_sink(None)
         show.close()
-        bridge.close()
-        if tui_process.poll() is None:
-            tui_process.terminate()
-            try:
-                tui_process.wait(timeout=2.0)
-            except Exception:
-                tui_process.kill()
         sys.stdout, sys.stderr = _streams  # so a failure of this run can be reported
+        _end_panel(tui_process, _tty_reset_fd)
 
-        # Restore terminal in case the TUI subprocess died without cleanup
-        from oblique.core.control_subprocess import _TERMINAL_RESET
 
+def _end_panel(process: subprocess.Popen | None, tty: int) -> None:
+    """End the panel, give the terminal back to the shell, and say if the panel crashed."""
+    if process is None:
+        return
+    from oblique.core.control_subprocess import _TERMINAL_RESET, CRASH_LOG
+
+    if process.poll() is None:
+        process.terminate()
         try:
-            os.system("stty sane 2>/dev/null")
-            if _tty_reset_fd >= 0:
-                os.write(_tty_reset_fd, _TERMINAL_RESET.encode())
-                os.close(_tty_reset_fd)
-        except Exception:
-            pass
-
-        # Surface TUI crash log if the subprocess died
-        from oblique.core.control_subprocess import CRASH_LOG
-
-        if os.path.exists(CRASH_LOG):
-            try:
-                with open(CRASH_LOG) as f:
-                    crash = f.read().strip()
-                if crash:
-                    msg = f"\n--- TUI subprocess crashed ---\n{crash}\n(crash log: {CRASH_LOG})\n"
-                    if _tty_reset_fd >= 0:
-                        # tty fd already closed above, reopen
-                        try:
-                            fd = os.open("/dev/tty", os.O_WRONLY)
-                            os.write(fd, msg.encode())
-                            os.close(fd)
-                        except OSError:
-                            pass
-            except Exception:
-                pass
+            process.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            process.kill()
+    try:
+        os.system("stty sane 2>/dev/null")
+        if tty >= 0:
+            os.write(tty, _TERMINAL_RESET.encode())
+        with open(CRASH_LOG) as file:
+            crash = file.read().strip()
+        if crash and tty >= 0:
+            os.write(tty, f"\n--- TUI subprocess crashed ---\n{crash}\n(crash log: {CRASH_LOG})\n".encode())
+    except OSError:
+        pass
+    finally:
+        if tty >= 0:
+            os.close(tty)
 
 
 if __name__ == "__main__":

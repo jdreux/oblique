@@ -13,7 +13,7 @@ def register_action(name: str, fn: Callable[..., Any]) -> None:
     _actions[name] = fn
 
 
-def run_action(name: str, **kw: Any) -> Any:
+def run_action(name: str, /, **kw: Any) -> Any:
     """Do *name* and return what it returns. Raises ``KeyError`` for a name nothing registered."""
     return _actions[name](**kw)
 

@@ -37,6 +37,7 @@
       "inputs": [
         "input_texture"
       ],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {
@@ -99,11 +100,73 @@
       "inputs": [
         "input_texture"
       ],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},
       "ms_per_frame": 20.3,
       "preview": "BloomGradeModule.png"
+    },
+    {
+      "name": "BloomModule",
+      "category": "effects",
+      "tags": [
+        "bloom",
+        "glow",
+        "clean"
+      ],
+      "description": "Soft glow around bright parts, in linear light. Follow it with GradeModule, or use finish().",
+      "values": [
+        {
+          "name": "threshold",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Light below this does not glow. The edge is soft."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Strength of the glow."
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Share of the glow that reaches far, from tight to wide."
+        },
+        {
+          "name": "levels",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 6,
+          "unit": "",
+          "choices": null,
+          "description": "Sizes of glow. Each one more doubles the reach."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "high",
+      "example": "source.to(BloomModule, threshold=1.0, intensity=0.8).to(GradeModule)  # or source.finish()",
+      "preview_values": {},
+      "ms_per_frame": 33.0,
+      "preview": "BloomModule.png"
     },
     {
       "name": "BlueBackNGrayModule",
@@ -150,6 +213,7 @@
       "inputs": [
         "audio_level"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -190,6 +254,7 @@
       "inputs": [
         "input_texture"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -219,6 +284,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -309,6 +375,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -350,6 +417,7 @@
       "inputs": [
         "audio_level"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -419,6 +487,7 @@
         "top_texture",
         "bottom_texture"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -447,6 +516,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},
@@ -490,11 +560,117 @@
       "inputs": [
         "input_texture"
       ],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},
       "ms_per_frame": 4.0,
       "preview": "FeedbackModule.png"
+    },
+    {
+      "name": "GradeModule",
+      "category": "effects",
+      "tags": [
+        "color-grade",
+        "tonemap",
+        "clean"
+      ],
+      "description": "Finishing step: exposure, contrast, tone map, lens effects and dither, from linear light to sRGB.",
+      "values": [
+        {
+          "name": "exposure",
+          "type": "number",
+          "default": 0.0,
+          "min": -8.0,
+          "max": 8.0,
+          "unit": "stops",
+          "choices": null,
+          "description": "Brightness before the tone map."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.25,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Contrast around mid grey. Black stays black."
+        },
+        {
+          "name": "saturation",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Colour strength. 0 is grey."
+        },
+        {
+          "name": "tonemap",
+          "type": "choice",
+          "default": "aces",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "aces",
+            "reinhard",
+            "none"
+          ],
+          "description": "How light above 1 is brought into range: filmic, plain roll-off, or cut off."
+        },
+        {
+          "name": "fringe",
+          "type": "number",
+          "default": 0.15,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Colour fringing towards the edges."
+        },
+        {
+          "name": "vignette",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much the corners darken."
+        },
+        {
+          "name": "grain",
+          "type": "number",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Film grain in the lit parts."
+        },
+        {
+          "name": "dither",
+          "type": "number",
+          "default": true,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Noise of one 8-bit step, which prevents banding."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap=\"reinhard\")",
+      "preview_values": {},
+      "ms_per_frame": 7.3,
+      "preview": "GradeModule.png"
     },
     {
       "name": "GridSwapModule",
@@ -551,6 +727,7 @@
       "inputs": [
         "swapped_texture"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -569,6 +746,7 @@
       "description": "Generates high-contrast geometric test patterns inspired by Ryoji Ikeda.",
       "values": [],
       "inputs": [],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -641,6 +819,7 @@
       "inputs": [
         "fft_bands"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -722,6 +901,7 @@
       "inputs": [
         "parent_module"
       ],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {
@@ -805,6 +985,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "high",
       "example": "",
       "preview_values": {},
@@ -849,6 +1030,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},
@@ -880,6 +1062,7 @@
       "inputs": [
         "fft_bands"
       ],
+      "output": "display",
       "cost_hint": "high",
       "example": "",
       "preview_values": {},
@@ -911,6 +1094,7 @@
       "inputs": [
         "motif_texture"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -1002,6 +1186,7 @@
       "inputs": [
         "input_texture"
       ],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},
@@ -1021,6 +1206,7 @@
       "description": "Generates organic ray-marched forms modulated by procedural noise.",
       "values": [],
       "inputs": [],
+      "output": "display",
       "cost_hint": "high",
       "example": "",
       "preview_values": {},
@@ -1111,6 +1297,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},
@@ -1171,6 +1358,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -1206,6 +1394,7 @@
         "iChannel3",
         "audio_tex"
       ],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -1235,6 +1424,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {},
@@ -1321,6 +1511,7 @@
       "inputs": [
         "input_texture"
       ],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {
@@ -1418,6 +1609,7 @@
       "inputs": [
         "audio"
       ],
+      "output": "linear",
       "cost_hint": "medium",
       "example": "",
       "preview_values": {
@@ -1486,6 +1678,7 @@
         }
       ],
       "inputs": [],
+      "output": "display",
       "cost_hint": "low",
       "example": "",
       "preview_values": {},

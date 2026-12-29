@@ -11,7 +11,16 @@ import numpy as np
 import pytest
 from PIL import Image
 
-NAMES = ["ref_audio", "ref_chain", "ref_click", "ref_feedback", "ref_generative", "ref_nested", "ref_shared"]
+NAMES = [
+    "ref_audio",
+    "ref_chain",
+    "ref_click",
+    "ref_feedback",
+    "ref_finish",
+    "ref_generative",
+    "ref_nested",
+    "ref_shared",
+]
 UPDATE_COMMAND = "python -m oblique.testing.golden --update"
 
 

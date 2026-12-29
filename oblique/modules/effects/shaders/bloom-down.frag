@@ -1,40 +1,36 @@
 #version 330 core
 /*
 bloom-down.frag
-Halves the level above with a 13-tap filter. Level 0 also softly limits very
-bright pixels so that single sparks do not flicker the whole glow.
+Halves the level above (u_source) with a 13-tap filter. Level 0 reads the input
+image, which may be many times its size: it keeps only what is above the
+threshold and softly limits very bright pixels, so that single sparks do not
+flicker the whole glow.
 */
 in vec2 v_uv;
 out vec4 fragColor;
 
+uniform sampler2D u_source;
+uniform vec2 u_resolution;
 uniform int u_level;
-uniform sampler2D u_input_texture;
-uniform sampler2D u_bloom0;
-uniform sampler2D u_bloom1;
-uniform sampler2D u_bloom2;
-uniform sampler2D u_bloom3;
+uniform float u_threshold;
 
 vec3 fetch(vec2 uv) {
-    if (u_level == 0) {
-        vec3 c = texture(u_input_texture, uv).rgb;
-        return c / (1.0 + 0.12 * max(c.r, max(c.g, c.b)));
-    }
-    if (u_level == 1) return texture(u_bloom0, uv).rgb;
-    if (u_level == 2) return texture(u_bloom1, uv).rgb;
-    if (u_level == 3) return texture(u_bloom2, uv).rgb;
-    return texture(u_bloom3, uv).rgb;
-}
-
-vec2 texel() {
-    if (u_level == 0) return 1.0 / vec2(textureSize(u_input_texture, 0));
-    if (u_level == 1) return 1.0 / vec2(textureSize(u_bloom0, 0));
-    if (u_level == 2) return 1.0 / vec2(textureSize(u_bloom1, 0));
-    if (u_level == 3) return 1.0 / vec2(textureSize(u_bloom2, 0));
-    return 1.0 / vec2(textureSize(u_bloom3, 0));
+    vec3 c = texture(u_source, uv).rgb;
+    if (u_level > 0) return c;
+    c = max(c, 0.0);
+    float peak = max(c.r, max(c.g, c.b));
+    // Soft knee from half to one and a half times the threshold
+    float knee = 0.5 * u_threshold;
+    float soft = clamp(peak - u_threshold + knee, 0.0, 2.0 * knee);
+    soft = soft * soft / max(4.0 * knee, 1e-5);
+    c *= max(soft, peak - u_threshold) / max(peak, 1e-5);
+    peak = max(c.r, max(c.g, c.b));
+    return c / (1.0 + 0.12 * peak);
 }
 
 void main() {
-    vec2 e = texel();
+    // One source texel, or a quarter of an output texel if that is more, so that no source pixel is skipped
+    vec2 e = max(1.0 / vec2(textureSize(u_source, 0)), 0.25 / u_resolution);
     vec3 c = fetch(v_uv) * 0.125;
     c += (fetch(v_uv + e * vec2(-1, -1)) + fetch(v_uv + e * vec2(1, -1))
         + fetch(v_uv + e * vec2(-1, 1)) + fetch(v_uv + e * vec2(1, 1))) * 0.125;
