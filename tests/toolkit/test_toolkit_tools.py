@@ -195,8 +195,11 @@ def test_a_session_frees_the_textures_of_finished_patches(require_gpu, workdir):
     with session():
         for _ in range(3):
             render_frame(patch=feedback, save=False, warmup=0.1, **SMALL)
-            used.append(renderer.stats.texture_bytes)
-    assert used[0] == used[1] == used[2]
+            stats = renderer.target_pool().stats
+            used.append((stats.created, stats.alive, stats.bytes))
+    created, alive, held = used[0]
+    assert created > 0 and (alive, held) == (0, 0)
+    assert used == [used[0]] * 3
 
 
 def test_a_session_sees_edits_to_patch_shader_and_include(require_gpu, plain):
@@ -224,6 +227,18 @@ def test_a_session_reports_a_broken_shader_instead_of_the_last_good_one(require_
         assert caught.value.code == "SHADER_COMPILE"
 
         (plain.parent / "part.glsl").write_text("#define LEVEL 0.5\n")
+        assert red(plain) == pytest.approx(0.5, abs=0.01)
+
+
+def test_a_patch_that_fails_mid_run_does_not_disturb_a_session(require_gpu, plain):
+    with session():
+        red(plain)
+        plain.write_text(PATCH.replace("return {}", "return 1 / 0"))
+        with pytest.raises(ObliqueError) as caught:
+            red(plain)
+        assert (caught.value.code, caught.value.file, caught.value.line) == ("PATCH_TICK_FAILED", str(plain), 7)
+
+        plain.write_text(PATCH)
         assert red(plain) == pytest.approx(0.5, abs=0.01)
 
 

@@ -1,0 +1,297 @@
+"""The frame loop's one step, shared by ``oblique start``, ``oblique live`` and offline rendering.
+
+:class:`FrameRunner` draws one frame per :meth:`~FrameRunner.step`: it reads the clock, opens the
+frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. Showing
+or saving that picture is up to the caller, and so is the pace.
+
+In live mode an error in the patch leaves the last good picture in ``present``. Offline it is raised.
+"""
+
+from __future__ import annotations
+
+import sysconfig
+import time
+import traceback
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
+
+import moderngl
+
+from oblique.core import renderer
+from oblique.core.errors import ObliqueError, format_error
+from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame
+from oblique.core.logger import debug, error
+from oblique.core.paths import package_root
+from oblique.core.targets import DEFAULT_FORMAT, Target
+
+if TYPE_CHECKING:
+    from oblique.core.oblique_patch import ObliquePatch
+    from oblique.core.param_store import ParamStore
+    from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+
+_PRESENT_SHADER = "shaders/present.frag"
+_STDLIB = Path(sysconfig.get_path("stdlib"))
+# Engine code that calls into patches, modules and operators. An error is seldom its fault.
+_ENGINE_PATHS = tuple(
+    package_root() / path
+    for path in ("core", "modules/core/base_av_module.py", "processing/base_processing_operator.py")
+)
+
+
+class Clock(Protocol):
+    fps: float  # nominal frame rate
+
+    def next(self) -> tuple[float, float]:
+        """The time of the next frame and the seconds since the one before it."""
+        ...
+
+
+class OfflineClock:
+    """Frame ``i`` is at ``start + i / fps``, however long it takes to draw."""
+
+    def __init__(self, start: float, fps: float) -> None:
+        self.fps = float(fps)
+        self.seek(start)
+
+    def seek(self, t: float, dt: float | None = None) -> None:
+        """Put the next frame at *t*, *dt* seconds (default ``1 / fps``) after the one before it."""
+        self._start = t
+        self._first_dt = 1.0 / self.fps if dt is None else dt
+        self._count = 0
+
+    def next(self) -> tuple[float, float]:
+        t = self._start + self._count / self.fps
+        dt = 1.0 / self.fps if self._count else self._first_dt
+        self._count += 1
+        return t, dt
+
+
+class LiveClock:
+    """Real time since the first frame. *now* returns the time in seconds and never goes back."""
+
+    def __init__(self, fps: float = 60.0, now: Callable[[], float] = time.perf_counter) -> None:
+        self.fps = float(fps)
+        self._now = now
+        self._start: float | None = None
+        self._last_t = 0.0
+
+    def next(self) -> tuple[float, float]:
+        now = self._now()
+        if self._start is None:
+            self._start = now
+            return 0.0, 1.0 / self.fps
+        t = now - self._start
+        dt = t - self._last_t
+        self._last_t = t
+        return t, dt
+
+
+@dataclass(frozen=True)
+class FrameStats:
+    """CPU time spent in one step, in milliseconds."""
+
+    frame_ms: float  # the whole step
+    tick_ms: float  # the patch's tick; 0 if it raised
+    render_ms: float  # the root module's render; 0 if it raised
+
+
+@dataclass(frozen=True)
+class StepResult:
+    texture: moderngl.Texture  # the picture to show: this frame, or the last good one after an error
+    frame: FrameContext
+    error: ObliqueError | None
+    stats: FrameStats
+
+
+class FrameRunner:
+    """Draws the frames of one patch.
+
+    ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps.
+
+    Parameters
+    ----------
+    patch:
+        The patch to draw.
+    clock:
+        Gives each frame its time.
+    source:
+        The audio the picture follows. Offline it is advanced to each frame's time, live it
+        advances on its own. ``None`` for a patch without sound. The caller starts and stops it.
+    store:
+        The live parameter values, for code that holds only the runner.
+    seed:
+        Seed of the frames' random numbers.
+    mode:
+        ``live`` survives errors in the patch, ``offline`` raises them.
+    ctx:
+        The GL context to draw with, already passed to :func:`oblique.core.renderer.set_ctx`.
+    size:
+        Width and height to draw at, in pixels.
+    """
+
+    def __init__(
+        self,
+        patch: ObliquePatch,
+        clock: Clock,
+        source: BaseAudioInput | None = None,
+        store: ParamStore | None = None,
+        seed: int = 0,
+        mode: Mode = "live",
+        *,
+        ctx: moderngl.Context,
+        size: tuple[int, int],
+    ) -> None:
+        self.patch = patch
+        self.clock = clock
+        self.source = source
+        self.store = store
+        self.seed = seed
+        self.mode: Mode = mode
+        self.ctx = ctx
+        self.size = size
+        self._index = 0
+        # A window's own framebuffer, or the empty one of a context without a window.
+        self._default_fbo = ctx.screen or ctx.detect_framebuffer(0)
+        self._pool = renderer.target_pool()
+        self._present = self._new_present()
+        self._present.fbo.use()
+        ctx.clear(0.0, 0.0, 0.0, 1.0)
+        self._default_fbo.use()
+
+    @property
+    def patch(self) -> ObliquePatch:
+        return self._patch
+
+    @patch.setter
+    def patch(self, patch: ObliquePatch) -> None:
+        self._patch = patch
+        # Errors reported since the last good frame. A new patch reports its own, even the same one.
+        self._reported: set[tuple[str, str | None, int | None]] = set()
+
+    @property
+    def present(self) -> moderngl.Texture:
+        """The last good picture, black before the first. Belongs to the runner, until the next step."""
+        return self._present.texture
+
+    def restart(self, clock: Clock) -> None:
+        """Begin another run: the next frame is number 0, on *clock*."""
+        self.clock = clock
+        self._index = 0
+
+    def step(self) -> StepResult:
+        """Draw the next frame.
+
+        Raises :class:`~oblique.core.errors.ObliqueError` for an error in the patch when offline.
+        In live mode the result carries it.
+        """
+        started = time.perf_counter()
+        t, dt = self.clock.next()
+        if self.mode == "offline" and self.source is not None:
+            self.source.advance_to(t)
+        frame = FrameContext(
+            index=self._index,
+            t=t,
+            dt=dt,
+            fps=self.clock.fps,
+            audio_time=self._audio_time(t),
+            seed=self.seed,
+            mode=self.mode,
+        )
+        self._index += 1
+
+        # An error may have left any framebuffer bound.
+        self._default_fbo.use()
+        self.ctx.viewport = (0, 0, *self.size)
+
+        failure: ObliqueError | None = None
+        tick_ms = render_ms = 0.0
+        begin_frame(frame)
+        try:
+            try:
+                began = time.perf_counter()
+                module = self.patch.tick(t)
+                ticked = time.perf_counter()
+                tick_ms = (ticked - began) * 1000.0
+                output = module.render_texture(self.ctx, *self.size, t)
+                render_ms = (time.perf_counter() - ticked) * 1000.0
+                self._copy_to_present(output)
+            finally:
+                end_frame()
+        except Exception as exc:
+            failure = _as_oblique_error(exc)
+            if self.mode == "offline":
+                if failure is exc:
+                    raise
+                raise failure from exc
+            self._report(failure, exc)
+        else:
+            self._reported.clear()
+
+        stats = FrameStats((time.perf_counter() - started) * 1000.0, tick_ms, render_ms)
+        return StepResult(self.present, frame, failure, stats)
+
+    def release(self) -> None:
+        """Free the runner's target."""
+        self._pool.release(self._present)
+
+    def _audio_time(self, t: float) -> float:
+        """How far a frame at *t* may hear: live, up to what has been played or captured."""
+        if self.mode == "live" and self.source is not None:
+            return self.source.timeline.head_time
+        return t
+
+    def _new_present(self) -> Target:
+        return self._pool.create(*self.size, DEFAULT_FORMAT, moderngl.NEAREST)
+
+    def _copy_to_present(self, output: moderngl.Texture) -> None:
+        # The size changes only now, so that the last good picture outlives a resize.
+        resized = self._present.texture.size != self.size
+        target = self._new_present() if resized else self._present
+        target.fbo.use()
+        self.ctx.viewport = (0, 0, *self.size)
+        try:
+            renderer.render_fullscreen_quad(self.ctx, _PRESENT_SHADER, {"u_texture": output, "u_resolution": self.size})
+        except BaseException:
+            if resized:
+                self._pool.release(target)
+            raise
+        finally:
+            self._default_fbo.use()  # leave none of the runner's own framebuffers bound, as one may be released
+        if resized:
+            self.release()
+            self._present = target
+
+    def _report(self, failure: ObliqueError, cause: Exception) -> None:
+        """Log an error once, until a good frame has been drawn."""
+        key = (failure.code, failure.file, failure.line)
+        if key in self._reported:
+            return
+        self._reported.add(key)
+        error(f"Drawing the patch failed; the last good picture stays. {format_error(failure)}")
+        debug("".join(traceback.format_exception(cause)))
+
+
+def _as_oblique_error(exc: Exception) -> ObliqueError:
+    if isinstance(exc, ObliqueError):
+        if exc.file is None:
+            exc.file, exc.line = _fault_location(exc)
+        return exc
+    file, line = _fault_location(exc)
+    name = type(exc).__name__
+    return ObliqueError("PATCH_TICK_FAILED", f"{name}: {exc}", "Fix the line shown.", file, line, {"exception": name})
+
+
+def _fault_location(exc: Exception) -> tuple[str, int]:
+    """The innermost file and line of patch, module or operator code, or else the innermost of all."""
+    places = [(frame.f_code.co_filename, line) for frame, line in traceback.walk_tb(exc.__traceback__)]
+    return next((place for place in reversed(places) if _is_author_code(place[0])), places[-1])
+
+
+def _is_author_code(filename: str) -> bool:
+    path = Path(filename)
+    if path.is_relative_to(package_root()):
+        return not any(path.is_relative_to(engine) for engine in _ENGINE_PATHS)
+    is_library = path.is_relative_to(_STDLIB) or "site-packages" in path.parts
+    return not is_library and not filename.startswith("<")

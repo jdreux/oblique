@@ -1,7 +1,8 @@
 """The frame being rendered: its number, time and seed, shared by everything that runs in it.
 
-A frame loop wraps tick and render in :func:`begin_frame` and :func:`end_frame`. In between,
-operators and modules can call :func:`current_frame`, and each of them runs once.
+The frame loop, :class:`oblique.core.runner.FrameRunner`, wraps tick and render in
+:func:`begin_frame` and :func:`end_frame`. In between, operators and modules can call
+:func:`current_frame`, and each of them runs once.
 """
 
 from __future__ import annotations
@@ -34,10 +35,11 @@ class _OpenFrame:
 
 _open: _OpenFrame | None = None
 _serial = 0
+_at_every_end: list[Callable[[], None]] = []
 
 
 def begin_frame(ctx: FrameContext) -> None:
-    """Open a frame. Only for frame loops, which must call :func:`end_frame` in a ``finally``.
+    """Open a frame. Only for the frame loop, which must call :func:`end_frame` in a ``finally``.
 
     Raises ``RuntimeError`` and leaves the open frame alone if there is one: frames do not nest.
     """
@@ -49,14 +51,19 @@ def begin_frame(ctx: FrameContext) -> None:
 
 
 def end_frame() -> None:
-    """Close the frame, then run the work put off by :func:`run_at_frame_end`."""
+    """Close the frame, then run the work put off by :func:`run_at_frame_end` and :func:`at_every_frame_end`."""
     global _open
     if _open is None:
         raise RuntimeError("No frame is open. Call begin_frame() before end_frame().")
     callbacks = _open.at_end
     _open = None
-    for callback in callbacks:
+    for callback in [*callbacks, *_at_every_end]:
         callback()
+
+
+def at_every_frame_end(callback: Callable[[], None]) -> None:
+    """Call *callback* at the end of every frame from now on."""
+    _at_every_end.append(callback)
 
 
 def current_frame() -> FrameContext:
@@ -104,27 +111,3 @@ def frame_count(duration: float, fps: float) -> int:
 def frame_times(start: float, count: int, fps: float) -> list[float]:
     """The times of *count* frames at *fps* from *start*."""
     return [start + i / fps for i in range(count)]
-
-
-class FrameClock:
-    """Numbers the frames of one loop and measures the time between them."""
-
-    def __init__(self, fps: float, mode: Mode, seed: int = 0) -> None:
-        self.fps = float(fps)
-        self.mode: Mode = mode
-        self.seed = seed
-        self._next_index = 0
-        self._last_t: float | None = None
-
-    def advance(self, t: float, audio_time: float) -> FrameContext:
-        """Return the context of the next frame, at patch time *t*.
-
-        ``dt`` is ``1 / fps`` on the first frame, and 0 when *t* jumps backwards.
-        """
-        dt = 1.0 / self.fps if self._last_t is None else max(0.0, t - self._last_t)
-        index = self._next_index
-        self._next_index += 1
-        self._last_t = t
-        return FrameContext(
-            index=index, t=t, dt=dt, fps=self.fps, audio_time=audio_time, seed=self.seed, mode=self.mode
-        )

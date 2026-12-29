@@ -37,6 +37,7 @@ class Session:
         """
         from oblique.core import renderer
         from oblique.core.gl_context import create_headless_context
+        from oblique.core.targets import PoolStats
 
         if self._ctx is None:
             self._ctx = create_headless_context()
@@ -46,7 +47,8 @@ class Session:
             renderer.cleanup_last_good_cache()
             renderer.drop_changed_shaders()
             self._collect()
-        renderer.stats.reset()  # so its texture_bytes are those of the next patch
+        renderer.set_ctx(self._ctx)
+        renderer.target_pool().stats = PoolStats()  # every target is released, so count the next patch alone
         return self._ctx
 
     def _collect(self) -> None:
@@ -65,7 +67,6 @@ class Session:
         self._ctx.__enter__()
         renderer.cleanup_shader_cache()
         renderer.cleanup_last_good_cache()
-        renderer.cleanup_texture_cache()
         self._collect()
         self._ctx.release()
         self._ctx = None
@@ -100,7 +101,8 @@ def open_renderer(
     """Open the patch reference *patch* for rendering in the current session.
 
     Every tool that renders goes through here. The patch is read from disk again, so an edit
-    between two calls is seen. Open one renderer at a time.
+    between two calls is seen. Open one renderer at a time. An error in the patch while it ticks
+    or renders is raised as an :class:`~oblique.core.errors.ObliqueError`.
     """
     if width < 1 or height < 1:
         raise ObliqueError("USAGE_ERROR", f"The size must be at least 1x1, got {width}x{height}.")

@@ -8,19 +8,18 @@ Apple Silicon.
 """
 
 import os
-from collections import OrderedDict
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import moderngl
 import numpy as np
 
 from oblique.core.errors import NotFoundError, ObliqueError, add_warning, format_error
-from oblique.core.frame import frame_serial, run_at_frame_end
-from oblique.core.logger import error, warning
+from oblique.core.frame import at_every_frame_end
+from oblique.core.logger import warning
 from oblique.core.paths import resolve_asset_path
 from oblique.core.shader_preprocessor import compile_error, preprocess_shader
+from oblique.core.targets import DEFAULT_FORMAT, TargetPool
 
 if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule, Uniforms
@@ -37,46 +36,12 @@ class ShaderCacheEntry:
     source: str = ""  # with its includes expanded
 
 
-@dataclass
-class RenderStats:
-    """Counts of the GL textures and framebuffers made, for ``oblique bench``.
-
-    ``texture_bytes`` estimates the textures still alive: level 0 only, and only textures
-    reported through :meth:`count_texture`.
-    """
-
-    textures_created: int = 0
-    framebuffers_created: int = 0
-    texture_bytes: int = 0
-
-    def count_texture(self, texture: Any, size: tuple[int, int], components: int, dtype: str) -> None:
-        nbytes = size[0] * size[1] * components * int(dtype[1:])
-        texture.extra = nbytes  # read back on release, so a second release counts once
-        self.textures_created += 1
-        self.texture_bytes += nbytes
-
-    def release_texture(self, texture: Any) -> None:
-        nbytes = getattr(texture, "extra", None)
-        if isinstance(nbytes, int):
-            self.texture_bytes -= nbytes
-            texture.extra = None
-
-    def count_framebuffer(self) -> None:
-        self.framebuffers_created += 1
-
-    def reset(self) -> None:
-        self.textures_created = self.framebuffers_created = self.texture_bytes = 0
-
-
-stats = RenderStats()
-
 _shader_cache: dict[str, ShaderCacheEntry] = {}
 _last_good_cache: dict[str, ShaderCacheEntry] = {}
-_texture_cache: OrderedDict[str, moderngl.Texture] = OrderedDict()
-_TEXTURE_CACHE_MAX_SIZE = 64
 _hot_reload_shaders_enabled = False
 _debug_mode = False
 _ctx: moderngl.Context | None = None
+_pool: TargetPool | None = None
 
 
 def set_hot_reload_shaders(enabled: bool) -> None:
@@ -117,10 +82,29 @@ def _program_binding_names(program: Any) -> set[str]:
 
 def set_ctx(ctx: moderngl.Context) -> None:
     """
-    Set the context globally.
+    Set the context globally, with a target pool of its own.
+
+    The pool of an earlier context is forgotten without GL calls, as that context may be gone.
     """
-    global _ctx
+    global _ctx, _pool
+    if ctx is not _ctx:
+        _pool = TargetPool(ctx)
     _ctx = ctx
+
+
+def target_pool() -> TargetPool:
+    """Return the render targets of the current context."""
+    if _pool is None:
+        raise RuntimeError("OpenGL Context not set")
+    return _pool
+
+
+def _end_pool_frame() -> None:
+    if _pool is not None:
+        _pool.end_frame()
+
+
+at_every_frame_end(_end_pool_frame)
 
 
 def cleanup_shader_cache() -> None:
@@ -159,48 +143,12 @@ def cleanup_last_good_cache() -> None:
 
 
 def cleanup_texture_cache() -> None:
-    """Release all cached textures.
+    """Release the target pool's textures and framebuffers, except those its ``create`` handed out.
 
-    Must be called when the OpenGL context is about to be destroyed so that
-    subsequent contexts do not receive stale texture handles.
+    Must be called when the OpenGL context is about to be destroyed, while it is current.
     """
-    global _texture_cache
-    for tex in _texture_cache.values():
-        _release_texture(tex)
-    _texture_cache.clear()
-
-
-def _enforce_texture_cache_limit() -> None:
-    """Evict least-recently-used textures when cache exceeds its size cap.
-
-    A texture may be read until the frame that handed it out ends, so an open frame puts this off.
-    """
-    if len(_texture_cache) > _TEXTURE_CACHE_MAX_SIZE and frame_serial() is not None:
-        run_at_frame_end(_enforce_texture_cache_limit)
-        return
-    while len(_texture_cache) > _TEXTURE_CACHE_MAX_SIZE:
-        _, stale = _texture_cache.popitem(last=False)
-        _release_texture(stale)
-
-
-def release_texture_reference(texture: moderngl.Texture) -> None:
-    """Remove a texture from cache and release its GPU resources, at the end of the frame if one is open."""
-    keys = [key for key, cached in _texture_cache.items() if cached is texture]
-    for key in keys:
-        _texture_cache.pop(key, None)
-
-    if frame_serial() is not None:
-        run_at_frame_end(partial(_release_texture, texture))
-    else:
-        _release_texture(texture)
-
-
-def _release_texture(texture: moderngl.Texture) -> None:
-    stats.release_texture(texture)
-    try:
-        texture.release()
-    except Exception:
-        pass
+    if _pool is not None:
+        _pool.release_all()
 
 
 def _release_shader_cache_entry(entry: ShaderCacheEntry) -> None:
@@ -367,6 +315,14 @@ def render_fullscreen_quad(  # noqa: C901
     return program, vao, vbo
 
 
+def _restore_framebuffer(ctx: "moderngl.Context", previous: "moderngl.Framebuffer | None") -> None:
+    """Bind the window, or whatever was bound before a pass, again."""
+    if previous is None:
+        ctx.fbo = None  # a standalone context with nothing bound: remember no target, which may be released
+    else:
+        previous.use()
+
+
 def render_to_texture(
     module: "BaseAVModule",
     width: int,
@@ -374,7 +330,7 @@ def render_to_texture(
     frag_shader_path: str,
     uniforms: "Uniforms",
     filter: int = moderngl.NEAREST,
-    cache_tag: str = "",
+    slot: str | None = None,
 ) -> moderngl.Texture:
     """Render a module pass to an off‑screen texture.
 
@@ -382,47 +338,30 @@ def render_to_texture(
     intermediate passes. Each pass uses the same stock vertex shader as
     :func:`render_fullscreen_quad`.
 
-    The optional ``cache_tag`` creates distinct cache entries for multiple
-    off‑screen passes of identical resolution within a module.
+    Without *slot* the texture is leased until the frame ends. With one it is the
+    target *module* keeps under that name, for reading in a later frame.
+    The framebuffer bound before the call is bound again afterwards.
     """
-    global _texture_cache
-    global _ctx
-
     if _ctx is None:
         raise RuntimeError("OpenGL Context not set")
 
-    cache_key = f"{module.__class__.__name__}_{cache_tag}_{width}_{height}_{filter}"
-
-    if cache_key in _texture_cache:
-        tex = _texture_cache[cache_key]
-        _texture_cache.move_to_end(cache_key)
+    if slot is None:
+        target = target_pool().acquire(width, height, DEFAULT_FORMAT, filter)
     else:
-        tex = _ctx.texture((width, height), 4, dtype="f4", alignment=1)
-        stats.count_texture(tex, (width, height), 4, "f4")
-        tex.filter = (filter, filter)
-        tex.repeat_x = False
-        tex.repeat_y = False
+        target = target_pool().acquire_persistent(module.uid, slot, width, height, DEFAULT_FORMAT, filter)
 
-    fbo = _ctx.framebuffer(color_attachments=[tex])
-    stats.count_framebuffer()
+    previous = _ctx.fbo
     try:
+        target.fbo.use()
         _ctx.viewport = (0, 0, width, height)
-        fbo.use()
         _ctx.clear(0.0, 0.0, 0.0, 1.0)
 
         # Render the shader to the texture
         render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__)
-    except Exception as e:
-        error(f"Error rendering to texture: {e}")
-        raise e
     finally:
-        fbo.release()
+        _restore_framebuffer(_ctx, previous)
 
-    _texture_cache[cache_key] = tex
-    _texture_cache.move_to_end(cache_key)
-    _enforce_texture_cache_limit()
-
-    return tex
+    return target.texture
 
 
 def blend_textures(
@@ -433,7 +372,7 @@ def blend_textures(
     blend_shader_path: str,
 ) -> moderngl.Texture:
     """
-    Blend two textures using the specified blend shader and return the result as a new texture.
+    Blend two textures using the specified blend shader into a texture leased until the frame ends.
     """
     global _ctx
 
@@ -441,17 +380,11 @@ def blend_textures(
         raise RuntimeError("OpenGL Context not set")
 
     ctx = _ctx
-    out_tex = ctx.texture((width, height), 4, dtype="f1", alignment=1)
-    stats.count_texture(out_tex, (width, height), 4, "f1")
-    out_tex.filter = (moderngl.NEAREST, moderngl.NEAREST)
-    out_tex.repeat_x = False
-    out_tex.repeat_y = False
-
-    fbo = ctx.framebuffer(color_attachments=[out_tex])
-    stats.count_framebuffer()
+    target = target_pool().acquire(width, height, DEFAULT_FORMAT, moderngl.NEAREST)
+    previous = ctx.fbo
     try:
+        target.fbo.use()
         ctx.viewport = (0, 0, width, height)
-        fbo.use()
         ctx.clear(0.0, 0.0, 0.0, 1.0)
 
         global _shader_cache, _hot_reload_shaders_enabled
@@ -516,6 +449,6 @@ def blend_textures(
 
         vao.render(moderngl.TRIANGLE_STRIP)
     finally:
-        fbo.release()
+        _restore_framebuffer(ctx, previous)
 
-    return out_tex
+    return target.texture

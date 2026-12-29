@@ -52,8 +52,8 @@ oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json
 
 Expected: the command ends without an error, prints eight patches (seven references and
 `projects.umbra.patch`) and writes the file. Each `renderer` names the Apple GPU, not `llvmpipe`.
-`gl_objects_per_frame` equals the value in `docs/bench/baseline-llvmpipe.json` for each patch; the
-times are not comparable with it. Commit `docs/bench/baseline-mac.json`.
+`gl_objects_per_frame` is 0 for each patch; the
+times are not comparable with `docs/bench/baseline-llvmpipe.json`. Commit `docs/bench/baseline-mac.json`.
 
 ## Phase 1 · Sound and picture
 
@@ -103,6 +103,28 @@ open -a "QuickTime Player" /tmp/umbra.mp4
 
 Expected: QuickTime plays 20 seconds with sound, and from 7.6 s, where the kick comes in, the
 picture pulses with it.
+
+## E1 · One frame loop that survives errors
+
+From the repository root, in the environment from F6. The test track ends after 47
+seconds, and what follows the music then stops; that is known, and package E4 changes it.
+
+```bash
+oblique start projects.demo.demo_rotating_cube
+oblique live projects.demo.demo_audio_file
+```
+
+Expected: run each for 5 minutes. Both windows open and move, both play the test track, neither
+logs an error, and closing the window (or `q` in the panel) ends the command.
+
+```bash
+oblique start tests/reference_patches/ref_faulty.py
+oblique live tests/reference_patches/ref_faulty.py
+```
+
+Expected: a cube turns, stands still from 5 to 8 seconds with its last picture on screen (no black
+or white flash), then turns again. Each run shows exactly one error, `error[PATCH_TICK_FAILED]`
+at `ref_faulty.py:12`: in the terminal for `start`, in the panel's log for `live`.
 
 ## A1 · Shader errors with Apple's driver
 
