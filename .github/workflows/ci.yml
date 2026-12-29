@@ -20,9 +20,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          # Full history so the lint step can diff against the base commit.
-          fetch-depth: 0
 
       - name: Set up Python 3.13
         uses: actions/setup-python@v5
