@@ -7,7 +7,7 @@ import numpy as np
 
 from oblique.core.logger import debug, info
 
-from ..sources import DeviceSource, override_source
+from ..sources import AudioDeviceError, DeviceSource, override_source
 from .source_audio_input import SourceAudioInput
 
 if TYPE_CHECKING:
@@ -199,7 +199,7 @@ def iter_audio_devices() -> Iterable[AudioDeviceDescriptor]:
         hostapi_names = [str(api.get("name", "Unknown")) for api in hostapis]
         all_devices = sd.query_devices()
     except Exception as exc:  # pragma: no cover - depends on host system
-        raise RuntimeError(f"Unable to enumerate audio devices: {exc}") from exc
+        raise AudioDeviceError(f"Unable to enumerate audio devices: {exc}") from exc
 
     for index, raw_device in enumerate(all_devices):
         device_info = cast(Dict[str, Any], raw_device)
@@ -255,7 +255,7 @@ def audio_device_like(
 
     descriptor = find_audio_device_like(pattern)
     if descriptor is None:
-        raise RuntimeError(
+        raise AudioDeviceError(
             f"No audio capture device matches pattern '{pattern}'.",
         )
 

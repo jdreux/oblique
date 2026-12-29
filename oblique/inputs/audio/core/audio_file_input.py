@@ -32,11 +32,6 @@ class AudioFileInput(SourceAudioInput):
         self.samplerate = source.timeline.samplerate
         self.channels = source.timeline.channels
 
-    @property
-    def _buffer(self) -> Optional[np.ndarray]:
-        """The decoded file, or ``None`` after ``stop()``. ``projects/umbra/render.py`` reads it."""
-        return None if self._stopped else self.source.timeline.data
-
     def read(self, channels=None) -> np.ndarray:
         """
         Read the next chunk of audio data, advancing the buffer position.

@@ -85,6 +85,9 @@ class HopOperator(BaseProcessingOperator[T]):
     arrived; outside a frame, up to the timeline's head), then returns :meth:`value`. On a live
     device in a live loop it steps up to the newest sample.
 
+    In an offline frame it first moves its input's audio to ``frame.audio_time``, as an input
+    other than the patch's ``audio_output`` has nobody else to do that.
+
     On the first call, after a jump backwards or a gap over 2 seconds, it calls :meth:`reset`
     and warms up on the 2 seconds before the current time.
 
@@ -119,7 +122,12 @@ class HopOperator(BaseProcessingOperator[T]):
         """Forget everything heard so far."""
 
     def compute(self, frame: FrameContext) -> T:
-        timeline = self.audio_input.timeline
+        audio = self.audio_input
+        if frame_serial() is not None and frame.mode == "offline" and not getattr(audio, "is_live", False):
+            advance_to = getattr(audio, "advance_to", None)
+            if advance_to is not None:
+                advance_to(frame.audio_time)
+        timeline = audio.timeline
         rate = self._rate = timeline.samplerate
         end_time = timeline.head_time
         if frame_serial() is not None:  # outside a frame, *frame* is a stand-in without a time
