@@ -11,11 +11,11 @@ import importlib
 import os
 import sys
 import threading
-import time
 from pathlib import Path
 
 from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
 from oblique.core.oblique_engine import ObliqueEngine
+from oblique.core.runner import StepResult
 
 
 def _load_patch(module_name: str, func_name: str, width: int, height: int):
@@ -71,9 +71,6 @@ def main() -> None:  # noqa: C901
 
     # Spawn TUI subprocess (must happen before stdout is redirected)
     bridge, tui_process = spawn_control_tui(store)
-
-    # Track whether TUI has died so we only warn once
-    _tui_dead = False
 
     # Wire on_change so MIDI/code param changes forward to TUI
     store._on_change = bridge.send_param_update
@@ -148,6 +145,7 @@ def main() -> None:  # noqa: C901
 
     # -- File watchers --------------------------------------------------------
     python_watcher_stop = threading.Event()
+    reload_requested = threading.Event()
     python_watcher_thread = None
 
     if args.hot_reload_python and module_file is not None and module_file.exists():
@@ -166,105 +164,50 @@ def main() -> None:  # noqa: C901
                 if current_mtime <= last_mtime:
                     continue
                 last_mtime = current_mtime
-                reload_state["requested"] = True
+                reload_requested.set()
                 info("Patch file change detected; reload queued")
 
         python_watcher_thread = threading.Thread(target=watch_python_patch, daemon=True)
         python_watcher_thread.start()
 
-    reload_state = {"requested": False}
-    _render_error_sent = False
+    # -- Work around each frame ------------------------------------------------
+    tui_dead = False
 
-    # -- Main render loop -----------------------------------------------------
+    def before_frame() -> None:
+        nonlocal tui_dead
+        # Poll IPC from TUI — graceful degradation if TUI dies
+        if not tui_dead and tui_process.poll() is not None:
+            tui_dead = True
+            bridge._closed = True
+            warning("TUI subprocess exited — render continues without control surface")
+
+        signal = None if tui_dead else bridge.poll_incoming()
+        if signal == "quit":
+            engine.stop()
+            return
+        if signal == "reload" or reload_requested.is_set():
+            reload_requested.clear()
+            reload_patch()
+        midi_mapper.poll()
+
+    def reload_patch() -> None:
+        try:
+            module = importlib.import_module(args.patch_path)
+            importlib.reload(module)
+            engine.runner.patch = _load_patch(args.patch_path, args.patch_function, args.width, args.height)
+            info("Patch reloaded successfully")
+            bridge.send_params_snapshot()
+        except Exception as e:
+            error(f"Failed to reload patch: {e}")
+
+    def after_frame(result: StepResult) -> None:
+        stats = engine.get_performance_stats()
+        stats["memory"] = engine.performance_monitor.get_memory_usage_mb()
+        bridge.send_telemetry(stats)
+
     try:
-        engine._create_window()
-        engine.start_time = time.time()
-        engine.running = True
-
         info(f"Starting Oblique live mode with patch {args.patch_path}")
-
-        if engine.audio_output is not None:
-            engine.audio_output.start()
-            engine.audio_thread = threading.Thread(
-                target=engine._audio_stream_playback,
-                args=(engine.audio_output,),
-                daemon=True,
-            )
-            engine.audio_thread.start()
-
-        import glfw
-
-        while not glfw.window_should_close(engine.window):
-            # Poll IPC from TUI — graceful degradation if TUI dies
-            if not _tui_dead and tui_process.poll() is not None:
-                _tui_dead = True
-                bridge._closed = True
-                warning("TUI subprocess exited — render continues without control surface")
-
-            signal = None
-            if not _tui_dead:
-                signal = bridge.poll_incoming()
-                if signal == "quit":
-                    break
-            if signal == "reload":
-                reload_state["requested"] = True
-
-            # Handle reload
-            if reload_state["requested"]:
-                reload_state["requested"] = False
-                try:
-                    module = importlib.import_module(args.patch_path)
-                    importlib.reload(module)
-                    engine.patch = _load_patch(args.patch_path, args.patch_function, args.width, args.height)
-                    info("Patch reloaded successfully")
-                    bridge.send_params_snapshot()
-                    _render_error_sent = False
-                except Exception as e:
-                    error(f"Failed to reload patch: {e}")
-
-            # Performance monitoring
-            if engine.performance_monitor:
-                engine.performance_monitor.begin_frame()
-
-            frame_start = time.time()
-            t = frame_start - engine.start_time
-
-            # Poll MIDI
-            midi_mapper.poll()
-
-            # Render — catch tick callback errors so the loop survives
-            try:
-                engine._render_patch(t, engine.patch)
-            except Exception as e:
-                # Throttle error logging to avoid flooding the TUI
-                if not _render_error_sent:
-                    error(f"Render error (patch will keep retrying): {e}")
-                    _render_error_sent = True
-                # Swap buffers so the window stays responsive
-                glfw.swap_buffers(engine.window)
-                glfw.poll_events()
-                time.sleep(engine.frame_duration)
-                continue
-
-            _render_error_sent = False
-
-            # Performance monitoring + telemetry
-            if engine.performance_monitor:
-                engine.performance_monitor.end_frame()
-
-            stats = engine.get_performance_stats() or {}
-            stats["memory"] = engine.performance_monitor.get_memory_usage_mb()
-            bridge.send_telemetry(stats)
-
-            # Frame rate limiting
-            elapsed = time.time() - frame_start
-            sleep_time = engine.frame_duration - elapsed
-            if sleep_time > 0:
-                time.sleep(sleep_time)
-
-    except Exception as e:
-        error(f"Error in Oblique live engine: {e}")
-        raise
+        engine.run(before_frame, after_frame)
     finally:
         set_log_sink(None)
         python_watcher_stop.set()
@@ -277,7 +220,6 @@ def main() -> None:  # noqa: C901
                 tui_process.wait(timeout=2.0)
             except Exception:
                 tui_process.kill()
-        engine.cleanup()
 
         # Restore terminal in case the TUI subprocess died without cleanup
         from oblique.core.control_subprocess import _TERMINAL_RESET

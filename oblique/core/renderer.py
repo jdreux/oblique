@@ -17,7 +17,7 @@ import moderngl
 import numpy as np
 
 from oblique.core.frame import frame_serial, run_at_frame_end
-from oblique.core.logger import error, warning
+from oblique.core.logger import warning
 from oblique.core.paths import resolve_asset_path
 from oblique.core.shader_preprocessor import preprocess_shader
 
@@ -365,9 +365,6 @@ def render_to_texture(
 
         # Render the shader to the texture
         render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms))
-    except Exception as e:
-        error(f"Error rendering to texture: {e}")
-        raise e
     finally:
         fbo.release()
 

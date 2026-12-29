@@ -113,9 +113,10 @@ def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
     assert result == json.loads(first.read_text())
     assert set(result["frame_ms"]) == {"p50", "p95", "p99", "max"}
     assert set(result["cpu_ms"]) == {"tick", "render"}
-    # Each frame makes new framebuffers, while the cached textures are reused after warm-up.
+    # Each frame makes new framebuffers, while the cached textures are reused after warm-up. The
+    # sixth texture is the picture the runner keeps; it is made once, with its framebuffer.
     assert result["gl_objects_per_frame"] == 5
-    assert result["texture_bytes"] == 5 * 64 * 36 * 16
+    assert result["texture_bytes"] == 6 * 64 * 36 * 16
 
     again = oblique_bench(CHAIN, *SMALL, "--json", "--compare", str(first))
     assert again.returncode == 0, again.stderr

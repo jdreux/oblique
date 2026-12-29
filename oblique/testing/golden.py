@@ -38,6 +38,8 @@ MAX_PCT_OVER = 0.5  # percent of pixels
 _TESTS_DIR = package_root().parent / "tests"
 PATCH_DIR = _TESTS_DIR / "reference_patches"
 GOLDEN_ROOT = _TESTS_DIR / "golden"
+# Raises on purpose, so it has no frames to compare or time.
+FAULTY_PATCH = "ref_faulty"
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,8 @@ def diff(a: np.ndarray, b: np.ndarray) -> GoldenDiff:
 
 
 def reference_names() -> list[str]:
-    return sorted(path.stem for path in PATCH_DIR.glob("ref_*.py"))
+    """The reference patches that render, which is all but :data:`FAULTY_PATCH`."""
+    return sorted(path.stem for path in PATCH_DIR.glob("ref_*.py") if path.stem != FAULTY_PATCH)
 
 
 def load_reference(name: str) -> Callable[[int, int], ObliquePatch]:

@@ -17,7 +17,7 @@ from oblique.core.frame import frame_count
 from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
-from projects.umbra.patch import oblique_patch
+from projects.umbra.patch import build
 
 _RUN_UP = 2.0  # seconds that let the trails and gain settle when starting mid-track
 
@@ -41,8 +41,7 @@ def main() -> None:
     args = parser.parse_args()
 
     def factory(width: int, height: int) -> ObliquePatch:
-        patch = oblique_patch(width, height)
-        macros = patch.tick(0.0).params.input_texture.params
+        patch, macros = build(width, height)
         macros.scene, macros.shot = args.scene, args.shot
         return patch
 

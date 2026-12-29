@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import IntEnum
+from typing import Any
 
 
 class ExitCode(IntEnum):
@@ -15,6 +16,37 @@ class ExitCode(IntEnum):
     GPU = 30
     IO = 40
     INTERNAL = 50
+
+
+class ObliqueError(RuntimeError):
+    """A failure an author can fix, with a stable *code* and, where known, the file and line."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        hint: str = "",
+        file: str | None = None,
+        line: int | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.hint = hint
+        self.file = file
+        self.line = line
+        self.details = details or {}
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "message": self.message,
+            "hint": self.hint,
+            "file": self.file,
+            "line": self.line,
+            "details": self.details,
+        }
 
 
 class CliError(RuntimeError):

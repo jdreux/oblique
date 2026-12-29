@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import moderngl
@@ -13,7 +14,9 @@ import pytest
 
 from oblique import BaseAVModule, BaseAVParams, ObliquePatch
 from oblique.core import frame, renderer
+from oblique.core.errors import ObliqueError
 from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.core.runner import FrameRunner, OfflineClock
 from oblique.inputs.audio.core import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.modules.core import base_av_module
@@ -47,6 +50,16 @@ class CountingModule(BaseAVModule[BaseAVParams, dict]):
     @property
     def _fail(self) -> None:
         raise ValueError("broken module")
+
+
+@contextmanager
+def open_frame(t: float) -> Iterator[None]:
+    """Hold a frame open, to render modules in it by hand."""
+    frame.begin_frame(replace(frame.unframed_context(), t=t))
+    try:
+        yield
+    finally:
+        frame.end_frame()
 
 
 @dataclass
@@ -95,26 +108,26 @@ def test_shared_source_renders_once_per_frame(gpu, renders) -> None:
 
 def test_history_advances_once_per_frame(rig) -> None:
     for expected in (1.0, 2.0, 3.0):
-        with rig.renderer.open_frame(0.0):
+        with open_frame(0.0):
             assert [rig.value(), rig.value()] == [expected] * 2
 
 
 def test_outside_a_frame_every_request_renders(rig) -> None:
     assert [rig.value(), rig.value()] == [1.0, 2.0]
-    with rig.renderer.open_frame(0.0):
+    with open_frame(0.0):
         assert [rig.value(), rig.value()] == [3.0, 3.0]
     assert rig.value() == 4.0
 
 
 def test_each_size_keeps_its_own_trail(rig, renders) -> None:
     for expected in (1.0, 2.0, 3.0, 4.0):
-        with rig.renderer.open_frame(0.0):
+        with open_frame(0.0):
             assert [rig.value(8), rig.value(4), rig.value(8), rig.value(4)] == [expected] * 4
     assert renders["CountingModule"] == 8
 
     # A size that is no longer rendered is dropped.
     for _ in range(3):
-        with rig.renderer.open_frame(0.0):
+        with open_frame(0.0):
             rig.value(8)
     assert {key.rpartition(":")[2] for key in rig.module._texture_history} == {"8x8"}
     assert len(rig.module._history_last_used) == 1
@@ -122,7 +135,7 @@ def test_each_size_keeps_its_own_trail(rig, renders) -> None:
 
 def test_each_filter_renders_but_history_advances_once(rig, renders) -> None:
     for expected in (1.0, 2.0, 3.0):
-        with rig.renderer.open_frame(0.0):
+        with open_frame(0.0):
             assert [rig.value(), rig.value(filter=moderngl.LINEAR)] == [expected] * 2
     assert renders["CountingModule"] == 6
 
@@ -131,11 +144,11 @@ def test_failed_render_leaves_no_memo_and_does_not_advance_history(rig) -> None:
     assert rig.renderer.render_frame(0.0).max() == 1.0
 
     rig.module.broken = True
-    with pytest.raises(ValueError):
+    with pytest.raises(ObliqueError, match="broken module"):
         rig.renderer.render_frame(0.1)
     assert frame.frame_serial() is None
 
-    with rig.renderer.open_frame(0.2):
+    with open_frame(0.2):
         with pytest.raises(ValueError):
             rig.value()
         rig.module.broken = False
@@ -143,17 +156,18 @@ def test_failed_render_leaves_no_memo_and_does_not_advance_history(rig) -> None:
     assert rig.renderer.render_frame(0.3).max() == 3.0
 
 
-def test_a_second_renderer_does_not_reuse_frames_of_the_first(rig) -> None:
+def test_a_second_runner_does_not_reuse_frames_of_the_first(rig) -> None:
     rig.renderer.render_frame(0.0)
-    again = HeadlessRenderer.__new__(HeadlessRenderer)  # same GL context, frame index 0 again
-    again.__dict__.update(rig.renderer.__dict__, _clock=frame.FrameClock(fps=60, mode="offline"))
-    assert again.render_frame(0.0).max() == 2.0
+    first = rig.renderer.runner  # the second has the same GL context, and frame index 0 again
+    again = FrameRunner(first.patch, OfflineClock(0.0, 60), mode="offline", ctx=first.ctx, size=first.size)
+    assert np.frombuffer(again.step().texture.read(), dtype=np.float32).max() == 2.0
+    again.release()
 
 
 def test_textures_survive_the_open_frame(rig, monkeypatch) -> None:
     monkeypatch.setattr(renderer, "_TEXTURE_CACHE_MAX_SIZE", 2)
     ctx = rig.renderer.ctx
-    with rig.renderer.open_frame(0.0):
+    with open_frame(0.0):
         textures = [rig.module.render_texture(ctx, size, size, 0.0) for size in range(1, 6)]
         renderer.release_texture_reference(textures[-1])
         assert [len(texture.read()) for texture in textures] == [16 * size * size for size in range(1, 6)]
