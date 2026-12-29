@@ -15,6 +15,7 @@ import dataclasses
 import importlib
 import inspect
 import warnings
+from pathlib import Path
 from typing import Any
 
 import moderngl
@@ -124,6 +125,34 @@ def _try_instantiate(module_cls: type, params: Any) -> BaseAVModule | None:
         return None
 
 
+class _ConstantProcessor:
+    """Stands in for an audio processing operator."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def process(self) -> Any:
+        return self.value
+
+
+# Modules that the minimal params above cannot construct.
+_BUILDERS = {
+    "BrokenCirclesModule": lambda cls, params_cls: cls(
+        params_cls(width=64, height=64, modulators=[_ConstantProcessor(0.0) for _ in range(5)])
+    ),
+    "RyojiLines": lambda cls, params_cls: cls(
+        params_cls(width=64, height=64), _ConstantProcessor([0.0]), _ConstantProcessor(0.0)
+    ),
+    "ShadertoyModule": lambda cls, params_cls: cls(
+        params_cls(
+            width=64,
+            height=64,
+            frag_shader_path=str(Path(__file__).parent / "fixtures" / "shadertoy_probe.frag"),
+        )
+    ),
+}
+
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -156,7 +185,7 @@ _SKIP_INSTANTIATION = {
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("module_name", sorted(discover_modules().keys()))
-def test_shader_uniforms_match_python(module_name, ctx, all_modules):
+def test_shader_uniforms_match_python(module_name, ctx, all_modules):  # noqa: C901
     spec = all_modules[module_name]
 
     # Import the module class
@@ -164,8 +193,13 @@ def test_shader_uniforms_match_python(module_name, ctx, all_modules):
     mod = importlib.import_module(parts[0])
     module_cls = getattr(mod, parts[1])
 
+    params_cls = _extract_params_class(module_cls)
+    built = None
+    if module_name in _BUILDERS:
+        built = _BUILDERS[module_name](module_cls, params_cls)
+
     # --- Shader side ---
-    frag_path = getattr(module_cls, "frag_shader_path", None)
+    frag_path = getattr(built or module_cls, "frag_shader_path", None)
     if frag_path is None or frag_path == "":
         pytest.skip(f"{module_name} has no frag_shader_path")
 
@@ -179,12 +213,10 @@ def test_shader_uniforms_match_python(module_name, ctx, all_modules):
         # Just verify the shader compiles without error (already done above).
         return
 
-    params_cls = _extract_params_class(module_cls)
     if params_cls is None:
         pytest.skip(f"{module_name}: cannot determine Params class")
 
-    params = _build_minimal_params(params_cls)
-    instance = _try_instantiate(module_cls, params)
+    instance = built or _try_instantiate(module_cls, _build_minimal_params(params_cls))
     if instance is None:
         pytest.skip(f"{module_name}: cannot instantiate (extra __init__ args)")
 
