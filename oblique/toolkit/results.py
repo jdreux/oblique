@@ -53,6 +53,11 @@ class Result:
     def to_dict(self) -> dict[str, Any]:
         return to_json(self)
 
+    @property
+    def exit_code(self) -> int:
+        """What the command exits with. Not 0 for a completed check that found failures."""
+        return 0
+
     def summary(self) -> str:
         """What the command prints without ``--json``. Override it with something shorter."""
         return json.dumps(self.to_dict(), indent=2)

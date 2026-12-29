@@ -584,8 +584,10 @@ class ControlTUI(App):
         bar_id = event.bar.id or ""
         if bar_id.startswith("bar-"):
             safe_key = bar_id[4:]
-            param_key = safe_key.replace("-", ".", 1)
-            self._send(("set_param", param_key, event.value))
+            for param_key in self._params:
+                if ParamSlider._safe_id(param_key) == safe_key:
+                    self._send(("set_param", param_key, event.value))
+                    break
 
     def action_reload(self) -> None:
         self._send(("reload",))

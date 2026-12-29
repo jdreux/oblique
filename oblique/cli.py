@@ -33,7 +33,7 @@ from typing import NoReturn
 from oblique import launch, toolkit  # noqa: F401  (importing the toolkit fills its table)
 from oblique.core.errors import ExitCode, ObliqueError, as_oblique_error, format_error
 from oblique.core.logger import configure_logging
-from oblique.toolkit.registry import Command, all_commands, call
+from oblique.toolkit.registry import SHARED_DOCS, Command, KeyValue, all_commands, call
 
 
 def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
@@ -48,13 +48,14 @@ def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
     return err.exit_code
 
 
-def run_command(command: Command, args: argparse.Namespace) -> None:
+def run_command(command: Command, args: argparse.Namespace) -> int:
     """Run a command of the table."""
     # Standard output carries only the result, so logs and patch chatter go to standard error.
     with contextlib.redirect_stdout(sys.stderr):
         configure_logging(level=args.log_level, log_to_file=False)
         outcome = call(command.func, command.arguments(args), debug=args.debug)
     print(json.dumps(outcome.envelope(), indent=2) if args.json else outcome.result.summary())
+    return getattr(outcome.result, "exit_code", 0)  # not 0 for a check that failed
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -174,6 +175,10 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
             help=f"Reload {what} when files change (default: {state})",
         )
     parser.add_argument(
+        "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
+    )
+    parser.add_argument("--params", default=argparse.SUPPRESS, help=SHARED_DOCS["params"])
+    parser.add_argument(
         "--no-vsync",
         dest="vsync",
         action="store_false",
@@ -193,10 +198,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ObliqueError as err:
         return int(report_error(err, argparse.Namespace(json=True, debug=False)))
     try:
-        args.func(args)
+        status = args.func(args)
     except Exception as exc:
         return int(report_error(exc, args))
-    return int(ExitCode.OK)
+    return int(status or ExitCode.OK)
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry

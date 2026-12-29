@@ -67,7 +67,7 @@ class BrokenCirclesModule(BaseAVModule[BrokenCirclesParams, BrokenCirclesUniform
         """
         amplitudes = [modulator.process() for modulator in self.params.modulators]
         return BrokenCirclesUniforms(
-            u_resolution=(self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            u_resolution=self._resolve_resolution(),
             u_amplitudes=amplitudes,
             u_time=t,
         )

@@ -19,6 +19,7 @@ from oblique.core.logger import configure_logging, error, info, set_log_sink, wa
 from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
 from oblique.core.patch_loader import load_patch, unload_patch
 from oblique.core.runner import StepResult
+from oblique.toolkit.registry import KeyValue
 
 
 def _peak_memory() -> str:
@@ -43,6 +44,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
+    parser.add_argument("--set", action=KeyValue, default={}, metavar="KEY=VALUE")
 
     args = parser.parse_args()
 
@@ -63,9 +65,10 @@ def main() -> None:  # noqa: C901
         make_slider_fn,
     )
     from oblique.core.midi_mapper import MidiMapper
-    from oblique.core.param_store import ParamStore
+    from oblique.core.param_store import ParamStore, set_active_store
 
     store = ParamStore()
+    set_active_store(store)
     midi_mapper = MidiMapper(store)
 
     # Save a tty fd for terminal reset on exit (before stdout gets redirected)
@@ -104,14 +107,17 @@ def main() -> None:  # noqa: C901
     patch_ref = f"{args.patch_path}:{args.patch_function}"
     try:
         size = startup_render_size(args.width, args.height, args.monitor, args.pixel_density, args.render_scale)
-        loaded = load_patch(patch_ref, *size)
+        with store.rebuild():
+            loaded = load_patch(patch_ref, *size)
         patch = loaded.patch
+        store.apply(args.set)
     except Exception as exc:
         message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
         error(f"Failed to load patch: {message}")
         bridge.send_log("ERROR", f"Failed to load patch: {message}")
         bridge.close()
         tui_process.terminate()
+        set_active_store(None)
         raise
 
     # TUI owns the terminal — silence the parent's stdout/stderr so stray
@@ -201,12 +207,14 @@ def main() -> None:  # noqa: C901
     def reload_patch() -> None:
         try:
             unload_patch(patch_ref)
-            engine.runner.patch = load_patch(patch_ref, *engine.runner.size).patch
+            with store.rebuild():  # values set by hand stay
+                patch = load_patch(patch_ref, *engine.runner.size).patch
+            engine.runner.patch = patch
             info("Patch reloaded successfully")
-            bridge.send_params_snapshot()
         except Exception as e:
             message = format_error(e) if isinstance(e, ObliqueError) else str(e)
             error(f"Failed to reload patch: {message}")
+        bridge.send_params_snapshot()  # also after a failure, as controls() may have sent half of one
 
     def after_frame(result: StepResult) -> None:
         stats = engine.get_performance_stats()
@@ -223,6 +231,7 @@ def main() -> None:  # noqa: C901
         engine.run(before_frame, after_frame)
     finally:
         set_log_sink(None)
+        set_active_store(None)
         python_watcher_stop.set()
         if python_watcher_thread is not None:
             python_watcher_thread.join(timeout=1.0)

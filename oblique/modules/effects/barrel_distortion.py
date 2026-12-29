@@ -81,9 +81,9 @@ class BarrelDistortionModule(BaseAVModule[BarrelDistortionParams, BarrelDistorti
             Uniforms: Uniform values to pass to the shader
         """
         uniforms: BarrelDistortionUniforms = {
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
-            "u_strength": self._resolve_param(self.params.strength),
-            "u_center": (self._resolve_param(self.params.center[0]), self._resolve_param(self.params.center[1])),
+            "u_resolution": self._resolve_resolution(),
+            "u_strength": self.value("strength"),
+            "u_center": self.value("center"),
             "u_texture": self.params.input_texture,
         }
 

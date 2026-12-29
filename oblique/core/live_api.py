@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
-from oblique.core.param_store import ParamStore
+from oblique.core.param_store import ParamStore, active_store
 
 if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule
@@ -62,9 +62,19 @@ def _wire(
 
 
 def controls(*modules: "BaseAVModule", group: Optional[str] = None) -> None:
-    """Register module params as live-controllable sliders."""
+    """Show the values of modules as sliders in the control panel, under *group* or each module's name.
+
+    Every value can be set without this too. The modules are not changed: a value that follows the
+    music keeps doing so, and its slider scales it.
+    """
     if _controls_fn is not None:
         _controls_fn(*modules, group=group)
+        return
+    store = active_store()
+    if store is not None:
+        from oblique.core.live_helpers import show_controls
+
+        show_controls(store, *modules, group=group)
 
 
 def slider(

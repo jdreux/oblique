@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from oblique.core.errors import ObliqueError
@@ -33,6 +33,7 @@ class LaunchPlan(Result):
     vsync: bool = True
     pixel_density: int | str = 1
     render_scale: float = 1.0
+    values: dict[str, float] = field(default_factory=dict)  # from --set and --params
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
@@ -58,7 +59,17 @@ class LaunchPlan(Result):
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
             ]
+        if self.values:
+            lines.append("Values: " + ", ".join(f"{key}={value:g}" for key, value in self.values.items()))
         return "\n".join(lines)
+
+
+def _plan(  # type: ignore[no-untyped-def]
+    set: dict[str, float] | None = None, params: str | None = None, **options
+) -> LaunchPlan:
+    from oblique.core.param_store import merge_values
+
+    return LaunchPlan(values=merge_values(set, params), **options)
 
 
 def plan_start(target: str | None, extra_target: str | None, *, hot_reload_python: bool, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
@@ -84,7 +95,7 @@ def plan_start(target: str | None, extra_target: str | None, *, hot_reload_pytho
             "'oblique start' cannot reload Python.",
             "Use 'oblique live <patch>'.",
         )
-    return LaunchPlan(patch=target, hot_reload_python=False, live=False, **options)
+    return _plan(patch=target, hot_reload_python=False, live=False, **options)
 
 
 def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
@@ -98,7 +109,7 @@ def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-u
         reference = parse_patch_reference(target)
         load_module(reference)  # fail here, before the control surface takes the terminal
         patch = f"{reference.source}:{reference.function_name}"
-    return LaunchPlan(patch=patch, live=True, **options)
+    return _plan(patch=patch, live=True, **options)
 
 
 def launch(plan: LaunchPlan) -> None:
@@ -111,12 +122,16 @@ def launch(plan: LaunchPlan) -> None:
 
 def _run_engine(plan: LaunchPlan) -> None:
     from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
+    from oblique.core.param_store import ParamStore, use_store
     from oblique.core.patch_loader import load_patch
 
     configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
     info(plan.summary())
     size = startup_render_size(plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale)
-    patch = load_patch(plan.patch, *size).patch
+    store = ParamStore()
+    with store.rebuild():
+        patch = load_patch(plan.patch, *size).patch
+    store.apply(plan.values)
     engine = ObliqueEngine(
         patch=patch,
         width=plan.width,
@@ -129,7 +144,8 @@ def _run_engine(plan: LaunchPlan) -> None:
         render_scale=plan.render_scale,
     )
     try:
-        engine.run()
+        with use_store(store):
+            engine.run()
     except KeyboardInterrupt:
         info("Shutting down…")
 
@@ -152,6 +168,8 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments.append("--no-hot-reload-python")
     if not plan.vsync:
         arguments.append("--no-vsync")
+    for key, value in plan.values.items():
+        arguments += ["--set", f"{key}={value!r}"]
 
     original = sys.argv
     sys.argv = arguments

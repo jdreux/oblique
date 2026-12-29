@@ -111,12 +111,12 @@ class IkedaTinyBarcodeModule(BaseAVModule[IkedaTinyBarcodeParams, IkedaTinyBarco
             Uniforms: Uniform values to pass to the shader
         """
         uniforms: IkedaTinyBarcodeUniforms = {
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
-            "u_time": t * self._resolve_param(self.params.speed_scale),
-            "u_pattern_intensity": self._resolve_param(self.params.pattern_intensity),
-            "u_barcode_width": self._resolve_param(self.params.barcode_width),
-            "u_noise_scale": self._resolve_param(self.params.noise_scale),
-            "u_threshold": self._resolve_param(self.params.threshold),
+            "u_resolution": self._resolve_resolution(),
+            "u_time": t * self.value("speed_scale"),
+            "u_pattern_intensity": self.value("pattern_intensity"),
+            "u_barcode_width": self.value("barcode_width"),
+            "u_noise_scale": self.value("noise_scale"),
+            "u_threshold": self.value("threshold"),
             "u_fft_bands": self._resolve_param(self.params.fft_bands),
         }
 

@@ -76,6 +76,27 @@ def test_start_dry_run_prints_the_plan(capsys) -> None:
     assert result["patch"] == PATCH and result["live"] is False
 
 
+def test_values_for_a_window(tmp_path, monkeypatch, capsys) -> None:
+    import sys
+
+    from oblique import live
+
+    (tmp_path / "look.json").write_text('{"level.gamma": 2, "level.contrast": 0.1}')
+    options = ["--params", str(tmp_path / "look.json"), "--set", "level.contrast=1.5"]
+    expected = {"level.gamma": 2.0, "level.contrast": 1.5}
+    for command in ("start", "live"):
+        assert cli.main([command, CHAIN, *options, "--dry-run", "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["result"]["values"] == expected
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
+    assert cli.main(["live", CHAIN, *options]) == 0
+    assert [seen[0][i + 1] for i, arg in enumerate(seen[0]) if arg == "--set"] == [
+        "level.gamma=2.0",
+        "level.contrast=1.5",
+    ]
+
+
 @pytest.mark.parametrize("command", ["start", "live"])
 def test_vsync_is_on_unless_turned_off(command, capsys) -> None:
     assert cli.build_parser().parse_args([command, PATCH]).vsync is True

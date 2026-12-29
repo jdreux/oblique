@@ -105,10 +105,10 @@ class CompositeModule(BaseAVModule[CompositeParams, CompositeUniforms]):
 
     def prepare_uniforms(self, t: float) -> CompositeUniforms:
         uniforms: CompositeUniforms = {
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            "u_resolution": self._resolve_resolution(),
             "u_top_tex": self.params.top_texture,
             "u_bottom_tex": self.params.bottom_texture,
             "u_op": int(self.params.operation),
-            "u_mix": self._resolve_param(self.params.mix),
+            "u_mix": self.value("mix"),
         }
         return uniforms

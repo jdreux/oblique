@@ -28,6 +28,8 @@ import moderngl
 
 from oblique.core import profiler
 from oblique.core.frame import frame_serial
+from oblique.core.param_store import ParamEntry, active_store, module_name
+from oblique.core.params import STRUCTURAL_FIELDS
 from oblique.core.renderer import render_to_texture, target_pool
 from oblique.core.targets import DEFAULT_FORMAT, released_owners
 from oblique.processing.base_processing_operator import BaseProcessingOperator
@@ -69,6 +71,8 @@ class _History:
 class BaseAVParams:
     width: ParamInt
     height: ParamInt
+    # Names the module in the keys of its values, such as "grade" in grade.exposure
+    name: str | None = field(default=None, kw_only=True)
 
 
 # --- Unified texture pass dataclass ---
@@ -185,6 +189,14 @@ class BaseAVModule(ABC, Generic[P, U]):
         if not hasattr(self, "frag_shader_path") or not isinstance(self.frag_shader_path, str):
             raise TypeError(f"{self.__class__.__name__} must define a class attribute 'frag_shader_path' (str)!")
         self.params = params
+
+        # First part of the keys of this module's values. The store adds _2 to a name already taken.
+        self.name: str = _checked_name(getattr(params, "name", None)) or module_name(type(self))
+        # What the store holds for each numeric field: one entry, or two for a two-number field
+        self.param_entries: dict[str, tuple[ParamEntry, ...]] | None = None
+        store = active_store()
+        if store is not None and frame_serial() is None:  # one built in every frame would never stop adding keys
+            store.add_module(self)
 
         # Names this module's persistent targets in the pool. Unlike id(), it is never reused.
         self.uid: int = next(_uids)
@@ -461,6 +473,24 @@ class BaseAVModule(ABC, Generic[P, U]):
             for parity in (0, 1):
                 target_pool().release_persistent(self.uid, f"{tag}:{parity}", old_width, old_height)
 
+    def value(self, field: str) -> Any:
+        """The numeric param *field* for this frame, with what was set from outside the patch laid over it.
+
+        A function or operator is called first, and a two-number field gives a tuple. See
+        :mod:`oblique.core.param_store` for how a set value applies.
+        """
+        own = getattr(self.params, field)
+        if isinstance(own, (tuple, list)) and len(own) == 2:
+            own = (self._resolve_param(own[0]), self._resolve_param(own[1]))
+        else:
+            own = self._resolve_param(own)
+        entries = self.param_entries.get(field) if self.param_entries else None
+        if entries is None:
+            return own
+        if len(entries) == 1:
+            return entries[0].overlay(own)
+        return entries[0].overlay(own[0]), entries[1].overlay(own[1])
+
     @overload
     def _resolve_param(self, param: ParamInt) -> int: ...
 
@@ -545,6 +575,7 @@ class BaseAVModule(ABC, Generic[P, U]):
         Introspects the target module's ``Params`` dataclass, finds the first
         ``ParamTexture`` / ``BaseAVModule`` field, and wires ``self`` into it.
         ``width`` and ``height`` are inherited from the source unless overridden.
+        ``name="..."`` names the new module in the keys of its values.
 
         Example::
 
@@ -581,11 +612,12 @@ class BaseAVModule(ABC, Generic[P, U]):
         other: "BaseAVModule",
         amount: "ParamFloat" = 0.5,
         op: Any = None,
+        name: str | None = None,
     ) -> "BaseAVModule":
         """Blend this module with *other* via :class:`CompositeModule`.
 
         Returns a ``CompositeModule`` (which is itself a ``BaseAVModule``,
-        so the chain can continue).
+        so the chain can continue). *name* names it in the keys of its values.
 
         Example::
 
@@ -608,6 +640,7 @@ class BaseAVModule(ABC, Generic[P, U]):
                 bottom_texture=other,
                 operation=op,
                 mix=amount,
+                name=name,
             )
         )
 
@@ -627,6 +660,14 @@ def _pass_name(pass_obj: TexturePass, path: str, names: dict[int, str]) -> str:
 # ------------------------------------------------------------------
 # Helpers for the chainable API
 # ------------------------------------------------------------------
+
+
+def _checked_name(name: Any) -> str | None:
+    if not isinstance(name, str):
+        return None
+    if not name.isidentifier():
+        raise ValueError(f"A module name must be letters, digits and underscores, got '{name}'.")
+    return name
 
 
 def _get_params_class(module_cls: type[BaseAVModule]) -> type[BaseAVParams]:
@@ -651,7 +692,7 @@ def _find_texture_input_field(params_cls: type[BaseAVParams]) -> str | None:
         hints = {}
 
     for f in dataclasses.fields(params_cls):
-        if f.name in ("width", "height"):
+        if f.name in STRUCTURAL_FIELDS:
             continue
         hint = hints.get(f.name, f.type)
         if _hint_contains_base_av_module(hint):

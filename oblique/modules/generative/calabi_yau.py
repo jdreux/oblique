@@ -66,16 +66,13 @@ class CalabiYau(BaseAVModule[CalabiYauParams, CalabiYauUniforms]):
 
     def prepare_uniforms(self, t: float) -> CalabiYauUniforms:
         return {
-            "u_resolution": (
-                self._resolve_param(self.params.width),
-                self._resolve_param(self.params.height),
-            ),
+            "u_resolution": self._resolve_resolution(),
             "u_time": t,
-            "u_speed": self._resolve_param(self.params.speed),
-            "u_n_folds": self._resolve_param(self.params.n_folds),
-            "u_scale": self._resolve_param(self.params.scale),
-            "u_fold_depth": self._resolve_param(self.params.fold_depth),
-            "u_amplitude": self._resolve_param(self.params.amplitude),
-            "u_bass": self._resolve_param(self.params.bass),
-            "u_centroid": self._resolve_param(self.params.centroid),
+            "u_speed": self.value("speed"),
+            "u_n_folds": self.value("n_folds"),
+            "u_scale": self.value("scale"),
+            "u_fold_depth": self.value("fold_depth"),
+            "u_amplitude": self.value("amplitude"),
+            "u_bass": self.value("bass"),
+            "u_centroid": self.value("centroid"),
         }

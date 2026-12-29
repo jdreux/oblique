@@ -171,6 +171,20 @@ Expected: watch each for 2 minutes. The dark gradients show no banding. The firs
 is as sharp as before this change; the third draws 960x540. Resizing a window keeps the
 picture's proportions and fills the window, and no extra window flashes up at start.
 
+## A3 · Frame times in `oblique check`
+
+The SLOW rule is skipped on a software renderer. From the repository root:
+
+```bash
+for p in tests/reference_patches/ref_{audio,chain,click,feedback,generative,nested,shared}.py projects.umbra.patch; do
+    oblique check $p --json | python -c "import json,sys; r=json.load(sys.stdin)['result']; print(r['status'], r['stats']['frame_ms_1080p_p95'], [f['code'] for f in r['findings']])"
+done
+python -m pytest tests/toolkit/test_check.py
+```
+
+Expected: every line has a number for the 1080p frame time and no `error` status, SLOW appears only
+where that number is over 16.7, and the tests pass.
+
 ## E4 · Frame pacing
 
 From the repository root, in the environment from F6, on a 60 Hz display (or a ProMotion display set
@@ -217,3 +231,15 @@ Expected: rows for `umbra` `flow` and `main`, `bloom_grade` `bloom0` to `bloom4`
 (within 20% of) the `frame ms` p50 less the `cpu ms` total. `frame ms` p50 is close to that of
 `oblique bench`. Attach the first output and `umbra-profile.json` to the pull request. If the passes
 read 0 or their sum is far off, note it: queries then cannot be trusted on this driver.
+
+## A6 · Values set from outside the patch
+
+From the repository root, in the environment from F6:
+
+```bash
+oblique live projects.umbra.patch --set umbra.palette=2
+```
+
+Expected: the picture is in the bone palette, and the panel lists `umbra` and `grade` with the
+`palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
+(`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.
