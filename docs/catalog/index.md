@@ -180,6 +180,28 @@ Blends current and previous frames to create feedback trails.
 | feedback_strength | 0.97 | 0 to 1 | Per-frame blend amount from the previous frame. |
 | direction | [0.0, 0.0] | -1 to 1 | UV offset applied when sampling the previous feedback frame. |
 
+## FlowFieldModule
+
+![FlowFieldModule](FlowFieldModule.png)
+
+Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().
+
+- effects; cost medium, 210.2 ms per frame
+- Tags: flow, trails, fluid, evolving
+- Inputs: source, velocity; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| flow | 1.0 | 0 to 8 | Speed of the flow. 0 holds the dye still. |
+| curl_scale | 1.0 | 0.25 to 4 | Size of the curl noise's swirls; higher is smaller. |
+| decay | 0.7 | 0 to 10 1/s | Rate at which trails fade. |
+| inject | 8.0 | 0 to 60 1/s | Rate at which dye takes up the source. It never piles up. |
+| sim_scale | 0.6 | 0.25 to 1 | Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper. |
+
+```python
+source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()
+```
+
 ## GradeModule
 
 ![GradeModule](GradeModule.png)

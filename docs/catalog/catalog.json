@@ -568,6 +568,79 @@
       "preview": "FeedbackModule.png"
     },
     {
+      "name": "FlowFieldModule",
+      "category": "effects",
+      "tags": [
+        "flow",
+        "trails",
+        "fluid",
+        "evolving"
+      ],
+      "description": "Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().",
+      "values": [
+        {
+          "name": "flow",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Speed of the flow. 0 holds the dye still."
+        },
+        {
+          "name": "curl_scale",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.25,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Size of the curl noise's swirls; higher is smaller."
+        },
+        {
+          "name": "decay",
+          "type": "number",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 10.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which trails fade."
+        },
+        {
+          "name": "inject",
+          "type": "number",
+          "default": 8.0,
+          "min": 0.0,
+          "max": 60.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which dye takes up the source. It never piles up."
+        },
+        {
+          "name": "sim_scale",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.25,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper."
+        }
+      ],
+      "inputs": [
+        "source",
+        "velocity"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()",
+      "preview_values": {},
+      "ms_per_frame": 210.2,
+      "preview": "FlowFieldModule.png"
+    },
+    {
       "name": "GradeModule",
       "category": "effects",
       "tags": [

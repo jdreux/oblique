@@ -17,6 +17,7 @@ NAMES = [
     "ref_click",
     "ref_feedback",
     "ref_finish",
+    "ref_flow",
     "ref_generative",
     "ref_nested",
     "ref_shared",
