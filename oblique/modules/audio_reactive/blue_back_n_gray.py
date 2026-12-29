@@ -79,15 +79,15 @@ class BlueBackNGrayModule(BaseAVModule[BlueBackNGrayParams, BlueBackNGrayUniform
     def prepare_uniforms(self, t: float) -> BlueBackNGrayUniforms:
         # Update the circles pass uniforms with resolved values
         self.circles_pass.uniforms = {
-            "u_n_circles": self._resolve_param(self.params.n_circles),
-            "u_mod_depth": self._resolve_param(self.params.mod_depth),
-            "u_audio_level": self._resolve_param(self.params.audio_level),
+            "u_n_circles": self.value("n_circles"),
+            "u_mod_depth": self.value("mod_depth"),
+            "u_audio_level": self.value("audio_level"),
         }
 
         uniforms: BlueBackNGrayUniforms = BlueBackNGrayUniforms(
             u_resolution=self._resolve_resolution(),
             u_time=t,
-            u_strip_offset=self._resolve_param(self.params.strip_offset),
+            u_strip_offset=self.value("strip_offset"),
             u_circles_texture=self.circles_pass,
         )
         return uniforms

@@ -74,7 +74,7 @@ class BlurModule(BaseAVModule[BlurParams, BlurUniforms]):
         uniforms: BlurUniforms = {
             "u_time": t,
             "u_resolution": self._resolve_resolution(),
-            "u_kernel_size": self._resolve_param(self.params.kernel_size),
+            "u_kernel_size": self.value("kernel_size"),
             "u_input_texture": self.params.input_texture,
         }
 

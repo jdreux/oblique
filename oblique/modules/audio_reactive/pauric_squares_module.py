@@ -64,8 +64,8 @@ class PauricSquaresModule(BaseAVModule[PauricSquaresParams, PauricSquaresUniform
             Uniforms: Uniform values to pass to the shader
         """
         return PauricSquaresUniforms(
-            u_resolution=(self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            u_resolution=self._resolve_resolution(),
             u_time=t,
-            u_tile_size=self._resolve_param(self.params.tile_size),
+            u_tile_size=self.value("tile_size"),
             u_texture=self.params.motif_texture,
         )

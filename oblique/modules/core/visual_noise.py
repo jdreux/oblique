@@ -96,10 +96,10 @@ class VisualNoiseModule(BaseAVModule[VisualNoiseParams, VisualNoiseUniforms]):
         color_mode_flag = 1.0 if self.params.color_mode == "rgba" else 0.0
 
         return VisualNoiseUniforms(
-            u_resolution=(self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            u_resolution=self._resolve_resolution(),
             u_time=t,
             u_noise_scale=size_scale[self.params.noise_size],
-            u_intensity=self._resolve_param(self.params.intensity),
+            u_intensity=self.value("intensity"),
             u_color_mode=color_mode_flag,
-            u_speed=self._resolve_param(self.params.speed),
+            u_speed=self.value("speed"),
         )

@@ -40,7 +40,7 @@ def build(width: int, height: int) -> tuple[ObliquePatch, UmbraParams]:
     features = AudioFeatures(audio)
 
     umbra = UmbraModule(UmbraParams(width=width, height=height, audio=features))
-    grade = umbra.to(BloomGradeModule)
+    grade = umbra.to(BloomGradeModule, name="grade")
 
     controls(umbra, group="umbra")
     controls(grade, group="grade")

@@ -84,6 +84,11 @@ oblique list-modules --json --tag audio-reactive --category effects
 oblique describe CircleEcho
 oblique describe CircleEcho --json
 
+# List the values of a patch that can be set from outside, then render with some of them set
+oblique params projects.umbra.patch
+oblique render projects.umbra.patch --t 5 --set grade.exposure=1.5 --set umbra.palette=2
+oblique render projects.umbra.patch --t 5 --params look.json   # {"grade.exposure": 1.5}; also on start and live
+
 # Launch a patch
 oblique start projects.demo.demo_audio_file
 
@@ -204,7 +209,7 @@ class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
 
 Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule`:
 
-- **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically.
+- **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically. `name="grade"` names the new module in its [keys](#values-set-from-outside).
 - **`.mix(other, amount=0.5, op=CompositeOp.SCREEN)`** – Blends this module with another via `CompositeModule`. Returns a `BaseAVModule`, so chains can continue.
 
 <!-- runnable -->
@@ -273,7 +278,7 @@ def contact_sheet(*, patch: str, width: int = 480, height: int = 270, columns: i
         ...
 ```
 
-Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audio`, `seed` and `out_dir` have shared documentation, and every other one needs an `Args:` entry. Import graphics libraries inside the function, never at the top of the file. Add an example call to `EXAMPLES` in `tests/toolkit/test_toolkit_tools.py`.
+Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audio`, `seed`, `set`, `params` and `out_dir` have shared documentation, and every other one needs an `Args:` entry. A tool that renders takes `set: dict[str, float] | None = None` and `params: str | None = None` and passes both to `open_renderer()`, which applies them. Import graphics libraries inside the function, never at the top of the file. Add an example call to `EXAMPLES` in `tests/toolkit/test_toolkit_tools.py`.
 
 ### Headless Renderer
 
@@ -293,7 +298,7 @@ Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audi
 
 `oblique/core/frame_analysis.py` provides diagnostic metrics for rendered frames:
 
-- **`analyze_frame(arr)`** – Returns brightness, color, saturation, edge density, spatial balance, and boolean flags (`is_blank`, `is_saturated`, `is_dark`, `has_color`).
+- **`analyze_frame(arr)`** – Returns brightness (`max_value` is the brightest channel of any pixel, 0 to 1), color, saturation, edge density, spatial balance, and boolean flags (`is_blank`, `is_saturated`, `is_dark`, `has_color`).
 - **`analyze_temporal(frames)`** – Motion metrics across a sequence (`mean_motion`, `is_static`, `is_chaotic`).
 - **`perceptual_hash(arr)`** / **`hash_distance(h1, h2)`** – Bitstring hashing for frame similarity.
 
@@ -307,7 +312,33 @@ Load patches with `load_patch(ref, width, height)` from `oblique.core.patch_load
 
 ### Module Parameters
 
-Module params are typed dataclasses extending `BaseAVParams` (which requires `width` and `height`). Parameters can be static values, callables, or `BaseProcessingOperator` instances—`_resolve_param()` handles all three at render time.
+Module params are typed dataclasses extending `BaseAVParams` (which requires `width` and `height`). Parameters can be static values, callables, or `BaseProcessingOperator` instances.
+
+Declare a number with its range, and read it in `prepare_uniforms` with `self.value("radius")`, never as `self.params.radius`: `value()` calls a function or operator and applies what was set from outside. A two-number field gives a tuple.
+
+```python
+from oblique import param
+
+@dataclass
+class GlowParams(BaseAVParams):
+    input_texture: ParamTexture
+    radius: ParamFloat = param(8.0, min=0.0, max=64.0, unit="px", doc="Reach of the glow.")
+```
+
+Without a declared range it is 0 to `max(1, 2 * default)`. `_resolve_param()` still resolves lists and strings, and `_resolve_resolution()` the size.
+
+### Values Set from Outside
+
+Every numeric field of every module in a patch has a key, `<module name>.<field>`, that `--set`, `--params`, the control panel and MIDI use. `oblique params <patch>` lists them. The code is in `oblique/core/param_store.py`.
+
+- **Module name:** the `name` param (`LevelParams(name="grade", ...)`, `.to(LevelModule, name="grade")`, `.mix(other, name="blend")`), or the class name in snake case without `Module`. A name already taken gets `_2`, `_3` and so on, in creation order. Name modules whose keys matter.
+- **Field:** a two-number field has `.x` and `.y` keys. Booleans are 0 or 1. Strings, enums, lists, textures, `width` and `height` have none.
+- **Fixed value:** the set value replaces it, also if the patch writes it in every tick.
+- **Bound value** (a function or operator): it keeps following its source, multiplied by the set value, which goes from 0 to 2. `oblique params` shows it as `scales`, and `--json` as `"bound": true`.
+- `PARAM_UNKNOWN` names the three closest keys, and `PARAM_OUT_OF_RANGE` the range.
+- `controls(module, group=None)` shows a module's values in the live panel, under the heading `group`. It does not change the module, and keys do not depend on it.
+
+A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():`, which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
 ### Shader System
 
@@ -349,9 +380,9 @@ Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and
 
 ### Creating a New Module
 
-1. Create `oblique/modules/<category>/my_module.py` with a `MyParams(BaseAVParams)` dataclass and a `MyModule(BaseAVModule[MyParams, MyUniforms])` class.
+1. Create `oblique/modules/<category>/my_module.py` with a `MyParams(BaseAVParams)` dataclass, whose numbers are declared with `param()`, and a `MyModule(BaseAVModule[MyParams, MyUniforms])` class.
 2. Decorate the class with `@oblique_module(category=..., description=..., tags=[...], cost_hint=...)`.
-3. Implement `prepare_uniforms(self, t: float) -> MyUniforms` returning a dict of uniform values (all keys must use the `u_` prefix).
+3. Implement `prepare_uniforms(self, t: float) -> MyUniforms` returning a dict of uniform values (numbers through `self.value("...")`, all keys must use the `u_` prefix).
 4. Set `frag_shader_path` as a class attribute pointing to the `.frag` file.
 5. Create the GLSL shader at `oblique/modules/<category>/shaders/my_module.frag`.
 6. Ensure the module works with the chain API — include a `ParamTexture` / `BaseAVModule` field in your params if the module accepts a texture input.
@@ -371,7 +402,7 @@ Key files:
 - **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
 - **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
 - **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
-- **`oblique/core/param_store.py`** — `ParamStore` with `_on_change` callback. Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
+- **`oblique/core/param_store.py`** — `ParamStore` with `_on_change` callback. The panel gets the entries with `shown`; see [Values Set from Outside](#values-set-from-outside). Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
 - **`oblique/core/logger.py`** — `set_log_sink(callback)` forwards all log messages to the TUI log panel.
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
@@ -426,7 +457,7 @@ Audio source strings, for `open_source(spec)` and overrides:
 ### New Module Checklist
 
 - [ ] `@oblique_module` decorator with `category`, `description`, `tags`, `cost_hint`
-- [ ] `Params` dataclass extending `BaseAVParams`
+- [ ] `Params` dataclass extending `BaseAVParams`, numbers declared with `param()` and read with `self.value()`
 - [ ] `prepare_uniforms(t)` returning typed dict (all keys with `u_` prefix)
 - [ ] `frag_shader_path` class attribute
 - [ ] GLSL shader in `oblique/modules/<category>/shaders/`

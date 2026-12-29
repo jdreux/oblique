@@ -192,3 +192,15 @@ Expected: rows for `umbra` `flow` and `main`, `bloom_grade` `bloom0` to `bloom4`
 (within 20% of) the `frame ms` p50 less the `cpu ms` total. `frame ms` p50 is close to that of
 `oblique bench`. Attach the first output and `umbra-profile.json` to the pull request. If the passes
 read 0 or their sum is far off, note it: queries then cannot be trusted on this driver.
+
+## A6 · Values set from outside the patch
+
+From the repository root, in the environment from F6:
+
+```bash
+oblique live projects.umbra.patch --set umbra.palette=2
+```
+
+Expected: the picture is in the bone palette, and the panel lists `umbra` and `grade` with the
+`palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
+(`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.
