@@ -18,8 +18,9 @@ import sys
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict
 from functools import partial
 from importlib import metadata
@@ -203,6 +204,15 @@ class ControlServer:
         if self._worker is None:
             self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="control-work")
         return self._worker.submit(work, *args)
+
+    @contextmanager
+    def tell_all(self) -> Iterator[None]:
+        """Report values set inside this block to every client, also to the one whose request this is."""
+        caller, self._caller = self._caller, None
+        try:
+            yield
+        finally:
+            self._caller = caller
 
     def publish(self, event: str, data: dict[str, Any] | None = None) -> None:
         """Send *event*, one of :data:`~oblique.control.protocol.EVENTS`, to its subscribers. Any thread may."""

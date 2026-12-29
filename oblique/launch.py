@@ -41,6 +41,7 @@ class LaunchPlan(Result):
     control: bool = True  # the control socket
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
     fullscreen: bool = False
+    preset: str | None = None  # loaded before the values
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
@@ -73,6 +74,8 @@ class LaunchPlan(Result):
             lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if not self.control:
             lines.append("Control socket: disabled")
+        if self.preset is not None:
+            lines.append(f"Preset: {self.preset}")
         if self.values:
             lines.append("Values: " + ", ".join(f"{key}={value:g}" for key, value in self.values.items()))
         return "\n".join(lines)
@@ -152,7 +155,7 @@ def _run_engine(plan: LaunchPlan) -> None:
         plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
     )
     with Show(plan.patch, control=plan.control) as show:
-        loaded = show.load(size, plan.values)
+        loaded = show.load(size, plan.values, plan.preset)
         engine = ObliqueEngine(
             patch=loaded.patch,
             width=plan.width,
@@ -195,6 +198,7 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments.append("--no-control")
     if plan.av_offset_ms is not None:
         arguments.append(f"--av-offset-ms={plan.av_offset_ms}")
+    arguments += [] if plan.preset is None else [f"--preset={plan.preset}"]
     for key, value in plan.values.items():
         arguments += ["--set", f"{key}={value!r}"]
 

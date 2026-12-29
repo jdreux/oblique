@@ -264,6 +264,7 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
     )
     parser.add_argument("--params", default=argparse.SUPPRESS, help=SHARED_DOCS["params"])
+    parser.add_argument("--preset", metavar="NAME", default=argparse.SUPPRESS, help=SHARED_DOCS["preset"])
     parser.add_argument(
         "--no-vsync",
         dest="vsync",

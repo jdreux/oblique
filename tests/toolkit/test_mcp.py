@@ -224,7 +224,7 @@ def test_paths_inside_and_names_are_accepted(workdir):
 
 def test_every_text_argument_is_known_to_be_a_path_or_not():
     paths = {*mcp_server._PATCH_ARGUMENTS, *mcp_server._PATH_ARGUMENTS, mcp_server._AUDIO_ARGUMENT}
-    names = {"bursts", "category", "format", "kind", "module_name", "name", "size", "tag", "template"}
+    names = {"bursts", "category", "format", "kind", "module_name", "name", "preset", "size", "tag", "template"}
     text = {param.name for spec in all_tools() for param in spec.params if param.hint in (str, list[str])}
 
     assert not text - paths - names, "add a new path argument to mcp_server, or its name here"

@@ -48,6 +48,7 @@ def contact_sheet(
     seed: int = 0,
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
     warmup: float = 2.0,
     out_dir: str | None = None,
 ) -> SheetResult:
@@ -87,6 +88,7 @@ def contact_sheet(
         warmup=warmup,
         set=set,
         params=params,
+        preset=preset,
     ) as renderer:
         size = sheet.fit_cell(columns, rows, cell_width, width / height)
         span = duration if duration is not None else sheet.default_duration(renderer, start)
