@@ -1,616 +1,470 @@
-"""Textual TUI control surface for Oblique live mode.
+"""The terminal panel: sliders, status and log of a running show, as a client of its control socket.
 
-Runs in a subprocess, communicates with the engine via a
-``multiprocessing.Connection`` (pickle-based pipe).
+``oblique live`` starts it in a process of its own, and ``oblique panel`` attaches it to any running
+``start`` or ``live``. It loads no graphics or audio library.
+
+Where to add to it:
+
+- a key: one line in :attr:`ControlTUI.BINDINGS` and an ``action_`` method;
+- a method of the show: :meth:`ControlTUI.send`, which puts a failure into the status line;
+- an entry in the status line: a function in :data:`STATUS_ENTRIES`;
+- the slider that has the focus: :attr:`ControlTUI.focused_key`.
 """
 
 from __future__ import annotations
 
-from multiprocessing.connection import Connection
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, ClassVar
 
-from textual import events
+from rich.text import Text
 from textual.app import App, ComposeResult
-from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.message import Message
-from textual.reactive import reactive
-from textual.widgets import Footer, Header, Label, RichLog, Sparkline, Static
+from textual.binding import Binding
+from textual.containers import VerticalScroll
+from textual.widgets import Footer, Header, Input, Static
 
-# -- Custom slider widget -----------------------------------------------------
+from oblique.control.client import Event
+from oblique.control.sessions import find_session
+from oblique.core.control_tui_link import Answer, Connected, Disconnected, PanelLink
+from oblique.core.control_tui_widgets import (
+    ChartArea,
+    GroupHeader,
+    LogBuffer,
+    LogPanel,
+    ParamBar,
+    number,
+    widget_id,
+)
+from oblique.core.errors import ObliqueError
 
-
-class ParamBar(Static, can_focus=True):
-    """A focusable horizontal slider bar with value overlay."""
-
-    DEFAULT_CSS = """
-    ParamBar {
-        height: 1;
-        min-width: 20;
-        background: transparent;
-    }
-    ParamBar:focus {
-        background: transparent;
-    }
-    """
-
-    class Changed(Message):
-        def __init__(self, bar: "ParamBar", value: float) -> None:
-            super().__init__()
-            self.bar = bar
-            self.value = value
-
-    value = reactive(0.0)
-
-    def __init__(
-        self,
-        min_val: float = 0.0,
-        max_val: float = 1.0,
-        value: float = 0.5,
-        step: float = 0.0,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__(**kwargs)
-        self.min_val = min_val
-        self.max_val = max_val
-        self.value = value
-        self._step = step or (max_val - min_val) / 100
-
-    @staticmethod
-    def _fmt(v: float) -> str:
-        if abs(v - round(v)) < 0.005 and abs(v) < 100_000:
-            return str(int(round(v)))
-        if abs(v) >= 100:
-            return f"{v:.0f}"
-        if abs(v) >= 10:
-            return f"{v:.1f}"
-        return f"{v:.2f}"
-
-    def render(self) -> str:
-        width = max(self.size.width, 1)
-        rng = max(self.max_val - self.min_val, 1e-9)
-        ratio = max(0.0, min(1.0, (self.value - self.min_val) / rng))
-        filled = int(ratio * width)
-
-        val_text = f" {self._fmt(self.value)} "
-
-        bar_f = "\u2588" * filled
-        bar_e = "\u2591" * (width - filled)
-        bar = list(bar_f + bar_e)
-
-        start = max(0, (width - len(val_text)) // 2)
-        for i, ch in enumerate(val_text):
-            pos = start + i
-            if pos < len(bar):
-                bar[pos] = ch
-
-        filled_part = "".join(bar[:filled])
-        empty_part = "".join(bar[filled:])
-
-        if self.has_focus:
-            return f"[bold white on dodger_blue]{filled_part}[/][bold white on grey27]{empty_part}[/]"
-        return f"[white on grey37]{filled_part}[/][grey62 on grey15]{empty_part}[/]"
-
-    def _nudge(self, direction: int, coarse: bool = False) -> None:
-        multiplier = 10 if coarse else 1
-        new = self.value + direction * self._step * multiplier
-        new = max(self.min_val, min(self.max_val, new))
-        if new != self.value:
-            self.value = new
-            self.post_message(self.Changed(self, self.value))
-
-    def on_key(self, event: events.Key) -> None:
-        if event.key == "left":
-            self._nudge(-1)
-            event.stop()
-        elif event.key == "right":
-            self._nudge(1)
-            event.stop()
-        elif event.key == "shift+left":
-            self._nudge(-1, coarse=True)
-            event.stop()
-        elif event.key == "shift+right":
-            self._nudge(1, coarse=True)
-            event.stop()
-
-    _dragging: bool = False
-
-    def _set_from_x(self, x: float) -> None:
-        width = max(self.size.width, 1)
-        ratio = max(0.0, min(1.0, x / width))
-        new = self.min_val + ratio * (self.max_val - self.min_val)
-        if new != self.value:
-            self.value = new
-            self.post_message(self.Changed(self, self.value))
-
-    def on_mouse_down(self, event: events.MouseDown) -> None:
-        self._dragging = True
-        self._set_from_x(event.x)
-        self.focus()
-        event.stop()
-
-    def on_mouse_move(self, event: events.MouseMove) -> None:
-        if self._dragging:
-            self._set_from_x(event.x)
-            event.stop()
-
-    def on_mouse_up(self, event: events.MouseUp) -> None:
-        if self._dragging:
-            self._dragging = False
-            event.stop()
-
-    def on_click(self, event: events.Click) -> None:
-        if not self._dragging:
-            self._set_from_x(event.x)
-            self.focus()
-        event.stop()
-
-    def watch_value(self, new_value: float) -> None:
-        self.refresh()
-
-    def on_focus(self) -> None:
-        self.refresh()
-        self._update_label_style(focused=True)
-
-    def on_blur(self) -> None:
-        self.refresh()
-        self._update_label_style(focused=False)
-
-    def _update_label_style(self, focused: bool) -> None:
-        try:
-            row = self.parent
-            if row is None:
-                return
-            for child in row.children:
-                if isinstance(child, Label) and (
-                    "param-name" in child.classes or "param-name-focused" in child.classes
-                ):
-                    child.remove_class("param-name", "param-name-focused")
-                    child.add_class("param-name-focused" if focused else "param-name")
-                    break
-        except Exception:
-            pass
+_TICK_SECONDS = 0.05
+_QUIT_AGAIN_SECONDS = 1.0  # the second q has to follow within this
+_LOG_FILE = ".oblique_tui.log"
+_LOG_FILE_BYTES = 2 * 1024 * 1024  # it starts again once it is larger
 
 
-# -- Telemetry ----------------------------------------------------------------
+@dataclass
+class PanelState:
+    """What the status line is made from."""
+
+    connected: bool = False
+    seen: bool = False  # a show has been connected before
+    telemetry: dict[str, Any] = field(default_factory=dict)
+    status: dict[str, Any] = field(default_factory=dict)  # the entries of the show's status events
+    error: dict[str, Any] | None = None  # the last one, of the patch or of a call
+    error_over: bool = False  # it is past, such as after a good frame
 
 
-class TelemetryPanel(Static):
-    fps = reactive(0.0)
-    frame_time = reactive(0.0)
-    frame_count = reactive(0)
-    runtime = reactive(0.0)
-    memory = reactive("")
-    interval_p50 = reactive(0.0)
-    interval_p99 = reactive(0.0)
-    dropped = reactive(0)
-    audio_lag = reactive(0.0)
-
-    def render(self) -> str:
-        return (
-            f"  [bold cyan]{self.fps:5.1f}[/] fps"
-            f"  [dim]\u2502[/]  [bold]{self.frame_time:5.1f}[/] ms"
-            f"  [dim]\u2502[/]  [bold]{self.frame_count}[/] frames"
-            f"  [dim]\u2502[/]  [bold]{self.runtime:6.1f}[/] s"
-            f"  [dim]\u2502[/]  [bold]{self.memory}[/] MB"
-            f"  [dim]\u2502[/]  p50 [bold]{self.interval_p50:.1f}[/] p99 [bold]{self.interval_p99:.1f}[/] ms"
-            f"  [dim]\u2502[/]  [bold]{self.dropped}[/] dropped"
-            + (f"  [dim]\u2502[/]  input lag [bold]{self.audio_lag:.0f}[/] ms" if self.audio_lag else "")
-        )
+def _connection(state: PanelState) -> Text:
+    if state.connected:
+        return Text("connected", style="green")
+    return Text("disconnected" if state.seen else "disconnected (waiting for a show)", style="bold red")
 
 
-# -- Param row ----------------------------------------------------------------
+def _output(state: PanelState) -> Text | None:
+    words = [word for entry, word in (("blackout", "BLACKOUT"), ("frozen", "FROZEN")) if state.status.get(entry)]
+    return Text(" ".join(words), style="bold reverse red") if words else None
 
 
-class ParamSlider(Vertical, can_focus=False):
-    DEFAULT_CSS = """
-    ParamSlider {
-        height: auto;
-        margin: 0 1;
-        padding: 0;
-    }
-    ParamSlider .param-row {
-        height: 1;
-    }
-    ParamSlider .param-name {
-        width: 22;
-        color: $text;
-    }
-    ParamSlider .param-name-focused {
-        width: 22;
-        color: $accent;
-        text-style: bold;
-    }
-    ParamSlider .param-range {
-        width: 16;
-        text-align: right;
-        color: $text-muted;
-    }
-    """
-
-    def __init__(
-        self,
-        param_key: str,
-        name: str,
-        value: float,
-        min_val: float,
-        max_val: float,
-        description: str = "",
-    ) -> None:
-        super().__init__()
-        self.param_key = param_key
-        self.param_name = name
-        self.param_value = value
-        self.min_val = min_val
-        self.max_val = max_val
-        self.description = description
-
-    @staticmethod
-    def _safe_id(key: str) -> str:
-        return key.replace(".", "-")
-
-    def compose(self) -> ComposeResult:
-        safe = self._safe_id(self.param_key)
-        lo = ParamBar._fmt(self.min_val)
-        hi = ParamBar._fmt(self.max_val)
-        with Horizontal(classes="param-row"):
-            yield Label(self.param_name, classes="param-name")
-            yield ParamBar(
-                min_val=self.min_val,
-                max_val=self.max_val,
-                value=self.param_value,
-                id=f"bar-{safe}",
-            )
-            yield Label(
-                f"[dim]{lo}\u25c2 \u25b8{hi}[/]",
-                classes="param-range",
-            )
+def _frames(state: PanelState) -> str | None:
+    data = state.telemetry
+    if not data:
+        return None
+    return (
+        f"{number(data.get('fps'), 0):.1f} fps \u2502 p99 {number(data.get('frame_ms_p99'), 0):.1f} ms"
+        f" \u2502 dropped {int(number(data.get('dropped'), 0))}"
+    )
 
 
-# -- Group header -------------------------------------------------------------
+def _audio(state: PanelState) -> str | None:
+    return f"audio {state.status['audio']}" if "audio" in state.status else None
 
 
-class GroupHeader(Static):
-    DEFAULT_CSS = """
-    GroupHeader {
-        background: $primary-background;
-        color: $text;
-        padding: 0 1;
-        margin: 1 0 0 0;
-        text-style: bold;
-        border-bottom: solid $primary-background-lighten-2;
-    }
-    """
+def _reload(state: PanelState) -> Text | None:
+    reload = state.status.get("reload")
+    if not reload:
+        return None
+    text = f"reload {reload.get('state')}"
+    if reload.get("ms") is not None:
+        text += f" {number(reload['ms'], 0):.0f} ms"
+    return Text(text, style="red" if reload.get("state") == "failed" else "")
 
 
-# -- Chart panel --------------------------------------------------------------
-
-_CHART_MAX_POINTS = 200
-
-
-class ChartRow(Horizontal):
-    DEFAULT_CSS = """
-    ChartRow {
-        height: 4;
-        margin: 0 1;
-    }
-    ChartRow .chart-label {
-        width: 22;
-        color: $text;
-    }
-    ChartRow .chart-value {
-        width: 10;
-        text-align: right;
-        color: $accent;
-    }
-    ChartRow Sparkline {
-        min-width: 20;
-    }
-    """
-
-    def __init__(self, channel: str) -> None:
-        super().__init__()
-        self.channel = channel
-        self._data: list[float] = []
-
-    def compose(self) -> ComposeResult:
-        yield Label(self.channel, classes="chart-label")
-        yield Sparkline(
-            data=[0.0],
-            min_color="#5f5f5f",
-            max_color="#1e90ff",
-            id=f"spark-{self.channel}",
-        )
-        yield Label("0.00", classes="chart-value", id=f"chartval-{self.channel}")
-
-    def push(self, value: float) -> None:
-        self._data.append(value)
-        if len(self._data) > _CHART_MAX_POINTS:
-            self._data = self._data[-_CHART_MAX_POINTS:]
-        try:
-            spark = self.query_one(Sparkline)
-            spark.data = list(self._data)
-            lbl = self.query_one(f"#chartval-{self.channel}", Label)
-            lbl.update(f"[bold]{ParamBar._fmt(value)}[/]")
-        except Exception:
-            pass
+def _display(state: PanelState) -> Text | None:
+    return Text("display lost", style="bold yellow") if state.status.get("display") else None
 
 
-class ChartArea(Vertical):
-    DEFAULT_CSS = """
-    ChartArea {
-        height: auto;
-        max-height: 16;
-        border-top: solid $primary-background;
-    }
-    """
-
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(**kwargs)
-        self._rows: dict[str, ChartRow] = {}
-        self._pending: dict[str, float] = {}
-
-    def _mount_row(self, channel: str) -> None:
-        row = ChartRow(channel)
-        row.id = f"chartrow-{channel}"
-        self.mount(row)
-        self._rows[channel] = row
-
-    def add_point(self, channel: str, value: float) -> None:
-        if not self.is_mounted:
-            return
-        row = self._rows.get(channel)
-        if row is None:
-            self._mount_row(channel)
-            row = self._rows[channel]
-        row.push(value)
+def _error(state: PanelState) -> Text | None:
+    if state.error is None:
+        return None
+    text = str(state.error.get("code", "INTERNAL"))
+    if state.error.get("file"):
+        text += f" {Path(str(state.error['file'])).name}"
+        if state.error.get("line") is not None:
+            text += f":{state.error['line']}"
+    return Text(f"last error {text}", style="dim" if state.error_over else "bold red")
 
 
-# -- Log panel ----------------------------------------------------------------
+# Each gives its part of the status line, or None. They are shown in this order.
+STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
+    _connection,
+    _output,
+    _frames,
+    _audio,
+    _reload,
+    _display,
+    _error,
+]
 
 
-class LogPanel(RichLog):
-    DEFAULT_CSS = """
-    LogPanel {
-        height: 8;
-        border-top: solid $primary-background;
-        background: $surface;
-        scrollbar-size: 1 1;
-    }
-    """
-
-
-# -- App ----------------------------------------------------------------------
+def status_line(state: PanelState) -> Text:
+    parts = [part for entry in STATUS_ENTRIES if (part := entry(state))]
+    return Text(" \u2502 ").join(Text(part) if isinstance(part, str) else part for part in parts)
 
 
 class ControlTUI(App):
+    """
+    The panel.
+
+    *session* is the process id of the show, or ``None`` for whichever was started last. *owner* is
+    set by ``oblique live``: the process that started the panel, which leaves when that is gone, as the
+    terminal is then the shell's again.
+    """
+
     TITLE = "Oblique Controls"
+    ENABLE_COMMAND_PALETTE = False  # ctrl+p is not for this
+    AUTO_FOCUS = None  # a slider takes it, once there is one
 
     CSS = """
-    Screen {
-        background: $surface;
-    }
-    TelemetryPanel {
-        dock: top;
-        height: 1;
-        background: $primary-background;
-        color: $text;
-        padding: 0 1;
-    }
-    #slider-area {
-        margin: 0 1;
-    }
-    #status-bar {
-        dock: bottom;
-        height: 1;
-        background: $primary-background;
-        color: $text-muted;
-        padding: 0 1;
-    }
-    LogPanel {
-        dock: bottom;
-    }
-    #chart-area {
-        dock: bottom;
-    }
+    #status { height: auto; max-height: 3; background: $primary-background; padding: 0 1; }
+    #sliders { height: 1fr; }
     """
 
     BINDINGS: ClassVar = [
-        ("q", "quit", "Quit"),
+        ("q", "quit_show", "Quit (twice)"),
+        ("b", "call('blackout')", "Blackout"),
+        ("f", "call('freeze')", "Freeze"),
+        # Panic works wherever the focus is.
+        Binding("ctrl+p", "call('panic')", "Panic", priority=True),
         ("r", "reload", "Reload"),
-        ("d", "list_devices", "Devices"),
-        ("m", "list_monitors", "Monitors"),
-        ("l", "list_modules", "Modules"),
-        ("tab", "focus_next", "Next"),
-        ("shift+tab", "focus_previous", "Prev"),
+        ("slash", "filter", "Filter"),
+        Binding("escape", "close_filter", "Close filter", show=False),
+        ("d", "list('devices')", "Devices"),
+        ("m", "list('monitors')", "Monitors"),
+        ("l", "list('modules')", "Modules"),
     ]
 
-    _LOG_FILE = ".oblique_tui.log"
-    _LOG_MAX_BYTES = 2 * 1024 * 1024  # 2 MB
-
-    def __init__(self, conn: Connection) -> None:
+    def __init__(self, session: int | None = None, owner: int | None = None, log_file: str | None = _LOG_FILE) -> None:
         super().__init__()
-        self._conn = conn
-        self._params: dict[str, dict[str, Any]] = {}
-        self._status: dict[str, Any] = {}
-        self._log_fh = open(self._LOG_FILE, "a")
-        # Truncate if over limit
-        try:
-            if self._log_fh.tell() == 0:
-                import os
-
-                size = os.path.getsize(self._LOG_FILE)
-                if size > self._LOG_MAX_BYTES:
-                    self._log_fh.close()
-                    self._log_fh = open(self._LOG_FILE, "w")
-        except OSError:
-            pass
+        self.state = PanelState()
+        self.logs = LogBuffer()
+        self.link = PanelLink(session, self.logs.add)
+        self.params: list[dict[str, Any]] = []  # of params.list, those that are shown
+        self._owner = owner
+        self._log_file = log_file
+        self._layout: list[tuple[Any, ...]] = []  # of the sliders that are mounted
+        self._filter = ""
+        self._quitting = False
+        self._q_pressed = float("-inf")  # when q was last pressed once
+        self._listing = False  # params.list is on its way
+        self._list_again = False  # the values changed while it was
+        self._status_shown = ""
+        # Kept, as App.query looks at whatever screen is on top, such as a question of a later key.
+        self._filter_box = Input(placeholder="Filter by key; enter keeps it, escape ends it", id="filter")
+        self._filter_box.display = False  # until "/"
+        self._sliders = VerticalScroll(id="sliders")
+        self._charts = ChartArea(id="charts")
+        self._log_panel = LogPanel(id="log")
+        self._status_line = Static(id="status")
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield TelemetryPanel()
-        yield VerticalScroll(id="slider-area")
-        yield ChartArea(id="chart-area")
-        yield LogPanel(id="log-panel", max_lines=200)
-        yield Static("", id="status-bar")
+        yield self._filter_box
+        yield self._sliders
+        yield self._charts
+        yield self._log_panel
+        yield self._status_line
         yield Footer()
 
     def on_mount(self) -> None:
-        self.set_interval(0.05, self._poll_ipc)
+        if self._log_file is not None:
+            path = Path(self._log_file)
+            if path.exists() and path.stat().st_size > _LOG_FILE_BYTES:
+                path.write_text("")
+        self.link.start()
+        self.set_interval(_TICK_SECONDS, self._tick)
 
-    def _poll_ipc(self) -> None:  # noqa: C901
-        """Drain all pending messages from the engine."""
-        drained = 0
-        while drained < 50:
-            if not self._conn.poll(0):
-                break
-            try:
-                msg = self._conn.recv()
-            except (EOFError, OSError):
-                self.exit()
-                return
-            drained += 1
-            if not isinstance(msg, tuple) or len(msg) == 0:
-                continue
-            kind = msg[0]
-            if kind == "telemetry" and len(msg) >= 2:
-                self._apply_telemetry(msg[1])
-            elif kind == "params_snapshot" and len(msg) >= 2:
-                self._rebuild_sliders(msg[1])
-            elif kind == "param_update" and len(msg) >= 3:
-                self._update_single_slider(msg[1], msg[2])
-            elif kind == "log" and len(msg) >= 3:
-                self._append_log(msg[1], msg[2])
-            elif kind == "chart_data" and len(msg) >= 3:
-                self._append_log("DEBUG", f"chart_data: {msg[1]}={msg[2]:.3f}")
-                self._push_chart(msg[1], msg[2])
-            elif kind == "status" and len(msg) >= 2:
-                self._apply_status(msg[1])
+    def on_unmount(self) -> None:
+        self.link.close()
 
-    def _apply_telemetry(self, stats: dict[str, Any]) -> None:
-        try:
-            panel = self.query_one(TelemetryPanel)
-        except Exception:
-            return
-        panel.fps = stats.get("avg_fps", stats.get("fps", 0.0))
-        panel.frame_time = stats.get("frame_time_ms", 0.0)
-        panel.frame_count = stats.get("frame_count", 0)
-        panel.runtime = stats.get("runtime", 0.0)
-        panel.interval_p50 = stats.get("interval_p50_ms", 0.0)
-        panel.interval_p99 = stats.get("interval_p99_ms", 0.0)
-        panel.dropped = stats.get("dropped", 0)
-        panel.audio_lag = stats.get("audio_lag_ms", 0.0)
-        panel.memory = str(stats.get("memory", ""))
+    # -- For keys and widgets -------------------------------------------------
 
-    def _rebuild_sliders(self, snapshot: dict[str, dict[str, Any]]) -> None:
-        self._params = snapshot
-        try:
-            area = self.query_one("#slider-area", VerticalScroll)
-        except Exception:
-            return
-        area.remove_children()
+    def send(self, method: str, on_result: Callable[[Any], Any] | None = None, **params: Any) -> None:
+        """Call a method of the show without waiting for it. *on_result* gets the result, later.
 
-        groups: dict[str, list[tuple[str, dict[str, Any]]]] = {}
-        for key, info in snapshot.items():
-            g = info.get("group", "default")
-            groups.setdefault(g, []).append((key, info))
+        A failure is shown in the status line and the log.
+        """
+        if not self.link.call(method, params, on_result):
+            self.logs.add("WARNING", f"{method}: no show is connected")
 
-        for group_name, entries in groups.items():
-            area.mount(GroupHeader(f"\u25b8 {group_name}"))
-            for key, info in entries:
-                area.mount(
-                    ParamSlider(
-                        param_key=key,
-                        name=info["name"],
-                        value=info["value"],
-                        min_val=info["min"],
-                        max_val=info["max"],
-                        description=info.get("description", ""),
-                    )
-                )
-
-    def _update_single_slider(self, key: str, value: float) -> None:
-        safe = ParamSlider._safe_id(key)
-        try:
-            bar = self.query_one(f"#bar-{safe}", ParamBar)
-            bar.value = value
-        except Exception:
-            pass
-
-    def _append_log(self, level: str, message: str) -> None:
-        import time as _time
-
-        ts = _time.strftime("%H:%M:%S")
-        try:
-            self._log_fh.write(f"{ts} [{level}] {message}\n")
-            self._log_fh.flush()
-        except Exception:
-            pass
-        try:
-            log_panel = self.query_one("#log-panel", LogPanel)
-        except Exception:
-            return
-        if level in ("ERROR", "FATAL"):
-            log_panel.write(f"[bold red]{level}[/] {message}")
-        elif level == "WARNING":
-            log_panel.write(f"[yellow]{level}[/] {message}")
-        else:
-            log_panel.write(f"[dim]{level}[/] {message}")
-        log_panel.scroll_end(animate=False)
-
-    def _push_chart(self, channel: str, value: float) -> None:
-        try:
-            area = self.query_one("#chart-area", ChartArea)
-            area.add_point(channel, value)
-        except Exception as exc:
-            self._append_log("ERROR", f"chart error: {exc}")
-
-    def _apply_status(self, info: dict[str, Any]) -> None:
-        self._status = info
-        try:
-            bar = self.query_one("#status-bar", Static)
-        except Exception:
-            return
-        patch = info.get("patch", "?")
-        shader_icon = "\u2713" if info.get("shaders") else "\u2717"
-        python_icon = "\u2713" if info.get("python") else "\u2717"
-        bar.update(
-            f"  Patch: [bold]{patch}[/]"
-            f"  [dim]\u2502[/] Shader reload: {shader_icon}"
-            f"  [dim]\u2502[/] Python reload: {python_icon}"
-        )
-
-    def on_mouse_up(self, event: events.MouseUp) -> None:
-        for bar in self.query(ParamBar):
-            bar._dragging = False
+    @property
+    def focused_key(self) -> str | None:
+        """The key of the slider that has the focus."""
+        return self.focused.key if isinstance(self.focused, ParamBar) else None
 
     def on_param_bar_changed(self, event: ParamBar.Changed) -> None:
-        bar_id = event.bar.id or ""
-        if bar_id.startswith("bar-"):
-            safe_key = bar_id[4:]
-            for param_key in self._params:
-                if ParamSlider._safe_id(param_key) == safe_key:
-                    self._send(("set_param", param_key, event.value))
-                    break
+        key = event.bar.key
+
+        def applied(result: dict[str, Any]) -> None:
+            if not (event.bar.dragging or self.link.waiting(key)):
+                event.bar.set_value(result.get("value"))
+
+        self.send("params.set", on_result=applied, key=key, value=event.value)
+
+    # -- Actions --------------------------------------------------------------
 
     def action_reload(self) -> None:
-        self._send(("reload",))
-        self._append_log("INFO", "Reload requested")
+        self.logs.add("INFO", "Reload requested")
+        self.send("reload")
 
-    def action_list_devices(self) -> None:
-        self._send(("list_devices",))
+    def action_call(self, method: str) -> None:
+        """Call a method of the show that needs no parameters."""
+        self.send(method)
 
-    def action_list_monitors(self) -> None:
-        self._send(("list_monitors",))
+    def action_quit_show(self) -> None:
+        """End the show at the second ``q`` within a second, so that a stray key does not."""
+        now = time.monotonic()
+        if now - self._q_pressed > _QUIT_AGAIN_SECONDS:
+            self._q_pressed = now
+            self.logs.add("WARNING", "Press q again within a second to quit")
+            return
+        if not self.link.connected:
+            self._leave_without_a_show()
+            return
+        self._quitting = True
+        self.send("quit", on_result=lambda _: self.exit())
 
-    def action_list_modules(self) -> None:
-        self._send(("list_modules",))
-
-    def action_quit(self) -> None:
-        self._send(("quit",))
+    def _leave_without_a_show(self) -> None:
+        """``q`` twice without a show. The one that started the panel may still be loading: interrupt it."""
+        if self._owner is not None and os.getppid() == self._owner:
+            os.kill(self._owner, signal.SIGINT)
         self.exit()
 
-    def _send(self, msg: tuple) -> None:
-        try:
-            self._conn.send(msg)
-        except (BrokenPipeError, OSError):
+    def action_filter(self) -> None:
+        self._filter_box.display = True
+        self._filter_box.focus()
+
+    def action_close_filter(self) -> None:
+        self._filter_box.value = ""
+        self._filter_box.display = False
+        self._apply_filter("")
+        self._focus_a_slider()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input is self._filter_box:
+            self._apply_filter(event.value)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input is self._filter_box:
+            self._focus_a_slider()
+
+    def action_list(self, what: str) -> None:
+        """Log the output of ``oblique list-<what>``."""
+
+        def run() -> None:
+            command = [sys.executable, "-m", "oblique.cli", f"list-{what}"]
+            try:
+                done = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self.logs.add("ERROR", f"list-{what}: {exc}")
+                return
+            for line in (done.stdout if done.returncode == 0 else done.stderr).rstrip().split("\n"):
+                self.logs.add("INFO" if done.returncode == 0 else "ERROR", line)
+
+        self.run_worker(run, thread=True)
+
+    # -- What comes from the show ---------------------------------------------
+
+    async def _tick(self) -> None:
+        if self._owner is not None and os.getppid() != self._owner:
             self.exit()
+            return
+        while self.link.inbox:
+            item = self.link.inbox.popleft()
+            try:
+                await self._take(item)
+            except Exception as exc:  # whatever a show sends, the panel stays
+                self.logs.add("ERROR", f"The panel could not use a message: {type(exc).__name__}: {exc}")
+        if self.logs.take(time.monotonic()):
+            self._log_panel.show_lines(self.logs.shown)
+        self._save_log()
+        self._show_status()
+
+    def _show_status(self) -> None:
+        line = status_line(self.state)
+        if line.markup != self._status_shown:  # unchanged, it need not be drawn again
+            self._status_shown = line.markup
+            self._status_line.update(line)
+
+    async def _take(self, item: Any) -> None:
+        if isinstance(item, Event):
+            await self._take_event(item.name, item.data)
+        elif isinstance(item, Answer):
+            await self._take_answer(item)
+        elif isinstance(item, Connected):
+            self.state = PanelState(connected=True, seen=True)
+            self.sub_title = f"{item.hello.get('patch')} (pid {item.hello.get('pid')})"
+            self._charts.clear()
+            self._listing = self._list_again = False
+            self._list_params()
+        elif isinstance(item, Disconnected):
+            self.state.connected = False
+            self.state.telemetry = {}
+            self.state.status = {}
+            self.logs.add("WARNING", "disconnected")
+            if self._quitting:
+                self.exit()
+
+    async def _take_event(self, name: str, data: dict[str, Any]) -> None:
+        if name == "telemetry":
+            self.state.telemetry = data
+        elif name == "param_changed":
+            for key, value in data.get("values", {}).items():
+                self._set_bar(key, value)
+        elif name == "params_list_changed":
+            self._list_params()
+        elif name == "status":
+            self.state.status.update(data)
+            if data.get("error"):
+                self.state.error, self.state.error_over = data["error"], False
+            elif "error" in data:
+                self.state.error_over = True
+        elif name == "error":
+            self.state.error, self.state.error_over = data, False
+        elif name == "chart":
+            self._charts.add_point(str(data.get("channel")), number(data.get("value"), 0.0))
+
+    async def _take_answer(self, answer: Answer) -> None:
+        if answer.method == "params.list":
+            self._listing = False
+            if self._list_again:
+                self._list_again = False
+                self._list_params()
+        if answer.error is not None:
+            if not (self._quitting and answer.error.code == "SESSION_LOST"):
+                self.state.error, self.state.error_over = answer.error.to_dict(), False
+                self.logs.add("ERROR", f"{answer.method}: {answer.error.code}: {answer.error.message}")
+        elif answer.method == "params.list":
+            await self.show_params(answer.result)
+        elif answer.on_result is not None:
+            answer.on_result(answer.result)
+
+    def _list_params(self) -> None:
+        # One request at a time. Answers and events come over different threads, so a change that
+        # arrives meanwhile may or may not be in the answer: ask once more.
+        if self._listing:
+            self._list_again = True
+        else:
+            self._listing = True
+            self.send("params.list")
+
+    # -- Sliders --------------------------------------------------------------
+
+    def _set_bar(self, key: str, value: Any) -> None:
+        """Show a value that came from the show, unless the slider is being moved."""
+        found = self._sliders.query(f"#{widget_id(key)}")
+        if found and not (found.first(ParamBar).dragging or self.link.waiting(key)):
+            found.first(ParamBar).set_value(value)
+
+    async def show_params(self, entries: list[dict[str, Any]]) -> None:
+        """Make the sliders match *entries*, the result of ``params.list``."""
+        self.params = [entry for entry in entries if entry.get("shown")]
+        layout = [
+            tuple(entry.get(name) for name in ("key", "group", "min", "max", "step", "kind", "bound"))
+            for entry in self.params
+        ]
+        if layout == self._layout:
+            for entry in self.params:
+                self._set_bar(str(entry["key"]), entry.get("value"))
+            return
+        widgets = self._make_sliders()
+        area = self._sliders
+        focused = self.focused_key
+        with self.batch_update():
+            await area.remove_children()
+            await area.mount_all(widgets)
+        self._layout = layout
+        if self._filter:
+            self._apply_filter(self._filter)
+        if focused is not None and (found := self._sliders.query(f"#{widget_id(focused)}")):
+            found.first().focus()
+        elif not isinstance(self.focused, Input):
+            self._focus_a_slider()
+
+    def _make_sliders(self) -> list[Static]:
+        """A header per group and a slider per value of :attr:`params`."""
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for entry in self.params:
+            groups.setdefault(str(entry.get("group")), []).append(entry)
+        if "master" in groups:  # last, so that it does not take the focus, where a stray arrow dims the show
+            groups["master"] = groups.pop("master")
+        widgets: list[Static] = []
+        for group, members in groups.items():
+            widgets.append(GroupHeader(group))
+            for entry in members:
+                try:
+                    widgets.append(ParamBar(entry))
+                except Exception as exc:
+                    self.logs.add("ERROR", f"No slider for {entry.get('key')!r}: {exc}")
+        return widgets
+
+    def _apply_filter(self, text: str) -> None:
+        self._filter = text
+        wanted = text.casefold()
+        header, seen = None, False
+        for widget in self._sliders.children:
+            if isinstance(widget, GroupHeader):
+                if header is not None:
+                    header.display = seen
+                header, seen = widget, False
+            elif isinstance(widget, ParamBar):
+                widget.display = wanted in widget.key.casefold()
+                seen = seen or widget.display
+        if header is not None:
+            header.display = seen
+
+    def _focus_a_slider(self) -> None:
+        for bar in self._sliders.query(ParamBar):
+            if bar.display:
+                bar.focus()
+                return
+
+    def _save_log(self) -> None:
+        lines = self.logs.unsaved()
+        if self._log_file is None or not lines:
+            return
+        try:
+            with open(self._log_file, "a", encoding="utf-8", errors="replace") as file:
+                file.writelines(lines)
+        except OSError:
+            self._log_file = None
+
+
+def run_panel(session: str = "latest") -> None:
+    """``oblique panel``: attach to the show with process id *session*, or to the one started last.
+
+    Raises :class:`~oblique.core.errors.ObliqueError` with ``SESSION_NOT_FOUND`` for a process id
+    that has no show. Without one, the panel waits for a show.
+    """
+    pid = None
+    if session != "latest":
+        if not session.isdecimal():
+            raise ObliqueError("USAGE_ERROR", f"--session takes a process id or 'latest', got '{session}'.")
+        pid = find_session(session).pid
+    ControlTUI(pid).run()

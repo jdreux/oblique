@@ -393,6 +393,42 @@ Expected: it names the patch, a check report with no errors and a contact sheet;
 the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
 `docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
 
+## S3 · Panel on the socket, hardened
+
+The panel was run in the container on a pseudo terminal, not in a Mac terminal. From the repository:
+
+```bash
+oblique live projects.demo.demo_audio_file
+```
+
+For 10 minutes move sliders with the arrows, shift+arrows and by dragging, filter with `/`, save the patch
+file a few times, once with a syntax error, and press `d`, `m` and `l`.
+
+Expected: the sliders follow at once and the picture does not stutter. The status line shows `connected`,
+fps, p99, dropped, audio and reload, and names the file and line of the error until the next good save.
+The log stays readable. `q` twice ends the show and leaves the shell usable.
+
+Then run `oblique start projects.demo.demo_audio_file` in one terminal and `oblique panel` in a second.
+Close the window, then start it again.
+
+Expected: the panel shows `disconnected`, then `connected` within 2 seconds of the new window. `ctrl+q`
+closes only the panel. `kill -9` of an `oblique live` also ends its panel; `reset` if the terminal is left odd.
+
+## S10 · MCP tools for a running show
+
+The container proves the tools against headless shows and a window on Xvfb. On a Mac, check that a
+show started by an MCP client opens a window you can see:
+
+```bash
+claude mcp add oblique -- "$PWD/.venv/bin/oblique" mcp --workdir "$PWD" --allow-live-control
+```
+
+Ask the client to start `projects.demo.demo_audio_file`, set a value, grab a frame and stop the show.
+
+Expected: a window opens and plays with sound, the value changes on screen, the frame shows it, and
+the window closes on stop. Ask it to start the show again and quit the client: the show goes on, and
+`oblique ctl quit` ends it.
+
 ## S7 · Blackout, freeze and panic
 
 ```bash
@@ -414,4 +450,10 @@ Expected: `b` fades to black without a hitch and `b` again fades back; `f` holds
 the sound goes on and `f` again jumps to the present; Escape does nothing; `ctrl+p` cuts to black at
 once, and `b` brings the patch back with its trails starting over. `master.level` 0.5 halves the
 brightness, and the two blackouts return to that level. Repeat the keys on an AZERTY or other
-layout if one is used on stage. The panel's keys are checked once they are added after S3.
+layout if one is used on stage.
+
+Then run `oblique live projects.demo.demo_audio_file` and, with the terminal focused, press `b`, `b`,
+`f`, `f`, `ctrl+p`, `b`, then `q` once, wait two seconds, and `q` twice.
+
+Expected: the picture does the same as with the window's keys, and the status line shows BLACKOUT and
+FROZEN while they last. The single `q` only logs a hint; the two in quick succession end the show.

@@ -3,7 +3,8 @@
 Every `oblique start` and `oblique live` opens a socket that local programs of the same user can
 connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
 
-From a shell, `oblique ctl` speaks it. From Python, `oblique.control.client.ControlClient` does:
+The terminal panel (`oblique panel`, and the one `oblique live` opens) is a client like any other. From a
+shell, `oblique ctl` speaks it; an MCP client has the [`live_*` tools](mcp.md#running-shows). From Python, `oblique.control.client.ControlClient` does:
 
 ```bash
 oblique ctl --list
@@ -151,7 +152,7 @@ Between the last good picture and the screen sits the output stage. It multiplie
 value `master.level` (0 to 1, default 1; set it with `params.set`) and by the blackout. `frame.grab`
 takes the picture before this stage, so neither shows in it, and a freeze does.
 
-In the output window `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
+In the output window and in the panel `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
 
 #### `blackout`
 

@@ -24,6 +24,7 @@ class ModuleInfo(ModuleSpec, Result):
             f"Class: {self.module_class}",
             f"Shader: {self.shader_path}",
             f"Cost: {self.cost_hint}",
+            f"Output: {self.output}",
             f"Tags: {', '.join(self.tags)}",
             f"Inputs: {', '.join(self.inputs) or '(none)'}",
             f"Outputs: {', '.join(self.outputs) or '(none)'}",

@@ -273,3 +273,10 @@ def test_window_keys(monkeypatch) -> None:
     window_keys.listen(object(), fails)
     callbacks[0](None, glfw.KEY_B, 0, glfw.PRESS, 0)  # raising here would end the show
     assert logged == ["The key for 'blackout' failed: RuntimeError: no"]
+
+
+def test_an_action_can_take_a_name(monkeypatch) -> None:
+    monkeypatch.setattr(actions, "_actions", {})
+    actions.register_action("preset.load", lambda name: f"loaded {name}")
+
+    assert actions.run_action("preset.load", name="drop") == "loaded drop"

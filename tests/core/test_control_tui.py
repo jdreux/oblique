@@ -1,0 +1,378 @@
+"""The terminal panel, with Textual's test pilot, against headless shows in processes of their own."""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from textual.widgets import Footer, Input
+
+from oblique import cli
+from oblique.control import sessions
+from oblique.control.client import ControlClient
+from oblique.core import control_tui
+from oblique.core.control_tui import ControlTUI, status_line
+from oblique.core.control_tui_widgets import ChartRow, GroupHeader, LogBuffer, LogPanel, ParamBar, widget_id
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEED = "my group.spe ed ü π [red]"
+DOTTED = "feedback.direction.x"
+PATCH = f"""from oblique import ObliquePatch
+from oblique.core.live_api import chart, slider
+from oblique.core.logger import info
+from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+
+def oblique_patch(width, height):
+    store = slider("spe ed ü π [red]", max=4.0, default=1.0, group="my group")
+    slider("direction.x", min=-1.0, max=1.0, default=0.0, group="feedback")
+    slider("flood", max=1.0, default=0.0, group="test")
+    cube = RotatingCube(RotatingCubeParams(width=width, height=height, speed=store.bind({SPEED!r})))
+    flooded = []
+    def tick(t):
+        chart("a chart [x]", t)
+        if store.get("test.flood") and not flooded:
+            flooded.append(True)
+            for number in range(5000):
+                info(f"line {{number}} [/bold]")
+            info("the flood is over")
+        return cube
+    return ObliquePatch(tick_callback=tick)
+"""
+
+
+def entry(key: str, **changes) -> dict:
+    """One item of ``params.list``."""
+    group = key.rpartition(".")[0]
+    info = {"key": key, "group": group, "value": 0.5, "min": 0.0, "max": 1.0, "step": None}
+    return {**info, "kind": "float", "bound": False, "shown": True, **changes}
+
+
+@pytest.fixture
+def start_show(tmp_path) -> Iterator[Callable[[], subprocess.Popen]]:
+    (tmp_path / "patch.py").write_text(PATCH, encoding="utf-8")
+    command = [sys.executable, "-m", "oblique.testing.headless_show", str(tmp_path / "patch.py")]
+    command += ["--size", "64x36", "--seconds", "120"]
+    processes: list[subprocess.Popen] = []
+
+    def start() -> subprocess.Popen:
+        processes.append(subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL))
+        sessions.wait_for_session(processes[-1])
+        return processes[-1]
+
+    yield start
+    for process in processes:
+        process.kill()
+        process.wait()
+
+
+def drive(test: Callable, app: ControlTUI) -> None:
+    async def run() -> None:
+        async with app.run_test(size=(120, 40)) as pilot:
+            await test(pilot)
+
+    asyncio.run(run())
+
+
+async def until(pilot, done: Callable[[], object], seconds: float = 20.0) -> None:
+    deadline = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < deadline, "nothing came"
+        await pilot.pause(0.02)
+
+
+def panel(**options) -> ControlTUI:
+    return ControlTUI(log_file=None, **options)
+
+
+def value_in_show(pid: int, key: str) -> float:
+    with ControlClient.connect(pid) as show:
+        return next(item["value"] for item in show.call("params.list") if item["key"] == key)
+
+
+def bar(app: ControlTUI, key: str) -> ParamBar:
+    return app.query_one(f"#{widget_id(key)}", ParamBar)
+
+
+def logged(app: ControlTUI) -> str:
+    return "\n".join(f"{line.level} {line.message}" for line in app.logs.shown)
+
+
+def test_any_key_renders_and_can_be_changed(start_show) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4 and app.state.telemetry)
+        assert [header.group for header in app.query(GroupHeader)] == ["my group", "feedback", "test", "master"]
+        assert app.focused_key == SPEED  # not master.level, though it is listed first
+        assert SPEED in str(bar(app, SPEED).render())
+        for key, expected in ((SPEED, 1.04), (DOTTED, 0.02)):
+            bar(app, key).focus()
+            await pilot.press("right")
+            assert app.focused_key == key
+            await until(pilot, lambda key=key, expected=expected: value_in_show(pid, key) == pytest.approx(expected))
+
+        # A drag on the bar, and a value set by someone else.
+        await pilot.click(f"#{widget_id(DOTTED)}", offset=(bar(app, DOTTED).size.width - 17, 0))
+        await until(pilot, lambda: value_in_show(pid, DOTTED) > 0.9)
+        with ControlClient.connect(pid) as other:
+            other.call("params.set", key=SPEED, value=3.0)
+        await until(pilot, lambda: bar(app, SPEED).value == 3.0)
+
+        await until(pilot, lambda: app.query(ChartRow) and "audio" in str(status_line(app.state)))
+        # Status, log and keys each have rows of their own.
+        rows = [app.query_one(part).region for part in ("#sliders", "#log", "#status", Footer)]
+        assert all(upper.bottom <= lower.y for upper, lower in zip(rows, rows[1:]))
+        assert rows[0].height > 5 and rows[2].height >= 1 and rows[3].bottom == pilot.app.size.height
+        line = str(status_line(app.state))
+        assert all(part in line for part in ("connected", "fps", "p99", "dropped 0", "audio none"))
+        await pilot.press("r")
+        await until(pilot, lambda: "reload ok" in str(status_line(app.state)))
+        assert "chart" not in logged(app)
+
+    drive(test, app)
+
+
+def test_filter(start_show) -> None:
+    start_show()
+    app = panel()
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4)
+        await pilot.press("slash", "d", "i", "r", "enter")
+        assert [widget.key for widget in app.query(ParamBar) if widget.display] == [DOTTED]
+        assert [header.group for header in app.query(GroupHeader) if header.display] == ["feedback"]
+        assert app.focused_key == DOTTED
+        await pilot.press("escape")
+        assert all(widget.display for widget in app.query(ParamBar))
+        assert not app.query_one(Input).display
+
+    drive(test, app)
+
+
+def test_disconnects_and_reconnects_to_a_new_show(start_show) -> None:
+    first = start_show()
+    app = panel()
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected and app.query(ParamBar))
+        first.send_signal(signal.SIGKILL)
+        first.wait()
+        await until(pilot, lambda: not app.state.connected)
+        assert str(status_line(app.state)).startswith("disconnected")
+        second = start_show()  # returns once the new show accepts connections
+        await until(pilot, lambda: app.state.connected, seconds=2.0)
+        await until(pilot, lambda: app.sub_title.endswith(f"(pid {second.pid})"))
+        bar(app, SPEED).focus()
+        await pilot.press("right")
+        await until(pilot, lambda: value_in_show(second.pid, SPEED) == pytest.approx(1.04))
+
+    drive(test, app)
+
+
+def test_a_single_q_does_not_quit_and_two_end_the_show(start_show, monkeypatch) -> None:
+    process = start_show()
+    app = panel()
+    now = [100.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0])
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected)
+        monkeypatch.setattr(control_tui, "time", clock)
+        await pilot.press("q")
+        now[0] += 1.1  # too late to count as the second
+        await pilot.press("q")
+        await pilot.pause(0.3)
+        assert app.is_running and process.poll() is None
+        now[0] += 0.9
+        await pilot.press("q")
+        monkeypatch.setattr(control_tui, "time", time)
+        await until(pilot, lambda: process.poll() is not None)
+
+    drive(test, app)
+    assert process.returncode == 0
+
+
+def test_blackout_freeze_and_panic_keys(start_show) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    def shows(*words: str) -> bool:
+        line = str(status_line(app.state))
+        return all((word in line) is (word in words) for word in ("BLACKOUT", "FROZEN"))
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected and app.query(ParamBar) and "frozen" in app.state.status)
+        assert shows()
+        for key, words in (("b", ["BLACKOUT"]), ("f", ["BLACKOUT", "FROZEN"]), ("b", ["FROZEN"]), ("f", [])):
+            await pilot.press(key)
+            await until(pilot, lambda words=words: shows(*words))
+
+        await pilot.press("f")
+        await until(pilot, lambda: shows("FROZEN"))
+        await pilot.press("slash", "b", "f")  # typed into the filter, not commands
+        await pilot.pause(0.3)
+        assert app.query_one(Input).value == "bf" and shows("FROZEN")
+        await pilot.press("ctrl+p")  # panic works from there too
+        await until(pilot, lambda: shows("BLACKOUT"))
+        with ControlClient.connect(pid) as other:
+            other.call("blackout", on=False)
+        await until(pilot, lambda: shows())
+
+    drive(test, app)
+
+
+def test_a_flood_of_log_lines_leaves_the_panel_responsive(start_show) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected and app.query(ParamBar))
+        began = time.monotonic()
+        before = len(app.logs.shown)
+        app.send("params.set", key="test.flood", value=1.0)
+        await until(pilot, lambda: "log messages not shown" in logged(app))
+        bar(app, SPEED).focus()
+        pressed = time.monotonic()
+        await pilot.press("right")
+        await until(pilot, lambda: value_in_show(pid, SPEED) == pytest.approx(1.04))
+        assert time.monotonic() - pressed < 1.0
+        await until(pilot, lambda: "the flood is over" in logged(app))
+        assert len(app.logs.shown) - before <= 20 * (time.monotonic() - began + 1)
+
+    drive(test, app)
+
+
+def test_two_hundred_values_build_in_under_200_ms() -> None:
+    app = panel(session=1)  # no show
+    entries = [entry(f"module_{number // 10}.field_{number}") for number in range(200)]
+
+    async def test(pilot) -> None:
+        took = []
+        for _ in range(3):  # the best of three, as other work on the machine is not the panel's
+            await app.show_params([])
+            began = time.perf_counter()
+            await app.show_params(entries)
+            took.append(time.perf_counter() - began)
+        assert len(app.query(ParamBar)) == 200 and len(app.query(GroupHeader)) == 20
+        assert min(took) < 0.2, [f"{seconds * 1000:.0f} ms" for seconds in took]
+
+    drive(test, app)
+
+
+def test_only_what_is_shown_has_a_slider_and_odd_values_do_not_break_it() -> None:
+    app = panel(session=1)
+
+    async def test(pilot) -> None:
+        odd = entry("a.nan", value=None, min=None, max=None, kind="int", bound=True)
+        await app.show_params([odd, entry("a.hidden", shown=False), entry("a." + "long name " * 20)])
+        await pilot.pause()
+        assert [widget.key.split(".")[1][:3] for widget in app.query(ParamBar)] == ["nan", "lon"]
+        assert "a.nan \u00d7" in str(bar(app, "a.nan").render())
+        await app.show_params([entry("a.nan", value="text")])
+        assert bar(app, "a.nan").value == 0.0
+        await pilot.press("right", "q")
+        assert app.is_running
+        await pilot.press("q")  # without a show, the second q leaves
+        await until(pilot, lambda: not app.is_running, seconds=5.0)
+
+    drive(test, app)
+
+
+def test_a_failed_call_is_the_last_error(start_show) -> None:
+    start_show()
+    app = panel()
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected)
+        app.send("params.set", key="nope", value=1.0)
+        await until(pilot, lambda: "last error PARAM_UNKNOWN" in str(status_line(app.state)))
+        assert "PARAM_UNKNOWN" in logged(app)
+
+    drive(test, app)
+
+
+def test_the_status_names_the_file_and_line_of_an_error() -> None:
+    app = panel(session=1)
+    app.state.error = {"code": "PATCH_ERROR", "file": "/some/where/patch.py", "line": 12}
+
+    assert "last error PATCH_ERROR patch.py:12" in str(status_line(app.state))
+
+
+def test_the_panel_of_live_leaves_when_its_show_process_is_gone() -> None:
+    app = panel(session=1, owner=1)  # not the parent of this process
+
+    async def run() -> None:
+        async with app.run_test() as pilot:
+            await until(pilot, lambda: not app.is_running, seconds=5.0)
+
+    asyncio.run(run())
+
+
+def test_the_log_collapses_repeats_and_shows_20_lines_a_second() -> None:
+    logs = LogBuffer()
+    for _ in range(50):
+        logs.add("INFO", "again")
+    logs.take(0.0)
+    assert [(line.message, line.count) for line in logs.shown] == [("again", 50)]
+    logs.add("INFO", "again")
+    assert logs.take(0.1) and logs.shown[-1].count == 51
+
+    for number in range(5000):
+        logs.add("INFO", f"line {number}")
+    logs.take(0.5)
+    assert len(logs.shown) == 20  # "again", the count of those left out, and 18 lines
+    assert logs.shown[1].message == "4900 log messages not shown"
+    assert not logs.take(0.9)
+    logs.take(1.1)
+    assert len(logs.shown) == 21 and logs.shown[-1].message == "line 4918"
+    assert len(logs.unsaved()) == 5051 and not logs.unsaved()
+
+
+def test_the_log_panel_takes_text_that_looks_like_markup() -> None:
+    app = panel(session=1)
+
+    async def test(pilot) -> None:
+        app.logs.add("ERROR", "[/bold] [not a tag")
+        await until(pilot, lambda: app.query_one(LogPanel).lines)
+
+    drive(test, app)
+
+
+def test_a_list_key_logs_the_command() -> None:
+    app = panel(session=1)
+
+    async def test(pilot) -> None:
+        await pilot.press("l")
+        await until(pilot, lambda: "RotatingCube" in "\n".join(app.logs.unsaved()), seconds=30.0)
+
+    drive(test, app)
+
+
+def test_oblique_panel_takes_a_running_session(capsys) -> None:
+    assert cli.build_parser().parse_args(["panel"]).session == "latest"
+    assert cli.main(["panel", "--session", "1", "--json"]) != 0
+    assert "SESSION_NOT_FOUND" in capsys.readouterr().out
+
+
+def test_no_pickle_and_no_multiprocessing_connection() -> None:
+    files = [*(ROOT / "oblique/control").rglob("*.py"), *(ROOT / "oblique/core").glob("control_*.py")]
+    files.append(ROOT / "oblique/live.py")
+    assert len(files) > 12
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [f"{node.module}.{alias.name}" for alias in node.names]
+            for name in names:
+                assert name.split(".")[0] not in ("pickle", "multiprocessing"), f"{path.name}: {name}"
