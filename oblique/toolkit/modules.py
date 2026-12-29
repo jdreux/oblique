@@ -34,7 +34,7 @@ class ModuleInfo(ModuleSpec, Result):
 def _param_line(param: ParamSpec) -> str:
     pieces = [param.type]
     if param.min is not None or param.max is not None:
-        pieces.append(f"range={param.min}..{param.max}")
+        pieces.append(f"range={param.min}..{param.max}{f' {param.unit}' if param.unit else ''}")
     if param.default is not None:
         pieces.append(f"default={param.default}")
     if param.description:

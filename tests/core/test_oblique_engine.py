@@ -6,7 +6,6 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from tests.utils.stubs import load_module
@@ -52,7 +51,6 @@ def _run(engine, monkeypatch, frames):
     monkeypatch.setattr(
         oblique_engine, "render_fullscreen_quad", lambda ctx, shader, uniforms: window.append(uniforms["u_texture"])
     )
-    engine.frame_duration = 0.0
     results = []
 
     def before_frame():
@@ -113,50 +111,6 @@ def test_the_window_size_is_the_render_size():
     assert engine.runner.present.size == (6, 4)
 
 
-def test_audio_stream_playback(monkeypatch):
-    patch_mod = load_module("oblique.core.oblique_patch", ROOT / "oblique/core" / "oblique_patch.py")
-    engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")
-    import sounddevice as sd
-
-    writes = []
-
-    class DummyOutputStream:
-        def __init__(self, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            pass
-
-        def write(self, chunk):
-            writes.append(chunk)
-
-    monkeypatch.setattr(sd, "OutputStream", DummyOutputStream)
-
-    class DummyInput:
-        sample_rate = 48000
-        num_channels = 1
-        chunk_size = 1
-        device_name = "dummy"
-
-        def __init__(self):
-            self.calls = 0
-
-        def read(self):
-            if self.calls == 0:
-                self.calls += 1
-                return np.ones((1, 1), dtype=np.float32)
-            return np.zeros((0, 1), dtype=np.float32)
-
-    patch = patch_mod.ObliquePatch(lambda t: None)
-    engine = engine_mod.ObliqueEngine(patch)
-    engine.running = True
-    engine._audio_stream_playback(DummyInput())
-    assert len(writes) == 1
-
-
 def test_list_monitors():
     import glfw
 
@@ -171,51 +125,20 @@ def test_list_monitors():
     engine_mod.ObliqueEngine.list_monitors()
 
 
-def test_audio_playback_moves_the_head_after_writing(monkeypatch):
+def test_frames_hear_up_to_what_a_device_has_captured():
     engine = _create_engine()
-    import sounddevice as sd
-
-    events = []
-
-    class RecordingStream:
-        def __init__(self, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            pass
-
-        def write(self, chunk):
-            events.append("write")
-
-    monkeypatch.setattr(sd, "OutputStream", RecordingStream)
-
-    class TimedInput:
-        sample_rate = 48000
-        num_channels = 1
-        chunk_size = 1
-        device_name = "timed"
-        chunks = [np.ones((1, 1), dtype=np.float32), np.zeros((0, 1), dtype=np.float32)]
-
-        def read(self):
-            raise AssertionError("playback must use next_chunk")
-
-        def next_chunk(self):
-            return self.chunks.pop(0)
-
-        def played(self, chunk):
-            events.append("played")
-
-    engine.running = True
-    engine._audio_stream_playback(TimedInput())
-    assert events == ["write", "played"]
-
-
-def test_frames_hear_up_to_what_has_been_played():
-    engine = _create_engine()
-    engine.audio_output = types.SimpleNamespace(timeline=types.SimpleNamespace(head_time=0.25))
+    engine.audio_output = types.SimpleNamespace(is_live=True, timeline=types.SimpleNamespace(head_time=0.25))
     engine._create_window()
     engine.audio_output.timeline.head_time = 0.5
     assert engine._show_next_frame().frame.audio_time == 0.5
+
+
+def test_vsync_is_set_with_the_window_and_each_frame_is_counted(monkeypatch):
+    import glfw
+
+    engine = _create_engine()
+    intervals = []
+    monkeypatch.setattr(glfw, "swap_interval", intervals.append)
+    results, _ = _run(engine, monkeypatch, frames=3)
+    assert intervals == [1]
+    assert results[-1].stats.interval_p99_ms > 0

@@ -151,14 +151,14 @@ class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
         """
         uniforms: LevelUniforms = {
             "u_time": t,
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            "u_resolution": self._resolve_resolution(),
             "u_texture": self.params.parent_module,
-            "u_invert": 1.0 if self._resolve_param(self.params.invert) else 0.0,
-            "u_black_level": self._resolve_param(self.params.black_level),
-            "u_brightness": self._resolve_param(self.params.brightness),
-            "u_gamma": self._resolve_param(self.params.gamma),
-            "u_contrast": self._resolve_param(self.params.contrast),
-            "u_opacity": self._resolve_param(self.params.opacity),
+            "u_invert": 1.0 if self.value("invert") else 0.0,
+            "u_black_level": self.value("black_level"),
+            "u_brightness": self.value("brightness"),
+            "u_gamma": self.value("gamma"),
+            "u_contrast": self.value("contrast"),
+            "u_opacity": self.value("opacity"),
         }
 
         return uniforms

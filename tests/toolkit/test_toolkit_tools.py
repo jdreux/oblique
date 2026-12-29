@@ -13,7 +13,7 @@ from PIL import Image
 from oblique import cli
 from oblique.core import renderer
 from oblique.core.errors import ObliqueError
-from oblique.toolkit import all_tools, bench, describe_module, render_frame, render_video, session
+from oblique.toolkit import all_tools, bench, describe_module, list_params, profile, render_frame, render_video, session
 from oblique.toolkit.registry import command_line
 from tests.conftest import create_gpu_context
 
@@ -28,11 +28,20 @@ EXAMPLES = {
     "contact_sheet": {"patch": AUDIO, "duration": 0.5, "bursts": ["0.1"], "out_dir": "sheet", **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
-    "render_frame": {"patch": AUDIO, "t": 1.0, "audio": "test:groove", "output": "out.png", **SMALL},
+    "list_params": {"patch": CHAIN},
+    "profile": {"patch": AUDIO, "duration": 0.05, **SMALL},
+    "render_frame": {
+        "patch": CHAIN,
+        "t": 1.0,
+        "audio": "test:groove",
+        "output": "out.png",
+        "set": {"level.contrast": 2.0, "composite.mix": 0.25},
+        **SMALL,
+    },
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
 }
 # Results that differ between two runs of the same call.
-_MEASURED = ("frame_ms", "fps", "cpu_ms")
+_MEASURED = ("frame_ms", "fps", "cpu_ms", "cpu")
 
 SHADER = '#version 330 core\n#include "part.glsl"\nout vec4 color;\nvoid main() { color = vec4(LEVEL, 0, 0, 1); }\n'
 PATCH = """\
@@ -78,6 +87,10 @@ def steady(result: dict) -> dict:
         runs = result["patches"].items()
         patches = {name: {key: run[key] for key in run if key not in _MEASURED} for name, run in runs}
         return {**result, "patches": patches}
+    if "passes" in result:  # a profile: the times differ, and with them the order of the passes
+        rows = [{key: row[key] for key in row if key != "gpu_ms"} for row in result["passes"]]
+        rest = {key: result[key] for key in result if key not in _MEASURED}
+        return {**rest, "passes": sorted(rows, key=str)}
     return result
 
 
@@ -262,3 +275,63 @@ def test_bad_values_are_usage_errors(require_gpu, workdir, arguments):
 
 def test_describe_ignores_case():
     assert describe_module(module_name="feedbackmodule").name == "FeedbackModule"
+
+
+def test_set_and_params_reach_the_picture(require_gpu, workdir, capsys):
+    (workdir / "dark.json").write_text('{"grade.exposure": 0, "umbra.flow": 2}')
+    render = ["render", "projects.umbra.patch", "--t", "1", "--width", "64", "--height", "36", "--inspect"]
+
+    def brightest(*options: str) -> float:
+        assert cli.main([*render, *options]) == 0
+        return json.loads(capsys.readouterr().out)["max_value"]
+
+    assert brightest() > 0.1
+    assert brightest("--set", "grade.exposure=0") == 0
+    assert brightest("--params", "dark.json") == 0
+    assert brightest("--params", "dark.json", "--set", "grade.exposure=1") > 0.1
+
+
+def test_set_holds_for_every_run_of_a_renderer(require_gpu, workdir):
+    clip = {"patch": CHAIN, "duration": 0.1, "format": "gif", "metrics": True, **SMALL}
+    still = {"calabi_yau.speed": 0.0, "rotating_cube.speed": 0.0}
+
+    # The metrics are measured in a second run, on a patch built again.
+    assert render_video(**clip).metrics["mean_motion"] > 0
+    assert render_video(**clip, set=still).metrics["mean_motion"] == 0
+
+
+def test_a_bad_value_is_reported_with_the_closest_keys(require_gpu, workdir, capsys):
+    render = ["render", CHAIN, "--json", "--width", "64", "--height", "36", "--set"]
+    assert cli.main([*render, "level.contrats=1"]) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["code"] == "PARAM_UNKNOWN" and error["details"]["closest"][0] == "level.contrast"
+    assert cli.main([*render, "level.contrast=99"]) == 2
+    assert json.loads(capsys.readouterr().out)["error"]["code"] == "PARAM_OUT_OF_RANGE"
+
+
+def test_umbra_lists_its_values(capsys):
+    assert cli.main(["params", "projects.umbra.patch", "--json"]) == 0
+    listed = json.loads(capsys.readouterr().out)["result"]["params"]
+    assert len(listed) >= 10
+    assert {"umbra.intensity", "grade.exposure"} <= {info["key"] for info in listed}
+    assert all(info["min"] < info["max"] and info["doc"] for info in listed)
+
+
+def test_profile_measures_the_patch_with_its_values_set(require_gpu, workdir):
+    def heights(**options) -> dict[str, int]:
+        shown = profile(
+            patch="projects.umbra.patch", audio="test:groove", duration=0.02, height=180, width=320, **options
+        )
+        return {row["pass"]: row["height"] for row in shown.passes if row["module"] == "umbra"}
+
+    assert heights() == {"flow": 180, "main": 180}
+    assert heights(set={"umbra.sim_height": 90}) == {"flow": 90, "main": 180}
+
+
+def test_listing_values_needs_no_sound_card(workdir):
+    patch = "from oblique import AudioDeviceInput, ObliquePatch\nfrom oblique.modules.utility.debug import *\n"
+    patch += "def oblique_patch(width, height):\n    audio = AudioDeviceInput(device_id=99)\n"
+    patch += "    return ObliquePatch(tick_callback=lambda t: module, audio_output=audio)\n"
+    patch = patch.replace("    return", "    module = DebugModule(DebugParams(number=2.0))\n    return")
+    (workdir / "device.py").write_text(patch)
+    assert [(info.key, info.value) for info in list_params(patch="device.py").params] == [("debug.number", 2.0)]

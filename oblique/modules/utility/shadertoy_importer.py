@@ -91,8 +91,7 @@ class ShadertoyModule(BaseAVModule[ShadertoyParams, ShadertoyUniforms]):
         super().__init__(params)
 
     def prepare_uniforms(self, t: float) -> ShadertoyUniforms:
-        width = self._resolve_param(self.params.width)
-        height = self._resolve_param(self.params.height)
+        width, height = self._resolve_resolution()
         aspect = width / height if height else 1.0
 
         uniforms: ShadertoyUniforms = {

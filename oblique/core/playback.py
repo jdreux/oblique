@@ -1,0 +1,153 @@
+"""Playing a patch's audio out on its own thread, and telling how far playback has got."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+
+import sounddevice as sd
+
+from oblique.core.logger import debug, error, info, warning
+from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+
+_MAX_FAILURES = 10  # chunks in a row that cannot be written before playback gives up
+
+
+class AudioPlayback:
+    """
+    Sends the chunks of *audio_input* to the default sound card, from :meth:`start` to :meth:`stop`,
+    the end of the input or a failure of the sound card.
+
+    The input should be started. It learns of each chunk through ``played()`` once it is out.
+    """
+
+    def __init__(self, audio_input: BaseAudioInput, now: Callable[[], float] = time.perf_counter) -> None:
+        self.audio_input = audio_input
+        self._now = now
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._over = False
+        # Seconds handed to the sound card, the length of the last chunk, and when it went out.
+        self._anchor: tuple[float, float, float] | None = None
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.join(timeout=1.0)
+
+    def join(self, timeout: float | None = None) -> None:
+        if self._thread.is_alive():
+            self._thread.join(timeout)
+
+    def position(self) -> float | None:
+        """
+        Where playback is, in seconds of audio: 0 until the first chunk is out, ``None`` once over.
+
+        It runs one chunk behind what has been handed to the sound card, so that the timeline
+        already holds it, and moves on in real time between chunks, up to what has been handed out.
+        """
+        if self._over:
+            return None
+        anchor = self._anchor
+        if anchor is None:
+            return 0.0
+        handed_out, chunk, at = anchor
+        return handed_out - chunk + min(self._now() - at, chunk)
+
+    def _run(self) -> None:
+        try:
+            self._stream()
+        except Exception as e:
+            error(f"[AUDIO ERROR] Stream setup failed: {e}")
+        finally:
+            self._over = True
+
+    def _stream(self) -> None:
+        audio_input = self.audio_input
+        samplerate = audio_input.sample_rate
+        channels = audio_input.num_channels
+        chunk_size = audio_input.chunk_size
+
+        info(
+            f"[AUDIO] Streaming audio from {audio_input.device_name} at {samplerate} Hz with {channels} channels, "
+            f"chunk size: {chunk_size} samples ({chunk_size / samplerate * 1000:.1f}ms)"
+        )
+
+        with sd.OutputStream(
+            samplerate=samplerate,
+            channels=channels,
+            dtype="float32",
+            blocksize=chunk_size,
+            latency="low",  # Match input latency mode
+        ) as stream:
+            # Timing monitoring for buffer underruns
+            last_chunk_time = self._now()
+            expected_interval = chunk_size / samplerate
+            buffer_underruns = 0
+            consecutive_underruns = 0
+            chunks_processed = 0
+            samples_out = 0
+            failures = 0
+            # The input's timeline moves only once a chunk has gone out.
+            next_chunk = getattr(audio_input, "next_chunk", audio_input.read)
+            played = getattr(audio_input, "played", None)
+
+            while not self._stop.is_set():
+                try:
+                    chunk = next_chunk()
+
+                    # Check if we got a zero chunk (no audio data)
+                    if chunk.shape[0] == 0:
+                        break  # End of file
+
+                    # Ensure chunk is the right shape and type
+                    if chunk.shape[1] != channels:
+                        # If we have more channels than expected, take the first ones
+                        chunk = chunk[:, :channels]
+
+                    # Write to stream with error handling
+                    stream.write(chunk.astype("float32"))
+                    if played is not None:
+                        played(chunk)
+                    samples_out += len(chunk)
+                    current_time = self._now()
+                    self._anchor = (samples_out / samplerate, len(chunk) / samplerate, current_time)
+                    chunks_processed += 1
+                    failures = 0
+
+                    # Monitor timing for buffer underruns
+                    actual_interval = current_time - last_chunk_time
+
+                    # Log progress every 100 chunks
+                    if chunks_processed % 100 == 0:
+                        current_latency = actual_interval * 1000  # Convert to milliseconds
+                        debug(f"[AUDIO] Processed {chunks_processed} chunks, latency: {current_latency:.1f}ms")
+                    if actual_interval > expected_interval * 1.2:  # Allow some tolerance
+                        buffer_underruns += 1
+                        consecutive_underruns += 1
+                        if consecutive_underruns >= 10:  # Log after 3 consecutive underruns
+                            warning(
+                                f"[AUDIO] Sustained buffer underruns detected (total: {buffer_underruns}). "
+                                f"Last expected: {expected_interval * 1000:.1f}ms, "
+                                f"actual: {actual_interval * 1000:.1f}ms"
+                            )
+                            consecutive_underruns = 0
+                    else:
+                        consecutive_underruns = 0
+
+                    last_chunk_time = current_time
+
+                except Exception as e:
+                    error(f"[AUDIO ERROR] Failed to process chunk: {e}")
+                    failures += 1
+                    if failures >= _MAX_FAILURES:
+                        error("[AUDIO ERROR] Giving up on playback; the picture goes on without sound.")
+                        break
+                    # Small delay to prevent tight error loops
+                    time.sleep(0.001)
+
+            self._over = True  # before the stream closes, which waits for the buffered audio
+            info(f"[AUDIO] Playback loop ended. Processed {chunks_processed} chunks total.")

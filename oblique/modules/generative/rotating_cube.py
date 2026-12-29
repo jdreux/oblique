@@ -94,16 +94,13 @@ class RotatingCube(BaseAVModule[RotatingCubeParams, RotatingCubeUniforms]):
 
     def prepare_uniforms(self, t: float) -> RotatingCubeUniforms:
         return {
-            "u_resolution": (
-                self._resolve_param(self.params.width),
-                self._resolve_param(self.params.height),
-            ),
+            "u_resolution": self._resolve_resolution(),
             "u_time": t,
-            "u_speed": self._resolve_param(self.params.speed),
-            "u_edge_width": self._resolve_param(self.params.edge_width),
-            "u_cube_size": self._resolve_param(self.params.cube_size),
-            "u_amplitude": self._resolve_param(self.params.amplitude),
-            "u_bass": self._resolve_param(self.params.bass),
-            "u_centroid": self._resolve_param(self.params.centroid),
-            "u_explode": self._resolve_param(self.params.explode),
+            "u_speed": self.value("speed"),
+            "u_edge_width": self.value("edge_width"),
+            "u_cube_size": self.value("cube_size"),
+            "u_amplitude": self.value("amplitude"),
+            "u_bass": self.value("bass"),
+            "u_centroid": self.value("centroid"),
+            "u_explode": self.value("explode"),
         }

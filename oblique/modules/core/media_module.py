@@ -139,13 +139,12 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
             return (1.0, 1.0, 0.0, 0.0)
 
     def prepare_uniforms(self, t: float) -> MediaUniforms:
-        width = self._resolve_param(self.params.width)
-        height = self._resolve_param(self.params.height)
-        transform = self._compute_transform(width, height)
+        resolution = self._resolve_resolution()
+        transform = self._compute_transform(*resolution)
         assert self.texture is not None, "Media module texture is not loaded. Did you call render_texture()?"
 
         uniforms: MediaUniforms = {
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            "u_resolution": resolution,
             "u_img_resolution": (self.img_width, self.img_height),
             "u_aspect_mode": int(self.aspect_mode),
             "u_transform": transform,
