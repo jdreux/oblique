@@ -150,6 +150,10 @@ oblique new module Halo --category generative
 # The tools behind these commands, with the JSON Schema of their parameters
 oblique tools
 oblique tools --json
+
+# The same tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
+oblique mcp
+oblique mcp --workdir .
 ```
 
 ## Architecture
