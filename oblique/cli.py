@@ -132,9 +132,38 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _pixel_density(text: str) -> int | str:
+    return text if text == "auto" else int(text)
+
+
+def _render_scale(text: str) -> float:
+    scale = float(text)
+    if not 0.25 <= scale <= 1.0:
+        raise argparse.ArgumentTypeError(f"must be from 0.25 to 1.0, got {text}")
+    return scale
+
+
+def add_render_size_arguments(parser: argparse.ArgumentParser) -> None:
+    """The flags of ``start`` and ``live`` that set how many pixels are drawn."""
+    parser.add_argument(
+        "--pixel-density",
+        type=_pixel_density,
+        choices=("auto", 1, 2),
+        default=1,
+        help="Pixels drawn per window pixel; 'auto' follows the screen, 2 on Retina (default: 1)",
+    )
+    parser.add_argument(
+        "--render-scale",
+        type=_render_scale,
+        default=1.0,
+        help="Factor from 0.25 to 1.0 on the size that is drawn (default: 1.0)",
+    )
+
+
 def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> None:
     parser.add_argument("--width", type=int, default=800)
     parser.add_argument("--height", type=int, default=600)
+    add_render_size_arguments(parser)
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
     state = "on" if hot_reload else "off"
