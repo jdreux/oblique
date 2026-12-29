@@ -106,16 +106,16 @@ picture pulses with it.
 
 ## E1 · One frame loop that survives errors
 
-From the repository root, in the environment from F6. The track ends after 47 seconds, and the
-picture then stands still; that is known, and package E4 changes it.
+From the repository root, in the environment from F6. The test track ends after 47
+seconds, and what follows the music then stops; that is known, and package E4 changes it.
 
 ```bash
 oblique start projects.demo.demo_rotating_cube
 oblique live projects.demo.demo_audio_file
 ```
 
-Expected: run each for 5 minutes. Both windows open and move, the test track plays in the second,
-neither logs an error, and closing the window (or `q` in the panel) ends the command.
+Expected: run each for 5 minutes. Both windows open and move, both play the test track, neither
+logs an error, and closing the window (or `q` in the panel) ends the command.
 
 ```bash
 oblique start tests/reference_patches/ref_faulty.py
