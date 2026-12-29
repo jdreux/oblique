@@ -8,6 +8,7 @@ from typing import Tuple
 import moderngl
 from PIL import Image
 
+from oblique.core.errors import media_not_found
 from oblique.core.paths import resolve_asset_path
 from oblique.core.registry import oblique_module
 from oblique.core.renderer import target_pool
@@ -79,8 +80,8 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
                 source_path = candidate
                 break
         else:
-            searched = ", ".join(str(path) for path in candidate_paths)
-            raise FileNotFoundError(f"Media file '{self.params.file_path}' was not found. Checked: {searched}.")
+            searched = [candidate.resolve() for candidate in candidate_paths]
+            raise media_not_found("Media", self.params.file_path, searched)
 
         self.params.file_path = str(source_path)
 

@@ -101,6 +101,9 @@ oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect
 
 # Custom factory function (module:function syntax)
 oblique start my_project.live:build_patch
+
+# A failure as one JSON object on standard output (any command); --debug adds the traceback
+oblique render projects.demo.demo_audio_file --t 1.0 --inspect --json
 ```
 
 ## Architecture
@@ -110,7 +113,8 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 ### Core Components
 
 - **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
-- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – Main runtime loop: creates the GLFW/OpenGL window, drives the frame loop, manages audio playback on a background thread.
+- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it.
+- **`FrameRunner`** (`oblique/core/runner.py`) – Draws one frame per `step()`, live and offline. See [Frame Runner](#frame-runner).
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.
 - **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value. Subclasses implement `compute(frame)`; readers call `process()`, which computes once per frame and shares the result, so do not modify it. Overriding `process()` raises `TypeError`. Used as live shader parameters. Operators that read audio extend `HopOperator`; see [Writing Operators](#writing-operators).
@@ -118,14 +122,23 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 
 ### Frame Context
 
-Every frame loop (`ObliqueEngine`, `oblique live`, `HeadlessRenderer`, `oblique bench`) opens a frame around tick and render. While it is open:
+`FrameRunner.step()` opens a frame around tick and render. While it is open:
 
 - `current_frame()` returns the `FrameContext`: `index`, `t`, `dt`, `fps`, `audio_time`, `seed` and `mode` (`"live"` or `"offline"`). Outside a frame it raises `RuntimeError`.
 - `rng()` returns a random generator seeded from the run's seed and the frame index. Each call in a frame yields the same numbers.
 - Each operator computes once, and each module renders once per size and filter. A module used in two branches of a chain hands the same texture to both, and its ping-pong history advances once.
 - Textures handed out stay valid until the frame ends.
 
-Outside a frame, for example in a unit test, `process()` computes and `render_texture()` renders on every call. A new frame loop calls `begin_frame(ctx)`, then `end_frame()` in a `finally`. Frames do not nest. Only frame loops call these two.
+Outside a frame, for example in a unit test, `process()` computes and `render_texture()` renders on every call. Only the runner calls `begin_frame(ctx)` and `end_frame()`. Frames do not nest.
+
+### Frame Runner
+
+`FrameRunner(patch, clock, source=None, store=None, seed=0, mode="live", *, ctx, size)` is the one place that ticks a patch (`tests/core/test_runner.py` checks this). A new way to run patches uses it and does not call `patch.tick()`.
+
+- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller.
+- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, or `LiveClock()`, which counts from the first frame.
+- `patch`, `clock`, `source` and `size` may be replaced between steps.
+- **Live**, an exception in the tick or a render does not stop the loop. `present` keeps the last good picture (black before the first), `error` is an `ObliqueError` (`PATCH_TICK_FAILED`) with file and line, and it is logged once until a good frame has been drawn or the patch is replaced. **Offline** the `ObliqueError` is raised, with the original exception as its cause.
 
 ### Determinism
 
@@ -150,7 +163,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
 
-In the live loops `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. Offline, `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input.
+Live, `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. Offline, `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input.
 
 ### Module Registry
 
@@ -219,7 +232,7 @@ Prefer `.to()` / `.mix()` over manually constructing nested params.
 - **Sequence or video:** frame `i` is at `t = start + i / fps`, with no run-up. The frame count is `frame_count(duration, fps)` from `oblique.core.frame`.
 - **Single frame at `t`** (`--t`, `render_to_file`, `render_single`, `inspect`): the last frame of a run at 30 fps over the `warmup` seconds before `t` (`--warmup 0` turns it off), so it equals that frame of a sequence.
 - With a factory, every single frame and sequence starts from a newly built patch. A patch instance keeps its state, such as feedback trails.
-- `render_frame(t)` is the raw primitive: the next frame, with no run-up.
+- `render_frame(t)` is the raw primitive: the next frame, with no run-up. `step(t)` is the same without reading the pixels back, and returns the runner's `StepResult`.
 - `--audio` (`audio=`) replaces the patch's audio inputs with `test:<name>` or a file, and needs a factory. A live device cannot be rendered offline.
 
 ### Frame Analysis
@@ -230,6 +243,14 @@ Prefer `.to()` / `.mix()` over manually constructing nested params.
 - **`analyze_temporal(frames)`** – Motion metrics across a sequence (`mean_motion`, `is_static`, `is_chaotic`).
 - **`perceptual_hash(arr)`** / **`hash_distance(h1, h2)`** – Bitstring hashing for frame similarity.
 
+### Errors
+
+A failure an author can cause is an `ObliqueError(code, message, hint, file, line, details)` (`oblique/core/errors.py`); `CliError` is a subclass. The code decides the exit code: `PATCH_*` (except `PATCH_NOT_FOUND`), `SHADER_*` and `UNIFORM_*` exit 60; `MEDIA_NOT_FOUND` and `EXPORT_FAILED` 40; `AUDIO_DEVICE_NOT_FOUND` 20; `GL_CONTEXT_UNAVAILABLE` 30; `FFMPEG_MISSING` 10; `PATCH_NOT_FOUND`, `PARAM_*`, `MODULE_UNKNOWN` and `AUDIO_SOURCE_INVALID` 2; `INTERNAL` 50. Codes may be added, never renamed.
+
+The CLI prints `error[CODE]: message`, `at file:line` and `hint:` on standard error. With `--json` it prints `{"ok": false, "error": {...}}` on standard output, and everything that is not the command's result goes to standard error.
+
+Load patches with `load_patch(ref, width, height)` from `oblique.core.patch_loader`. It returns a `LoadedPatch(patch, module, ref, file)`. A `.py` file is executed again on every call; call `unload_patch(ref)` to re-read a module. A missing media or audio file raises `MEDIA_NOT_FOUND`.
+
 ### Module Parameters
 
 Module params are typed dataclasses extending `BaseAVParams` (which requires `width` and `height`). Parameters can be static values, callables, or `BaseProcessingOperator` instances—`_resolve_param()` handles all three at render time.
@@ -238,14 +259,14 @@ Module params are typed dataclasses extending `BaseAVParams` (which requires `wi
 
 - Shaders live alongside their module in `oblique/modules/<category>/shaders/` or in `oblique/shaders/` for shared snippets.
 - A relative shader path such as `modules/effects/shaders/feedback.frag` is resolved from the `oblique/` package directory.
-- The preprocessor (`oblique/core/shader_preprocessor.py`) resolves `#include "path"` and `#include <lygia/...>` directives before compilation.
+- The preprocessor (`oblique/core/shader_preprocessor.py`) resolves `#include "path"` and `#include <lygia/...>` directives before compilation. `preprocess_shader(path)` returns `PreprocessedShader(source, line_map, files)`; compile errors (`SHADER_COMPILE`) are mapped through `line_map` to the file and line that hold the mistake, and a missing include is `SHADER_INCLUDE_MISSING`.
 - All shaders must start with `#version 330 core`.
 - GLSL uniform names must match the keys returned by `prepare_uniforms`. All uniform keys must use the explicit `u_` prefix.
 - `u_resolution` is injected automatically.
 
 ### Shader Error Recovery
 
-When a shader fails to compile (e.g. during hot-reload), the renderer falls back to the last successfully compiled version of that shader. This prevents black screens during live editing. The fallback is logged as a warning. If no previous good version exists, the error propagates normally.
+When a shader fails to compile or an include is missing (e.g. during hot-reload), the renderer falls back to the last successfully compiled version of that shader. This prevents black screens during live editing. The fallback is logged as a warning. If no previous good version exists, the error propagates normally.
 
 ### Render Targets
 
@@ -253,13 +274,16 @@ When a shader fails to compile (e.g. during hot-reload), the renderer falls back
 
 - **Transient** targets hold the output of an ordinary pass. They return to a free list when the frame ends, so a texture from `render_texture` is valid until then.
 - **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
-- Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything.
+- `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
+- Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
 
 ### Debug Mode
 
 Enable with `--debug` on `start` or `render` commands, or call `set_debug_mode(True)` from `oblique.core.renderer`. When active, the renderer reports:
 - Extra uniforms provided by Python but not consumed by the shader
 - Missing uniforms expected by the shader but not provided by Python
+
+Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and shader file. `collect_warnings()` from `oblique.core.errors` gathers them.
 
 ### Creating a New Module
 
@@ -281,7 +305,7 @@ Two-process architecture for live performance:
 - **IPC:** a Unix domain socket wrapped in `multiprocessing.connection.Connection` (pickle framing), with a background sender thread (never blocks the render loop).
 
 Key files:
-- **`oblique/live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, runs render loop.
+- **`oblique/live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, and passes `ObliqueEngine.run` the work around each frame (TUI messages, reload, MIDI, telemetry).
 - **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
 - **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
 - **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.

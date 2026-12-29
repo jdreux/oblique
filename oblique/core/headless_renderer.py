@@ -33,7 +33,6 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 import moderngl
@@ -41,13 +40,14 @@ import numpy as np
 import soundfile as sf
 from PIL import Image
 
-from oblique.core.errors import CliError, ExitCode
-from oblique.core.frame import FrameClock, FrameContext, begin_frame, end_frame, frame_count, frame_times
+from oblique.core.errors import CliError, ExitCode, media_not_found
+from oblique.core.frame import frame_count, frame_times
 from oblique.core.frame_analysis import analyze_frame, analyze_temporal
 from oblique.core.gl_context import create_headless_context
 from oblique.core.logger import info, warning
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, set_ctx
+from oblique.core.runner import FrameRunner, OfflineClock, StepResult
 from oblique.inputs.audio.sources import SUPPORTED_FORMATS, AudioDeviceError, override
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.inputs.audio.timeline import sample_index
@@ -56,6 +56,7 @@ PatchFactory = Callable[[int, int], ObliquePatch]
 
 DEFAULT_WARMUP = 2.0  # seconds rendered before a single frame
 SINGLE_FRAME_FPS = 30  # frame rate of that run-up
+_STEP_FPS = 60  # nominal frame rate of step() and render_frame()
 _INSPECT_AUDIO_SECONDS = 0.05
 _NO_CARD_HINT = "Render it with a test signal instead: --audio test:groove."
 
@@ -69,17 +70,18 @@ def resolve_audio(source: str) -> str | None:
         return None
     hint = "Use test:<groove|click120|silence|sweep>, an audio file path, or 'patch'."
     if source.startswith("device:"):
-        raise CliError("An offline render cannot use a live device.", hint, ExitCode.USAGE)
+        raise CliError("An offline render cannot use a live device.", hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID")
     if source.startswith("test:"):
         try:
             return str(ensure_test_audio(source.removeprefix("test:")))
         except ValueError as exc:
-            raise CliError(str(exc), hint, ExitCode.USAGE) from exc
+            raise CliError(str(exc), hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID") from exc
     path = Path(source).expanduser()
     if path.suffix.lower() not in SUPPORTED_FORMATS:
-        raise CliError(f"Unknown audio source '{source}'.", hint, ExitCode.USAGE)
+        raise CliError(f"Unknown audio source '{source}'.", hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID")
     if not path.is_file():
-        raise CliError(f"No audio file at '{source}'.", hint, ExitCode.IO)
+        missing = media_not_found("Audio", source, [path.resolve()])
+        raise CliError(missing.message, missing.hint, ExitCode.IO, missing.code)
     return str(path.resolve())
 
 
@@ -120,13 +122,23 @@ class HeadlessRenderer:
         self._audio_file = resolve_audio(audio)
         if self._audio_file is not None and self._factory is None:
             raise ValueError("audio= needs a patch factory, as a built patch has already opened its audio.")
-        self.patch: ObliquePatch = self._build() if self._factory else patch
+        first_patch: ObliquePatch = self._build() if self._factory else patch
         self._used = False  # the patch has rendered a frame
         self._started_audio: object = None
-        self._clock = FrameClock(fps=60, mode="offline")
 
         self.ctx: moderngl.Context = create_headless_context()
         set_ctx(self.ctx)
+        self._clock = OfflineClock(0.0, _STEP_FPS)
+        self._last_t: float | None = None  # time of the frame before, in this run
+        self.runner = FrameRunner(first_patch, self._clock, mode="offline", ctx=self.ctx, size=(width, height))
+
+    @property
+    def patch(self) -> ObliquePatch:
+        return self.runner.patch
+
+    @patch.setter
+    def patch(self, patch: ObliquePatch) -> None:
+        self.runner.patch = patch
 
     def _build(self) -> ObliquePatch:
         try:
@@ -139,83 +151,73 @@ class HeadlessRenderer:
     # Core rendering
     # ------------------------------------------------------------------
 
-    def _new_run(self) -> None:
-        """Forget earlier frames, as far as the patch can be rebuilt."""
+    def _new_run(self, fps: float) -> None:
+        """Start again at frame 0, forgetting earlier frames as far as the patch can be rebuilt."""
         if self._factory is not None and self._used:
             cleanup_texture_cache()
             self.patch = self._build()
             self._used = False
+        self._clock = OfflineClock(0.0, fps)
+        self._last_t = None
+        self.runner.restart(self._clock)
 
-    def _advance_audio(self, t: float) -> None:
+    def _start_audio(self) -> None:
         audio = self.patch.audio_output
-        if audio is None:
+        self.runner.source = audio
+        if audio is None or audio is self._started_audio:
             return
-        if audio is not self._started_audio:
-            if audio.is_live:
-                raise CliError("An offline render cannot use a live device.", _NO_CARD_HINT, ExitCode.DEVICE)
-            audio.start()  # rewinds, so once and before the first advance
-            self._started_audio = audio
-        audio.advance_to(t)
+        if audio.is_live:
+            raise CliError("An offline render cannot use a live device.", _NO_CARD_HINT, ExitCode.DEVICE)
+        audio.start()  # rewinds, so once and before the first advance
+        self._started_audio = audio
 
-    @contextmanager
-    def _frame(self, context: FrameContext) -> Iterator[None]:
-        self._advance_audio(context.t)
+    def _step(self, t: float, dt: float | None = None) -> StepResult:
+        """Draw the next frame of the run, at *t*. Every frame goes through here."""
+        self._start_audio()
         self._used = True
-        begin_frame(context)
-        try:
-            yield
-        finally:
-            end_frame()
-
-    @contextmanager
-    def open_frame(self, t: float) -> Iterator[None]:
-        """Hold the next frame of this renderer open, for tools that tick and render the patch themselves."""
-        with self._frame(self._clock.advance(t, audio_time=t)):
-            yield
-
-    def _draw(self, t: float) -> moderngl.Texture:
-        return self.patch.tick(t).render_texture(self.ctx, self.width, self.height, t)
+        self._last_t = t
+        self._clock.seek(t, dt)
+        self.runner.size = (self.width, self.height)
+        return self.runner.step()
 
     def _pixels(self, texture: moderngl.Texture) -> np.ndarray:
         arr = np.frombuffer(texture.read(), dtype=np.float32).reshape(self.height, self.width, 4)
         return arr[::-1].copy()  # flip Y: OpenGL origin is bottom-left
 
-    def _step(self, index: int, t: float, fps: float, read: bool = True) -> np.ndarray | None:
-        """Render frame *index* of a run at *fps*. Every sequence and single frame goes through here."""
-        context = FrameContext(index=index, t=t, dt=1.0 / fps, fps=fps, audio_time=t, seed=0, mode="offline")
-        with self._frame(context):
-            texture = self._draw(t)
-            return self._pixels(texture) if read else None
+    def step(self, t: float) -> StepResult:
+        """Render the next frame, at *t*, and leave it on the GPU.
+
+        There is no warm-up and the patch keeps its state. ``dt`` is the time since the frame before,
+        and 0 when *t* jumps backwards.
+        """
+        return self._step(t, None if self._last_t is None else max(0.0, t - self._last_t))
 
     def render_frame(self, t: float) -> np.ndarray:
-        """Render the next frame and return an RGBA float32 array shaped ``(H, W, 4)``.
+        """Render the next frame (see :meth:`step`) and return an RGBA float32 array shaped ``(H, W, 4)``.
 
         Pixel values are in ``[0, 1]``.  The array is already Y-flipped so the
         top row of the image is index 0 (Pillow / standard convention).
-
-        This is the raw primitive: there is no warm-up and the patch keeps its state.
         """
-        with self.open_frame(t):
-            return self._pixels(self._draw(t))
+        return self._pixels(self.step(t).texture)
 
     def iter_frames(self, times: Iterable[float], fps: float = SINGLE_FRAME_FPS) -> Iterator[np.ndarray]:
         """Render the frames of a sequence at *times*, one per step, as :meth:`render_frame` returns them.
 
         *fps* sets each frame's ``dt``; *times* should be spaced to match.
         """
-        self._new_run()
-        for index, t in enumerate(times):
-            yield self._step(index, t, fps)
+        self._new_run(fps)
+        for t in times:
+            yield self._pixels(self._step(t).texture)
 
     def render_single(self, t: float) -> np.ndarray:
         """Render the frame at *t*, after the warm-up that leads to it."""
-        self._new_run()
+        self._new_run(SINGLE_FRAME_FPS)
         span = max(0.0, min(t, self.warmup))
         count = math.floor(span * SINGLE_FRAME_FPS + 1e-9) + 1
         times = frame_times(t - (count - 1) / SINGLE_FRAME_FPS, count - 1, SINGLE_FRAME_FPS)
-        for index, earlier in enumerate(times):
-            self._step(index, earlier, SINGLE_FRAME_FPS, read=False)
-        return self._step(count - 1, t, SINGLE_FRAME_FPS)
+        for earlier in times:
+            self._step(earlier)
+        return self._pixels(self._step(t).texture)
 
     def render_to_image(self, t: float) -> Image.Image:
         """Render the frame at *t* (see :meth:`render_single`) as a :class:`PIL.Image.Image` (RGBA)."""
@@ -292,7 +294,7 @@ class HeadlessRenderer:
         ------
         CliError
             ``USAGE`` for an unsupported extension, a size below 2 pixels or a negative run-up;
-            ``MISSING_DEPENDENCY`` when ffmpeg is not on PATH; ``INTERNAL`` when ffmpeg fails.
+            ``MISSING_DEPENDENCY`` when ffmpeg is not on PATH; ``IO`` when ffmpeg fails.
         """
         ext = Path(output_path).suffix.lower()
         if ext not in (".mp4", ".mov", ".gif"):
@@ -513,6 +515,7 @@ class HeadlessRenderer:
 
     def close(self) -> None:
         """Release GPU resources."""
+        self.runner.release()
         cleanup_shader_cache()
         cleanup_last_good_cache()
         cleanup_texture_cache()
@@ -532,6 +535,7 @@ def _require_ffmpeg() -> None:
             "Install it: brew install ffmpeg (macOS) or apt-get install ffmpeg (Linux). "
             "Or render PNG frames with --output-dir.",
             ExitCode.MISSING_DEPENDENCY,
+            "FFMPEG_MISSING",
         )
 
 
@@ -549,7 +553,8 @@ def _encoder_error(log_path: str, code: int | None) -> CliError:
     return CliError(
         f"ffmpeg failed with exit code {code}. Its last lines:\n{detail}",
         "The video was not written.",
-        ExitCode.INTERNAL,
+        ExitCode.IO,
+        "EXPORT_FAILED",
     )
 
 

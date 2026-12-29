@@ -19,12 +19,16 @@ def _project_modules() -> list[str]:
 
 
 class DummyTexture:
-    def __init__(self):
+    def __init__(self, size=(1, 1)):
+        self.size = size
         self.filter = None
         self.repeat_x = False
         self.repeat_y = False
 
     def use(self, location: int = 0) -> None:
+        pass
+
+    def release(self) -> None:
         pass
 
 
@@ -57,8 +61,12 @@ class DummyFramebuffer:
         pass
 
 
+class DummyScreen(DummyFramebuffer):
+    size = (1, 1)
+
+
 class DummyContext:
-    screen = types.SimpleNamespace(size=(1, 1))
+    screen = DummyScreen()
 
     def program(self, vertex_shader: str, fragment_shader: str) -> DummyProgram:
         return DummyProgram()
@@ -70,7 +78,7 @@ class DummyContext:
         return DummyVAO()
 
     def texture(self, size, components, dtype, alignment):
-        return DummyTexture()
+        return DummyTexture(size)
 
     def framebuffer(self, color_attachments):
         return DummyFramebuffer()

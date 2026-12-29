@@ -67,7 +67,7 @@ def _program_uniform_names(program: moderngl.Program) -> set[str]:
 
 def _compile_shader(ctx: moderngl.Context, frag_path: str) -> moderngl.Program:
     resolved = str(resolve_asset_path(frag_path))
-    source = preprocess_shader(resolved)
+    source = preprocess_shader(resolved).source
     return ctx.program(vertex_shader=_VERTEX_SHADER, fragment_shader=source)
 
 

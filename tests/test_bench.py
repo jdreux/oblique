@@ -85,7 +85,7 @@ def test_bad_arguments(args, code):
 
     assert completed.returncode == code
     assert completed.stdout == ""
-    assert completed.stderr.startswith("error: ")
+    assert completed.stderr.startswith("error[")
 
 
 def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
@@ -98,8 +98,9 @@ def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
     assert result == json.loads(first.read_text())
     assert set(result["frame_ms"]) == {"p50", "p95", "p99", "max"}
     assert set(result["cpu_ms"]) == {"tick", "render"}
-    assert result["gl_objects_per_frame"] == 0  # the pool's targets are reused after warm-up
-    assert result["texture_bytes"] == 5 * 64 * 36 * 16
+    # The pool's targets are reused after warm-up. The sixth is the picture the runner keeps.
+    assert result["gl_objects_per_frame"] == 0
+    assert result["texture_bytes"] == 6 * 64 * 36 * 16
 
     again = oblique_bench(CHAIN, *SMALL, "--json", "--compare", str(first))
     assert again.returncode == 0, again.stderr

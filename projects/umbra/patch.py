@@ -34,8 +34,8 @@ def _audio_input() -> BaseAudioInput:
     return AudioFileInput(os.environ.get("UMBRA_TRACK") or str(ensure_test_audio("groove")), chunk_size=512)
 
 
-def oblique_patch(width: int, height: int) -> ObliquePatch:
-    """Build the patch."""
+def build(width: int, height: int) -> tuple[ObliquePatch, UmbraParams]:
+    """Build the patch, and return it with the parameters that hold a scene or shot."""
     audio = _audio_input()
     features = AudioFeatures(audio)
 
@@ -55,4 +55,9 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
         chart("energy", features.energy)
         return grade
 
-    return ObliquePatch(audio_output=audio, tick_callback=tick)
+    return ObliquePatch(audio_output=audio, tick_callback=tick), umbra.params
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    """Build the patch."""
+    return build(width, height)[0]

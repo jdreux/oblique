@@ -4,6 +4,8 @@ A :class:`TargetPool` belongs to one GL context. It leases two kinds of :class:`
 
 * transient ones, for a pass drawn and read within a frame, which return to a free list when the frame ends;
 * persistent ones, for ping-pong and history buffers, which stay with their owner until released.
+
+It also makes the targets that their holder releases itself, so that every target is counted in one place.
 """
 
 from __future__ import annotations
@@ -75,6 +77,29 @@ class TargetPool:
         for key in [key for key in self._persistent if key[:4] == prefix]:
             self._leased.append(self._persistent.pop(key))
 
+    def create(self, width: int, height: int, fmt: str, filter: int) -> Target:
+        """Make a target that stays until the caller passes it to :meth:`release`.
+
+        It is never leased out, and :meth:`release_all` leaves it alone.
+        """
+        components, dtype, pixel_bytes = _FORMATS[fmt]
+        texture = self.ctx.texture((width, height), components, dtype=dtype, alignment=1)
+        texture.filter = (filter, filter)
+        texture.repeat_x = False
+        texture.repeat_y = False
+        target = Target(texture, self.ctx.framebuffer(color_attachments=[texture]), width, height, fmt, filter)
+        self.stats.created += 2
+        self.stats.alive += 1
+        self.stats.bytes += width * height * pixel_bytes
+        return target
+
+    def release(self, target: Target) -> None:
+        """Free a target made by :meth:`create`."""
+        target.fbo.release()
+        target.texture.release()
+        self.stats.alive -= 1
+        self.stats.bytes -= target.width * target.height * _FORMATS[target.fmt][2]
+
     def release_owner(self, uid: int) -> None:
         """Release every persistent target of *uid* at the next :meth:`end_frame`."""
         released_owners.append(uid)
@@ -90,7 +115,7 @@ class TargetPool:
         while released_owners:
             owner = released_owners.popleft()
             for key in [key for key in self._persistent if key[0] == owner]:
-                self._release(self._persistent.pop(key))
+                self.release(self._persistent.pop(key))
         for target in self._leased:
             key = (target.width, target.height, target.fmt, target.filter)
             self._free.setdefault(key, []).append((target, self._frame))
@@ -102,37 +127,19 @@ class TargetPool:
         for key, entries in list(self._free.items()):
             # Leases come off the end and returns go onto it, so the longest idle are at the front.
             while entries and self._frame - entries[0][1] >= max_idle_frames:
-                self._release(entries.pop(0)[0])
+                self.release(entries.pop(0)[0])
             if not entries:
                 del self._free[key]
 
     def release_all(self) -> None:
-        """Release every target, leased ones included."""
+        """Release every target the pool keeps track of, leased ones included."""
         free = [target for entries in self._free.values() for target, _ in entries]
         for target in [*self._leased, *self._persistent.values(), *free]:
-            self._release(target)
+            self.release(target)
         self._leased.clear()
         self._persistent.clear()
         self._free.clear()
 
     def _take(self, width: int, height: int, fmt: str, filter: int) -> Target:
         entries = self._free.get((width, height, fmt, filter))
-        if entries:
-            return entries.pop()[0]
-
-        components, dtype, pixel_bytes = _FORMATS[fmt]
-        texture = self.ctx.texture((width, height), components, dtype=dtype, alignment=1)
-        texture.filter = (filter, filter)
-        texture.repeat_x = False
-        texture.repeat_y = False
-        target = Target(texture, self.ctx.framebuffer(color_attachments=[texture]), width, height, fmt, filter)
-        self.stats.created += 2
-        self.stats.alive += 1
-        self.stats.bytes += width * height * pixel_bytes
-        return target
-
-    def _release(self, target: Target) -> None:
-        target.fbo.release()
-        target.texture.release()
-        self.stats.alive -= 1
-        self.stats.bytes -= target.width * target.height * _FORMATS[target.fmt][2]
+        return entries.pop()[0] if entries else self.create(width, height, fmt, filter)

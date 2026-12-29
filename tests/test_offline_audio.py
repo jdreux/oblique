@@ -163,7 +163,7 @@ def test_cli_refuses_a_bad_audio_source(audio, code):
     completed = _render("--inspect", "--audio", audio)
 
     assert completed.returncode == code
-    assert completed.stderr.startswith("error: ") and "Traceback" not in completed.stderr
+    assert completed.stderr.startswith("error[") and "Traceback" not in completed.stderr
 
 
 def test_audio_needs_a_factory():

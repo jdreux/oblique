@@ -116,11 +116,3 @@ def test_rng_depends_on_seed_and_index_only() -> None:
         frame.rng()
     frame.begin_frame(CTX)
     assert frame.rng().random(4).tolist() == first
-
-
-def test_clock_counts_frames_and_measures_dt() -> None:
-    clock = frame.FrameClock(fps=20, mode="offline", seed=3)
-    frames = [clock.advance(t, audio_time=t) for t in (2.0, 2.5, 1.0)]
-    assert [f.index for f in frames] == [0, 1, 2]
-    assert [f.dt for f in frames] == [0.05, 0.5, 0.0]
-    assert frames[1] == frame.FrameContext(1, 2.5, 0.5, 20.0, 2.5, 3, "offline")

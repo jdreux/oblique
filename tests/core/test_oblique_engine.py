@@ -33,48 +33,84 @@ def test_get_performance_stats():
     assert "avg_fps" in stats
 
 
-def test_render_patch_requires_context():
-    patch_mod = load_module("oblique.core.oblique_patch", ROOT / "oblique/core" / "oblique_patch.py")
-    engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")
-    patch = patch_mod.ObliquePatch(lambda t: None)
-    engine = engine_mod.ObliqueEngine(patch)
-    with pytest.raises(RuntimeError):
-        engine._render_patch(0.0, patch)
-
-
-def test_render_patch_opens_one_frame_around_tick_and_display_and_closes_it_after_errors(monkeypatch):
+def test_a_frame_needs_a_window():
     engine = _create_engine()
-    engine.ctx = types.SimpleNamespace(screen=types.SimpleNamespace(size=(4, 4)))
-    # Imported here, so that it is the module the engine under test uses.
+    with pytest.raises(RuntimeError):
+        engine._show_next_frame()
+
+
+def _run(engine, monkeypatch, frames):
+    """Run the engine for *frames* frames. Returns their results and what went to the window."""
+    import glfw
+
+    # Imported here, so that they are the modules the engine under test uses.
+    from oblique.core import oblique_engine
+
+    window = []
+    monkeypatch.setattr(glfw, "window_should_close", lambda win: False)
+    monkeypatch.setattr(glfw, "swap_buffers", lambda win: window.append("swap"))
+    monkeypatch.setattr(
+        oblique_engine, "render_fullscreen_quad", lambda ctx, shader, uniforms: window.append(uniforms["u_texture"])
+    )
+    engine.frame_duration = 0.0
+    results = []
+
+    def before_frame():
+        if len(results) == frames:
+            engine.stop()
+
+    engine.run(before_frame, results.append)
+    return results, window
+
+
+def test_run_shows_every_frame_and_survives_a_broken_patch(monkeypatch):
+    engine = _create_engine()
     from oblique.core import frame
 
     seen = []
-    module = types.SimpleNamespace(render_texture=lambda ctx, w, h, t: seen.append(frame.current_frame()))
-    monkeypatch.setattr(engine, "_display_frame", lambda tex, t: seen.append(frame.current_frame()))
+    module = types.SimpleNamespace(render_texture=lambda ctx, w, h, t: ctx.texture((w, h), 4, "f4", 1))
 
     def tick(t):
         seen.append(frame.current_frame())
-        if t == 1.0:
+        if len(seen) == 2:
             raise ValueError("broken patch")
         return module
 
     engine.patch.tick_callback = tick
-    engine._render_patch(0.5, engine.patch)
-    assert seen[0] is seen[1] is seen[2]
-    assert (seen[0].index, seen[0].t, seen[0].dt, seen[0].fps, seen[0].mode) == (0, 0.5, 1 / 60, 60.0, "live")
+    results, window = _run(engine, monkeypatch, frames=3)
 
-    with pytest.raises(ValueError):
-        engine._render_patch(1.0, engine.patch)
+    assert [(f.index, f.fps, f.mode) for f in seen] == [(i, 60.0, "live") for i in range(3)]
+    assert [result.error is not None for result in results] == [False, True, False]
+    # The picture goes out each time, also when the patch failed.
+    assert window == [item for result in results for item in (result.texture, "swap")]
     assert frame.frame_serial() is None
-
-    engine._render_patch(1.25, engine.patch)
-    assert (seen[-1].index, seen[-1].dt) == (2, 0.25)
+    assert engine.runner is None and engine.running is False
 
 
-def test_display_frame_requires_resources():
+def test_display_clears_the_window_to_black(monkeypatch):
     engine = _create_engine()
-    with pytest.raises(RuntimeError):
-        engine._display_frame(object(), 0.0)
+    engine._create_window()
+    cleared = []
+    monkeypatch.setattr(engine.ctx, "clear", lambda *color: cleared.append(color), raising=False)
+    engine._display(engine.runner.present)
+    assert cleared == [(0.0, 0.0, 0.0, 1.0)]
+
+
+def test_the_window_size_is_the_render_size():
+    engine = _create_engine()
+    sizes = []
+
+    def render_texture(ctx, w, h, t):
+        sizes.append((w, h))
+        return ctx.texture((w, h), 4, "f4", 1)
+
+    engine.patch.tick_callback = lambda t: types.SimpleNamespace(render_texture=render_texture)
+    engine._create_window()
+    engine._show_next_frame()
+    engine.ctx.screen = types.SimpleNamespace(size=(6, 4), use=lambda: None)
+    engine._show_next_frame()
+    assert sizes == [(1, 1), (6, 4)]
+    assert engine.runner.present.size == (6, 4)
 
 
 def test_audio_stream_playback(monkeypatch):
@@ -177,18 +213,9 @@ def test_audio_playback_moves_the_head_after_writing(monkeypatch):
     assert events == ["write", "played"]
 
 
-def test_render_patch_analyses_up_to_what_has_been_played(monkeypatch):
+def test_frames_hear_up_to_what_has_been_played():
     engine = _create_engine()
-    engine.ctx = types.SimpleNamespace(screen=types.SimpleNamespace(size=(4, 4)))
-    from oblique.core import frame
-
-    seen = []
-    module = types.SimpleNamespace(render_texture=lambda ctx, w, h, t: seen.append(frame.current_frame().audio_time))
-    monkeypatch.setattr(engine, "_display_frame", lambda tex, t: None)
-    engine.patch.tick_callback = lambda t: module
-
-    engine._render_patch(0.5, engine.patch)
     engine.audio_output = types.SimpleNamespace(timeline=types.SimpleNamespace(head_time=0.25))
-    engine._render_patch(0.6, engine.patch)
-
-    assert seen == [0.5, 0.25]
+    engine._create_window()
+    engine.audio_output.timeline.head_time = 0.5
+    assert engine._show_next_frame().frame.audio_time == 0.5

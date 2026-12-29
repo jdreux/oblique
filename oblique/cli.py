@@ -26,76 +26,30 @@ if "PYGLFW_LIBRARY" not in _os.environ:
 
 import argparse
 import contextlib
-import importlib
-import importlib.util
+import functools
 import json
 import os
-import re
 import sys
 import textwrap
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
-from typing import Callable, Optional, Sequence, Tuple
+from typing import Callable, NoReturn, Optional, Sequence, TextIO, Tuple
 
-from oblique.core.errors import CliError, ExitCode
-from oblique.core.logger import configure_logging, error, info
+from oblique.core.errors import CliError, ExitCode, ObliqueError, format_error
+from oblique.core.logger import configure_logging, info
 from oblique.core.oblique_engine import ObliqueEngine
 from oblique.core.oblique_patch import ObliquePatch
+from oblique.core.patch_loader import (
+    PatchReference,
+    load_module,
+    load_patch,
+    parse_patch_reference,
+)
 from oblique.core.paths import resolve_asset_path
 
 REPL_SANDBOX_DIR_NAME = ".oblique"
-
-
-@dataclass
-class PatchReference:
-    """Patch descriptor storing module or file source information."""
-
-    module_name: str
-    function_name: str
-    kind: str  # either "module" or "file"
-    source: str
-
-    def load_module(self, reload: bool = False) -> ModuleType:
-        """Return a module object for this patch reference."""
-
-        if self.kind == "module":
-            try:
-                if reload and self.module_name in sys.modules:
-                    module = importlib.reload(sys.modules[self.module_name])
-                else:
-                    module = importlib.import_module(self.module_name)
-            except ModuleNotFoundError as exc:
-                raise CliError(
-                    cause=f"Patch module '{self.module_name}' could not be imported.",
-                    hint="Ensure the module is on PYTHONPATH or provide a file path.",
-                    exit_code=ExitCode.USAGE,
-                ) from exc
-            return module
-
-        path = Path(self.source)
-        if reload and self.module_name in sys.modules:
-            del sys.modules[self.module_name]
-
-        spec = importlib.util.spec_from_file_location(self.module_name, path)
-        if spec is None or spec.loader is None:
-            raise CliError(
-                cause=f"Failed to load patch from '{path}'.",
-                hint="Ensure the file exists and is a valid Python module.",
-                exit_code=ExitCode.IO,
-            )
-
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[self.module_name] = module
-        try:
-            spec.loader.exec_module(module)
-        except FileNotFoundError as exc:
-            raise CliError(
-                cause=f"Patch file '{path}' not found.",
-                hint="Verify the path or run with an existing module.",
-                exit_code=ExitCode.IO,
-            ) from exc
-        return module
 
 
 @dataclass
@@ -112,71 +66,61 @@ class StartConfiguration:
     log_file: Optional[str]
 
 
-def print_cli_error(err: CliError) -> None:
-    """Pretty-print a CLI error with hint information."""
-
-    sys.stderr.write(f"error: {err.cause}\n")
-    if err.hint:
-        sys.stderr.write(f"hint: {err.hint}\n")
+_result_stream: Optional[TextIO] = None  # set while --json keeps everything else off stdout
 
 
-def sanitize_module_name(path: Path) -> str:
-    """Create a deterministic module name for a patch file path."""
-
-    sanitized = re.sub(r"\W+", "_", str(path.with_suffix("")))
-    return f"oblique_patch_{abs(hash(sanitized))}"
+def emit(text: str) -> None:
+    """Print a command's result on standard output."""
+    print(text, file=_result_stream or sys.stdout)
 
 
-def parse_patch_reference(raw: str) -> PatchReference:
-    """Parse user supplied patch target into a :class:`PatchReference`."""
+def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
+    """Print any failure of a command and return its exit code."""
+    from oblique.inputs.audio.sources import AudioDeviceError
 
-    target = raw
-    if ":" in target:
-        module_part, function = target.split(":", 1)
+    debug = getattr(args, "debug", False)
+    if isinstance(exc, ObliqueError):
+        err = exc
+    elif isinstance(exc, AudioDeviceError):
+        hint = "Run 'oblique list-devices', or render with --audio test:groove."
+        err = ObliqueError("AUDIO_DEVICE_NOT_FOUND", str(exc), hint)
     else:
-        module_part, function = target, "oblique_patch"
+        hint = "" if debug else "Run again with --debug for the traceback."
+        err = ObliqueError("INTERNAL", f"{type(exc).__name__}: {exc}", hint)
+    if debug:
+        traceback.print_exception(exc, file=sys.stderr)
 
-    candidate = Path(module_part)
-    if candidate.exists() and candidate.suffix == ".py":
-        module_name = sanitize_module_name(candidate.resolve())
-        return PatchReference(
-            module_name=module_name,
-            function_name=function,
-            kind="file",
-            source=str(candidate.resolve()),
-        )
+    if getattr(args, "json", False):
+        emit(json.dumps({"ok": False, "error": err.to_dict()}, default=str))
+    else:
+        sys.stderr.write(format_error(err) + "\n")
+    return err.exit_code
 
-    module_name = module_part.replace("/", ".")
-    return PatchReference(
-        module_name=module_name,
-        function_name=function,
-        kind="module",
-        source=module_name,
-    )
+
+def handled(command: Callable[[argparse.Namespace], ExitCode]) -> Callable[[argparse.Namespace], ExitCode]:
+    """Report whatever *command* raises through :func:`report_error`."""
+
+    @functools.wraps(command)
+    def run(args: argparse.Namespace) -> ExitCode:
+        try:
+            return command(args)
+        except Exception as exc:
+            return report_error(exc, args)
+
+    return run
 
 
 def instantiate_patch(
     patch_ref: PatchReference,
     width: int,
     height: int,
-    reload: bool = False,
     pixel_ratio: int = 2,
 ) -> Tuple[ObliquePatch, ModuleType, Path]:
     """Instantiate a patch from a reference and return module + file path."""
 
-    module = patch_ref.load_module(reload=reload)
-    if not hasattr(module, patch_ref.function_name):
-        raise CliError(
-            cause=(f"Patch function '{patch_ref.function_name}' not found in module '{patch_ref.module_name}'."),
-            hint="Use module:function syntax or update the patch file.",
-            exit_code=ExitCode.USAGE,
-        )
-
-    factory: Callable[[int, int], ObliquePatch] = getattr(module, patch_ref.function_name)
-
-    patch = factory(width * pixel_ratio, height * pixel_ratio)
-    module_path = Path(module.__file__).resolve() if module.__file__ else Path()
-    return patch, module, module_path
+    ref = f"{patch_ref.source}:{patch_ref.function_name}"
+    loaded = load_patch(ref, width * pixel_ratio, height * pixel_ratio)
+    return loaded.patch, loaded.module, loaded.file
 
 
 def resolve_start_configuration(args: argparse.Namespace) -> StartConfiguration:
@@ -232,6 +176,7 @@ def format_start_plan(config: StartConfiguration) -> str:
     return plan
 
 
+@handled
 def run_start(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique start`` command."""
     from oblique.core.renderer import set_debug_mode
@@ -255,16 +200,11 @@ def run_start(args: argparse.Namespace) -> ExitCode:
         )
         return run_live(live_args)
 
-    try:
-        config = resolve_start_configuration(args)
-    except CliError as err:
-        print_cli_error(err)
-        return err.exit_code
-
+    config = resolve_start_configuration(args)
     plan = format_start_plan(config)
 
     if args.dry_run:
-        print(plan)
+        emit(plan)
         return ExitCode.OK
 
     configure_logging(
@@ -275,18 +215,7 @@ def run_start(args: argparse.Namespace) -> ExitCode:
 
     info(plan)
 
-    try:
-        patch, _, _ = instantiate_patch(
-            config.patch,
-            config.width,
-            config.height,
-        )
-    except CliError as err:
-        print_cli_error(err)
-        return err.exit_code
-    except Exception as exc:  # pragma: no cover - defensive logging
-        error(f"Unexpected error while loading patch: {exc}")
-        return ExitCode.INTERNAL
+    patch, _, _ = instantiate_patch(config.patch, config.width, config.height)
 
     engine = ObliqueEngine(
         patch=patch,
@@ -301,10 +230,6 @@ def run_start(args: argparse.Namespace) -> ExitCode:
         engine.run()
     except KeyboardInterrupt:
         info("Shutting down…")
-        return ExitCode.OK
-    except Exception as exc:  # pragma: no cover - depends on runtime env
-        error(f"Engine error: {exc}")
-        return ExitCode.INTERNAL
 
     return ExitCode.OK
 
@@ -345,6 +270,7 @@ def ensure_repl_template() -> Tuple[str, Path, bool]:
     return module_name, target, created
 
 
+@handled
 def run_live(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique live`` command."""
     from oblique.core.renderer import set_debug_mode
@@ -353,24 +279,14 @@ def run_live(args: argparse.Namespace) -> ExitCode:
 
     patch_module: str
     patch_function: str
-    created = False
-
     if args.target is not None:
-        try:
-            patch_ref = parse_patch_reference(args.target)
-            patch_ref.load_module()
-        except CliError as err:
-            print_cli_error(err)
-            return err.exit_code
-        patch_module = patch_ref.module_name
+        patch_ref = parse_patch_reference(args.target)
+        load_module(patch_ref)  # fail here, before the control surface takes the terminal
+        patch_module = patch_ref.source
         patch_function = patch_ref.function_name
     else:
-        try:
-            patch_module, created_file, created = ensure_repl_template()
-            patch_function = "temp_patch"
-        except CliError as err:
-            print_cli_error(err)
-            return err.exit_code
+        patch_module, _, _ = ensure_repl_template()
+        patch_function = "temp_patch"
 
     plan_lines = [
         f"Patch module: {patch_module}:{patch_function}",
@@ -383,7 +299,7 @@ def run_live(args: argparse.Namespace) -> ExitCode:
     plan = "\n".join(plan_lines)
 
     if args.dry_run:
-        print(plan)
+        emit(plan)
         return ExitCode.OK
 
     live_args = [
@@ -420,6 +336,7 @@ def run_live(args: argparse.Namespace) -> ExitCode:
     return ExitCode.OK
 
 
+@handled
 def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     """Implementation of the ``oblique render`` command."""
     from oblique.core.logger import configure_logging
@@ -447,8 +364,7 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     elif args.start is not None and not sequence:
         problem = "--start needs --duration or --frames; use --t for a single frame"
     if problem:
-        sys.stderr.write(f"error: {problem}\n")
-        return ExitCode.USAGE
+        raise ObliqueError("USAGE_ERROR", problem, "See 'oblique render --help'.")
 
     t = args.t if args.t is not None else 0.0
     start = args.start if args.start is not None else t
@@ -456,150 +372,126 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     times = frame_times(start, count, args.fps)
     end_t = start + count / args.fps
 
-    try:
-        patch_ref = parse_patch_reference(args.target)
-    except CliError as err:
-        print_cli_error(err)
-        return err.exit_code
-
-    from oblique.inputs.audio.sources import AudioDeviceError
+    patch_ref = parse_patch_reference(args.target)
 
     def build(width: int, height: int) -> ObliquePatch:
-        try:
-            return instantiate_patch(patch_ref, width, height, pixel_ratio=1)[0]
-        except (CliError, AudioDeviceError):
-            raise  # the renderer and the handler below know these
-        except Exception as exc:
-            raise CliError(
-                f"Unexpected error while loading patch: {exc}", "Check the patch.", ExitCode.INTERNAL
-            ) from exc
+        return instantiate_patch(patch_ref, width, height, pixel_ratio=1)[0]
 
     from oblique.core.headless_renderer import HeadlessRenderer
 
-    try:
-        with HeadlessRenderer(build, args.width, args.height, audio=args.audio, warmup=args.warmup) as renderer:
-            output: Optional[str] = args.output
-            output_dir: Optional[str] = args.output_dir
+    with HeadlessRenderer(build, args.width, args.height, audio=args.audio, warmup=args.warmup) as renderer:
+        output: Optional[str] = args.output
+        output_dir: Optional[str] = args.output_dir
 
-            # --inspect without output: print frame stats and exit
-            if args.inspect and output is None and output_dir is None:
-                stats = renderer.inspect_sequence(times, args.fps) if sequence else renderer.inspect(t)
-                print(json.dumps(stats, indent=2))
-                return ExitCode.OK
+        # --inspect without output: print frame stats and exit
+        if args.inspect and output is None and output_dir is None:
+            stats = renderer.inspect_sequence(times, args.fps) if sequence else renderer.inspect(t)
+            emit(json.dumps(stats, indent=2))
+            return ExitCode.OK
 
-            if output is None and output_dir is None:
-                sys.stderr.write(
-                    "error: provide --output PATH or --output-dir DIR\n"
-                    "hint: use --inspect to print frame stats without saving\n"
-                )
-                return ExitCode.USAGE
+        if output is None and output_dir is None:
+            raise ObliqueError(
+                "USAGE_ERROR",
+                "provide --output PATH or --output-dir DIR",
+                "use --inspect to print frame stats without saving",
+            )
 
-            # Single frame
-            if output is not None and not sequence:
-                renderer.render_to_file(t, output)
+        # Single frame
+        if output is not None and not sequence:
+            renderer.render_to_file(t, output)
+            if args.inspect:
+                emit(json.dumps(renderer.inspect(t), indent=2))
+            return ExitCode.OK
+
+        # Video output
+        if output is not None:
+            ext = Path(output).suffix.lower()
+            if ext in (".mp4", ".mov", ".gif"):
+                renderer.render_video(start, end_t, args.fps, output, sound=not args.no_audio)
                 if args.inspect:
-                    print(json.dumps(renderer.inspect(t), indent=2))
+                    emit(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
                 return ExitCode.OK
+            # Fallback: treat as single frame
+            renderer.render_to_file(start, output)
+            if args.inspect:
+                emit(json.dumps(renderer.inspect(start), indent=2))
+            return ExitCode.OK
 
-            # Video output
-            if output is not None:
-                ext = Path(output).suffix.lower()
-                if ext in (".mp4", ".mov", ".gif"):
-                    renderer.render_video(start, end_t, args.fps, output, sound=not args.no_audio)
-                    if args.inspect:
-                        print(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
-                    return ExitCode.OK
-                # Fallback: treat as single frame
-                renderer.render_to_file(start, output)
-                if args.inspect:
-                    print(json.dumps(renderer.inspect(start), indent=2))
-                return ExitCode.OK
-
-            # Sequence to directory
-            if output_dir is not None:
-                renderer.render_sequence(times, output_dir, args.fps)
-                if args.inspect:
-                    print(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
-                return ExitCode.OK
-
-    except CliError as err:
-        print_cli_error(err)
-        return err.exit_code
-    except RuntimeError as exc:
-        error(f"Render error: {exc}")
-        return ExitCode.GPU
+        # Sequence to directory
+        if output_dir is not None:
+            renderer.render_sequence(times, output_dir, args.fps)
+            if args.inspect:
+                emit(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
+            return ExitCode.OK
 
     return ExitCode.OK
 
 
+@handled
 def run_bench(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique bench`` command."""
     # Standard output carries only the result, so logs and patch chatter go to standard error.
     with contextlib.redirect_stdout(sys.stderr):
         configure_logging(level=args.log_level, log_to_file=False)
-        try:
-            from oblique.core import bench
+        from oblique.core import bench
 
-            if (args.target is None) != args.suite:
-                raise CliError(
-                    cause="Give 'oblique bench' either a patch or --suite.",
-                    hint="Run 'oblique bench <patch>' or 'oblique bench --suite'.",
-                    exit_code=ExitCode.USAGE,
-                )
-            width, height = bench.parse_size(args.size)
-            old = bench.load_result(args.compare) if args.compare else None
-            options = {
-                "width": width,
-                "height": height,
-                "frames": args.frames,
-                "warmup": args.warmup,
-                "audio": args.audio,
-            }
-            if args.suite:
-                result = bench.run_suite(**options)
-            else:
-                patch_ref = parse_patch_reference(args.target)
-                result = bench.run_bench(
-                    lambda w, h: instantiate_patch(patch_ref, w, h, pixel_ratio=1)[0],
-                    name=args.target,
-                    **options,
-                )
-            output = args.output or (bench.SUITE_OUTPUT if args.suite else None)
-            if output:
-                bench.save_result(result, output)
-        except CliError as err:
-            print_cli_error(err)
-            return err.exit_code
-        except Exception as exc:
-            error(f"Benchmark failed: {exc}")
-            return ExitCode.INTERNAL
+        if (args.target is None) != args.suite:
+            raise CliError(
+                cause="Give 'oblique bench' either a patch or --suite.",
+                hint="Run 'oblique bench <patch>' or 'oblique bench --suite'.",
+                exit_code=ExitCode.USAGE,
+            )
+        width, height = bench.parse_size(args.size)
+        old = bench.load_result(args.compare) if args.compare else None
+        options = {
+            "width": width,
+            "height": height,
+            "frames": args.frames,
+            "warmup": args.warmup,
+            "audio": args.audio,
+        }
+        if args.suite:
+            result = bench.run_suite(**options)
+        else:
+            patch_ref = parse_patch_reference(args.target)
+            result = bench.run_bench(
+                lambda w, h: instantiate_patch(patch_ref, w, h, pixel_ratio=1)[0],
+                name=args.target,
+                **options,
+            )
+        output = args.output or (bench.SUITE_OUTPUT if args.suite else None)
+        if output:
+            bench.save_result(result, output)
 
-    print(json.dumps(result, indent=2) if args.json else bench.format_result(result))
+    emit(json.dumps(result, indent=2) if args.json else bench.format_result(result))
     if old is not None:
-        print(bench.compare(old, result), file=sys.stderr if args.json else sys.stdout)
+        if args.json:
+            print(bench.compare(old, result), file=sys.stderr)
+        else:
+            emit(bench.compare(old, result))
     if output:
         print(f"Wrote {output}", file=sys.stderr)
     return ExitCode.OK
 
 
+@handled
 def run_list_monitors(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique list-monitors`` command."""
     import glfw
 
     if not glfw.init():
-        sys.stderr.write("error: failed to initialize GLFW\n")
-        return ExitCode.GPU
+        raise ObliqueError("GL_CONTEXT_UNAVAILABLE", "failed to initialize GLFW", "A display is needed.")
 
     try:
         monitors = glfw.get_monitors()
         if not monitors:
-            print("No monitors found.")
+            emit("No monitors found.")
             return ExitCode.OK
 
         primary = glfw.get_primary_monitor()
         id_w = max(2, len(str(len(monitors) - 1)))
-        print(f"{'ID':<{id_w}}  {'Name':<30}  {'Resolution':>15}  {'Hz':>4}  Primary")
-        print(f"{'-' * id_w}  {'-' * 30}  {'-' * 15}  {'-' * 4}  {'-' * 7}")
+        emit(f"{'ID':<{id_w}}  {'Name':<30}  {'Resolution':>15}  {'Hz':>4}  Primary")
+        emit(f"{'-' * id_w}  {'-' * 30}  {'-' * 15}  {'-' * 4}  {'-' * 7}")
         for i, mon in enumerate(monitors):
             raw_name = glfw.get_monitor_name(mon) or "Unknown"
             name = raw_name.decode() if isinstance(raw_name, bytes) else raw_name
@@ -607,13 +499,14 @@ def run_list_monitors(args: argparse.Namespace) -> ExitCode:
             res = f"{vm.size[0]}x{vm.size[1]}" if vm else "?"
             hz = str(vm.refresh_rate) if vm else "?"
             is_primary = "yes" if mon == primary else ""
-            print(f"{i:<{id_w}}  {name:<30}  {res:>15}  {hz:>4}  {is_primary}")
+            emit(f"{i:<{id_w}}  {name:<30}  {res:>15}  {hz:>4}  {is_primary}")
     finally:
         glfw.terminate()
 
     return ExitCode.OK
 
 
+@handled
 def run_list_devices(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique list-devices`` command."""
     import sounddevice as sd
@@ -621,8 +514,7 @@ def run_list_devices(args: argparse.Namespace) -> ExitCode:
     try:
         all_devices = sd.query_devices()
     except Exception as exc:
-        sys.stderr.write(f"error: unable to enumerate audio devices: {exc}\n")
-        return ExitCode.DEVICE
+        raise ObliqueError("AUDIO_DEVICE_NOT_FOUND", f"unable to enumerate audio devices: {exc}") from exc
 
     audio_rows = []
     for idx, dev in enumerate(all_devices):
@@ -636,15 +528,15 @@ def run_list_devices(args: argparse.Namespace) -> ExitCode:
         id_w = max(len("ID"), *(len(str(r[0])) for r in audio_rows))
         name_w = max(len("Name"), *(len(r[1]) for r in audio_rows))
         hdr = f"{'ID':<{id_w}}  {'Name':<{name_w}}  {'In':>3}  {'Out':>3}"
-        print("Audio devices")
-        print(hdr)
-        print("-" * len(hdr))
+        emit("Audio devices")
+        emit(hdr)
+        emit("-" * len(hdr))
         for dev_id, name, inp, out in audio_rows:
-            print(f"{dev_id:<{id_w}}  {name:<{name_w}}  {inp:>3}  {out:>3}")
+            emit(f"{dev_id:<{id_w}}  {name:<{name_w}}  {inp:>3}  {out:>3}")
     else:
-        print("No audio devices found.")
+        emit("No audio devices found.")
 
-    print()
+    emit("")
 
     try:
         import mido
@@ -659,58 +551,52 @@ def run_list_devices(args: argparse.Namespace) -> ExitCode:
     if all_midi:
         name_w = max(len("Name"), *(len(n) for n in all_midi))
         hdr = f"{'Name':<{name_w}}  {'In':>3}  {'Out':>3}"
-        print("MIDI devices")
-        print(hdr)
-        print("-" * len(hdr))
+        emit("MIDI devices")
+        emit(hdr)
+        emit("-" * len(hdr))
         for name in all_midi:
             is_in = "yes" if name in midi_inputs else " - "
             is_out = "yes" if name in midi_outputs else " - "
-            print(f"{name:<{name_w}}  {is_in:>3}  {is_out:>3}")
+            emit(f"{name:<{name_w}}  {is_in:>3}  {is_out:>3}")
     else:
-        print("No MIDI devices found.")
+        emit("No MIDI devices found.")
 
     return ExitCode.OK
 
 
+@handled
 def run_list_modules(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique list-modules`` command."""
-    try:
-        from oblique.core.registry import discover_modules, module_spec_to_dict, search_modules
+    from oblique.core.registry import discover_modules, module_spec_to_dict, search_modules
 
-        discover_modules()
-        specs = search_modules(query=None, tags=args.tag, category=args.category)
-    except Exception as exc:
-        error(f"Unable to discover modules: {exc}")
-        return ExitCode.INTERNAL
+    discover_modules()
+    specs = search_modules(query=None, tags=args.tag, category=args.category)
 
     if args.json:
         payload = [module_spec_to_dict(spec) for spec in specs]
-        print(json.dumps(payload, indent=2))
+        emit(json.dumps(payload, indent=2))
         return ExitCode.OK
 
     if not specs:
-        print("No modules found.")
+        emit("No modules found.")
         return ExitCode.OK
 
     name_width = max(len("Name"), *(len(spec.name) for spec in specs))
     category_width = max(len("Category"), *(len(spec.category) for spec in specs))
-    print(f"{'Name':<{name_width}}  {'Category':<{category_width}}  Description")
-    print(f"{'-' * name_width}  {'-' * category_width}  {'-' * len('Description')}")
+    emit(f"{'Name':<{name_width}}  {'Category':<{category_width}}  Description")
+    emit(f"{'-' * name_width}  {'-' * category_width}  {'-' * len('Description')}")
     for spec in specs:
-        print(f"{spec.name:<{name_width}}  {spec.category:<{category_width}}  {spec.description}")
+        emit(f"{spec.name:<{name_width}}  {spec.category:<{category_width}}  {spec.description}")
     return ExitCode.OK
 
 
+@handled
 def run_describe(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique describe`` command."""
-    try:
-        from oblique.core.registry import discover_modules, get_registry, module_spec_to_dict
+    from oblique.core.registry import discover_modules, get_registry, module_spec_to_dict
 
-        discover_modules()
-        registry = get_registry()
-    except Exception as exc:
-        error(f"Unable to discover modules: {exc}")
-        return ExitCode.INTERNAL
+    discover_modules()
+    registry = get_registry()
 
     spec = registry.get(args.module_name)
     if spec is None:
@@ -720,28 +606,28 @@ def run_describe(args: argparse.Namespace) -> ExitCode:
         )
 
     if spec is None:
-        sys.stderr.write(
-            f"error: unknown module '{args.module_name}'\n"
-            "hint: run 'oblique list-modules' to view available module names\n"
+        raise ObliqueError(
+            "MODULE_UNKNOWN",
+            f"unknown module '{args.module_name}'",
+            "run 'oblique list-modules' to view available module names",
         )
-        return ExitCode.USAGE
 
     if args.json:
-        print(json.dumps(module_spec_to_dict(spec), indent=2))
+        emit(json.dumps(module_spec_to_dict(spec), indent=2))
         return ExitCode.OK
 
-    print(f"Name: {spec.name}")
-    print(f"Category: {spec.category}")
-    print(f"Class: {spec.module_class}")
-    print(f"Shader: {spec.shader_path}")
-    print(f"Cost: {spec.cost_hint}")
-    print(f"Tags: {', '.join(spec.tags)}")
-    print("Inputs: " + (", ".join(spec.inputs) if spec.inputs else "(none)"))
-    print("Outputs: " + (", ".join(spec.outputs) if spec.outputs else "(none)"))
-    print(f"Description: {spec.description}")
-    print("Parameters:")
+    emit(f"Name: {spec.name}")
+    emit(f"Category: {spec.category}")
+    emit(f"Class: {spec.module_class}")
+    emit(f"Shader: {spec.shader_path}")
+    emit(f"Cost: {spec.cost_hint}")
+    emit(f"Tags: {', '.join(spec.tags)}")
+    emit("Inputs: " + (", ".join(spec.inputs) if spec.inputs else "(none)"))
+    emit("Outputs: " + (", ".join(spec.outputs) if spec.outputs else "(none)"))
+    emit(f"Description: {spec.description}")
+    emit("Parameters:")
     if not spec.params:
-        print("  (none)")
+        emit("  (none)")
     else:
         for param in spec.params:
             pieces = [param.type]
@@ -752,19 +638,44 @@ def run_describe(args: argparse.Namespace) -> ExitCode:
             if param.description:
                 pieces.append(param.description)
             detail = " | ".join(pieces)
-            print(f"  - {param.name}: {detail}")
+            emit(f"  - {param.name}: {detail}")
     return ExitCode.OK
+
+
+class _Parser(argparse.ArgumentParser):
+    """With ``--json``, a bad command line raises, so that it too is reported as JSON."""
+
+    json_requested = False
+
+    def parse_args(self, args=None, namespace=None):  # type: ignore[no-untyped-def, override]
+        _Parser.json_requested = "--json" in (args or [])
+        return super().parse_args(args, namespace)
+
+    def error(self, message: str) -> NoReturn:
+        if _Parser.json_requested:
+            raise ObliqueError("USAGE_ERROR", message, f"See '{self.prog} --help'.")
+        super().error(message)
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Construct the top-level argument parser."""
 
-    parser = argparse.ArgumentParser(prog="oblique", description="Oblique CLI")
+    parser = _Parser(prog="oblique", description="Oblique CLI")
+    json_help = "On failure, print one JSON error object on standard output; logs go to standard error"
+    debug_help = "Print the traceback of a failure and report shader/uniform mismatches"
+    parser.add_argument("--json", action="store_true", help=json_help)
+    parser.add_argument("--debug", action="store_true", help=debug_help)
+
+    # The same two flags after the command name. SUPPRESS keeps a value given before it.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=json_help)
+    common.add_argument("--debug", action="store_true", default=argparse.SUPPRESS, help=debug_help)
 
     subparsers = parser.add_subparsers(dest="command")
     subparsers.required = True
+    add_parser = functools.partial(subparsers.add_parser, parents=[common])
 
-    start_parser = subparsers.add_parser("start", help="Launch a patch or REPL")
+    start_parser = add_parser("start", help="Launch a patch or REPL")
     start_parser.add_argument(
         "target",
         nargs="?",
@@ -791,15 +702,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start_parser.add_argument("--log-level", default="INFO")
     start_parser.add_argument("--log-file")
-    start_parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Enable shader/uniform contract mismatch warnings",
-    )
     start_parser.add_argument("--dry-run", action="store_true")
     start_parser.set_defaults(func=run_start)
 
-    render_parser = subparsers.add_parser(
+    render_parser = add_parser(
         "render",
         help="Render a patch headlessly to image(s) or video",
         description="Render a patch off screen. The audio moves with the picture: each frame hears the "
@@ -864,15 +770,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print JSON frame stats (and temporal stats for multi-frame timelines), "
         "with audio_rms and audio_peak for the 50 ms before t",
     )
-    render_parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Enable shader/uniform contract mismatch warnings",
-    )
     render_parser.add_argument("--log-level", default="WARNING")
     render_parser.set_defaults(func=run_render)
 
-    bench_parser = subparsers.add_parser(
+    bench_parser = add_parser(
         "bench",
         help="Measure the frame time and GL allocations of a patch",
         description=(
@@ -893,7 +794,6 @@ def build_parser() -> argparse.ArgumentParser:
         "test:<groove|click120|silence|sweep>, a WAV/FLAC/AIFF/OGG path, or 'patch' to leave the patch's "
         "own (default: test:groove). Live devices (device:<name>) are not allowed here",
     )
-    bench_parser.add_argument("--json", action="store_true", help="Print one JSON object")
     bench_parser.add_argument(
         "--suite",
         action="store_true",
@@ -911,23 +811,22 @@ def build_parser() -> argparse.ArgumentParser:
     bench_parser.add_argument("--log-level", default="WARNING")
     bench_parser.set_defaults(func=run_bench)
 
-    list_monitors_parser = subparsers.add_parser(
+    list_monitors_parser = add_parser(
         "list-monitors",
         help="List available display monitors",
     )
     list_monitors_parser.set_defaults(func=run_list_monitors)
 
-    list_devices_parser = subparsers.add_parser(
+    list_devices_parser = add_parser(
         "list-devices",
         help="List available audio and MIDI devices",
     )
     list_devices_parser.set_defaults(func=run_list_devices)
 
-    list_modules_parser = subparsers.add_parser(
+    list_modules_parser = add_parser(
         "list-modules",
         help="List discoverable AV modules and metadata summaries",
     )
-    list_modules_parser.add_argument("--json", action="store_true", help="Output full ModuleSpec JSON")
     list_modules_parser.add_argument(
         "--tag",
         action="append",
@@ -941,15 +840,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     list_modules_parser.set_defaults(func=run_list_modules)
 
-    describe_parser = subparsers.add_parser(
+    describe_parser = add_parser(
         "describe",
         help="Show full metadata for a single module",
     )
     describe_parser.add_argument("module_name", help="Module class name (e.g. FeedbackModule)")
-    describe_parser.add_argument("--json", action="store_true", help="Output as JSON")
     describe_parser.set_defaults(func=run_describe)
 
-    live_parser = subparsers.add_parser(
+    live_parser = add_parser(
         "live",
         help="Launch a patch with TUI control surface, file watching, and hot reload",
     )
@@ -987,11 +885,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     live_parser.add_argument("--log-level", default="INFO")
     live_parser.add_argument("--log-file", default=None)
-    live_parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Enable shader/uniform contract mismatch warnings",
-    )
     live_parser.add_argument("--dry-run", action="store_true")
     live_parser.set_defaults(func=run_live)
 
@@ -1000,15 +893,29 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """CLI entry point."""
+    global _result_stream
 
+    argv = sys.argv[1:] if argv is None else list(argv)
     parser = build_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except ObliqueError as err:
+        return int(report_error(err, argparse.Namespace(json=True)))
 
     if not hasattr(args, "func"):
         parser.print_help()
         return ExitCode.USAGE
 
-    return int(args.func(args))
+    if not args.json or args.command == "live":
+        return int(args.func(args))
+
+    # Standard output carries only the result, so logs and patch chatter go to standard error.
+    _result_stream = sys.stdout
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            return int(args.func(args))
+    finally:
+        _result_stream = None
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry
