@@ -100,7 +100,7 @@ def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
     assert set(result["cpu_ms"]) == {"tick", "render"}
     # The pool's targets are reused after warm-up. The sixth is the picture the runner keeps.
     assert result["gl_objects_per_frame"] == 0
-    assert result["texture_bytes"] == 6 * 64 * 36 * 16
+    assert result["texture_bytes"] == 6 * 64 * 36 * 8
 
     again = oblique_bench(CHAIN, *SMALL, "--json", "--compare", str(first))
     assert again.returncode == 0, again.stderr

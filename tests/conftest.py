@@ -118,6 +118,10 @@ def _fake_glfw(monkeypatch: pytest.MonkeyPatch) -> None:
             set_window_pos=lambda *a, **k: None,
             poll_events=lambda: None,
             swap_buffers=lambda win: None,
+            VISIBLE=0,
+            destroy_window=lambda win: None,
+            get_window_size=lambda win: (1, 1),
+            get_framebuffer_size=lambda win: (1, 1),
         ),
     )
 

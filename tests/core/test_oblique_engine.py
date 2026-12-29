@@ -96,7 +96,7 @@ def test_display_clears_the_window_to_black(monkeypatch):
     assert cleared == [(0.0, 0.0, 0.0, 1.0)]
 
 
-def test_the_window_size_is_the_render_size():
+def test_the_window_size_is_the_render_size(monkeypatch):
     engine = _create_engine()
     sizes = []
 
@@ -107,7 +107,9 @@ def test_the_window_size_is_the_render_size():
     engine.patch.tick_callback = lambda t: types.SimpleNamespace(render_texture=render_texture)
     engine._create_window()
     engine._show_next_frame()
-    engine.ctx.screen = types.SimpleNamespace(size=(6, 4), use=lambda: None)
+    import glfw
+
+    monkeypatch.setattr(glfw, "get_window_size", lambda window: (6, 4))  # the window is resized
     engine._show_next_frame()
     assert sizes == [(1, 1), (6, 4)]
     assert engine.runner.present.size == (6, 4)

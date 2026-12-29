@@ -48,6 +48,7 @@ from oblique.core.logger import info, warning
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, set_ctx
 from oblique.core.runner import FrameRunner, OfflineClock, StepResult
+from oblique.core.targets import read_pixels
 from oblique.inputs.audio.sources import SUPPORTED_FORMATS, AudioDeviceError, override
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.inputs.audio.timeline import sample_index
@@ -181,8 +182,7 @@ class HeadlessRenderer:
         return self.runner.step()
 
     def _pixels(self, texture: moderngl.Texture) -> np.ndarray:
-        arr = np.frombuffer(texture.read(), dtype=np.float32).reshape(self.height, self.width, 4)
-        return arr[::-1].copy()  # flip Y: OpenGL origin is bottom-left
+        return read_pixels(texture)[::-1].copy()  # flip Y: OpenGL origin is bottom-left
 
     def step(self, t: float) -> StepResult:
         """Render the next frame, at *t*, and leave it on the GPU.

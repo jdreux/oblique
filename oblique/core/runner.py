@@ -243,7 +243,8 @@ class FrameRunner:
         return t
 
     def _new_present(self) -> Target:
-        return self._pool.create(*self.size, DEFAULT_FORMAT, moderngl.NEAREST)
+        # Linear, for a window that shows it at another size. A copy at the same size is exact either way.
+        return self._pool.create(*self.size, DEFAULT_FORMAT, moderngl.LINEAR)
 
     def _copy_to_present(self, output: moderngl.Texture) -> None:
         # The size changes only now, so that the last good picture outlives a resize.

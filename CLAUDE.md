@@ -84,6 +84,9 @@ oblique start projects.demo.demo_audio_file
 # Launch with options
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
 
+# Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
+oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
+
 # Live mode — TUI control surface + file watching + hot reload (preferred)
 oblique live
 oblique live projects.demo.demo_audio_file
@@ -276,6 +279,7 @@ When a shader fails to compile or an include is missing (e.g. during hot-reload)
 - **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
+- **Format**: `rgba16f` by default. A module's class attribute `texture_format` (`rgba8`, `rgba16f` or `rgba32f`) applies to all its passes, and `TexturePass(format=...)` overrides it. A pass that stores state rather than colour, such as particle positions, needs `rgba32f`. Read a texture back with `read_pixels(texture)`, which returns float32 for any format.
 
 ### Debug Mode
 
@@ -357,7 +361,7 @@ Audio source strings, for `open_source(spec)` and overrides:
 - Prefer absolute imports (`from oblique.core...`).
 - Prefer `.to()` / `.mix()` over nested module constructors.
 - Prefer adding new modules over modifying the core engine.
-- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — the engine passes `width * 2` / `height * 2` internally for Retina displays.
+- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — `start` and `live` pass the window size times `--pixel-density` (default 1; `auto` is 2 on Retina) times `--render-scale` (default 1.0).
 - Targets macOS / Apple Silicon (Linux renders headless for development and CI); GLSL 330 required.
 - Target 60 FPS at 1080p; avoid blocking CPU calls and large CPU↔GPU transfers.
 

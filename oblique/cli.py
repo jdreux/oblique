@@ -39,7 +39,7 @@ from typing import Callable, NoReturn, Optional, Sequence, TextIO, Tuple
 
 from oblique.core.errors import CliError, ExitCode, ObliqueError, format_error
 from oblique.core.logger import configure_logging, info
-from oblique.core.oblique_engine import ObliqueEngine
+from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.patch_loader import (
     PatchReference,
@@ -59,6 +59,8 @@ class StartConfiguration:
     patch: PatchReference
     width: int
     height: int
+    pixel_density: int | str
+    render_scale: float
     fps: int
     monitor: Optional[int]
     hot_reload_shaders: bool
@@ -114,12 +116,11 @@ def instantiate_patch(
     patch_ref: PatchReference,
     width: int,
     height: int,
-    pixel_ratio: int = 2,
 ) -> Tuple[ObliquePatch, ModuleType, Path]:
     """Instantiate a patch from a reference and return module + file path."""
 
     ref = f"{patch_ref.source}:{patch_ref.function_name}"
-    loaded = load_patch(ref, width * pixel_ratio, height * pixel_ratio)
+    loaded = load_patch(ref, width, height)
     return loaded.patch, loaded.module, loaded.file
 
 
@@ -154,6 +155,8 @@ def resolve_start_configuration(args: argparse.Namespace) -> StartConfiguration:
         height=args.height,
         fps=args.fps,
         monitor=args.monitor,
+        pixel_density=args.pixel_density,
+        render_scale=args.render_scale,
         hot_reload_shaders=args.hot_reload_shaders,
         log_level=args.log_level,
         log_file=args.log_file,
@@ -167,6 +170,7 @@ def format_start_plan(config: StartConfiguration) -> str:
         f"""
         Patch: {config.patch.module_name}:{config.patch.function_name}
         Window: {config.width}x{config.height} @ {config.fps} fps
+        Pixel density: {config.pixel_density}, render scale: {config.render_scale}
         Monitor: {config.monitor if config.monitor is not None else "default"}
         Logging: level={config.log_level}{" file=" + config.log_file if config.log_file else ""}
         Shader hot reload: {"enabled" if config.hot_reload_shaders else "disabled"}
@@ -196,6 +200,8 @@ def run_start(args: argparse.Namespace) -> ExitCode:
             hot_reload_shaders=args.hot_reload_shaders,
             hot_reload_python=args.hot_reload_python,
             monitor=args.monitor,
+            pixel_density=args.pixel_density,
+            render_scale=args.render_scale,
             debug=args.debug,
         )
         return run_live(live_args)
@@ -215,7 +221,8 @@ def run_start(args: argparse.Namespace) -> ExitCode:
 
     info(plan)
 
-    patch, _, _ = instantiate_patch(config.patch, config.width, config.height)
+    size = startup_render_size(config.width, config.height, config.monitor, config.pixel_density, config.render_scale)
+    patch, _, _ = instantiate_patch(config.patch, *size)
 
     engine = ObliqueEngine(
         patch=patch,
@@ -224,6 +231,8 @@ def run_start(args: argparse.Namespace) -> ExitCode:
         target_fps=config.fps,
         hot_reload_shaders=config.hot_reload_shaders,
         monitor=config.monitor,
+        pixel_density=config.pixel_density,
+        render_scale=config.render_scale,
     )
 
     try:
@@ -291,6 +300,7 @@ def run_live(args: argparse.Namespace) -> ExitCode:
     plan_lines = [
         f"Patch module: {patch_module}:{patch_function}",
         f"Resolution: {args.width}x{args.height}",
+        f"Pixel density: {args.pixel_density}, render scale: {args.render_scale}",
         f"FPS: {args.fps}",
         f"Shader hot reload: {'enabled' if args.hot_reload_shaders else 'disabled'}",
         f"Python hot reload: {'enabled' if args.hot_reload_python else 'disabled'}",
@@ -312,6 +322,10 @@ def run_live(args: argparse.Namespace) -> ExitCode:
         str(args.height),
         "--fps",
         str(args.fps),
+        "--pixel-density",
+        str(args.pixel_density),
+        "--render-scale",
+        str(args.render_scale),
         "--log-level",
         args.log_level,
     ]
@@ -375,7 +389,7 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     patch_ref = parse_patch_reference(args.target)
 
     def build(width: int, height: int) -> ObliquePatch:
-        return instantiate_patch(patch_ref, width, height, pixel_ratio=1)[0]
+        return instantiate_patch(patch_ref, width, height)[0]
 
     from oblique.core.headless_renderer import HeadlessRenderer
 
@@ -455,7 +469,7 @@ def run_bench(args: argparse.Namespace) -> ExitCode:
         else:
             patch_ref = parse_patch_reference(args.target)
             result = bench.run_bench(
-                lambda w, h: instantiate_patch(patch_ref, w, h, pixel_ratio=1)[0],
+                lambda w, h: instantiate_patch(patch_ref, w, h)[0],
                 name=args.target,
                 **options,
             )
@@ -657,6 +671,34 @@ class _Parser(argparse.ArgumentParser):
         super().error(message)
 
 
+def _pixel_density(text: str) -> int | str:
+    return text if text == "auto" else int(text)
+
+
+def _render_scale(text: str) -> float:
+    scale = float(text)
+    if not 0.25 <= scale <= 1.0:
+        raise argparse.ArgumentTypeError(f"must be from 0.25 to 1.0, got {text}")
+    return scale
+
+
+def add_render_size_arguments(parser: argparse.ArgumentParser) -> None:
+    """The flags of ``start`` and ``live`` that set how many pixels are drawn."""
+    parser.add_argument(
+        "--pixel-density",
+        type=_pixel_density,
+        choices=("auto", 1, 2),
+        default=1,
+        help="Pixels drawn per window pixel; 'auto' follows the screen, 2 on Retina (default: 1)",
+    )
+    parser.add_argument(
+        "--render-scale",
+        type=_render_scale,
+        default=1.0,
+        help="Factor from 0.25 to 1.0 on the size that is drawn (default: 1.0)",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Construct the top-level argument parser."""
 
@@ -688,6 +730,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     start_parser.add_argument("--width", type=int, default=800)
     start_parser.add_argument("--height", type=int, default=600)
+    add_render_size_arguments(start_parser)
     start_parser.add_argument("--fps", type=int, default=60)
     start_parser.add_argument("--monitor", type=int, default=None)
     start_parser.add_argument(
@@ -859,6 +902,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     live_parser.add_argument("--width", type=int, default=800)
     live_parser.add_argument("--height", type=int, default=600)
+    add_render_size_arguments(live_parser)
     live_parser.add_argument("--fps", type=int, default=60)
     live_parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
     live_parser.add_argument(
