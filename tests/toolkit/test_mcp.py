@@ -116,7 +116,13 @@ def test_every_tool_returns_what_its_command_prints(require_gpu, workdir, monkey
             assert cli.main([*command_line(spec, examples[spec.name]), "--json"]) == 0
         assert comparable(result.structured_content) == comparable(json.loads(printed.getvalue())["result"]), spec.name
 
-    for name, count in (("contact_sheet", 2), ("render_frame", 1), ("compare", 1), ("describe_module", 1)):
+    for name, count in (
+        ("contact_sheet", 2),
+        ("render_frame", 1),
+        ("compare", 1),
+        ("critique", 3),
+        ("describe_module", 1),
+    ):
         assert len(pictures(results[name])) == count, name  # the sheet's second one is its burst
     assert pictures(results["render_frame"])[0].size == (64, 36)
     assert pictures(results["list_params"]) == []
@@ -199,6 +205,7 @@ def test_resources(workdir):
         {"params": "link/look.json"},
         {"dest": "~"},
         {"compare": "../bench.json"},
+        {"record": "../verdict.json"},
     ],
     ids=str,
 )

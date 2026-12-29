@@ -112,7 +112,7 @@ def compare(
         raise ObliqueError("EXPORT_FAILED", f"Cannot write '{path}': {exc}", "Choose a writable path.") from exc
 
     per_frame = [_difference(t, x, y) for t, x, y in zip(first.cell_times, first.cells, second.cells)]
-    metrics_a, metrics_b = _metrics(first), _metrics(second)
+    metrics_a, metrics_b = run_metrics(first), run_metrics(second)
     return CompareResult(
         sheet_path=ImagePath(path),
         per_frame=per_frame,
@@ -144,7 +144,7 @@ def _difference(t: float, before: Any, after: Any) -> dict[str, Any]:
     }
 
 
-def _metrics(run: Any) -> dict[str, float]:
+def run_metrics(run: Any) -> dict[str, float]:
     """Means over the compared frames, the motion of every frame and how it follows the audio."""
     from oblique.core.frame_analysis import analyze_frame
 

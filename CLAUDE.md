@@ -73,6 +73,12 @@ oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio tes
 oblique sheet projects.demo.demo_audio_file --audio test:groove
 oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
 
+# critique: Gather the images, checks and rubric to judge how a patch looks.
+# Contact sheet, two bursts, hard checks and docs/look/rubric.md; no model is called. --record checks
+# a verdict and stores it in .oblique/critiques/. See docs/look/README.md
+oblique critique projects.umbra.patch
+oblique critique projects.umbra.patch --record verdict.json --json
+
 # describe_module: Show everything about one module: parameters, inputs and shader.
 oblique describe CircleEcho
 oblique describe CircleEcho --json
