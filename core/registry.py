@@ -6,14 +6,13 @@ rebuilt by discovering and importing modules under the ``modules`` package.
 
 from __future__ import annotations
 
-from dataclasses import MISSING, asdict, dataclass, fields, is_dataclass
-from enum import Enum
 import importlib
 import inspect
 import pkgutil
+from dataclasses import MISSING, asdict, dataclass, fields, is_dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Sequence, get_args, get_origin
-
 
 _SKIP_PARAMS = {"width", "height"}
 _REGISTRY_CONFIG_ATTR = "__oblique_registry_config__"

@@ -77,7 +77,8 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
 
     metadata = {
         "name": "TransformModule",
-        "description": "Applies affine transformations (scale, rotate, translate) to UV coordinates using a 3x3 matrix.",
+        "description": "Applies affine transformations (scale, rotate, translate) to UV coordinates using a "
+        "3x3 matrix.",
         "parameters": {
             "input_texture": "ParamTexture",
             "scale": "Tuple[float, float]",

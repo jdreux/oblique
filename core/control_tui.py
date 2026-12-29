@@ -16,7 +16,6 @@ from textual.message import Message
 from textual.reactive import reactive
 from textual.widgets import Footer, Header, Label, RichLog, Sparkline, Static
 
-
 # -- Custom slider widget -----------------------------------------------------
 
 
@@ -451,7 +450,7 @@ class ControlTUI(App):
     def on_mount(self) -> None:
         self.set_interval(0.05, self._poll_ipc)
 
-    def _poll_ipc(self) -> None:
+    def _poll_ipc(self) -> None:  # noqa: C901
         """Drain all pending messages from the engine."""
         drained = 0
         while drained < 50:

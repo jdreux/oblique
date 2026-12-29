@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 import moderngl
 
 from core.registry import oblique_module
-from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, Uniforms, ParamTexture
+from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, ParamTexture, Uniforms
 
 
 @dataclass

@@ -7,13 +7,13 @@ The implementation targets OpenGL 3.3 / GLSL 330 and is primarily tested on
 Apple Silicon.
 """
 
+import os
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import moderngl
 import numpy as np
-import os
 
 from core.logger import error, warning
 from core.paths import resolve_asset_path
@@ -161,7 +161,7 @@ def _release_shader_cache_entry(entry: ShaderCacheEntry) -> None:
             warning("Failed to release program")
 
 
-def render_fullscreen_quad(
+def render_fullscreen_quad(  # noqa: C901
     ctx: moderngl.Context, frag_shader_path: str, uniforms: dict[str, Any]
 ) -> tuple[moderngl.Program, moderngl.VertexArray, moderngl.Buffer]:
     """Draw a fullscreen quad with a stock vertex shader.

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from core.registry import oblique_module
-from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, ParamFloat, Uniforms
+from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
 
 
 @dataclass

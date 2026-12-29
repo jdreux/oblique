@@ -1,6 +1,6 @@
-import numpy as np
 from enum import Enum, auto
-from typing import Optional
+
+import numpy as np
 
 from core.paths import resolve_asset_path
 from inputs.audio.core.base_audio_input import BaseAudioInput

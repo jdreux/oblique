@@ -207,7 +207,8 @@ class AudioDeviceInput(BaseAudioInput):
 
     def peek(self, n_buffers: int = 1, channels: Optional[List[int]] = None) -> Optional[np.ndarray]:
         """
-        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance the buffer position.
+        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance
+        the buffer position.
         :param n_buffers: Number of previous chunks to return (concatenated). If None, returns the most recent chunk.
         :param channels: List of channel indices to return. If None, uses the default channel selection.
         :return: Numpy array of shape (n*chunk_size, selected_channels) or None if not available

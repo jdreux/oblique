@@ -1,4 +1,4 @@
-from typing import Any, List, Sequence
+from typing import Any, List
 
 import numpy as np
 from typing_extensions import Dict

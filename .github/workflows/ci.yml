@@ -41,41 +41,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e '.[dev]'
 
-      - name: Lint changed Python files
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          pip install ruff==0.16.9
-
-          # Empty-tree hash: used as the base when there is no earlier commit to compare with.
-          EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
-
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            BASE="$PR_BASE_SHA"
-          elif [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ] \
-              && git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null; then
-            BASE="$PUSH_BEFORE_SHA"
-          elif git rev-parse --verify --quiet HEAD^ >/dev/null; then
-            BASE="$(git rev-parse HEAD^)"
-          else
-            BASE="$EMPTY_TREE"
-          fi
-
-          # --diff-filter=d skips deleted files, which no longer exist to lint.
-          mapfile -t FILES < <(git diff --name-only --diff-filter=d "$BASE" HEAD -- '*.py')
-
-          if [ "${#FILES[@]}" -eq 0 ]; then
-            echo "No Python files changed against $BASE; skipping ruff."
-            exit 0
-          fi
-
-          echo "Linting ${#FILES[@]} changed Python file(s) against $BASE:"
-          printf '  %s\n' "${FILES[@]}"
-          ruff check --force-exclude -- "${FILES[@]}"
+      - name: Lint and format check
+        run: ruff check . && ruff format --check .
 
       - name: Run test suite
         env:

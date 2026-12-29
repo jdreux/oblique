@@ -3,14 +3,10 @@ Temporary Oblique Patch - Basic Template
 Edit this file and reload using reload_patch() or r() in the REPL
 """
 
-from math import cos, sin
-
 from core.oblique_patch import ObliquePatch
 from modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
 from modules.core.base_av_module import BaseAVModule
 from modules.effects.feedback import FeedbackModule, FeedbackParams
-from inputs.midi.core.midi_input import list_midi_input_ports, print_midi_input_ports
-from inputs.audio.core.audio_device_input import list_audio_devices, print_audio_devices
 
 
 def temp_patch(width: int, height: int) -> ObliquePatch:

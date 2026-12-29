@@ -88,7 +88,7 @@ class ControlBridge:
 
     # -- Inbound --------------------------------------------------------------
 
-    def poll_incoming(self) -> Optional[str]:
+    def poll_incoming(self) -> Optional[str]:  # noqa: C901
         """Drain all pending TUI messages.
 
         Applies ``set_param`` immediately.  Returns ``"quit"`` or
@@ -141,7 +141,7 @@ class ControlBridge:
                 pass
             self._sender_thread.join(timeout=1.0)
 
-    def _run_list_command(self, kind: str) -> None:
+    def _run_list_command(self, kind: str) -> None:  # noqa: C901
         """Run a list-* command and send the output as log messages."""
         import io
 

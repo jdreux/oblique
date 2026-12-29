@@ -111,7 +111,8 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
 
     metadata = {
         "name": "MITParticlesModule",
-        "description": "Renders a cloud of white particles that gravitate toward and circulate along a circle with audio-reactive behavior.",
+        "description": "Renders a cloud of white particles that gravitate toward and circulate along a circle "
+        "with audio-reactive behavior.",
         "parameters": {
             "num_particles": "int",
             "circle_radius": "float",

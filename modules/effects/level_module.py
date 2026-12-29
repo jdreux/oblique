@@ -116,7 +116,8 @@ class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
 
     metadata = {
         "name": "LevelModule",
-        "description": "Applies level adjustments (brightness, contrast, gamma, invert, black level, opacity) to input textures.",
+        "description": "Applies level adjustments (brightness, contrast, gamma, invert, black level, opacity) "
+        "to input textures.",
         "parameters": {
             "invert": "bool",
             "black_level": "float",

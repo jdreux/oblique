@@ -20,8 +20,8 @@ import sounddevice as sd
 
 from core.logger import debug, error, info, warning
 from core.oblique_patch import ObliquePatch
-from core.performance_monitor import PerformanceMonitor
 from core.paths import resolve_asset_path
+from core.performance_monitor import PerformanceMonitor
 from inputs.audio.core.base_audio_input import BaseAudioInput
 
 
@@ -336,7 +336,8 @@ class ObliqueEngine:
                             if consecutive_underruns >= 10:  # Log after 3 consecutive underruns
                                 warning(
                                     f"[AUDIO] Sustained buffer underruns detected (total: {buffer_underruns}). "
-                                    f"Last expected: {expected_interval * 1000:.1f}ms, actual: {actual_interval * 1000:.1f}ms"
+                                    f"Last expected: {expected_interval * 1000:.1f}ms, "
+                                    f"actual: {actual_interval * 1000:.1f}ms"
                                 )
                                 consecutive_underruns = 0
                         else:

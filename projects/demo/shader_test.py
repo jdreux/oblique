@@ -14,7 +14,7 @@ from modules.utility.debug import DebugModule, DebugParams
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
 
-    debug_module = DebugModule(DebugParams(width=width, height=height))
+    DebugModule(DebugParams(width=width, height=height))
 
     ikeda_test_pattern_module = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))
 
@@ -22,13 +22,11 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
     # --- Effect chains using .to() ---
 
-    blur_module = ikeda_test_pattern_module.to(BarrelDistortionModule).to(
-        BlurModule, blur_amount=1000000.0, kernel_size=5
-    )
+    ikeda_test_pattern_module.to(BarrelDistortionModule).to(BlurModule, blur_amount=1000000.0, kernel_size=5)
 
-    feedback_module = protoplasm_module.to(FeedbackModule, direction=(0.0, 0.0), feedback_strength=0.9)
+    protoplasm_module.to(FeedbackModule, direction=(0.0, 0.0), feedback_strength=0.9)
 
-    mit_particles_module = MITParticlesModule(MITParticlesParams(width=width, height=height))
+    MITParticlesModule(MITParticlesParams(width=width, height=height))
 
     blue_back_n_gray_module = BlueBackNGrayModule(
         BlueBackNGrayParams(

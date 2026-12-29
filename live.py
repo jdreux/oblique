@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from core.logger import configure_logging, error, info, warning, set_log_sink
+from core.logger import configure_logging, error, info, set_log_sink, warning
 from core.oblique_engine import ObliqueEngine
 
 
@@ -24,7 +24,7 @@ def _load_patch(module_name: str, func_name: str, width: int, height: int):
     return factory(width, height)
 
 
-def main() -> None:
+def main() -> None:  # noqa: C901
     parser = argparse.ArgumentParser(description="Oblique live mode")
     parser.add_argument("patch_path", help="Patch module path")
     parser.add_argument("patch_function", help="Patch factory function name")
