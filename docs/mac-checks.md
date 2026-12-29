@@ -52,8 +52,8 @@ oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json
 
 Expected: the command ends without an error, prints eight patches (seven references and
 `projects.umbra.patch`) and writes the file. Each `renderer` names the Apple GPU, not `llvmpipe`.
-`gl_objects_per_frame` equals the value in `docs/bench/baseline-llvmpipe.json` for each patch; the
-times are not comparable with it. Commit `docs/bench/baseline-mac.json`.
+`gl_objects_per_frame` is 0 for each patch; the
+times are not comparable with `docs/bench/baseline-llvmpipe.json`. Commit `docs/bench/baseline-mac.json`.
 
 ## Phase 1 · Sound and picture
 

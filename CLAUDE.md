@@ -115,7 +115,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 - **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
 - **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it.
 - **`FrameRunner`** (`oblique/core/runner.py`) – Draws one frame per `step()`, live and offline. See [Frame Runner](#frame-runner).
-- **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering, LRU texture caching, and calling `oblique.core.renderer.render_to_texture`.
+- **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.
 - **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value. Subclasses implement `compute(frame)`; readers call `process()`, which computes once per frame and shares the result, so do not modify it. Overriding `process()` raises `TypeError`. Used as live shader parameters. Operators that read audio extend `HopOperator`; see [Writing Operators](#writing-operators).
 - **`FrameContext`** (`oblique/core/frame.py`) – The frame being rendered. See [Frame Context](#frame-context).
@@ -268,9 +268,14 @@ Module params are typed dataclasses extending `BaseAVParams` (which requires `wi
 
 When a shader fails to compile or an include is missing (e.g. during hot-reload), the renderer falls back to the last successfully compiled version of that shader. This prevents black screens during live editing. The fallback is logged as a warning. If no previous good version exists, the error propagates normally.
 
-### Texture Cache
+### Render Targets
 
-The renderer maintains an LRU texture cache (`OrderedDict`, max 64 entries). Textures are keyed by module class, cache tag, dimensions, and filter mode. Least-recently-used textures are evicted and released when the cache exceeds capacity. While a frame is open, eviction waits until it ends.
+`core/targets.py` provides a `TargetPool`, one per GL context, installed by `set_ctx` and reached with `target_pool()`. A `Target` is a texture and its framebuffer, made once and reused, so a warmed-up frame creates no GPU objects.
+
+- **Transient** targets hold the output of an ordinary pass. They return to a free list when the frame ends, so a texture from `render_texture` is valid until then.
+- **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
+- `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
+- Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
 
 ### Debug Mode
 

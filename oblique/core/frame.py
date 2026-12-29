@@ -35,6 +35,7 @@ class _OpenFrame:
 
 _open: _OpenFrame | None = None
 _serial = 0
+_at_every_end: list[Callable[[], None]] = []
 
 
 def begin_frame(ctx: FrameContext) -> None:
@@ -50,14 +51,19 @@ def begin_frame(ctx: FrameContext) -> None:
 
 
 def end_frame() -> None:
-    """Close the frame, then run the work put off by :func:`run_at_frame_end`."""
+    """Close the frame, then run the work put off by :func:`run_at_frame_end` and :func:`at_every_frame_end`."""
     global _open
     if _open is None:
         raise RuntimeError("No frame is open. Call begin_frame() before end_frame().")
     callbacks = _open.at_end
     _open = None
-    for callback in callbacks:
+    for callback in [*callbacks, *_at_every_end]:
         callback()
+
+
+def at_every_frame_end(callback: Callable[[], None]) -> None:
+    """Call *callback* at the end of every frame from now on."""
+    _at_every_end.append(callback)
 
 
 def current_frame() -> FrameContext:

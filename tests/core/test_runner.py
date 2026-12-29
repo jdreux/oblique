@@ -132,16 +132,19 @@ def test_live_audio_time_is_what_was_played_and_offline_audio_is_advanced(make, 
 
 
 def test_present_is_made_once_and_counted(make, flat) -> None:
-    before = renderer.stats.texture_bytes
+    stats = renderer.target_pool().stats
+    before = stats.bytes
     run = make(lambda t: flat)
-    assert renderer.stats.texture_bytes - before == 8 * 4 * 16
+    assert stats.bytes - before == 8 * 4 * 16
     run.step()
-    textures, framebuffers = renderer.stats.textures_created, renderer.stats.framebuffers_created
-    present = run.present
+    created, present = stats.created, run.present
+    renderer.cleanup_texture_cache()  # as between two offline runs: the runner keeps its picture
+    assert value(present) == 0.0
     run.step()
     assert run.present is present
-    assert renderer.stats.textures_created == textures
-    assert renderer.stats.framebuffers_created == framebuffers + 1  # the module's own pass
+    assert stats.created == created + 2  # the module's pass, anew
+    run.step()
+    assert stats.created == created + 2
 
 
 # -- errors --------------------------------------------------------------------

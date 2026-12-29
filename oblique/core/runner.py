@@ -24,6 +24,7 @@ from oblique.core.errors import ObliqueError, format_error
 from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame
 from oblique.core.logger import debug, error
 from oblique.core.paths import package_root
+from oblique.core.targets import DEFAULT_FORMAT, Target
 
 if TYPE_CHECKING:
     from oblique.core.oblique_patch import ObliquePatch
@@ -153,9 +154,11 @@ class FrameRunner:
         self._index = 0
         # A window's own framebuffer, or the empty one of a context without a window.
         self._default_fbo = ctx.screen or ctx.detect_framebuffer(0)
-        self._present, self._present_fbo = self._new_target(size)
-        self._present_fbo.use()
+        self._pool = renderer.target_pool()
+        self._present = self._new_present()
+        self._present.fbo.use()
         ctx.clear(0.0, 0.0, 0.0, 1.0)
+        self._default_fbo.use()
 
     @property
     def patch(self) -> ObliquePatch:
@@ -170,7 +173,7 @@ class FrameRunner:
     @property
     def present(self) -> moderngl.Texture:
         """The last good picture, black before the first. Belongs to the runner, until the next step."""
-        return self._present
+        return self._present.texture
 
     def restart(self, clock: Clock) -> None:
         """Begin another run: the next frame is number 0, on *clock*."""
@@ -230,8 +233,8 @@ class FrameRunner:
         return StepResult(self.present, frame, failure, stats)
 
     def release(self) -> None:
-        """Free the runner's texture and framebuffer."""
-        _release_target(self._present, self._present_fbo)
+        """Free the runner's target."""
+        self._pool.release(self._present)
 
     def _audio_time(self, t: float) -> float:
         """How far a frame at *t* may hear: live, up to what has been played or captured."""
@@ -239,30 +242,26 @@ class FrameRunner:
             return self.source.timeline.head_time
         return t
 
-    def _new_target(self, size: tuple[int, int]) -> tuple[moderngl.Texture, moderngl.Framebuffer]:
-        texture = self.ctx.texture(size, 4, dtype="f4", alignment=1)
-        renderer.stats.count_texture(texture, size, 4, "f4")
-        texture.filter = (moderngl.NEAREST, moderngl.NEAREST)
-        texture.repeat_x = texture.repeat_y = False
-        fbo = self.ctx.framebuffer(color_attachments=[texture])
-        renderer.stats.count_framebuffer()
-        return texture, fbo
+    def _new_present(self) -> Target:
+        return self._pool.create(*self.size, DEFAULT_FORMAT, moderngl.NEAREST)
 
     def _copy_to_present(self, output: moderngl.Texture) -> None:
         # The size changes only now, so that the last good picture outlives a resize.
-        resized = self._present.size != self.size
-        texture, fbo = self._new_target(self.size) if resized else (self._present, self._present_fbo)
-        fbo.use()
+        resized = self._present.texture.size != self.size
+        target = self._new_present() if resized else self._present
+        target.fbo.use()
         self.ctx.viewport = (0, 0, *self.size)
         try:
             renderer.render_fullscreen_quad(self.ctx, _PRESENT_SHADER, {"u_texture": output, "u_resolution": self.size})
         except BaseException:
             if resized:
-                _release_target(texture, fbo)
+                self._pool.release(target)
             raise
+        finally:
+            self._default_fbo.use()  # leave none of the runner's own framebuffers bound, as one may be released
         if resized:
             self.release()
-            self._present, self._present_fbo = texture, fbo
+            self._present = target
 
     def _report(self, failure: ObliqueError, cause: Exception) -> None:
         """Log an error once, until a good frame has been drawn."""
@@ -272,12 +271,6 @@ class FrameRunner:
         self._reported.add(key)
         error(f"Drawing the patch failed; the last good picture stays. {format_error(failure)}")
         debug("".join(traceback.format_exception(cause)))
-
-
-def _release_target(texture: moderngl.Texture, fbo: moderngl.Framebuffer) -> None:
-    fbo.release()
-    renderer.stats.release_texture(texture)
-    texture.release()
 
 
 def _as_oblique_error(exc: Exception) -> ObliqueError:
