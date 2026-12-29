@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 import moderngl
 
 from oblique.core import renderer
-from oblique.core.errors import ObliqueError
+from oblique.core.errors import ObliqueError, format_error
 from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame
 from oblique.core.logger import debug, error
 from oblique.core.paths import package_root
@@ -270,7 +270,7 @@ class FrameRunner:
         if key in self._reported:
             return
         self._reported.add(key)
-        error(f"[{failure.code}] {failure.message} at {failure.file}:{failure.line}. The last good picture stays.")
+        error(f"Drawing the patch failed; the last good picture stays. {format_error(failure)}")
         debug("".join(traceback.format_exception(cause)))
 
 
@@ -282,9 +282,12 @@ def _release_target(texture: moderngl.Texture, fbo: moderngl.Framebuffer) -> Non
 
 def _as_oblique_error(exc: Exception) -> ObliqueError:
     if isinstance(exc, ObliqueError):
+        if exc.file is None:
+            exc.file, exc.line = _fault_location(exc)
         return exc
     file, line = _fault_location(exc)
-    return ObliqueError("PATCH_TICK_FAILED", f"{type(exc).__name__}: {exc}", file=file, line=line)
+    name = type(exc).__name__
+    return ObliqueError("PATCH_TICK_FAILED", f"{name}: {exc}", "Fix the line shown.", file, line, {"exception": name})
 
 
 def _fault_location(exc: Exception) -> tuple[str, int]:

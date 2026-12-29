@@ -37,4 +37,5 @@ def create_headless_context() -> moderngl.Context:
         cause=f"Could not create a headless OpenGL context ({'; '.join(failures)}).",
         hint=_HINT,
         exit_code=ExitCode.GPU,
+        code="GL_CONTEXT_UNAVAILABLE",
     )

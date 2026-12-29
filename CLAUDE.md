@@ -101,6 +101,9 @@ oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect
 
 # Custom factory function (module:function syntax)
 oblique start my_project.live:build_patch
+
+# A failure as one JSON object on standard output (any command); --debug adds the traceback
+oblique render projects.demo.demo_audio_file --t 1.0 --inspect --json
 ```
 
 ## Architecture
@@ -240,6 +243,14 @@ Prefer `.to()` / `.mix()` over manually constructing nested params.
 - **`analyze_temporal(frames)`** – Motion metrics across a sequence (`mean_motion`, `is_static`, `is_chaotic`).
 - **`perceptual_hash(arr)`** / **`hash_distance(h1, h2)`** – Bitstring hashing for frame similarity.
 
+### Errors
+
+A failure an author can cause is an `ObliqueError(code, message, hint, file, line, details)` (`oblique/core/errors.py`); `CliError` is a subclass. The code decides the exit code: `PATCH_*` (except `PATCH_NOT_FOUND`), `SHADER_*` and `UNIFORM_*` exit 60; `MEDIA_NOT_FOUND` and `EXPORT_FAILED` 40; `AUDIO_DEVICE_NOT_FOUND` 20; `GL_CONTEXT_UNAVAILABLE` 30; `FFMPEG_MISSING` 10; `PATCH_NOT_FOUND`, `PARAM_*`, `MODULE_UNKNOWN` and `AUDIO_SOURCE_INVALID` 2; `INTERNAL` 50. Codes may be added, never renamed.
+
+The CLI prints `error[CODE]: message`, `at file:line` and `hint:` on standard error. With `--json` it prints `{"ok": false, "error": {...}}` on standard output, and everything that is not the command's result goes to standard error.
+
+Load patches with `load_patch(ref, width, height)` from `oblique.core.patch_loader`. It returns a `LoadedPatch(patch, module, ref, file)`. A `.py` file is executed again on every call; call `unload_patch(ref)` to re-read a module. A missing media or audio file raises `MEDIA_NOT_FOUND`.
+
 ### Module Parameters
 
 Module params are typed dataclasses extending `BaseAVParams` (which requires `width` and `height`). Parameters can be static values, callables, or `BaseProcessingOperator` instances—`_resolve_param()` handles all three at render time.
@@ -248,14 +259,14 @@ Module params are typed dataclasses extending `BaseAVParams` (which requires `wi
 
 - Shaders live alongside their module in `oblique/modules/<category>/shaders/` or in `oblique/shaders/` for shared snippets.
 - A relative shader path such as `modules/effects/shaders/feedback.frag` is resolved from the `oblique/` package directory.
-- The preprocessor (`oblique/core/shader_preprocessor.py`) resolves `#include "path"` and `#include <lygia/...>` directives before compilation.
+- The preprocessor (`oblique/core/shader_preprocessor.py`) resolves `#include "path"` and `#include <lygia/...>` directives before compilation. `preprocess_shader(path)` returns `PreprocessedShader(source, line_map, files)`; compile errors (`SHADER_COMPILE`) are mapped through `line_map` to the file and line that hold the mistake, and a missing include is `SHADER_INCLUDE_MISSING`.
 - All shaders must start with `#version 330 core`.
 - GLSL uniform names must match the keys returned by `prepare_uniforms`. All uniform keys must use the explicit `u_` prefix.
 - `u_resolution` is injected automatically.
 
 ### Shader Error Recovery
 
-When a shader fails to compile (e.g. during hot-reload), the renderer falls back to the last successfully compiled version of that shader. This prevents black screens during live editing. The fallback is logged as a warning. If no previous good version exists, the error propagates normally.
+When a shader fails to compile or an include is missing (e.g. during hot-reload), the renderer falls back to the last successfully compiled version of that shader. This prevents black screens during live editing. The fallback is logged as a warning. If no previous good version exists, the error propagates normally.
 
 ### Texture Cache
 
@@ -266,6 +277,8 @@ The renderer maintains an LRU texture cache (`OrderedDict`, max 64 entries). Tex
 Enable with `--debug` on `start` or `render` commands, or call `set_debug_mode(True)` from `oblique.core.renderer`. When active, the renderer reports:
 - Extra uniforms provided by Python but not consumed by the shader
 - Missing uniforms expected by the shader but not provided by Python
+
+Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and shader file. `collect_warnings()` from `oblique.core.errors` gathers them.
 
 ### Creating a New Module
 

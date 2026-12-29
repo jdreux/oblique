@@ -185,8 +185,9 @@ def test_shader_compile_error_raises_without_fallback(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ctx, "program", broken_program)
 
-    with pytest.raises(moderngl.Error):
+    with pytest.raises(renderer.ObliqueError) as err:
         renderer.render_fullscreen_quad(ctx, str(shader_file), {})
+    assert err.value.code == "SHADER_COMPILE"
 
 
 def test_texture_cache_lru_enforces_capacity():

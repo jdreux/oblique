@@ -40,7 +40,7 @@ import numpy as np
 import soundfile as sf
 from PIL import Image
 
-from oblique.core.errors import CliError, ExitCode
+from oblique.core.errors import CliError, ExitCode, media_not_found
 from oblique.core.frame import frame_count, frame_times
 from oblique.core.frame_analysis import analyze_frame, analyze_temporal
 from oblique.core.gl_context import create_headless_context
@@ -70,17 +70,18 @@ def resolve_audio(source: str) -> str | None:
         return None
     hint = "Use test:<groove|click120|silence|sweep>, an audio file path, or 'patch'."
     if source.startswith("device:"):
-        raise CliError("An offline render cannot use a live device.", hint, ExitCode.USAGE)
+        raise CliError("An offline render cannot use a live device.", hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID")
     if source.startswith("test:"):
         try:
             return str(ensure_test_audio(source.removeprefix("test:")))
         except ValueError as exc:
-            raise CliError(str(exc), hint, ExitCode.USAGE) from exc
+            raise CliError(str(exc), hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID") from exc
     path = Path(source).expanduser()
     if path.suffix.lower() not in SUPPORTED_FORMATS:
-        raise CliError(f"Unknown audio source '{source}'.", hint, ExitCode.USAGE)
+        raise CliError(f"Unknown audio source '{source}'.", hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID")
     if not path.is_file():
-        raise CliError(f"No audio file at '{source}'.", hint, ExitCode.IO)
+        missing = media_not_found("Audio", source, [path.resolve()])
+        raise CliError(missing.message, missing.hint, ExitCode.IO, missing.code)
     return str(path.resolve())
 
 
@@ -293,7 +294,7 @@ class HeadlessRenderer:
         ------
         CliError
             ``USAGE`` for an unsupported extension, a size below 2 pixels or a negative run-up;
-            ``MISSING_DEPENDENCY`` when ffmpeg is not on PATH; ``INTERNAL`` when ffmpeg fails.
+            ``MISSING_DEPENDENCY`` when ffmpeg is not on PATH; ``IO`` when ffmpeg fails.
         """
         ext = Path(output_path).suffix.lower()
         if ext not in (".mp4", ".mov", ".gif"):
@@ -534,6 +535,7 @@ def _require_ffmpeg() -> None:
             "Install it: brew install ffmpeg (macOS) or apt-get install ffmpeg (Linux). "
             "Or render PNG frames with --output-dir.",
             ExitCode.MISSING_DEPENDENCY,
+            "FFMPEG_MISSING",
         )
 
 
@@ -551,7 +553,8 @@ def _encoder_error(log_path: str, code: int | None) -> CliError:
     return CliError(
         f"ffmpeg failed with exit code {code}. Its last lines:\n{detail}",
         "The video was not written.",
-        ExitCode.INTERNAL,
+        ExitCode.IO,
+        "EXPORT_FAILED",
     )
 
 

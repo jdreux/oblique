@@ -180,10 +180,10 @@ def test_offline_errors_are_raised_with_file_and_line(make, flat) -> None:
     assert caught.value.to_dict() == {
         "code": "PATCH_TICK_FAILED",
         "message": "ValueError: broken patch",
-        "hint": "",
+        "hint": "Fix the line shown.",
         "file": __file__,
         "line": line,
-        "details": {},
+        "details": {"exception": "ValueError"},
     }
     assert isinstance(caught.value.__cause__, ValueError)
     assert frame.frame_serial() is None
@@ -227,6 +227,15 @@ def test_library_and_engine_frames_are_not_blamed(make, flat, errors) -> None:
 
 def _raises() -> float:
     raise ValueError("parameter")
+
+
+def test_an_error_with_its_own_code_but_no_place_gets_one(make, errors) -> None:
+    def tick(t: float) -> BaseAVModule:
+        raise ObliqueError("MEDIA_NOT_FOUND", "no picture")
+
+    failure = make(tick).step().error
+    assert (failure.code, failure.file) == ("MEDIA_NOT_FOUND", __file__)
+    assert failure.line == tick.__code__.co_firstlineno + 1
 
 
 def test_an_error_with_its_own_code_keeps_it(make, errors) -> None:

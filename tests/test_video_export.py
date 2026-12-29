@@ -223,7 +223,7 @@ def test_encoder_failure_leaves_no_output_and_no_partial(tmp_path: Path, monkeyp
     out = tmp_path / "broken.mp4"
     with HeadlessRenderer(_factory(sound=False), 64, 36) as renderer, pytest.raises(CliError) as err:
         renderer.render_video(0.0, 0.5, 30, str(out))
-    assert err.value.exit_code == ExitCode.INTERNAL
+    assert (err.value.code, err.value.exit_code) == ("EXPORT_FAILED", ExitCode.IO)
     assert "refusing to encode" in err.value.cause
     assert not out.exists()
     assert not (tmp_path / "broken.mp4.partial").exists()

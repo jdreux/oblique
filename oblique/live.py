@@ -7,26 +7,21 @@ in a subprocess for parameter sliders, telemetry, and log output.
 from __future__ import annotations
 
 import argparse
-import importlib
 import os
 import sys
 import threading
 from pathlib import Path
 
+from oblique.core.errors import ObliqueError, format_error
 from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
 from oblique.core.oblique_engine import ObliqueEngine
+from oblique.core.patch_loader import load_patch, unload_patch
 from oblique.core.runner import StepResult
-
-
-def _load_patch(module_name: str, func_name: str, width: int, height: int):
-    module = importlib.import_module(module_name)
-    factory = getattr(module, func_name)
-    return factory(width, height)
 
 
 def main() -> None:  # noqa: C901
     parser = argparse.ArgumentParser(description="Oblique live mode")
-    parser.add_argument("patch_path", help="Patch module path")
+    parser.add_argument("patch_path", help="Patch module path or .py file")
     parser.add_argument("patch_function", help="Patch factory function name")
     parser.add_argument("--width", type=int, default=800)
     parser.add_argument("--height", type=int, default=600)
@@ -96,11 +91,14 @@ def main() -> None:  # noqa: C901
     )
 
     # Load patch
+    patch_ref = f"{args.patch_path}:{args.patch_function}"
     try:
-        patch = _load_patch(args.patch_path, args.patch_function, args.width, args.height)
+        loaded = load_patch(patch_ref, args.width, args.height)
+        patch = loaded.patch
     except Exception as exc:
-        error(f"Failed to load patch: {exc}")
-        bridge.send_log("ERROR", f"Failed to load patch: {exc}")
+        message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
+        error(f"Failed to load patch: {message}")
+        bridge.send_log("ERROR", f"Failed to load patch: {message}")
         bridge.close()
         tui_process.terminate()
         raise
@@ -109,15 +107,11 @@ def main() -> None:  # noqa: C901
     # prints from patches or libraries don't corrupt the TUI.
     # This is done AFTER patch loading so that load errors are visible.
     _devnull = open(os.devnull, "w")
+    _streams = (sys.stdout, sys.stderr)
     sys.stdout = _devnull
     sys.stderr = _devnull
 
-    module_file = None
-    module_obj = sys.modules.get(args.patch_path)
-    if module_obj is not None:
-        module_path_attr = getattr(module_obj, "__file__", None)
-        if module_path_attr is not None:
-            module_file = Path(module_path_attr).resolve()
+    module_file: Path = loaded.file
 
     # Create engine
     engine = ObliqueEngine(
@@ -148,7 +142,7 @@ def main() -> None:  # noqa: C901
     reload_requested = threading.Event()
     python_watcher_thread = None
 
-    if args.hot_reload_python and module_file is not None and module_file.exists():
+    if args.hot_reload_python and module_file.is_file():
         info(f"Watching {module_file} for Python changes")
 
         def watch_python_patch() -> None:
@@ -192,13 +186,13 @@ def main() -> None:  # noqa: C901
 
     def reload_patch() -> None:
         try:
-            module = importlib.import_module(args.patch_path)
-            importlib.reload(module)
-            engine.runner.patch = _load_patch(args.patch_path, args.patch_function, args.width, args.height)
+            unload_patch(patch_ref)
+            engine.runner.patch = load_patch(patch_ref, args.width, args.height).patch
             info("Patch reloaded successfully")
             bridge.send_params_snapshot()
         except Exception as e:
-            error(f"Failed to reload patch: {e}")
+            message = format_error(e) if isinstance(e, ObliqueError) else str(e)
+            error(f"Failed to reload patch: {message}")
 
     def after_frame(result: StepResult) -> None:
         stats = engine.get_performance_stats()
@@ -220,6 +214,7 @@ def main() -> None:  # noqa: C901
                 tui_process.wait(timeout=2.0)
             except Exception:
                 tui_process.kill()
+        sys.stdout, sys.stderr = _streams  # so a failure of this run can be reported
 
         # Restore terminal in case the TUI subprocess died without cleanup
         from oblique.core.control_subprocess import _TERMINAL_RESET

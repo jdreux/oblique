@@ -123,5 +123,25 @@ oblique live tests/reference_patches/ref_faulty.py
 ```
 
 Expected: a cube turns, stands still from 5 to 8 seconds with its last picture on screen (no black
-or white flash), then turns again. Each run shows exactly one error, `[PATCH_TICK_FAILED]` with
-`ref_faulty.py:12`: in the terminal for `start`, in the panel's log for `live`.
+or white flash), then turns again. Each run shows exactly one error, `error[PATCH_TICK_FAILED]`
+at `ref_faulty.py:12`: in the terminal for `start`, in the panel's log for `live`.
+
+## A1 · Shader errors with Apple's driver
+
+The test for Apple's message format uses a written-out example, so confirm it against the real
+driver. From the repository root:
+
+```bash
+printf 'float shade() {\n    return missing;\n}\n' > /tmp/a1_common.glsl
+printf '#version 330 core\n#include "a1_common.glsl"\nout vec4 c;\nvoid main() { c = vec4(shade()); }\n' > /tmp/a1_top.frag
+python -c "
+from oblique.core import renderer
+from oblique.core.gl_context import create_headless_context
+try:
+    renderer.render_fullscreen_quad(create_headless_context(), '/tmp/a1_top.frag', {})
+except Exception as e:
+    print(e.code, e.file, e.line, e.details['errors'])
+"
+```
+
+Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
