@@ -59,6 +59,7 @@ _EXIT_PREFIXES = {
     "UNIFORM_": ExitCode.PATCH,
     "PARAM_": ExitCode.USAGE,
     "PRESET_": ExitCode.USAGE,
+    "SCENE_": ExitCode.USAGE,
 }
 
 

@@ -485,3 +485,17 @@ Then run `oblique live projects.demo.demo_audio_file` and, with the terminal foc
 
 Expected: the picture does the same as with the window's keys, and the status line shows BLACKOUT and
 FROZEN while they last. The single `q` only logs a hint; the two in quick succession end the show.
+
+## S6 · Scenes and crossfades
+
+```bash
+oblique start projects.demo.demo_scenes:auto_patch --width 1920 --height 1080
+```
+
+Let it run for 5 minutes; it fades to the next scene every 10 seconds. Close the window.
+
+Expected: every fade is smooth, also the first into each scene, and the frame summary logged on exit
+reports 0 dropped frames.
+
+Then `oblique live projects.demo.demo_scenes`: keys `1`, `2`, `3` in the panel fade between the
+scenes, the status line names the scene, and `ctrl+p` returns to the first one.

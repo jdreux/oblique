@@ -315,14 +315,17 @@ def draw_lane(width: int, start: float, end: float, track: AudioTrack | None, ma
     return lane
 
 
-def draw_sheet(run: SheetRun, size: tuple[int, int], columns: int, rows: int) -> Image.Image:
-    """The cells of *run* in reading order, with the audio under each row."""
+def draw_sheet(run: SheetRun, size: tuple[int, int], columns: int, rows: int, label: str = "") -> Image.Image:
+    """The cells of *run* in reading order, with the audio under each row. *label* leads the first cell's."""
     strips = []
     for row in range(rows):
         cells = slice(row * columns, (row + 1) * columns)
         times = run.cell_times[cells]
         end = run.start + (row + 1) * run.duration / rows
-        strips.append(draw_row(run.cells[cells], [time_label(t) for t in times], size, columns))
+        labels = [time_label(t) for t in times]
+        if label and row == 0:
+            labels[0] = f"{label} {labels[0]}"
+        strips.append(draw_row(run.cells[cells], labels, size, columns))
         strips.append(draw_lane(columns * size[0], times[0], end, run.track, times))
     return stack(strips)
 
