@@ -136,6 +136,9 @@ oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 
 oblique start projects.demo.demo_audio_file --dry-run   # inspect config without launching
 oblique start projects.demo.demo_audio_file --debug
 oblique start my_project.live:build_patch   # custom factory (module:function)
+# Fill a display (start and live): --monitor takes an index or part of a name ('oblique list-monitors')
+oblique start projects.demo.demo_audio_file --fullscreen --monitor 1
+oblique live --fullscreen --monitor hdmi
 oblique start repl   # deprecated, redirects to `oblique live`
 
 # Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
@@ -184,7 +187,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 ### Core Components
 
 - **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
-- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it.
+- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it. With `fullscreen` it covers one monitor (`pick_monitor` in `oblique/core/monitors.py`); if that one is disconnected it goes on in a window and calls `on_status({"display": "lost", "monitor": name, "fullscreen": False})`. On macOS it runs `caffeinate` so the display stays on.
 - **`FrameRunner`** (`oblique/core/runner.py`) – Draws one frame per `step()`, live and offline. See [Frame Runner](#frame-runner).
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.

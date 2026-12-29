@@ -10,6 +10,10 @@ GLSL 330 context provided by macOS' Metal backed driver.  Other platforms have
 not been tested.
 """
 
+import ctypes
+import os
+import subprocess
+import sys
 from collections.abc import Callable
 from typing import Dict, Literal, Optional
 
@@ -17,7 +21,9 @@ import glfw  # type: ignore
 import moderngl
 
 from oblique.core.av_config import stored_offset_ms
+from oblique.core.errors import ObliqueError
 from oblique.core.logger import debug, error, info, warning
+from oblique.core.monitors import pick_monitor
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.pacing import FrameLimiter
 from oblique.core.performance_monitor import PerformanceMonitor
@@ -43,23 +49,94 @@ def render_size(window: "glfw._GLFWwindow", pixel_density: PixelDensity, render_
 
 
 def startup_render_size(
-    width: int, height: int, monitor: Optional[int], pixel_density: PixelDensity, render_scale: float
+    width: int,
+    height: int,
+    monitor: int | str | None,
+    pixel_density: PixelDensity,
+    render_scale: float,
+    fullscreen: bool = False,
 ) -> tuple[int, int]:
     """:func:`render_size` of the window the engine is going to open, for building its patch.
 
-    A hidden window of the same size on the same monitor is asked, then closed.
+    A hidden window of the same size on the same monitor is asked, then closed. In fullscreen the
+    size is that of the monitor's video mode, and the hidden window only tells its pixel density.
     """
     window = _open_window(width, height, "Oblique", monitor, visible=False)
     try:
-        return render_size(window, pixel_density, render_scale)
+        if not fullscreen:
+            return render_size(window, pixel_density, render_scale)
+        mode = glfw.get_video_mode(_find_monitor(monitor))
+        if pixel_density == "auto":
+            density = glfw.get_framebuffer_size(window)[0] / max(1, glfw.get_window_size(window)[0])
+        else:
+            density = pixel_density
+        width, height = (max(1, round(side * density * render_scale)) for side in mode.size)
+        return width, height
     finally:
         glfw.destroy_window(window)
 
 
+def check_monitor(wanted: int | str | None) -> None:
+    """Raise :class:`ObliqueError` unless a connected monitor matches *wanted*."""
+    if not glfw.init():
+        raise RuntimeError("Failed to initialize GLFW")
+    _find_monitor(wanted)
+
+
+def _monitor_name(monitor: "glfw._GLFWmonitor") -> str:
+    name = glfw.get_monitor_name(monitor) or "Unknown"
+    return name.decode(errors="replace") if isinstance(name, bytes) else name
+
+
+def _find_monitor(wanted: int | str | None) -> "Optional[glfw._GLFWmonitor]":
+    """The monitor :func:`~oblique.core.monitors.pick_monitor` names; the primary one for None."""
+    if wanted is None:
+        return glfw.get_primary_monitor()
+    monitors = glfw.get_monitors()
+    return monitors[pick_monitor([_monitor_name(monitor) for monitor in monitors], wanted)]
+
+
+def _monitor_id(monitor: object) -> object:
+    """What two handles of one monitor share: the address behind a GLFW pointer."""
+    return ctypes.addressof(monitor.contents) if isinstance(monitor, ctypes._Pointer) else monitor
+
+
+def _centred(monitor: "glfw._GLFWmonitor", width: int, height: int) -> tuple[int, int]:
+    """Where a window of *width* by *height* sits in the middle of *monitor*."""
+    left, top = glfw.get_monitor_pos(monitor)
+    area = glfw.get_monitor_workarea(monitor)
+    return left + (area[2] - width) // 2, top + (area[3] - height) // 2
+
+
+def _keep_awake() -> "Optional[subprocess.Popen]":
+    """On macOS, stop the display sleeping for as long as this process lives."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        return subprocess.Popen(
+            ["caffeinate", "-d", "-w", str(os.getpid())],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        warning(f"The display may sleep: caffeinate did not start ({exc})")
+        return None
+
+
 def _open_window(
-    width: int, height: int, title: str, monitor: Optional[int], visible: bool = True
+    width: int,
+    height: int,
+    title: str,
+    monitor: int | str | None,
+    visible: bool = True,
+    fullscreen: bool = False,
 ) -> "glfw._GLFWwindow":
-    """Open a window with an OpenGL 3.3 core context, centred on *monitor* if one is given."""
+    """Open a window with an OpenGL 3.3 core context, centred on *monitor* if one is given.
+
+    With *fullscreen* it covers that monitor, or the primary one, at its current video mode, and
+    *width* and *height* are not used.
+    """
     if not glfw.init():
         raise RuntimeError("Failed to initialize GLFW")
 
@@ -67,31 +144,31 @@ def _open_window(
     glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
     glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
     glfw.window_hint(glfw.VISIBLE, visible)
+    # A fullscreen output must stay up when the terminal takes the focus.
+    glfw.window_hint(glfw.AUTO_ICONIFY, False)
 
-    # Create windowed window (not fullscreen)
-    window = glfw.create_window(width, height, title, None, None)
+    target = _find_monitor(monitor) if monitor is not None or fullscreen else None
+    if fullscreen:
+        if not target:
+            raise ObliqueError("GL_CONTEXT_UNAVAILABLE", "There is no monitor to fill.", "A display is needed.")
+        mode = glfw.get_video_mode(target)
+        # Ask for the mode the monitor is in, so that it does not switch.
+        for hint, value in zip((glfw.RED_BITS, glfw.GREEN_BITS, glfw.BLUE_BITS), mode.bits):
+            glfw.window_hint(hint, value)
+        glfw.window_hint(glfw.REFRESH_RATE, mode.refresh_rate)
+        width, height = mode.size
+
+    window = glfw.create_window(width, height, title, target if fullscreen else None, None)
     if not window:
         glfw.terminate()
         raise RuntimeError("Failed to create GLFW window")
 
-    # Position window on specified monitor if requested
-    if monitor is not None:
-        monitors = glfw.get_monitors()
-        if 0 <= monitor < len(monitors):
-            monitor_obj = monitors[monitor]
-            # Get monitor position and work area
-            monitor_pos = glfw.get_monitor_pos(monitor_obj)
-            work_area = glfw.get_monitor_workarea(monitor_obj)
-
-            # Center the window on the monitor
-            x = monitor_pos[0] + (work_area[2] - width) // 2
-            y = monitor_pos[1] + (work_area[3] - height) // 2
-
-            glfw.set_window_pos(window, x, y)
-            debug(f"Positioned window on monitor {monitor} at ({x}, {y})")
-        else:
-            warning(f"Monitor {monitor} not found. Using default position.")
-            debug(f"Available monitors: {len(monitors)}")
+    if fullscreen:
+        glfw.set_input_mode(window, glfw.CURSOR, glfw.CURSOR_HIDDEN)
+    elif target is not None:
+        x, y = _centred(target, width, height)
+        glfw.set_window_pos(window, x, y)
+        debug(f"Positioned window on monitor {monitor} at ({x}, {y})")
     return window
 
 
@@ -119,11 +196,12 @@ class ObliqueEngine:
         height: int = 600,
         title: str = "Oblique MVP",
         target_fps: int = 60,
-        monitor: Optional[int] = None,
+        monitor: int | str | None = None,
         pixel_density: PixelDensity = 1,
         render_scale: float = 1.0,
         vsync: bool = True,
         av_offset_ms: Optional[float] = None,
+        fullscreen: bool = False,
     ):
         """
         Initialize the Oblique engine with a patch and display settings.
@@ -134,12 +212,15 @@ class ObliqueEngine:
             height: Window height in pixels
             title: Window title
             target_fps: Target frame rate for rendering
-            monitor: Monitor index to open window on (None for default)
+            monitor: Index or part of the name of the monitor to open on (None for the primary)
             pixel_density: Pixels drawn per logical window pixel, or ``auto``; see :func:`render_size`
             render_scale: Factor on that size
             vsync: Present frames in step with the display's refresh
             av_offset_ms: How much earlier the picture reacts to the sound. None for the value
                 stored for the sound output by ``oblique calibrate``
+            fullscreen: Fill that monitor, with the cursor hidden. If it is disconnected, the
+                engine goes on in a window on the primary display and reports it to
+                :attr:`on_status`
         """
         self.patch = patch
         self.width = width
@@ -152,6 +233,12 @@ class ObliqueEngine:
         self.monitor = monitor
         self.pixel_density = pixel_density
         self.render_scale = render_scale
+        self.fullscreen = fullscreen
+        # Called on the render thread with each change of state, such as a lost display
+        self.on_status: Optional[Callable[[dict], None]] = None
+        self._fullscreen_monitor: object = None  # which one is filled
+        self._lost_monitor: Optional[str] = None  # its name, once it is gone
+        self._awake: Optional[subprocess.Popen] = None
 
         # Performance monitoring
         self.performance_monitor = PerformanceMonitor()
@@ -189,6 +276,7 @@ class ObliqueEngine:
             # Setup window and OpenGL context
             self._create_window()
             self.running = True
+            self._awake = _keep_awake()
 
             info(f"Starting Oblique engine with patch {self.patch}")
 
@@ -237,7 +325,10 @@ class ObliqueEngine:
 
     def _create_window(self) -> None:
         """Create and configure the GLFW window."""
-        self.window = _open_window(self.width, self.height, self.title, self.monitor)
+        self.window = _open_window(self.width, self.height, self.title, self.monitor, fullscreen=self.fullscreen)
+        if self.fullscreen:
+            self._fullscreen_monitor = _monitor_id(glfw.get_window_monitor(self.window))
+            glfw.set_monitor_callback(self._on_monitor_event)
 
         glfw.make_context_current(self.window)
         glfw.swap_interval(1 if self.vsync else 0)
@@ -259,9 +350,7 @@ class ObliqueEngine:
 
     def _frame_period(self) -> float:
         """Seconds a frame should stay on screen: a refresh of the display, longer for a lower target."""
-        monitors = glfw.get_monitors()
-        chosen = self.monitor is not None and 0 <= self.monitor < len(monitors)
-        monitor = monitors[self.monitor] if chosen else glfw.get_primary_monitor()
+        monitor = _find_monitor(self.monitor)
         video_mode = glfw.get_video_mode(monitor) if monitor else None
         refresh = video_mode.refresh_rate if video_mode else 0
         return max(1.0 / (refresh or self.target_fps), 1.0 / self.target_fps)
@@ -297,8 +386,41 @@ class ObliqueEngine:
         self._display(result.texture)
         self.runner.presented()
         glfw.poll_events()
+        if self._lost_monitor is not None:
+            self._leave_fullscreen()
         self.performance_monitor.end_frame()
         return result
+
+    def _on_monitor_event(self, monitor: "glfw._GLFWmonitor", event: int) -> None:
+        """GLFW's monitor callback: note that the filled monitor is gone. The loop acts on it."""
+        if event == glfw.DISCONNECTED and self.fullscreen and _monitor_id(monitor) == self._fullscreen_monitor:
+            self._lost_monitor = _monitor_name(monitor)
+
+    def _leave_fullscreen(self) -> None:
+        """Go on in a window on the primary display, the filled monitor being gone."""
+        name, self._lost_monitor = self._lost_monitor, None
+        self.fullscreen = False
+        self.monitor = None
+        width, height, x, y = self.width, self.height, 0, 0
+        primary = glfw.get_primary_monitor()
+        if primary:
+            area = glfw.get_monitor_workarea(primary)
+            width, height = min(width, area[2]), min(height, area[3])
+            x, y = _centred(primary, width, height)
+        glfw.set_window_monitor(self.window, None, x, y, width, height, 0)
+        glfw.set_input_mode(self.window, glfw.CURSOR, glfw.CURSOR_NORMAL)
+        glfw.swap_interval(1 if self.vsync else 0)
+        self.runner.intervals.period = self._frame_period()
+        warning(f"Monitor '{name}' was disconnected. Showing in a window on the primary display.")
+        self._emit_status({"display": "lost", "monitor": name, "fullscreen": False})
+
+    def _emit_status(self, status: dict) -> None:
+        if self.on_status is None:
+            return
+        try:
+            self.on_status(status)
+        except Exception as exc:  # a listener must not stop the show
+            warning(f"Status listener failed: {exc}")
 
     def _display(self, texture: moderngl.Texture) -> None:
         """Fill the window with *texture* and swap buffers."""
@@ -319,6 +441,13 @@ class ObliqueEngine:
     def cleanup(self) -> None:
         """Clean up resources."""
         self.running = False
+        if self._awake is not None:
+            self._awake.terminate()
+            self._awake.wait()
+            self._awake = None
+        if self._fullscreen_monitor is not None:
+            glfw.set_monitor_callback(None)
+            self._fullscreen_monitor = None
 
         audio = self.audio_output
         if self.runner is not None:

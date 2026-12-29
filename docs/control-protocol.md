@@ -176,6 +176,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `audio` | `none`, `ok`, `lost` or `ended` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
+| `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |
 
 ### `error`
 

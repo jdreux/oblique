@@ -117,6 +117,7 @@ class Show:
         both. The rest is as for :class:`~oblique.core.reload.Reloader` and ``ObliqueEngine.run``.
         """
         self.engine = engine
+        engine.on_status = self._display_status
 
         def before_frame() -> None:
             if self.server is None:  # the runner is there once the engine runs
@@ -124,6 +125,10 @@ class Show:
             self._before_frame()
 
         engine.run(before_frame, after_frame)
+
+    def _display_status(self, status: Mapping[str, Any]) -> None:
+        if self.server is not None:
+            self.server.set_status("display", dict(status))
 
     def close(self) -> None:
         """Undo everything. Called at the end of the ``with`` block."""

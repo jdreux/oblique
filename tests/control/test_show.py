@@ -214,3 +214,16 @@ def test_no_control(command, capsys, monkeypatch) -> None:
         monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
         assert cli.main(["live", CHAIN, "--no-control"]) == 0
         assert "--no-control" in seen[0]
+
+
+def test_a_lost_display_reaches_the_status(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    show = Show("unused", control=False)
+    engine = SimpleNamespace(run=lambda before_frame, after_frame: None)
+    show.run(engine)
+    statuses = {}
+    show.server = SimpleNamespace(set_status=statuses.__setitem__, close=lambda: None)
+    engine.on_status({"display": "lost", "monitor": "screen", "fullscreen": False})
+    show.server = None
+    assert statuses == {"display": {"display": "lost", "monitor": "screen", "fullscreen": False}}
