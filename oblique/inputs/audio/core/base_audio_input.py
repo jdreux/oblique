@@ -32,6 +32,11 @@ class BaseAudioInput(BaseInput, ABC):
         """True when audio arrives on its own clock, as from a sound card."""
         return False
 
+    @property
+    def is_started(self) -> bool:
+        """True between :meth:`start` and :meth:`stop`."""
+        return False
+
     def advance_to(self, t: float) -> None:
         """Offline: make audio up to *t* seconds readable. Live devices ignore it."""
         self.source.advance_to(t)

@@ -71,7 +71,6 @@ def make(gpu) -> Iterator[Callable[..., FrameRunner]]:
     for each in made:
         each.release()
     renderer.cleanup_shader_cache()
-    renderer.cleanup_last_good_cache()
     renderer.cleanup_texture_cache()
 
 

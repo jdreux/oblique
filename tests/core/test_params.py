@@ -219,6 +219,18 @@ def test_a_failed_rebuild_changes_nothing():
     assert active_store() is None
 
 
+def test_a_rebuild_that_is_not_kept_changes_nothing():
+    store = ParamStore()
+    with store.rebuild():
+        module = sample()
+    store.set("sample.glow", 2.0)
+    with store.rebuild(keep=False):
+        assert sample().value("glow") == 2.0
+        sample(name="other")
+    store.set("sample.glow", 3.0)
+    assert module.value("glow") == 3.0 and "other.glow" not in store
+
+
 def test_a_rebuild_reads_params_changed_after_the_module_was_built():
     store = ParamStore()
     with store.rebuild():

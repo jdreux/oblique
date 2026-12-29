@@ -8,7 +8,10 @@ from a cloned repository or from an installed wheel/homebrew package.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+Stamp = tuple[int, int, int]
 
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,3 +41,12 @@ def resolve_asset_path(relative_path: str | Path) -> Path:
     if path.parts[:1] == ("projects",):
         return _PACKAGE_ROOT.parent / path
     return _PACKAGE_ROOT / path
+
+
+def file_stamp(path: str | Path) -> Stamp | None:
+    """What differs after a file was written or replaced: its time, size and inode. ``None`` if it is missing."""
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size, info.st_ino

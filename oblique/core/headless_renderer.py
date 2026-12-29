@@ -46,7 +46,7 @@ from oblique.core.frame_analysis import analyze_frame, analyze_temporal
 from oblique.core.gl_context import create_headless_context
 from oblique.core.logger import info, warning
 from oblique.core.oblique_patch import ObliquePatch
-from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, set_ctx
+from oblique.core.renderer import cleanup_shader_cache, cleanup_texture_cache, set_ctx
 from oblique.core.runner import FrameRunner, OfflineClock, StepResult
 from oblique.core.targets import read_pixels
 from oblique.inputs.audio.sources import SUPPORTED_FORMATS, AudioDeviceError, override
@@ -527,7 +527,6 @@ class HeadlessRenderer:
         cleanup_texture_cache()
         if self._owns_context:
             cleanup_shader_cache()
-            cleanup_last_good_cache()
             self.ctx.release()
 
     def __enter__(self) -> "HeadlessRenderer":

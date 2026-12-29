@@ -9,6 +9,7 @@ from collections.abc import Callable
 import sounddevice as sd
 
 from oblique.core.logger import debug, error, info, warning
+from oblique.core.runner import AudioClock, FrameRunner
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 _MAX_FAILURES = 10  # chunks in a row that cannot be written before playback gives up
@@ -21,6 +22,26 @@ def output_device_name() -> str | None:
         return str(sd.query_devices(kind="output")["name"])
     except Exception:
         return None
+
+
+def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
+    """
+    Start *audio_input*, play it, and make *runner* follow it instead of what it plays now.
+
+    A file then keeps the time, from 0. With ``None`` the sound stops and time runs on.
+    """
+    if runner.playback is not None:
+        runner.playback.stop()
+        runner.playback = None
+    runner.source = audio_input
+    if audio_input is None:
+        return
+    if not audio_input.is_started:
+        audio_input.start()
+    runner.playback = AudioPlayback(audio_input)
+    runner.playback.start()
+    if not audio_input.is_live:
+        runner.clock = AudioClock(runner.playback.position, runner.clock.fps)
 
 
 class AudioPlayback:

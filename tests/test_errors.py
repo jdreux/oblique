@@ -220,9 +220,7 @@ def gl():
     ctx: moderngl.Context = create_gpu_context()
     yield ctx
     renderer.cleanup_shader_cache()
-    renderer.cleanup_last_good_cache()
     renderer.set_debug_mode(False)
-    renderer.set_hot_reload_shaders(False)
     ctx.release()
 
 
@@ -230,14 +228,18 @@ def test_a_broken_include_during_hot_reload_keeps_the_last_good_shader(tmp_path,
     path = tmp_path / "live.frag"
     good = "#version 330 core\nout vec4 c;\nvoid main() { c = vec4(1.0); }\n"
     write(path, good)
-    renderer.set_hot_reload_shaders(True)
+    renderer.set_ctx(gl)
     first, _, _ = renderer.render_fullscreen_quad(gl, str(path), {})
 
     write(path, good + '#include "nowhere.glsl"\n')
-    renderer._shader_cache[str(path)].mtime = 0.0
+    count, errors = renderer.recompile_changed_shaders()
     second, _, _ = renderer.render_fullscreen_quad(gl, str(path), {})
 
     assert second is first
+    assert (count, errors[0].code, errors[0].file, errors[0].line) == (1, "SHADER_INCLUDE_MISSING", str(path), 4)
+
+    write(tmp_path / "nowhere.glsl", "// here now\n")
+    assert renderer.recompile_changed_shaders() == (1, [])
 
 
 def test_uniform_mismatches_are_coded_warnings(tmp_path, gl):

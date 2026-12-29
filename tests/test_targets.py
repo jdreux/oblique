@@ -25,7 +25,6 @@ def pool() -> Iterator[TargetPool]:
     renderer.set_ctx(ctx)
     yield renderer.target_pool()
     renderer.cleanup_shader_cache()
-    renderer.cleanup_last_good_cache()
     renderer.cleanup_texture_cache()
     ctx.release()
 
@@ -219,3 +218,50 @@ def test_a_pass_format_overrides_the_module_format_and_history_shares_it(pool, m
 def test_modules_draw_in_half_floats_unless_they_say_otherwise(pool) -> None:
     with one_frame():
         assert feedback(8).render_texture(pool.ctx, 8, 8, 0.0).dtype == "f2"
+
+
+def test_moved_targets_keep_their_picture_and_the_unused_ones_go(pool) -> None:
+    old, other, new, hidden = -1, -2, -3, -4  # not the uid of any module, which may die at any time
+    kept = pool.acquire_persistent(old, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST)
+    kept.fbo.clear(1.0, 1.0, 1.0, 1.0)
+    pool.acquire_persistent(old, "gone:0", 4, 4, RGBA32F, moderngl.NEAREST)
+    unseen = pool.acquire_persistent(other, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST)
+    pool.move_owner(old, new)
+    pool.move_owner(other, hidden)
+    run_frames(2)
+    assert pool.stats.alive == 3  # until the new owner draws, it is not known which it uses
+
+    with one_frame():
+        assert pool.acquire_persistent(new, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST) is kept
+    assert pool.stats.alive == 2
+    assert read_pixels(kept.texture).min() == 1.0
+    assert pool.acquire_persistent(hidden, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST) is unseen
+    pool.release_all_but({hidden})
+    assert pool.stats.alive == 1
+
+
+def test_nothing_made_in_scratch_stays_and_nothing_else_is_touched(pool) -> None:
+    kept = pool.acquire_persistent(-1, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST)
+    kept.fbo.clear(1.0, 1.0, 1.0, 1.0)
+    pool.upload(-1, 2, 2, bytes(16))
+    pool.release_owner(-9)
+    pool.acquire_persistent(-9, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST)
+    alive, held = pool.stats.alive, pool.stats.bytes
+    with pytest.raises(ValueError), pool.scratch():
+        with one_frame():
+            assert pool.acquire_persistent(-1, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST) is not kept
+            pool.acquire(4, 4, RGBA32F, moderngl.NEAREST)
+            pool.upload(-1, 2, 2, bytes(16))
+        raise ValueError
+    assert (pool.stats.alive, pool.stats.bytes) == (alive, held)
+    assert pool.acquire_persistent(-1, "trail:0", 4, 4, RGBA32F, moderngl.NEAREST) is kept
+    run_frames(1)
+    assert pool.stats.alive == alive - 1  # an owner that died before or during the block is still let go
+
+
+def test_an_uploaded_image_goes_with_its_owner(pool) -> None:
+    pool.upload(-1, 2, 2, bytes(16))
+    pool.upload(-2, 2, 2, bytes(16))
+    pool.release_owner(-1)
+    run_frames(1)
+    assert pool.stats.bytes == 16

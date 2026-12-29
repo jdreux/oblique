@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, List, Optional
 
 import numpy as np
 
+from oblique.core.building import is_reused
 from oblique.core.logger import warning
 
 from ..timeline import AudioTimeline, ChannelView
@@ -73,7 +74,13 @@ class SourceAudioInput(BaseAudioInput):
 
     # -- lifecycle --------------------------------------------------------
 
+    @property
+    def is_started(self) -> bool:
+        return self._running
+
     def start(self) -> None:
+        if self._running and is_reused(self):
+            return  # a patch that starts its input itself was reloaded: the audio runs on
         self._source.attach(self)
         self._cursor = self._source.timeline.head_sample
         self._running = True

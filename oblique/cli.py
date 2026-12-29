@@ -132,18 +132,18 @@ def build_parser() -> argparse.ArgumentParser:
     live_parser.add_argument("target", nargs="?", help="Patch module path or file (defaults to .oblique/repl_patch.py)")
     _add_window_arguments(live_parser, hot_reload=True)
 
+    calibrate_help = "Line a flash up with a click and store the offset for the sound output"
+    calibrate_parser = add_parser("calibrate", help=calibrate_help, description=calibrate_help)
+    calibrate_parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
+    calibrate_parser.add_argument("--log-level", default="INFO")
+    calibrate_parser.set_defaults(func=run_calibrate)
+
     mcp_parser = add_parser("mcp", help="Serve the tools to an MCP client on standard input and output")
     mcp_parser.add_argument(
         "--workdir", default=".", help="Folder of the session; no path outside it is accepted (default: .)"
     )
     mcp_parser.add_argument("--log-level", default="WARNING", help="Lowest level logged (default: WARNING)")
     mcp_parser.set_defaults(func=run_mcp)
-
-    calibrate_help = "Line a flash up with a click and store the offset for the sound output"
-    calibrate_parser = add_parser("calibrate", help=calibrate_help, description=calibrate_help)
-    calibrate_parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
-    calibrate_parser.add_argument("--log-level", default="INFO")
-    calibrate_parser.set_defaults(func=run_calibrate)
 
     for command in all_commands():
         command_parser = add_parser(command.name, help=command.summary, description=command.summary)
@@ -188,7 +188,7 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
     state = "on" if hot_reload else "off"
-    for name, what in (("shaders", "GLSL shaders"), ("python", "the patch module")):
+    for name, what in (("shaders", "GLSL shaders"), ("python", "the patch and the modules it imports")):
         parser.add_argument(
             f"--hot-reload-{name}",
             action=argparse.BooleanOptionalAction,

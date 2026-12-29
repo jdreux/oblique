@@ -5,12 +5,15 @@ A :class:`TargetPool` belongs to one GL context. It leases two kinds of :class:`
 * transient ones, for a pass drawn and read within a frame, which return to a free list when the frame ends;
 * persistent ones, for ping-pong and history buffers, which stay with their owner until released.
 
-It also makes the targets that their holder releases itself, so that every target is counted in one place.
+It also makes the targets that their holder releases itself, and uploads the images of modules, so that
+everything is counted in one place.
 """
 
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import moderngl
@@ -51,6 +54,9 @@ class PoolStats:
     bytes: int = 0  # texture memory alive, level 0 only
 
 
+_Key = tuple[int, str, int, int, str, int]  # owner, slot, width, height, format, filter
+
+
 class TargetPool:
     """The render targets of one GL context, which must be current whenever a method is called."""
 
@@ -60,7 +66,11 @@ class TargetPool:
         self._frame = 0  # frame ends seen
         self._leased: list[Target] = []
         self._free: dict[tuple[int, int, str, int], list[tuple[Target, int]]] = {}  # with the frame it came back
-        self._persistent: dict[tuple[int, str, int, int, str, int], Target] = {}
+        self._persistent: dict[_Key, Target] = {}
+        self._moved: dict[int, set[_Key]] = {}  # by new owner: targets from move_owner() not yet asked for
+        self._asking: set[int] = set()  # of those owners, the ones that have asked for any in this frame
+        self._images: dict[int, list[moderngl.Texture]] = {}  # by owner
+        self._in_scratch = False
 
     def acquire(self, width: int, height: int, fmt: str, filter: int) -> Target:
         """Lease a target until the next frame ends. Its contents are undefined."""
@@ -78,7 +88,26 @@ class TargetPool:
         if target is None:
             target = self._persistent[key] = self._take(width, height, fmt, filter)
             target.fbo.clear(0.0, 0.0, 0.0, 0.0)
+        if owner in self._moved:
+            self._moved[owner].discard(key)
+            self._asking.add(owner)
         return target
+
+    def move_owner(self, old: int, new: int) -> None:
+        """Give *new*, which has no targets yet, the persistent targets of *old*.
+
+        Those it does not ask for in the first frame in which it asks for any are released, such as
+        those of a pass it does not have or draws in another format.
+        """
+        keys = [key for key in self._persistent if key[0] == old]
+        for key in keys:
+            self._persistent[(new, *key[1:])] = self._persistent.pop(key)
+        self._moved.pop(old, None)
+        self._moved[new] = {(new, *key[1:]) for key in keys}
+
+    def release_all_but(self, owners: set[int]) -> None:
+        """Release at once the persistent targets and images of everyone but *owners*."""
+        self._release_owned_by({key[0] for key in self._persistent}.union(self._images) - owners)
 
     def release_persistent(self, owner: int, slot: str, width: int, height: int) -> None:
         """Give up the targets of *slot* at one size. They can be leased again after the next frame ends."""
@@ -115,23 +144,61 @@ class TargetPool:
         """Release every persistent target of *uid* at the next :meth:`end_frame`."""
         released_owners.append(uid)
 
-    def count_image(self, nbytes: int) -> None:
-        """Include in the stats a texture that a module uploaded itself."""
+    def upload(self, owner: int, width: int, height: int, data: bytes) -> moderngl.Texture:
+        """Make an RGBA texture of 8-bit *data* that is released with the persistent targets of *owner*."""
+        texture = self.ctx.texture((width, height), 4, data)
+        self._images.setdefault(owner, []).append(texture)
         self.stats.created += 1
-        self.stats.bytes += nbytes
+        self.stats.bytes += width * height * 4
+        return texture
+
+    @contextmanager
+    def scratch(self) -> Iterator[None]:
+        """Release at the end of the block whatever was made inside it, leaving the rest untouched.
+
+        For frames that are drawn only to see whether they can be. Open it between two frames.
+        """
+        outside = self._leased, self._free, self._persistent, self._images, self._moved
+        self._leased, self._free, self._persistent, self._images, self._moved = [], {}, {}, {}, {}
+        self._in_scratch = True
+        try:
+            yield
+        finally:
+            self.release_all_but(set())
+            self.release_all()
+            self._leased, self._free, self._persistent, self._images, self._moved = outside
+            self._in_scratch = False
 
     def end_frame(self) -> None:
         """Take back the transient leases, release what dead owners held, and :meth:`trim`."""
         self._frame += 1
-        while released_owners:
-            owner = released_owners.popleft()
-            for key in [key for key in self._persistent if key[0] == owner]:
+        if not self._in_scratch:  # the targets of an owner that died in the meantime are out of reach there
+            self.release_dead_owners()
+        for owner in self._asking:
+            for key in self._moved.pop(owner, set()) & self._persistent.keys():
                 self.release(self._persistent.pop(key))
+        self._asking.clear()
         for target in self._leased:
             key = (target.width, target.height, target.fmt, target.filter)
             self._free.setdefault(key, []).append((target, self._frame))
         self._leased.clear()
         self.trim()
+
+    def release_dead_owners(self) -> None:
+        """Release what modules held that are gone or were passed to :meth:`release_owner`."""
+        dead = set()
+        while released_owners:
+            dead.add(released_owners.popleft())
+        self._release_owned_by(dead)
+
+    def _release_owned_by(self, owners: set[int]) -> None:
+        for key in [key for key in self._persistent if key[0] in owners]:
+            self.release(self._persistent.pop(key))
+        for owner in owners:
+            self._moved.pop(owner, None)
+            for texture in self._images.pop(owner, ()):
+                self.stats.bytes -= texture.width * texture.height * 4
+                texture.release()
 
     def trim(self, max_idle_frames: int = 600) -> None:
         """Release the free targets that no one has leased for *max_idle_frames* frames."""
@@ -143,13 +210,15 @@ class TargetPool:
                 del self._free[key]
 
     def release_all(self) -> None:
-        """Release every target the pool keeps track of, leased ones included."""
+        """Release every target the pool keeps track of, leased ones included. Images stay with their owners."""
         free = [target for entries in self._free.values() for target, _ in entries]
         for target in [*self._leased, *self._persistent.values(), *free]:
             self.release(target)
         self._leased.clear()
         self._persistent.clear()
         self._free.clear()
+        self._moved.clear()
+        self._asking.clear()
 
     def _take(self, width: int, height: int, fmt: str, filter: int) -> Target:
         entries = self._free.get((width, height, fmt, filter))

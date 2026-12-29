@@ -10,7 +10,10 @@ can still be loaded by ``oblique render`` or tests without crashing.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import partial
+from typing import TYPE_CHECKING, Callable, Optional
 
 from oblique.core.param_store import ParamStore, active_store
 
@@ -58,6 +61,31 @@ def _wire(
     _chart_fn = chart_fn
 
 
+_held: Optional[list[Callable[[], None]]] = None
+
+
+@contextmanager
+def hold() -> Iterator[list[Callable[[], None]]]:
+    """Hold back what a patch asks of the panel, the MIDI mapper and the log, for a patch that may yet fail.
+
+    Yields the calls, to be made once the patch is shown or else dropped. The store of values changes
+    at once. Points sent to a chart are lost, and the panel is not told about new sliders.
+    """
+    global _held
+    previous, _held = _held, []
+    try:
+        yield _held
+    finally:
+        _held = previous
+
+
+def _now_or_held(call: Callable[[], None]) -> None:
+    if _held is None:
+        call()
+    else:
+        _held.append(call)
+
+
 # -- Public API ---------------------------------------------------------------
 
 
@@ -67,7 +95,7 @@ def controls(*modules: "BaseAVModule", group: Optional[str] = None) -> None:
     Every value can be set without this too. The modules are not changed: a value that follows the
     music keeps doing so, and its slider scales it.
     """
-    if _controls_fn is not None:
+    if _controls_fn is not None and _held is None:
         _controls_fn(*modules, group=group)
         return
     store = active_store()
@@ -85,21 +113,24 @@ def slider(
     group: str = "custom",
 ) -> Optional[ParamStore]:
     """Create a standalone slider parameter."""
-    if _slider_fn is not None:
-        return _slider_fn(name, min=min, max=max, default=default, group=group)
-    return None
+    if _slider_fn is None:
+        return None
+    if _held is not None:
+        store.register(name, min=min, max=max, default=default, group=group)
+        return store
+    return _slider_fn(name, min=min, max=max, default=default, group=group)
 
 
 def midi_learn(param_key: str) -> None:
     """Enter MIDI learn mode for a parameter."""
     if _midi_learn_fn is not None:
-        _midi_learn_fn(param_key)
+        _now_or_held(partial(_midi_learn_fn, param_key))
 
 
 def midi_map(cc: int, param_key: str) -> None:
     """Map a MIDI CC number to a parameter."""
     if _midi_map_fn is not None:
-        _midi_map_fn(cc, param_key)
+        _now_or_held(partial(_midi_map_fn, cc, param_key))
 
 
 def chart(channel: str, value: float) -> None:
@@ -110,7 +141,7 @@ def chart(channel: str, value: float) -> None:
 
         chart("amplitude", amplitude)
     """
-    if _chart_fn is not None:
+    if _chart_fn is not None and _held is None:
         _chart_fn(channel, value)
 
 
@@ -118,4 +149,4 @@ def log(*args: object) -> None:
     """Print to the TUI log panel. Drop-in replacement for ``print()``."""
     from oblique.core.logger import info
 
-    info(" ".join(str(a) for a in args))
+    _now_or_held(partial(info, " ".join(str(a) for a in args)))

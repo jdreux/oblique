@@ -24,7 +24,6 @@ from oblique.core.errors import CliError, ExitCode
 from oblique.core.headless_renderer import HeadlessRenderer, resolve_audio
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.renderer import (
-    cleanup_last_good_cache,
     cleanup_shader_cache,
     cleanup_texture_cache,
     target_pool,
@@ -69,7 +68,6 @@ def run_bench(
 
     # Drop whatever an earlier render in this process left behind.
     cleanup_shader_cache()
-    cleanup_last_good_cache()
     cleanup_texture_cache()
 
     frame_ms = np.zeros(frames)
