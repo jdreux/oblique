@@ -28,13 +28,13 @@ describing the inputs and AV module to run. Here's a patch using the chain API:
 
 <!-- runnable -->
 ```python
-from core.oblique_patch import ObliquePatch
-from inputs.audio.core.audio_file_input import AudioFileInput
-from inputs.audio.testsignals import ensure_test_audio
-from modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
-from modules.effects.blur_module import BlurModule
-from modules.effects.feedback import FeedbackModule
-from processing.fft_bands import FFTBands
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.modules.effects.blur_module import BlurModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.processing.fft_bands import FFTBands
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     audio = AudioFileInput(str(ensure_test_audio("groove")))  # or the path of your own file
@@ -110,6 +110,10 @@ oblique live
 oblique start my_project.live:build_patch
 ```
 
+Patches written before the code moved into the `oblique` package import `core`, `modules`,
+`inputs` or `processing` directly. Convert them with
+`python tools/migrate_imports.py <file or directory>`.
+
 ## Current Limitations
 
 - Optimised for Apple Silicon with Metal-backed OpenGL
@@ -123,7 +127,7 @@ device discovery straightforward:
 
 <!-- runnable -->
 ```python
-from inputs.audio.core import audio_device_like
+from oblique.inputs.audio.core import audio_device_like
 
 
 def digitakt_input():
@@ -136,8 +140,8 @@ audio, use `AudioFileInput`:
 
 <!-- runnable -->
 ```python
-from inputs.audio.core.audio_file_input import AudioFileInput
-from inputs.audio.testsignals import ensure_test_audio
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.inputs.audio.testsignals import ensure_test_audio
 
 audio = AudioFileInput(str(ensure_test_audio("click120")), chunk_size=1024)
 ```
@@ -154,7 +158,7 @@ for registry discovery.
 ### Shader Loader & Includes
 
 Shaders are preprocessed before compilation using a lightweight loader that resolves
-`#include` directives. Includes can point to other files in `shaders/` using
+`#include` directives. Includes can point to other files in `oblique/shaders/` using
 `#include "path/to/file.glsl"` or pull from the vendored [LYGIA](https://github.com/patriciogonzalezvivo/lygia)
 library via `#include <lygia/path/to/file.glsl>`.
 
@@ -175,17 +179,20 @@ python -m pytest --cov  # with coverage
 ## Repository Structure
 
 ```
-oblique/
-├── cli.py         # CLI entry point (start, render, list-modules, describe)
-├── core/          # Engine loop, renderer, registry, frame analysis, patch definitions
-├── inputs/        # Audio, MIDI, and device input sources
-├── modules/       # AV modules paired with GLSL shaders
-├── processing/    # Signal processing operators
-├── shaders/       # Shared GLSL snippets
-├── external/      # Third-party resources (e.g. vendored LYGIA shader library)
-├── projects/      # Example patches and experiments
-├── docs/          # Project notes
-├── tests/         # Test suite
-├── pyproject.toml # Packaging metadata and CLI entry points
+oblique/                 # repository root
+├── oblique/             # the Python package
+│   ├── cli.py           # CLI entry point (start, render, list-modules, describe)
+│   ├── live.py          # Live mode entry point
+│   ├── core/            # Engine loop, renderer, registry, frame analysis, patch definitions
+│   ├── inputs/          # Audio, MIDI, and device input sources
+│   ├── modules/         # AV modules paired with GLSL shaders
+│   ├── processing/      # Signal processing operators
+│   ├── shaders/         # Shared GLSL snippets
+│   └── external/        # Third-party resources (e.g. vendored LYGIA shader library)
+├── projects/            # Example patches and experiments
+├── tools/               # Developer scripts (migrate_imports.py)
+├── docs/                # Project notes
+├── tests/               # Test suite
+├── pyproject.toml       # Packaging metadata and CLI entry points
 └── README.md
 ```

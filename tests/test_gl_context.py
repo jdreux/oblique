@@ -9,8 +9,8 @@ from tests.conftest import create_gpu_context
 
 
 def _fake_moderngl(monkeypatch, working_backend):
-    """Replace moderngl in ``core.gl_context``; only *working_backend* succeeds."""
-    from core import gl_context
+    """Replace moderngl in ``oblique.core.gl_context``; only *working_backend* succeeds."""
+    from oblique.core import gl_context
 
     calls: list[dict] = []
 
@@ -43,7 +43,7 @@ def test_backend_order(monkeypatch, platform, working, expected_calls):
 
 
 def test_render_without_gl_exits_30_with_hint(monkeypatch, capsys):
-    import cli
+    from oblique import cli
 
     _fake_moderngl(monkeypatch, working_backend=None)
     monkeypatch.setattr(cli, "parse_patch_reference", lambda _: object())

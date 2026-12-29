@@ -1,6 +1,6 @@
 import numpy as np
 
-from processing import envelope as mod
+from oblique.processing import envelope as mod
 
 
 def test_envelope_smoothing() -> None:

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from core.paths import resolve_asset_path
+from oblique.core.paths import resolve_asset_path
 from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,9 +13,9 @@ pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _make_module():
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
-        base_mod = load_module("modules.core.base_av_module", ROOT / "modules/core/base_av_module.py")
+        base_mod = load_module("oblique.modules.core.base_av_module", ROOT / "oblique/modules/core/base_av_module.py")
     BaseAVModule = base_mod.BaseAVModule
     BaseAVParams = base_mod.BaseAVParams
     Uniforms = base_mod.Uniforms
@@ -36,7 +36,7 @@ def _make_module():
 
 def test_resolve_param():
     module = _make_module()
-    base_mod = sys.modules["modules.core.base_av_module"]
+    base_mod = sys.modules["oblique.modules.core.base_av_module"]
     BaseProcessingOperator = base_mod.BaseProcessingOperator
 
     assert module._resolve_param(lambda: 3) == 3
@@ -50,7 +50,7 @@ def test_resolve_param():
 
 def test_resolve_param_prefers_processing_operator_over_callable():
     module = _make_module()
-    base_mod = sys.modules["modules.core.base_av_module"]
+    base_mod = sys.modules["oblique.modules.core.base_av_module"]
     BaseProcessingOperator = base_mod.BaseProcessingOperator
 
     class CallableOperator(BaseProcessingOperator[int]):
@@ -83,7 +83,7 @@ def test_resolve_texture_param():
 def test_render_texture_invokes_renderer(monkeypatch):
     import moderngl
 
-    load_module("core.renderer", ROOT / "core" / "renderer.py")
+    load_module("oblique.core.renderer", ROOT / "oblique/core" / "renderer.py")
 
     module = _make_module()
     dummy_tex = moderngl.Texture()
@@ -94,7 +94,7 @@ def test_render_texture_invokes_renderer(monkeypatch):
         called["args"] = (module_arg, width, height, frag_shader_path, uniforms)
         return dummy_tex
 
-    base_mod = sys.modules["modules.core.base_av_module"]
+    base_mod = sys.modules["oblique.modules.core.base_av_module"]
     monkeypatch.setattr(base_mod, "render_to_texture", fake_render_to_texture)
 
     ctx = moderngl.create_context()
@@ -108,11 +108,11 @@ def test_render_texture_invokes_renderer(monkeypatch):
 def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
     import moderngl
 
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
-            "modules.core.base_av_module",
-            ROOT / "modules/core/base_av_module.py",
+            "oblique.modules.core.base_av_module",
+            ROOT / "oblique/modules/core/base_av_module.py",
         )
 
     BaseAVModule = base_mod.BaseAVModule
@@ -180,11 +180,11 @@ def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
 def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
     import moderngl
 
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
-            "modules.core.base_av_module",
-            ROOT / "modules/core/base_av_module.py",
+            "oblique.modules.core.base_av_module",
+            ROOT / "oblique/modules/core/base_av_module.py",
         )
 
     BaseAVModule = base_mod.BaseAVModule
@@ -237,11 +237,11 @@ def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
 def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
     import moderngl
 
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
-            "modules.core.base_av_module",
-            ROOT / "modules/core/base_av_module.py",
+            "oblique.modules.core.base_av_module",
+            ROOT / "oblique/modules/core/base_av_module.py",
         )
 
     BaseAVModule = base_mod.BaseAVModule
@@ -300,11 +300,11 @@ def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
 def test_texture_pass_filter_override_is_opt_in(monkeypatch):
     import moderngl
 
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
-            "modules.core.base_av_module",
-            ROOT / "modules/core/base_av_module.py",
+            "oblique.modules.core.base_av_module",
+            ROOT / "oblique/modules/core/base_av_module.py",
         )
 
     BaseAVModule = base_mod.BaseAVModule

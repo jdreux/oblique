@@ -15,11 +15,11 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from core.frame_analysis import analyze_frame, analyze_temporal, hash_distance, perceptual_hash
-from core.headless_renderer import HeadlessRenderer
-from core.oblique_patch import ObliquePatch
-from modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
-from modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
+from oblique.core.frame_analysis import analyze_frame, analyze_temporal, hash_distance, perceptual_hash
+from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
+from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
 
 WIDTH, HEIGHT = 128, 128
 

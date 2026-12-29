@@ -1,16 +1,16 @@
-from core.errors import CliError, ExitCode
-from core.oblique_patch import ObliquePatch
-from inputs.device.elektron.syntakt_device import SyntaktChannel, SyntaktDevice
-from modules.audio_reactive.broken_circles import BrokenCirclesModule, BrokenCirclesParams
-from modules.audio_reactive.pauric_squares_module import PauricSquaresModule
-from modules.composition.composite_module import CompositeOp
-from modules.core.base_av_module import BaseAVModule
-from modules.core.media_module import AspectMode, MediaModule, MediaParams
-from modules.effects.blur_module import BlurModule
-from modules.effects.feedback import FeedbackModule
-from modules.effects.level_module import LevelModule
-from processing.envelope import Envelope
-from processing.normalized_amplitude import CurveType, NormalizedAmplitudeOperator
+from oblique.core.errors import CliError, ExitCode
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.device.elektron.syntakt_device import SyntaktChannel, SyntaktDevice
+from oblique.modules.audio_reactive.broken_circles import BrokenCirclesModule, BrokenCirclesParams
+from oblique.modules.audio_reactive.pauric_squares_module import PauricSquaresModule
+from oblique.modules.composition.composite_module import CompositeOp
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.core.media_module import AspectMode, MediaModule, MediaParams
+from oblique.modules.effects.blur_module import BlurModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.effects.level_module import LevelModule
+from oblique.processing.envelope import Envelope
+from oblique.processing.normalized_amplitude import CurveType, NormalizedAmplitudeOperator
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:

@@ -1,6 +1,6 @@
 import numpy as np
 
-from processing.zero_crossing_rate import ZeroCrossingRate
+from oblique.processing.zero_crossing_rate import ZeroCrossingRate
 
 
 class DummyAudio:

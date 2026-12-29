@@ -14,40 +14,40 @@ def test_texture_uniforms_use_moderngl_texture_type():
     texture_type = sys.modules["moderngl"].Texture
 
     composite = load_module(
-        "modules.composition.composite_module",
-        ROOT / "modules/composition/composite_module.py",
+        "oblique.modules.composition.composite_module",
+        ROOT / "oblique/modules/composition/composite_module.py",
     )
     feedback = load_module(
-        "modules.effects.feedback",
-        ROOT / "modules/effects/feedback.py",
+        "oblique.modules.effects.feedback",
+        ROOT / "oblique/modules/effects/feedback.py",
     )
     transform = load_module(
-        "modules.utility.transform",
-        ROOT / "modules/utility/transform.py",
+        "oblique.modules.utility.transform",
+        ROOT / "oblique/modules/utility/transform.py",
     )
     blur = load_module(
-        "modules.effects.blur_module",
-        ROOT / "modules/effects/blur_module.py",
+        "oblique.modules.effects.blur_module",
+        ROOT / "oblique/modules/effects/blur_module.py",
     )
     level = load_module(
-        "modules.effects.level_module",
-        ROOT / "modules/effects/level_module.py",
+        "oblique.modules.effects.level_module",
+        ROOT / "oblique/modules/effects/level_module.py",
     )
     barrel = load_module(
-        "modules.effects.barrel_distortion",
-        ROOT / "modules/effects/barrel_distortion.py",
+        "oblique.modules.effects.barrel_distortion",
+        ROOT / "oblique/modules/effects/barrel_distortion.py",
     )
     grid_swap = load_module(
-        "modules.audio_reactive.grid_swap_module",
-        ROOT / "modules/audio_reactive/grid_swap_module.py",
+        "oblique.modules.audio_reactive.grid_swap_module",
+        ROOT / "oblique/modules/audio_reactive/grid_swap_module.py",
     )
     pauric = load_module(
-        "modules.audio_reactive.pauric_squares_module",
-        ROOT / "modules/audio_reactive/pauric_squares_module.py",
+        "oblique.modules.audio_reactive.pauric_squares_module",
+        ROOT / "oblique/modules/audio_reactive/pauric_squares_module.py",
     )
     media = load_module(
-        "modules.core.media_module",
-        ROOT / "modules/core/media_module.py",
+        "oblique.modules.core.media_module",
+        ROOT / "oblique/modules/core/media_module.py",
     )
 
     assert composite.CompositeUniforms.__annotations__["u_top_tex"] is texture_type

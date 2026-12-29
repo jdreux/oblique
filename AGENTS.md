@@ -38,8 +38,8 @@ Always run `python -m pytest`, never a bare `pytest` from the system path.
 - Skip, delete or loosen a test or a golden frame to get green.
 - Add a dependency the spec does not name.
 - Rename or change a signature listed under “Interfaces” in any spec, merged or not.
-- Edit modules, shaders or files under `projects/` that the spec does not name. Never touch `external/lygia`.
-- Put logic in `cli.py` or the MCP server. Both only parse input, call the toolkit and print.
+- Edit modules, shaders or files under `projects/` that the spec does not name. Never touch `oblique/external/lygia`.
+- Put logic in `oblique/cli.py` or the MCP server. Both only parse input, call the toolkit and print.
 - Use wall-clock time, unseeded randomness, or `print` inside the render path.
 
 **Stop and report, do not improvise, when**

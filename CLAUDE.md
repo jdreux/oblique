@@ -12,8 +12,11 @@ pip install --editable '.[dev]'
 
 Python 3.11 or newer is required.
 
-> **Note:** Do not use `uv venv` + `uv pip install -e .` — uv's editable install
-> does not support `py-modules` (`cli.py`, `live.py`) and the CLI entry point will fail.
+All library code is in the `oblique` package; `projects/`, `tests/`, `tools/` and `docs/` sit
+beside it. Patch authors can import the common names directly from `oblique`
+(`from oblique import ObliquePatch, BaseAVModule, ...`; see `oblique.__all__`). To convert a
+patch written against the old top-level packages, run
+`python tools/migrate_imports.py <file or directory>`.
 
 ### Linux (containers and CI)
 
@@ -93,18 +96,18 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 
 ### Core Components
 
-- **`ObliquePatch`** (`core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
-- **`ObliqueEngine`** (`core/oblique_engine.py`) – Main runtime loop: creates the GLFW/OpenGL window, drives the frame loop, manages audio playback on a background thread.
-- **`BaseAVModule`** (`modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering, LRU texture caching, and calling `core.renderer.render_to_texture`.
+- **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
+- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – Main runtime loop: creates the GLFW/OpenGL window, drives the frame loop, manages audio playback on a background thread.
+- **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering, LRU texture caching, and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.
-- **`BaseProcessingOperator`** (`processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value via `process()`. Used as live shader parameters.
+- **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value via `process()`. Used as live shader parameters.
 
 ### Module Registry
 
-Modules are registered via the `@oblique_module` decorator (`core/registry.py`). The decorator attaches metadata and enables discovery via `oblique list-modules` and `oblique describe`.
+Modules are registered via the `@oblique_module` decorator (`oblique/core/registry.py`). The decorator attaches metadata and enables discovery via `oblique list-modules` and `oblique describe`.
 
 ```python
-from core.registry import oblique_module
+from oblique.core.registry import oblique_module
 
 @oblique_module(
     category="audio_reactive",
@@ -116,7 +119,7 @@ class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
     ...
 ```
 
-`discover_modules()` walks the `modules/` package tree to find all decorated classes.
+`discover_modules()` walks the `oblique/modules/` package tree to find all decorated classes.
 
 ### Chain API
 
@@ -127,13 +130,13 @@ Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule
 
 <!-- runnable -->
 ```python
-from core.oblique_patch import ObliquePatch
-from modules.composition.composite_module import CompositeOp
-from modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
-from modules.effects.blur_module import BlurModule
-from modules.effects.feedback import FeedbackModule
-from modules.effects.level_module import LevelModule
-from modules.generative.calabi_yau import CalabiYau, CalabiYauParams
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.composition.composite_module import CompositeOp
+from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
+from oblique.modules.effects.blur_module import BlurModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.effects.level_module import LevelModule
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
@@ -157,11 +160,11 @@ Prefer `.to()` / `.mix()` over manually constructing nested params.
 
 ### Headless Renderer
 
-`core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. Supports `--inspect` to print frame analysis stats without saving.
+`oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. Supports `--inspect` to print frame analysis stats without saving.
 
 ### Frame Analysis
 
-`core/frame_analysis.py` provides diagnostic metrics for rendered frames:
+`oblique/core/frame_analysis.py` provides diagnostic metrics for rendered frames:
 
 - **`analyze_frame(arr)`** – Returns brightness, color, saturation, edge density, spatial balance, and boolean flags (`is_blank`, `is_saturated`, `is_dark`, `has_color`).
 - **`analyze_temporal(frames)`** – Motion metrics across a sequence (`mean_motion`, `is_static`, `is_chaotic`).
@@ -173,8 +176,9 @@ Module params are typed dataclasses extending `BaseAVParams` (which requires `wi
 
 ### Shader System
 
-- Shaders live alongside their module in `modules/<category>/shaders/` or in `shaders/` for shared snippets.
-- The preprocessor (`core/shader_preprocessor.py`) resolves `#include "path"` and `#include <lygia/...>` directives before compilation.
+- Shaders live alongside their module in `oblique/modules/<category>/shaders/` or in `oblique/shaders/` for shared snippets.
+- A relative shader path such as `modules/effects/shaders/feedback.frag` is resolved from the `oblique/` package directory.
+- The preprocessor (`oblique/core/shader_preprocessor.py`) resolves `#include "path"` and `#include <lygia/...>` directives before compilation.
 - All shaders must start with `#version 330 core`.
 - GLSL uniform names must match the keys returned by `prepare_uniforms`. All uniform keys must use the explicit `u_` prefix.
 - `u_resolution` is injected automatically.
@@ -189,20 +193,20 @@ The renderer maintains an LRU texture cache (`OrderedDict`, max 64 entries). Tex
 
 ### Debug Mode
 
-Enable with `--debug` on `start` or `render` commands, or call `set_debug_mode(True)` from `core.renderer`. When active, the renderer reports:
+Enable with `--debug` on `start` or `render` commands, or call `set_debug_mode(True)` from `oblique.core.renderer`. When active, the renderer reports:
 - Extra uniforms provided by Python but not consumed by the shader
 - Missing uniforms expected by the shader but not provided by Python
 
 ### Creating a New Module
 
-1. Create `modules/<category>/my_module.py` with a `MyParams(BaseAVParams)` dataclass and a `MyModule(BaseAVModule[MyParams, MyUniforms])` class.
+1. Create `oblique/modules/<category>/my_module.py` with a `MyParams(BaseAVParams)` dataclass and a `MyModule(BaseAVModule[MyParams, MyUniforms])` class.
 2. Decorate the class with `@oblique_module(category=..., description=..., tags=[...], cost_hint=...)`.
 3. Implement `prepare_uniforms(self, t: float) -> MyUniforms` returning a dict of uniform values (all keys must use the `u_` prefix).
 4. Set `frag_shader_path` as a class attribute pointing to the `.frag` file.
-5. Create the GLSL shader at `modules/<category>/shaders/my_module.frag`.
+5. Create the GLSL shader at `oblique/modules/<category>/shaders/my_module.frag`.
 6. Ensure the module works with the chain API — include a `ParamTexture` / `BaseAVModule` field in your params if the module accepts a texture input.
 
-See `modules/audio_reactive/circle_echo.py` as a minimal reference.
+See `oblique/modules/audio_reactive/circle_echo.py` as a minimal reference.
 
 ### Live Mode (`oblique live`)
 
@@ -213,28 +217,28 @@ Two-process architecture for live performance:
 - **IPC:** a Unix domain socket wrapped in `multiprocessing.connection.Connection` (pickle framing), with a background sender thread (never blocks the render loop).
 
 Key files:
-- **`live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, runs render loop.
-- **`core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
-- **`core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
-- **`core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
-- **`core/param_store.py`** — `ParamStore` with `_on_change` callback. Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
-- **`core/logger.py`** — `set_log_sink(callback)` forwards all log messages to the TUI log panel.
+- **`oblique/live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, runs render loop.
+- **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
+- **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
+- **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
+- **`oblique/core/param_store.py`** — `ParamStore` with `_on_change` callback. Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
+- **`oblique/core/logger.py`** — `set_log_sink(callback)` forwards all log messages to the TUI log panel.
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
 
 ### Inputs
 
-All inputs extend `BaseInput` (`inputs/base_input.py`) with `start()`, `stop()`, `read()`, `peek()`.
+All inputs extend `BaseInput` (`oblique/inputs/base_input.py`) with `start()`, `stop()`, `read()`, `peek()`.
 
-- **`AudioFileInput`** (`inputs.audio.core.audio_file_input`) – Reads WAV/FLAC/AIFF/OGG files. Constructor: `AudioFileInput(file_path, chunk_size=1024)`.
-- **`AudioDeviceInput`** (`inputs.audio.core.audio_device_input`) – Captures from a live audio device. Constructor: `AudioDeviceInput(device_id=None, channels=None, samplerate=44100, chunk_size=256)`. Use `audio_device_like("Digitakt")` for fuzzy name matching.
-- **`MidiInput`** (`inputs.midi.core.midi_input`) – Real-time MIDI via `mido`, buffers note/CC events, tracks transport state.
+- **`AudioFileInput`** (`oblique.inputs.audio.core.audio_file_input`) – Reads WAV/FLAC/AIFF/OGG files. Constructor: `AudioFileInput(file_path, chunk_size=1024)`.
+- **`AudioDeviceInput`** (`oblique.inputs.audio.core.audio_device_input`) – Captures from a live audio device. Constructor: `AudioDeviceInput(device_id=None, channels=None, samplerate=44100, chunk_size=256)`. Use `audio_device_like("Digitakt")` for fuzzy name matching.
+- **`MidiInput`** (`oblique.inputs.midi.core.midi_input`) – Real-time MIDI via `mido`, buffers note/CC events, tracks transport state.
 
 ### Code Conventions
 
 - PEP 8, lines ≤ 100 characters (ruff configured in `pyproject.toml`).
 - Strong typing throughout; use dataclasses for all parameter objects.
-- Prefer absolute imports.
+- Prefer absolute imports (`from oblique.core...`).
 - Prefer `.to()` / `.mix()` over nested module constructors.
 - Prefer adding new modules over modifying the core engine.
 - Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — the engine passes `width * 2` / `height * 2` internally for Retina displays.
@@ -247,5 +251,5 @@ All inputs extend `BaseInput` (`inputs/base_input.py`) with `start()`, `stop()`,
 - [ ] `Params` dataclass extending `BaseAVParams`
 - [ ] `prepare_uniforms(t)` returning typed dict (all keys with `u_` prefix)
 - [ ] `frag_shader_path` class attribute
-- [ ] GLSL shader in `modules/<category>/shaders/`
+- [ ] GLSL shader in `oblique/modules/<category>/shaders/`
 - [ ] `ParamTexture` field if module accepts texture input (chain API compatibility)

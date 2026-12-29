@@ -19,7 +19,7 @@ python -m projects.umbra.render --output renders/umbra.mp4
 ```
 
 Without a track or device it plays the 47-second `groove` test track, which
-`inputs/audio/testsignals.py` synthesises on first use and caches.
+`oblique/inputs/audio/testsignals.py` synthesises on first use and caches.
 
 ## Play it
 

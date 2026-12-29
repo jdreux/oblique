@@ -1,6 +1,6 @@
 import numpy as np
 
-from processing import fft_bands as mod
+from oblique.processing import fft_bands as mod
 
 
 class DummyAudio:

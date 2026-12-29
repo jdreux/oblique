@@ -32,33 +32,22 @@ dev = [
 ]
 
 [project.scripts]
-oblique = "cli:main"
+oblique = "oblique.cli:main"
 
 [tool.setuptools]
 include-package-data = true
-py-modules = ["cli", "live"]
 
 [tool.setuptools.packages.find]
 include = [
-    "core",
-    "core.*",
-    "inputs",
-    "inputs.*",
-    "modules",
-    "modules.*",
-    "processing",
-    "processing.*",
+    "oblique",
+    "oblique.*",
     "projects",
     "projects.*",
-    "shaders",
-    "external",
-    "external.*",
 ]
 
 [tool.setuptools.package-data]
+"oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl"]
 "projects.demo" = ["media/*"]
-"shaders" = ["*.frag", "*.glsl"]
-"external.lygia" = ["*.glsl"]
 
 [tool.ruff]
 extend-exclude = ["external", "*.md"]

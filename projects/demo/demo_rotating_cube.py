@@ -1,15 +1,15 @@
-from core.oblique_patch import ObliquePatch
-from inputs.audio.core.audio_file_input import AudioFileInput
-from modules.composition.composite_module import CompositeOp
-from modules.core.base_av_module import BaseAVModule
-from modules.effects.barrel_distortion import BarrelDistortionModule
-from modules.effects.feedback import FeedbackModule
-from modules.effects.level_module import LevelModule
-from modules.generative.calabi_yau import CalabiYau, CalabiYauParams
-from modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
-from processing.fft_bands import FFTBands
-from processing.normalized_amplitude import NormalizedAmplitudeOperator
-from processing.spectral_centroid import SpectralCentroid
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.modules.composition.composite_module import CompositeOp
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.effects.barrel_distortion import BarrelDistortionModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.effects.level_module import LevelModule
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
+from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.processing.fft_bands import FFTBands
+from oblique.processing.normalized_amplitude import NormalizedAmplitudeOperator
+from oblique.processing.spectral_centroid import SpectralCentroid
 from projects.demo import demo_track
 
 

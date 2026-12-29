@@ -1,5 +1,5 @@
-from core.oblique_patch import ObliquePatch
-from modules.generative.calabi_yau import CalabiYau, CalabiYauParams
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:

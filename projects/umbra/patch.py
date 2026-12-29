@@ -14,21 +14,21 @@ from __future__ import annotations
 
 import os
 
-from core.live_api import chart, controls, midi_map
-from core.oblique_patch import ObliquePatch
-from inputs.audio.core.audio_file_input import AudioFileInput
-from inputs.audio.core.base_audio_input import BaseAudioInput
-from inputs.audio.testsignals import ensure_test_audio
-from modules.audio_reactive.umbra import UmbraModule, UmbraParams
-from modules.core.base_av_module import BaseAVModule
-from modules.effects.bloom_grade import BloomGradeModule
-from processing.audio_features import AudioFeatures
+from oblique.core.live_api import chart, controls, midi_map
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.audio_reactive.umbra import UmbraModule, UmbraParams
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.effects.bloom_grade import BloomGradeModule
+from oblique.processing.audio_features import AudioFeatures
 
 
 def _audio_input() -> BaseAudioInput:
     device = os.environ.get("UMBRA_DEVICE")
     if device:
-        from inputs.audio.core.audio_device_input import AudioDeviceInput, audio_device_like
+        from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput, audio_device_like
 
         return AudioDeviceInput(device_id=audio_device_like(device))
     return AudioFileInput(os.environ.get("UMBRA_TRACK") or str(ensure_test_audio("groove")), chunk_size=512)

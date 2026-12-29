@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from processing.audio_features import AudioFeatures
+from oblique.processing.audio_features import AudioFeatures
 
 SR = 44_100
 CHUNK = 512
