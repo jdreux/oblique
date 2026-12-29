@@ -118,7 +118,13 @@ def test_every_audited_module_is_covered() -> None:
         "BloomModule",
         "GradeModule",
         "BloomGradeModule",
-    }  # tested by test_finish.py and the goldens
+        "DisplaceModule",
+        "EchoModule",
+        "FlowFieldModule",
+        "PaletteModule",
+        "ShapesModule",
+        "SymmetryModule",
+    }  # built to the bar, each with a test file and golden frames of its own
     assert audited == set(MODULES)
 
 
