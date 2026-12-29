@@ -12,7 +12,7 @@ import pytest
 from tests.conftest import create_gpu_context
 
 _ROOT = Path(__file__).resolve().parents[1]
-_DOCS = ("README.md", "CLAUDE.md")
+_DOCS = ("README.md", "CLAUDE.md", "docs/agent-guide.md")
 _RUNNABLE = re.compile(r"^<!-- runnable -->\n```python\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 _PYTHON_FENCE = re.compile(r"^```python$", re.MULTILINE)
 _WIDTH, _HEIGHT = 320, 180

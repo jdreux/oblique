@@ -34,27 +34,136 @@ also work without a display (EGL); `xvfb-run` is needed for windowed commands.
 
 ## Commands
 
+To build a patch from a brief, follow [docs/agent-guide.md](docs/agent-guide.md).
+
+### Tools
+
+One function each in `oblique/toolkit/`; `oblique tools` lists them. Each is also an MCP tool of the
+same name. The heading of each group is the tool's name and summary.
+
 ```bash
-# Tests. Always `python -m pytest`, never a bare `pytest` from the system path
-python -m pytest
+# bench: Measure the frame time and GL allocations of a patch.
+# p50/p95/p99/max, fps, CPU ms, GL objects per frame, texture bytes
+oblique bench projects.demo.demo_audio_file
+oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
+# The reference patches and Umbra into one file (default bench.json); --compare prints changes
+oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
 
-# GPU/headless tests only
-python -m pytest tests/test_headless_renderer.py -v
+# catalog: Show every module in a picture, with its values.
+# Writes docs/catalog/ (index.md, catalog.json, <Name>.png). Rebuild it after adding or changing a
+# module; describe returns the module's picture from there
+oblique catalog
+oblique catalog --out-dir /tmp/catalog --json
 
-# Run with coverage
-python -m pytest --cov
+# check_patch: Say whether a patch is sound, and what is wrong when it is not.
+# Loads, compiles and renders it on test:groove. Exit 1 on status fail; --strict counts warnings as
+# failures. Findings carry code, severity, hint, file and line
+oblique check projects.demo.demo_audio_file
+oblique check tests/reference_patches/ref_chain.py --duration 2 --strict --json
 
-# The audio demos play a synthesised test track; OBLIQUE_DEMO_TRACK=<file> overrides it.
-# Headless render — single frame (for AI agent verification). 480x270 unless --width/--height say otherwise.
-# Without --output the file goes into a new folder under .oblique/out/, and its path is printed
+# compare: Render two patches on the same moments and show them side by side.
+# A above B (6 frames a row, twice), and B minus A in brightness, saturation, edges, motion and audio
+# correlation. git:<rev>:<patch> takes the patch and the project's own files from that revision
+oblique compare projects.umbra.patch projects.umbra.patch --audio test:groove --set-b grade.exposure=0.8
+oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio test:groove --json
+
+# contact_sheet: Render a patch over time into one image.
+# 24 cells over the audio (at most 60 s, 8 s without audio), with loudness, kicks and cell times under
+# each row, and measurements. --bursts adds strips of 8 consecutive frames, at a time or at two kicks
+oblique sheet projects.demo.demo_audio_file --audio test:groove
+oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
+
+# describe_module: Show everything about one module: parameters, inputs and shader.
+oblique describe CircleEcho
+oblique describe CircleEcho --json
+
+# list_modules: List the available visual modules.
+oblique list-modules
+oblique list-modules --json --tag audio-reactive --category effects
+
+# list_params: List the values of a patch that --set can change, with their ranges.
+oblique params projects.umbra.patch
+
+# profile: Show which pass of a patch costs the time.
+# GPU time per pass, CPU time, frame time percentiles, texture bytes (5 s at 1920x1080)
+oblique profile projects.umbra.patch
+oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
+
+# render_frame: Render one frame of a patch to an image and measure it.
+# 480x270 unless --width/--height say otherwise. Without --output the file goes into a new folder under
+# .oblique/out/, and its path is printed. The audio demos play a synthesised test track;
+# OBLIQUE_DEMO_TRACK=<file> overrides it
 oblique render projects.demo.demo_audio_file --t 1.0
 oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png --width 1280 --height 720
+oblique render projects.demo.demo_audio_file --t 1.0 --inspect   # print stats without saving
+oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --inspect
+oblique render projects.umbra.patch --t 5 --set grade.exposure=1.5 --set umbra.palette=2
+oblique render projects.umbra.patch --t 5 --params look.json   # {"grade.exposure": 1.5}; also on start and live
+oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect   # report uniform mismatches
 
-# Headless render — print stats without saving
-oblique render projects.demo.demo_audio_file --t 1.0 --inspect
-
-# Headless render — PNG sequence (time sweep)
+# render_video: Render a stretch of a patch to a video with its sound, or to PNG frames.
+# The same command with --duration or --frames. Video needs ffmpeg; --no-audio for picture only
+oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir /tmp/frames/
+oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio test:groove --output-dir /tmp/frames/
+
+# scaffold: Make a patch or a module from a template that already passes the checks.
+# Templates: basic, audio, feedback. Existing files are never overwritten. A module goes to
+# oblique/modules/<category>/, a patch to projects/
+oblique new patch my_patch --template audio
+oblique new module Halo --category generative
+```
+
+Any command takes `--json`: one JSON object on standard output, the result or the error, with logs
+on standard error. `--debug` adds the traceback of a failure.
+
+### Running a patch
+
+```bash
+# Live mode: TUI control surface + file watching + hot reload (preferred)
+oblique live
+oblique live projects.demo.demo_audio_file
+oblique live --width 1920 --height 1080 --no-hot-reload-python
+
+# Launch in a window
+oblique start projects.demo.demo_audio_file
+oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
+oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
+oblique calibrate                                       # line a flash up with a click, store the offset
+oblique start projects.demo.demo_audio_file --av-offset-ms 20   # picture 20 ms earlier, this run only
+# Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
+oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
+oblique start projects.demo.demo_audio_file --dry-run   # inspect config without launching
+oblique start projects.demo.demo_audio_file --debug
+oblique start my_project.live:build_patch   # custom factory (module:function)
+oblique start repl   # deprecated, redirects to `oblique live`
+
+# Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
+oblique ctl frame.grab path=now.png --json
+oblique ctl subscribe events=status,error,log                  # prints events until interrupted
+```
+
+### Other commands
+
+```bash
+# The tools, with the JSON Schema of their parameters
+oblique tools
+oblique tools --json
+
+# The tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
+oblique mcp
+oblique mcp --workdir .
+
+# Audio/MIDI devices and displays
+oblique list-devices
+oblique list-monitors
+
+# Tests. Always `python -m pytest`, never a bare `pytest` from the system path
+python -m pytest
+python -m pytest tests/test_headless_renderer.py -v   # GPU/headless tests only
+python -m pytest --cov
 
 # Gate 1: determinism, click sync, video sound, no wall clock (run in the virtual environment)
 tools/gate1.sh
@@ -62,114 +171,10 @@ tools/gate1.sh
 # Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the hour-long one
 tools/gate3.sh
 
-# Soak — run a patch for long, reloading it, and judge memory, render targets and errors
+# Soak: run a patch for long, reloading it, and judge memory, render targets and errors
 # (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
-
-# Headless render — video with its sound (requires ffmpeg; --no-audio for picture only)
-oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
-
-# Headless render — the frame 30 s into the test track, or a 2 s sequence from 28 s
-oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --inspect
-oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio test:groove --output-dir /tmp/frames/
-
-# Contact sheet — one PNG of a patch across a piece of music (24 cells over the audio, at most 60 s,
-# 8 s without audio), with loudness, kicks and cell times drawn under each row, and measurements.
-# --bursts adds strips of 8 consecutive frames, from a time in seconds or at two kicks
-oblique sheet projects.demo.demo_audio_file --audio test:groove
-oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
-
-# Compare — two patches on the same moments of the same music: A above B (6 frames a row, twice), and
-# the difference of brightness, saturation, edges, motion and audio correlation (B minus A).
-# git:<rev>:<patch> takes the patch and the project's own files from that revision (not oblique/ itself)
-oblique compare projects.umbra.patch projects.umbra.patch --audio test:groove --set-b grade.exposure=0.8
-oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio test:groove --json
-
-# Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
-oblique bench projects.demo.demo_audio_file
-oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
-# The reference patches and Umbra into one file (default bench.json); --compare prints changes
-oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
-
-# Profile — GPU time per pass, CPU time, frame time percentiles, texture bytes (5 s at 1920x1080)
-oblique profile projects.umbra.patch
-oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
-
-# List all registered modules
-oblique list-modules
-oblique list-modules --json --tag audio-reactive --category effects
-
-# Describe a specific module
-oblique describe CircleEcho
-oblique describe CircleEcho --json
-
-# Pictures of every module: docs/catalog/ (index.md, catalog.json, <Name>.png). Rebuild it after
-# adding or changing a module; describe returns the module's picture from there
-oblique catalog
-oblique catalog --out-dir /tmp/catalog --json
-
-# Is the patch sound? Loads, compiles and renders it on test:groove. Exit 1 on status fail;
-# --strict counts warnings as failures. Findings carry code, severity, hint, file and line
-oblique check projects.demo.demo_audio_file
-oblique check tests/reference_patches/ref_chain.py --duration 2 --strict --json
-# List the values of a patch that can be set from outside, then render with some of them set
-oblique params projects.umbra.patch
-oblique render projects.umbra.patch --t 5 --set grade.exposure=1.5 --set umbra.palette=2
-oblique render projects.umbra.patch --t 5 --params look.json   # {"grade.exposure": 1.5}; also on start and live
-
-# Launch a patch
-oblique start projects.demo.demo_audio_file
-
-# Launch with options
-oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
-oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
-oblique calibrate                                       # line a flash up with a click, store the offset
-oblique start projects.demo.demo_audio_file --av-offset-ms 20   # picture 20 ms earlier, this run only
-
-# Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
-oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
-
-# Live mode — TUI control surface + file watching + hot reload (preferred)
-oblique live
-oblique live projects.demo.demo_audio_file
-oblique live --width 1920 --height 1080 --no-hot-reload-python
-
-# Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
-oblique ctl --list
-oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
-oblique ctl frame.grab path=now.png --json
-oblique ctl subscribe events=status,error,log                  # prints events until interrupted
-
-# Start REPL (deprecated — redirects to `oblique live`)
-oblique start repl
-
-# Dry run to inspect config without launching
-oblique start projects.demo.demo_audio_file --dry-run
-
-# Debug mode — reports extra/missing uniforms at runtime
-oblique start projects.demo.demo_audio_file --debug
-oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect
-
-# Custom factory function (module:function syntax)
-oblique start my_project.live:build_patch
-
-# Any command: one JSON object on standard output, the result or the error; logs go to standard error.
-# --debug adds the traceback of a failure
-oblique render projects.demo.demo_audio_file --t 1.0 --json
-
-# New patch (basic, audio or feedback template) or module, from files that already pass the checks.
-# Existing files are never overwritten. A module goes to oblique/modules/<category>/, a patch to projects/
-oblique new patch my_patch --template audio
-oblique new module Halo --category generative
-
-# The tools behind these commands, with the JSON Schema of their parameters
-oblique tools
-oblique tools --json
-
-# The same tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
-oblique mcp
-oblique mcp --workdir .
 ```
 
 ## Architecture
