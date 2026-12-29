@@ -45,6 +45,8 @@ class Show:
         self.patch = patch
         self.control = control
         self.store = ParamStore()
+        # For the output stage; no module owns it, so it stays through reloads.
+        self.store.register("level", group="master", default=1.0, min=0.0, max=1.0, description="Output level")
         self.midi = MidiMapper(self.store)
         self.loaded: LoadedPatch | None = None
         self.engine: ObliqueEngine | None = None

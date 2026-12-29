@@ -392,3 +392,26 @@ command it asks for.
 Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
 the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
 `docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
+
+## S7 · Blackout, freeze and panic
+
+```bash
+oblique start projects.demo.demo_audio_file
+```
+
+With the output window focused, press `b`, `b`, `f`, `f`, Escape, `ctrl+p`, then `b`. Then, from a
+second terminal:
+
+```bash
+oblique ctl params.set key=master.level value=0.5
+oblique ctl blackout
+oblique ctl blackout
+oblique ctl freeze
+oblique ctl freeze
+```
+
+Expected: `b` fades to black without a hitch and `b` again fades back; `f` holds the picture while
+the sound goes on and `f` again jumps to the present; Escape does nothing; `ctrl+p` cuts to black at
+once, and `b` brings the patch back with its trails starting over. `master.level` 0.5 halves the
+brightness, and the two blackouts return to that level. Repeat the keys on an AZERTY or other
+layout if one is used on stage. The panel's keys are checked once they are added after S3.

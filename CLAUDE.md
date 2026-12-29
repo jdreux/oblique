@@ -495,6 +495,15 @@ Key files:
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
 
+### Blackout, Freeze and Panic
+
+`runner.stage` (`oblique/core/output_stage.py`) sits between `runner.present` and the screen:
+`StepResult.texture` is `present` times `master.level` times the blackout, `present` itself (and so
+`frame.grab`) is not dimmed, and a freeze stops updates to it while the patch runs on.
+`runner.panic()` also clears every persistent target and calls `runner.to_initial_scene`. A running
+show has the methods and actions `blackout`, `freeze` and `panic`; in the output window the keys are
+`b`, `f` and `ctrl+p` (`oblique/core/window_keys.py`), and Escape does nothing.
+
 ### AudioFeatures
 
 `AudioFeatures(audio_input, num_bands=64)` (`from oblique import AudioFeatures`) is the standard

@@ -98,6 +98,11 @@ class TargetPool:
             self._asking.add(owner)
         return target
 
+    def clear_persistent(self) -> None:
+        """Zero every persistent target, as it was when first handed out."""
+        for target in self._persistent.values():
+            target.fbo.clear(0.0, 0.0, 0.0, 0.0)
+
     def move_owner(self, old: int, new: int) -> None:
         """Give *new*, which has no targets yet, the persistent targets of *old*.
 
