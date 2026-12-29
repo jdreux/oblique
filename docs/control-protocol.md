@@ -128,7 +128,7 @@ Optional `profile` (`true` or `false`) turns the profiler on or off; it is off a
 | `telemetry` | The same as the [`telemetry`](#telemetry) event |
 | `frame` | `FrameStats` of the last frame: `frame_ms`, `tick_ms`, `render_ms`, `interval_p50_ms`, `interval_p99_ms`, `dropped`, `audio_lag_ms`. `null` before the first |
 | `profiler` | `enabled`, and what `oblique profile` measures over the last 600 frames: `passes`, `cpu`, `frame_ms`, `texture_bytes`, `renderer` |
-| `audio` | `state` (`none`, `ok`, `lost` or `ended`), `source` (name or `null`), `live` (a device), `playing`, `output_latency_ms`, `av_offset_ms` |
+| `audio` | `state` (`none`, `ok`, `lost` or `ended`), `source` (name or `null`), `live` (a device), `playing`, `output_latency_ms`, `av_offset_ms`, `overflows` (input blocks before which samples were lost; not a loss of the device) |
 
 ### `quit`
 
@@ -250,8 +250,8 @@ The entries of the show's state that changed. The first one after subscribing ho
 
 | Entry | Value |
 |---|---|
-| `audio` | `none`, `ok`, `lost` or `ended` |
-| `midi` | `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
+| `audio` | `none`, `ok`, `lost` or `ended`. `lost` while a sound device in use is gone; it is looked for once a second |
+| `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
 | `blackout` | `true` while blacked out or fading to it |
 | `frozen` | `true` while the picture is frozen |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |

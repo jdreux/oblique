@@ -80,20 +80,21 @@ class LiveClock:
     """
     Real time since the first frame. *now* returns the time in seconds and never goes back.
 
-    ``dt`` is at most 0.1 s, also after a stall.
+    ``dt`` is at most 0.1 s, also after a stall. The first frame is at *first*, 0 unless another
+    clock ran before.
     """
 
-    def __init__(self, fps: float = 60.0, now: Callable[[], float] = time.perf_counter) -> None:
+    def __init__(self, fps: float = 60.0, now: Callable[[], float] = time.perf_counter, first: float = 0.0) -> None:
         self.fps = float(fps)
         self._now = now
         self._start: float | None = None
-        self._last_t = 0.0
+        self._last_t = first
 
     def next(self) -> tuple[float, float]:
         now = self._now()
         if self._start is None:
-            self._start = now
-            return 0.0, 1.0 / self.fps
+            self._start = now - self._last_t
+            return self._last_t, 1.0 / self.fps
         t = now - self._start
         dt = min(t - self._last_t, _MAX_LIVE_DT)
         self._last_t = t

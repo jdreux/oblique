@@ -95,8 +95,16 @@ def _frames(state: PanelState) -> str | None:
     )
 
 
-def _audio(state: PanelState) -> str | None:
-    return f"audio {state.status['audio']}" if "audio" in state.status else None
+def _audio(state: PanelState) -> str | Text | None:
+    if "audio" not in state.status:
+        return None
+    text = f"audio {state.status['audio']}"
+    return Text(text, style="bold yellow") if state.status["audio"] == "lost" else text
+
+
+def _midi_lost(state: PanelState) -> Text | None:
+    lost = (state.status.get("midi") or {}).get("lost")
+    return Text(f"MIDI lost: {', '.join(map(str, lost))}", style="bold yellow") if lost else None
 
 
 def _reload(state: PanelState) -> Text | None:
@@ -152,6 +160,7 @@ STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _audio,
     _reload,
     _display,
+    _midi_lost,
     _midi,
     _error,
 ]

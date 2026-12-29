@@ -21,17 +21,34 @@ def install(show: Show) -> None:
     mapper.load(show.loaded.file.with_name(FILE_NAME))
     ports = MidiPorts(show.midi_wanted)
     ports.open()
+    ports.watch()
     mapper.set_input(ports)
     show.on_frame(mapper.poll)
     show.on_close(ports.close)
 
     def publish() -> None:
         show.server.set_status(
-            "midi", {"devices": ports.devices, "learning": mapper.learning, "outcome": mapper.outcome}
+            "midi",
+            {
+                "state": ports.state,
+                "devices": ports.devices,
+                "lost": ports.lost,
+                "learning": mapper.learning,
+                "outcome": mapper.outcome,
+            },
         )
+
+    published = ports.version
+
+    def publish_device_changes(dt: float) -> None:
+        nonlocal published
+        if ports.version != published:
+            published = ports.version
+            publish()
 
     mapper.listeners.append(publish)
     publish()
+    show.on_frame(publish_device_changes)
 
     _follow_reloads(show, mapper)
     _register_methods(show, mapper, ports)

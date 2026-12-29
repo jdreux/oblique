@@ -16,6 +16,7 @@ from oblique.core.midi_mapper import MidiMapper
 from oblique.core.param_store import ParamStore, set_active_store
 from oblique.core.presets import load_preset, unknown_keys_warning
 from oblique.core.reload import Reloader, default_roots
+from oblique.inputs.audio import devices
 
 if TYPE_CHECKING:
     from oblique.core.oblique_engine import ObliqueEngine
@@ -40,13 +41,16 @@ class Show:
     ``store`` and ``midi`` are there from the start. ``engine``, ``runner``, ``reloader`` and
     ``server`` are there once the engine has opened its window: in features, hooks and handlers.
     With *control* false ``server`` has no socket, and is otherwise the same. *midi* says which MIDI
-    inputs are opened: ``all``, ``none`` or part of a name.
+    inputs are opened: ``all``, ``none`` or part of a name. A sound device that is not there is waited
+    for, silently, unless *audio_required*.
     """
 
-    def __init__(self, patch: str, *, control: bool = True, midi: str = "none") -> None:
+    def __init__(self, patch: str, *, control: bool = True, midi: str = "none", audio_required: bool = False) -> None:
         self.patch = patch
         self.control = control
         self.midi_wanted = midi  # the inputs to open: all, none or part of a name
+        self.audio_required = audio_required
+        self._missing_ok_before = False
         self.store = ParamStore()
         # For the output stage; no module owns it, so it stays through reloads.
         self.store.register("level", group="master", default=1.0, min=0.0, max=1.0, description="Output level")
@@ -68,6 +72,7 @@ class Show:
 
     def __enter__(self) -> Show:
         self._store_before = set_active_store(self.store)
+        self._missing_ok_before = devices.set_missing_ok(not self.audio_required)
         self._wire()
         return self
 
@@ -123,6 +128,7 @@ class Show:
         """
         self.engine = engine
         engine.on_status = self._display_status
+        engine.audio_required = self.audio_required
 
         def before_frame() -> None:
             if self.server is None:  # the runner is there once the engine runs
@@ -145,6 +151,7 @@ class Show:
             except Exception as exc:
                 error(f"Closing the show: {type(exc).__name__}: {exc}")
         live_api._unwire()
+        devices.set_missing_ok(self._missing_ok_before)
         set_active_store(self._store_before)
 
     # -- Around each frame ----------------------------------------------------
@@ -172,6 +179,8 @@ class Show:
         self.server = server
         self._frame_time = FrameTime(self.runner)
         install_all(self)
+        if devices.any_lost():  # said again, as the panel was not there when it happened
+            warning("A sound device is missing. The show runs without it and keeps looking for it.")
 
     def _before_frame(self) -> None:
         self.server.pump()

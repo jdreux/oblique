@@ -7,7 +7,9 @@ a patch builds. Importing this module does not load ``sounddevice``.
 
 from __future__ import annotations
 
+import re
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,9 +19,10 @@ import numpy as np
 import soundfile as sf
 
 from oblique.core.errors import media_not_found
-from oblique.core.logger import debug, error, info
+from oblique.core.logger import debug, info, warning
 from oblique.core.paths import resolve_asset_path
 
+from . import devices
 from .testsignals import SIGNAL_NAMES, SR, ensure_test_audio
 from .timeline import ArrayTimeline, AudioTimeline, sample_index
 
@@ -148,91 +151,327 @@ class DeviceSource(_Source):
     """A live capture device. ``head_time`` counts the samples captured since :meth:`start`.
 
     All of the device's channels go to the timeline, at the device's own sample rate.
+
+    A device that goes away makes :meth:`status` ``lost``. Silence then runs into the timeline in
+    real time, so that analysis comes to rest, and a thread of the source looks for the device by
+    its name once a second until it is back. A device that is not there to begin with is treated
+    the same way while :func:`~oblique.inputs.audio.devices.missing_ok` says so, as in a running
+    show, and raises :class:`AudioDeviceError` otherwise.
+
+    Parameters
+    ----------
+    device_id:
+        PortAudio's number of the device; the default input with neither this nor *pattern*.
+    pattern:
+        A regular expression for the device's name, any case.
+    channels, samplerate:
+        The shape of the timeline if the device is not there to tell.
     """
 
     live = True
     length = None
 
-    def __init__(self, device_id: int | None = None) -> None:
+    STALL_SECONDS = 0.75  # without a block: lost
+    FIRST_BLOCK_SECONDS = 2.0  # the first block of a new stream may take longer
+    RETRY_SECONDS = 1.0
+    TICK_SECONDS = 0.01
+
+    def __init__(
+        self,
+        device_id: int | None = None,
+        *,
+        pattern: str | None = None,
+        channels: int | None = None,
+        samplerate: int = 44100,
+    ) -> None:
         super().__init__()
+        self.device_id = device_id
+        self.pattern = pattern
+        self.overflows = 0  # input blocks that PortAudio said it had lost samples before
+        self.blocksize = 0  # 0 lets PortAudio choose
+        self._lost = False
+        self._name = pattern or ("Default input" if device_id is None else f"Device {device_id}")
+        self._stream: Any = None
+        self._generation = 0  # of the stream; a callback of an older one is ignored
+        self._failure: str | None = None
+        self._heard_at: float | None = None
+        self._opened_at = 0.0
+        self._silent_from = (0.0, 0)  # when the device went, and the head then
+        self._running = False
+        self._halt = threading.Event()
+        self._keeper: threading.Thread | None = None
+        self._arrived = threading.Condition()
         try:
             import sounddevice
 
             self._sd = sounddevice
-            self.device_id = device_id
-            device = self.device_info()
+            with devices.lock:
+                device = self._found()
         except Exception as exc:
-            raise AudioDeviceError(f"Cannot open an audio capture device: {exc}") from exc
+            if not devices.missing_ok():
+                raise AudioDeviceError(f"Cannot open an audio capture device: {exc}") from exc
+            warning(f"The audio input '{self._name}' is not there: {exc}. Starting without it.")
+            device = {"default_samplerate": samplerate, "max_input_channels": channels or 2}
+            self._lost = True
         self.timeline = AudioTimeline(int(device.get("default_samplerate", 44100)), device.get("max_input_channels", 1))
-        self.blocksize = 0  # 0 lets PortAudio choose
-        self._stream: Any = None
-        self._running = False
-        self._arrived = threading.Condition()
 
     def device_info(self) -> dict[str, Any]:
+        """What PortAudio knows of the device now. With a pattern, :attr:`device_id` is updated."""
+        if self.pattern is not None:
+            from .core.audio_device_input import find_audio_device_like
+
+            found = find_audio_device_like(self.pattern)
+            if found is None:
+                raise AudioDeviceError(f"No audio capture device matches pattern '{self.pattern}'.")
+            self.device_id = found.id
         return cast("dict[str, Any]", self._sd.query_devices(self.device_id, "input"))
+
+    def _found(self) -> dict[str, Any]:
+        """:meth:`device_info`, remembering the name, by which alone the device is looked for later."""
+        device = self.device_info()
+        if device.get("name"):
+            self._name = str(device["name"])
+            if self.pattern is None:  # not whatever is the default, or has this number, next time
+                self.pattern = f"^{re.escape(self._name)}$"
+        return device
 
     @property
     def name(self) -> str:  # type: ignore[override]
-        try:
-            return self.device_info().get("name", f"Unknown Device {self.device_id}")
-        except Exception:
-            return f"Device {self.device_id}"
+        return self._name
 
     @property
     def latency(self) -> float:
         """The open stream's input latency in seconds, 0 while closed."""
-        return float(self._stream.latency) if self._stream is not None else 0.0
+        stream = self._stream
+        return float(stream.latency) if stream is not None else 0.0
 
     @property
     def is_open(self) -> bool:
+        return self._running
+
+    @property
+    def lost(self) -> bool:
+        return self._lost
+
+    @property
+    def healthy(self) -> bool:
         return self._stream is not None
 
+    def status(self) -> Status:
+        return "lost" if self._lost else "ok"
+
     def start(self) -> None:
-        if self._stream is not None:
+        if self._running:
             return
         self.timeline.reset()
-        self._stream = self._sd.InputStream(
-            device=self.device_id,
-            channels=self.timeline.channels,
-            samplerate=self.timeline.samplerate,
-            blocksize=self.blocksize,
-            dtype=np.float32,
-            callback=self._callback,
-            latency="low",
-        )
-        self._running = True
-        self._stream.start()
+        with devices.lock:
+            self._running = True
+            devices.add(self)
+            if self._lost:
+                self._fall_silent()
+            else:
+                try:
+                    self._open()
+                except Exception as exc:
+                    if not devices.missing_ok():
+                        self._running = False
+                        devices.remove(self)
+                        raise
+                    self._lose(f"it cannot be opened: {exc}")
+        self._halt = threading.Event()
+        self._keeper = threading.Thread(target=self._keep, args=(self._halt,), name="audio-keeper", daemon=True)
+        self._keeper.start()
 
     def stop(self) -> None:
-        self._running = False
-        if self._stream is not None:
-            self._stream.stop()
-            self._stream.close()
-            self._stream = None
+        self._halt.set()
+        with devices.lock:
+            self._running = False
+            self._close()
+            devices.remove(self)
+        if self._keeper is not None and self._keeper is not threading.current_thread():
+            self._keeper.join(timeout=2.0)
+        self._keeper = None
 
     def advance_to(self, t: float) -> None:
         pass
 
-    def status(self) -> Status:
-        return "ok"
+    def suspend(self) -> bool:
+        self._close()
+        return True
+
+    def resume(self) -> None:
+        if self._running and not self._lost:
+            try:
+                self._open()
+            except Exception as exc:
+                self._lose(f"it cannot be opened again: {exc}")
 
     def wait_for(self, sample: int, timeout: float) -> bool:
-        """Block until the head reaches *sample*. Returns False after *timeout* seconds."""
+        """Block until the head reaches *sample*. Returns False after *timeout* seconds, at once if lost."""
         with self._arrived:
-            return self._arrived.wait_for(lambda: self.timeline.head_sample >= sample, timeout)
+            self._arrived.wait_for(lambda: self.timeline.head_sample >= sample or self._lost, timeout)
+            return self.timeline.head_sample >= sample
 
-    def _callback(self, indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
-        if status:
-            debug(f"Audio callback status: {status}")
-        if not self._running:
-            return
+    # -- the stream, always under devices.lock --------------------------------
+
+    def _open(self) -> None:
+        device = self.device_info()
+        channels = min(self.timeline.channels, int(device.get("max_input_channels", self.timeline.channels)))
+        rate = self.timeline.samplerate
         try:
-            self.timeline.write(indata)
+            self._open_at(rate, channels)
+        except Exception:
+            own = int(device.get("default_samplerate", rate))
+            if own == rate:
+                raise
+            self._open_at(own, channels)  # resampled into the timeline
+
+    def _open_at(self, rate: int, channels: int) -> None:
+        self._generation += 1
+        self._failure = None
+        self._heard_at = None
+        stream = self._sd.InputStream(
+            device=self.device_id,
+            channels=channels,
+            samplerate=rate,
+            blocksize=self.blocksize,
+            dtype=np.float32,
+            callback=self._callback_for(self._generation, rate),
+            finished_callback=self._finished_for(self._generation),
+            latency="low",
+        )
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        self._stream = stream
+        self._opened_at = time.monotonic()
+
+    def _close(self) -> None:
+        stream, self._stream = self._stream, None
+        self._generation += 1  # what the old stream still says does not count
+        if stream is None:
+            return
+        for end in (getattr(stream, "abort", stream.stop), stream.close):
+            try:
+                end()
+            except Exception as exc:
+                debug(f"Closing the audio input: {exc}")
+
+    def _callback_for(self, generation: int, rate: int) -> Any:
+        def callback(indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
+            if generation != self._generation or not self._running:
+                return
+            if status:
+                if getattr(status, "input_overflow", False):
+                    self.overflows += 1
+                debug(f"Audio callback status: {status}")
+            try:
+                self._heard_at = time.monotonic()
+                if rate != self.timeline.samplerate:
+                    indata = _resample(indata, rate, self.timeline.samplerate)
+                if indata.shape[1] != self.timeline.channels:
+                    indata = indata[:, np.arange(self.timeline.channels) % indata.shape[1]]
+                self.timeline.write(indata)
+                with self._arrived:
+                    self._arrived.notify_all()
+            except Exception as exc:
+                self._failure = f"error in the audio callback: {exc}"
+
+        return callback
+
+    def _finished_for(self, generation: int) -> Any:
+        def finished() -> None:
+            if generation == self._generation:
+                self._failure = self._failure or "its stream ended"
+
+        return finished
+
+    # -- losing and finding ---------------------------------------------------
+
+    def _lose(self, reason: str) -> None:
+        warning(f"The audio input '{self._name}' is lost: {reason}. Looking for it once a second.")
+        self._lost = True
+        self._close()
+        self._fall_silent()
+
+    def _fall_silent(self) -> None:
+        self._silent_from = (time.monotonic(), self.timeline.head_sample)
+        with self._arrived:
+            self._arrived.notify_all()
+
+    def _problem(self, now: float) -> str | None:
+        if self._failure is not None:
+            return self._failure
+        if not getattr(self._stream, "active", True):
+            return "its stream stopped"
+        if self._heard_at is None:
+            silent, allowed = now - self._opened_at, self.FIRST_BLOCK_SECONDS
+        else:
+            silent, allowed = now - self._heard_at, self.STALL_SECONDS
+        return f"nothing has come for {silent:.1f} s" if silent > allowed else None
+
+    def _pad(self) -> None:
+        """Write the silence of the time that has passed since the device went."""
+        since, head = self._silent_from
+        due = head + sample_index(time.monotonic() - since, self.timeline.samplerate) - self.timeline.head_sample
+        if due > 0:
+            self.timeline.write(np.zeros((due, self.timeline.channels), np.float32))
             with self._arrived:
                 self._arrived.notify_all()
-        except Exception as exc:
-            error(f"Error in audio callback: {exc}")
+
+    def _keep(self, halt: threading.Event) -> None:
+        ticked = time.monotonic()
+        retry_at = ticked + self.RETRY_SECONDS
+        while not halt.wait(self.TICK_SECONDS):
+            try:
+                now = time.monotonic()
+                if now - ticked > self.STALL_SECONDS / 2:  # the whole process stood still, not the device
+                    self._opened_at = now
+                    self._heard_at = None if self._heard_at is None else now
+                ticked = now
+                if not self._lost:
+                    if devices.lock.acquire(blocking=False):
+                        try:
+                            problem = None if self._stream is None or halt.is_set() else self._problem(now)
+                            if problem is not None:
+                                self._lose(problem)
+                                retry_at = now + self.RETRY_SECONDS
+                        finally:
+                            devices.lock.release()
+                    continue
+                self._pad()
+                if now >= retry_at:
+                    retry_at = now + self.RETRY_SECONDS
+                    self._look(halt)
+                    ticked = time.monotonic()
+            except Exception as exc:  # the thread must live as long as the source
+                warning(f"Watching the audio input '{self._name}': {type(exc).__name__}: {exc}")
+
+    def _look(self, halt: threading.Event) -> None:
+        with devices.lock:
+            if halt.is_set():
+                return
+            devices.refresh(self._sd, self)
+            try:
+                self._found()
+                self._pad()  # up to here, before the callback takes over as the writer
+                self._open()
+            except Exception as exc:
+                self._close()
+                debug(f"The audio input '{self._name}' is not back: {exc}")
+                return
+            self._lost = False
+            info(f"The audio input '{self._name}' is back.")
+
+
+def _resample(block: np.ndarray, rate: int, wanted: int) -> np.ndarray:
+    """*block* at *wanted* samples a second, by linear interpolation."""
+    count = max(1, sample_index(len(block) / rate, wanted))
+    at = np.arange(count) * (len(block) / count)
+    columns = [np.interp(at, np.arange(len(block)), column) for column in block.T]
+    return np.stack(columns, axis=1).astype(np.float32)
 
 
 def _parse(spec: str) -> tuple[str, str]:
@@ -259,7 +498,9 @@ def open_source(spec: str) -> AudioSource:
 
         descriptor = find_audio_device_like(name)
         if descriptor is None:
-            raise AudioDeviceError(f"No audio capture device matches pattern '{name}'.")
+            if not devices.missing_ok():
+                raise AudioDeviceError(f"No audio capture device matches pattern '{name}'.")
+            return DeviceSource(pattern=name)
         return DeviceSource(descriptor.id)
     if kind == "test":
         return SilenceSource() if name == "silence" else FileSource(str(ensure_test_audio(name)))
