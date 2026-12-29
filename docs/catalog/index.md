@@ -557,7 +557,7 @@ Mirrors the input left to right, top to bottom, in quarters, or as a kaleidoscop
 | mode | kaleido | mirror_x, mirror_y, quad, kaleido | mirror_x: the left side mirrored onto the right. mirror_y: the top onto the bottom. quad: the top left quarter in all four. kaleido: mirrored wedges around the center. |
 | segments | 6 | 1 to 32 | Kaleido only: how often the pattern repeats around. |
 | rotation | 0.0 | -360 to 360 degrees | Turns the picture behind the mirrors, which stay where they are. |
-| center | (0.5, 0.5) | 0 to 1 | Where the mirrors meet, as fractions of the frame from the bottom left. |
+| center | [0.5, 0.5] | 0 to 1 | Where the mirrors meet, as fractions of the frame from the bottom left. |
 
 ```python
 source.to(SymmetryModule, mode="kaleido", segments=8, rotation=lambda: 10 * features.energy)
