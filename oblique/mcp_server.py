@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 # Arguments by name that name a patch or a file, wherever a tool has them.
 _PATCH_ARGUMENTS = ("patch", "a", "b")
-_PATH_ARGUMENTS = ("out_dir", "output", "params", "dest", "compare")
+_PATH_ARGUMENTS = ("out_dir", "output", "params", "dest", "compare", "record")
 _AUDIO_ARGUMENT = "audio"
 
 MAX_EDGE = 1568  # longest side of an image that is sent

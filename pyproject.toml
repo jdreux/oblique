@@ -25,6 +25,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.4,<3"]
+judge = ["anthropic"]
 dev = [
     "mcp>=2.4,<3",  # the server's tests
     "pytest>=8.4.0",

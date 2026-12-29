@@ -293,7 +293,7 @@ class _Frames:
         if still and not self.blank and not self.nan:
             hint = "Animate something with t or with the audio."
             found.append(Finding("STATIC", "warn", "The picture barely changes.", hint))
-        swings = _most_swings(self.luminance, fps)
+        swings = most_swings(self.luminance, fps)
         if swings > FLASHES_PER_SECOND:
             message = f"Mean brightness swings by over {FLASH_SWING} {swings} times within one second."
             hint = "Smooth the flashes or make them smaller: they can trigger seizures."
@@ -301,7 +301,7 @@ class _Frames:
         return found
 
 
-def _most_swings(values: Sequence[float], window: int) -> int:
+def most_swings(values: Sequence[float], window: int) -> int:
     """The most rises and falls of more than ``FLASH_SWING`` within any *window* values."""
     swings: list[int] = []
     low = high = values[0]
