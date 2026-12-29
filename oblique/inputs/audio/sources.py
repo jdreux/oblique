@@ -16,6 +16,7 @@ from typing import Any, Literal, Protocol, cast
 import numpy as np
 import soundfile as sf
 
+from oblique.core.errors import media_not_found
 from oblique.core.logger import debug, error, info
 from oblique.core.paths import resolve_asset_path
 
@@ -91,8 +92,7 @@ class FileSource(_Source):
                 candidates.append(asset)
         found = next((candidate for candidate in candidates if candidate.exists()), None)
         if found is None:
-            searched = ", ".join(str(candidate) for candidate in candidates)
-            raise FileNotFoundError(f"Audio file '{path}' was not found. Checked: {searched}.")
+            raise media_not_found("Audio", path, [candidate.resolve() for candidate in candidates])
 
         self.path = self.name = str(found)
         try:
