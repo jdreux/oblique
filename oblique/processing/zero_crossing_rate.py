@@ -2,15 +2,14 @@ from typing import Any, Dict
 
 import numpy as np
 
-from oblique.core.frame import FrameContext
 from oblique.core.paths import resolve_asset_path
 from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput
-from oblique.processing.base_processing_operator import BaseProcessingOperator
+from oblique.processing.base_processing_operator import HopOperator
 
 
-class ZeroCrossingRate(BaseProcessingOperator[float]):
+class ZeroCrossingRate(HopOperator[float]):
     """
-    Computes the zero crossing rate of the audio signal.
+    Computes the zero crossing rate of the last ``window`` samples.
     Returns the rate as a float in [0, 1].
     """
 
@@ -23,18 +22,18 @@ class ZeroCrossingRate(BaseProcessingOperator[float]):
     def __init__(self, audio_input: AudioDeviceInput):
         super().__init__()
         self.audio_input = audio_input
+        self.reset()
 
-    def compute(self, frame: FrameContext) -> float:
-        data = self.audio_input.peek()
-        if data is None or not isinstance(data, np.ndarray) or data.size == 0:
-            return 0.0
-        if data.ndim == 2:
-            mono = data.mean(axis=1)
-        else:
-            mono = data
+    def reset(self) -> None:
+        self._rate_of_crossing = 0.0
+
+    def value(self) -> float:
+        return self._rate_of_crossing
+
+    def step(self, window: np.ndarray, hop_time: float) -> None:
+        mono = window.mean(axis=1)
         zero_crossings = np.where(np.diff(np.signbit(mono)))[0]
-        rate = len(zero_crossings) / len(mono) if len(mono) > 0 else 0.0
-        return float(rate)
+        self._rate_of_crossing = len(zero_crossings) / len(mono)
 
 
 if __name__ == "__main__":  # pragma: no cover
