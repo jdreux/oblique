@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamFloatList, Uniforms
 
@@ -13,45 +14,18 @@ class IkedaTinyBarcodeParams(BaseAVParams):
             "description": "FFT amplitude array used to modulate barcode thresholds.",
         }
     )
-    speed_scale: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 4.0,
-            "description": "Time multiplier controlling pattern animation speed.",
-        },
+    speed_scale: ParamFloat = param(1.0, min=0.0, max=4.0, doc="Time multiplier controlling pattern animation speed.")
+    pattern_intensity: ParamFloat = param(
+        1.0, min=0.0, max=4.0, doc="Brightness multiplier applied to the final binary pattern."
     )
-    pattern_intensity: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 4.0,
-            "description": "Brightness multiplier applied to the final binary pattern.",
-        },
+    barcode_width: ParamFloat = param(
+        32.0, min=1.0, max=512.0, doc="Horizontal scaling factor for barcode element width."
     )
-    barcode_width: ParamFloat = field(
-        default=32.0,
-        metadata={
-            "min": 1.0,
-            "max": 512.0,
-            "description": "Horizontal scaling factor for barcode element width.",
-        },
+    noise_scale: ParamFloat = param(
+        512.0, min=8.0, max=2048.0, doc="Vertical quantization scale used by the hash noise function."
     )
-    noise_scale: ParamFloat = field(
-        default=512.0,
-        metadata={
-            "min": 8.0,
-            "max": 2048.0,
-            "description": "Vertical quantization scale used by the hash noise function.",
-        },
-    )
-    threshold: ParamFloat = field(
-        default=0.1,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Threshold subtracted from FFT values before pattern gating.",
-        },
+    threshold: ParamFloat = param(
+        0.1, min=0.0, max=1.0, doc="Threshold subtracted from FFT values before pattern gating."
     )
 
 
@@ -67,9 +41,15 @@ class IkedaTinyBarcodeUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Produces glitchy barcode patterns modulated by FFT band activity.",
-    tags=["glitch", "geometric", "audio-reactive", "rhythmic", "monochrome"],
-    cost_hint="medium",
+    description="Fine-grained flickering barcode whose density follows 512 FFT bands.",
+    tags=["glitch", "geometric", "audio-reactive", "rhythmic", "monochrome", "dense"],
+    cost_hint="low",
+    example=(
+        "barcode = IkedaTinyBarcodeModule(\n"
+        "    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n"
+        ")"
+    ),
+    output="linear",
 )
 class IkedaTinyBarcodeModule(BaseAVModule[IkedaTinyBarcodeParams, IkedaTinyBarcodeUniforms]):
     """
@@ -77,7 +57,6 @@ class IkedaTinyBarcodeModule(BaseAVModule[IkedaTinyBarcodeParams, IkedaTinyBarco
 
     Features:
     - Glitchy barcode pattern generation
-    - Texture input support (upstream texture as tex0)
     - Configurable speed and intensity
     - GPU-accelerated pattern generation
     - Based on ShaderToy implementation: https://www.shadertoy.com/view/XtdcWS

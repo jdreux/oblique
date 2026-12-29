@@ -17,7 +17,7 @@ class MeshShroudParams(BaseAVParams):
         metadata={
             "min": 0.0,
             "max": 4.0,
-            "description": "Global amplitude scaling applied to mesh motion.",
+            "description": "How far the lines move. 1 is normal, 0 lays them flat.",
         }
     )
     fft_bands: ParamFloatList = field(
@@ -36,9 +36,15 @@ class MeshShroudUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Renders a mesh-like spectrum shroud driven by FFT amplitudes.",
-    tags=["audio-reactive", "flowing", "dense", "evolving"],
-    cost_hint="high",
+    description="Sixty-four fine white lines stacked into a rippling ribbon that follows FFT bands.",
+    tags=["audio-reactive", "flowing", "dense", "evolving", "monochrome"],
+    cost_hint="low",
+    example=(
+        "shroud = MeshShroudModule(\n"
+        "    MeshShroudParams(width=width, height=height, amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64))\n"
+        ")"
+    ),
+    output="linear",
 )
 class MeshShroudModule(BaseAVModule[MeshShroudParams, MeshShroudUniforms]):
     """

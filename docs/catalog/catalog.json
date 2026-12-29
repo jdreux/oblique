@@ -177,7 +177,7 @@
         "minimal",
         "monochrome"
       ],
-      "description": "Renders concentric circles with strip-offset post processing.",
+      "description": "Thin grey rings on white, cut into shifted vertical strips.",
       "values": [
         {
           "name": "n_circles",
@@ -197,27 +197,27 @@
           "max": 1.0,
           "unit": "",
           "choices": null,
-          "description": "Audio-driven radius modulation depth for circles."
+          "description": "How far audio_level widens the rings."
         },
         {
           "name": "strip_offset",
           "type": "number",
           "default": 3.0,
-          "min": 0.0,
+          "min": -200.0,
           "max": 200.0,
           "unit": "",
           "choices": null,
-          "description": "Vertical strip displacement in pixels for the final pass."
+          "description": "Vertical shift of the strips, in pixels of a frame 900 high."
         }
       ],
       "inputs": [
         "audio_level"
       ],
       "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "cost_hint": "low",
+      "example": "rings = BlueBackNGrayModule(\n    BlueBackNGrayParams(width=width, height=height, audio_level=NormalizedAmplitudeOperator(audio))\n)",
       "preview_values": {},
-      "ms_per_frame": 8.6,
+      "ms_per_frame": 12.2,
       "preview": "BlueBackNGrayModule.png"
     },
     {
@@ -268,9 +268,9 @@
         "geometric",
         "audio-reactive",
         "pulsing",
-        "monochrome"
+        "minimal"
       ],
-      "description": "Draws concentric circles driven by independent modulation operators.",
+      "description": "Five thick noise-shaded rings, each lit and sized by its own modulation operator.",
       "values": [
         {
           "name": "modulators",
@@ -284,11 +284,11 @@
         }
       ],
       "inputs": [],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "rings = BrokenCirclesModule(\n    BrokenCirclesParams(width=width, height=height, modulators=[kick, bass, mid, hat, energy])\n)",
       "preview_values": {},
-      "ms_per_frame": 6.7,
+      "ms_per_frame": 9.9,
       "preview": "BrokenCirclesModule.png"
     },
     {
@@ -391,7 +391,7 @@
         "pulsing",
         "rhythmic"
       ],
-      "description": "Draws concentric circles whose modulation responds to audio bands.",
+      "description": "Thin concentric rings with echoes, deformed by FFT bands.",
       "values": [
         {
           "name": "n_circles",
@@ -417,11 +417,11 @@
       "inputs": [
         "audio_level"
       ],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "rings = CircleEcho(CircleEchoParams(width=width, height=height, n_circles=12), FFTBands(audio, num_bands=16))",
       "preview_values": {},
-      "ms_per_frame": 9.2,
+      "ms_per_frame": 38.8,
       "preview": "CircleEcho.png"
     },
     {
@@ -678,20 +678,19 @@
       "tags": [
         "geometric",
         "glitch",
-        "audio-reactive",
         "rhythmic"
       ],
-      "description": "Swaps grid cells between source textures with rhythmic timing controls.",
+      "description": "Cuts its input into a grid and swaps cells around on a timer.",
       "values": [
         {
           "name": "grid_size",
           "type": "number",
           "default": 8,
-          "min": 1,
+          "min": 0,
           "max": 64,
           "unit": "",
           "choices": null,
-          "description": "Number of cells per axis in the swap grid."
+          "description": "Number of cells per axis in the swap grid. 0 passes the input through."
         },
         {
           "name": "swap_frequency",
@@ -728,10 +727,10 @@
         "swapped_texture"
       ],
       "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "cost_hint": "low",
+      "example": "swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)",
       "preview_values": {},
-      "ms_per_frame": 6.4,
+      "ms_per_frame": 19.1,
       "preview": "GridSwapModule.png"
     },
     {
@@ -743,14 +742,14 @@
         "glitch",
         "monochrome"
       ],
-      "description": "Generates high-contrast geometric test patterns inspired by Ryoji Ikeda.",
+      "description": "Flickering rows of black and white bars, in the manner of a data test pattern.",
       "values": [],
       "inputs": [],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))",
       "preview_values": {},
-      "ms_per_frame": 4.0,
+      "ms_per_frame": 46.2,
       "preview": "IkedaTestPatternModule.png"
     },
     {
@@ -761,9 +760,10 @@
         "geometric",
         "audio-reactive",
         "rhythmic",
-        "monochrome"
+        "monochrome",
+        "dense"
       ],
-      "description": "Produces glitchy barcode patterns modulated by FFT band activity.",
+      "description": "Fine-grained flickering barcode whose density follows 512 FFT bands.",
       "values": [
         {
           "name": "speed_scale",
@@ -819,11 +819,11 @@
       "inputs": [
         "fft_bands"
       ],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "barcode = IkedaTinyBarcodeModule(\n    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n)",
       "preview_values": {},
-      "ms_per_frame": 5.7,
+      "ms_per_frame": 32.8,
       "preview": "IkedaTinyBarcodeModule.png"
     },
     {
@@ -916,12 +916,12 @@
       "category": "audio_reactive",
       "tags": [
         "particle",
-        "audio-reactive",
-        "chaotic",
-        "evolving",
-        "dense"
+        "geometric",
+        "minimal",
+        "flowing",
+        "monochrome"
       ],
-      "description": "Simulates and renders an audio-reactive particle field with ping-pong state.",
+      "description": "A ring of orbiting white particles, simulated on the GPU. Drive its values from audio.",
       "values": [
         {
           "name": "num_particles",
@@ -941,7 +941,7 @@
           "max": 4000.0,
           "unit": "",
           "choices": null,
-          "description": "Target radius of the particle orbit in pixels."
+          "description": "Radius of the orbit, in pixels of a frame 900 high."
         },
         {
           "name": "gravity_strength",
@@ -981,15 +981,15 @@
           "max": 24.0,
           "unit": "",
           "choices": null,
-          "description": "Base rendered size of each particle in pixels."
+          "description": "Size of a particle, in pixels of a frame 900 high."
         }
       ],
       "inputs": [],
-      "output": "display",
+      "output": "linear",
       "cost_hint": "high",
-      "example": "",
+      "example": "ring = MITParticlesModule(MITParticlesParams(width=width, height=height, circle_radius=250.0))",
       "preview_values": {},
-      "ms_per_frame": 25.0,
+      "ms_per_frame": 123.0,
       "preview": "MITParticlesModule.png"
     },
     {
@@ -1044,9 +1044,10 @@
         "audio-reactive",
         "flowing",
         "dense",
-        "evolving"
+        "evolving",
+        "monochrome"
       ],
-      "description": "Renders a mesh-like spectrum shroud driven by FFT amplitudes.",
+      "description": "Sixty-four fine white lines stacked into a rippling ribbon that follows FFT bands.",
       "values": [
         {
           "name": "amplitude",
@@ -1056,17 +1057,19 @@
           "max": 4.0,
           "unit": "",
           "choices": null,
-          "description": "Global amplitude scaling applied to mesh motion."
+          "description": "How far the lines move. 1 is normal, 0 lays them flat."
         }
       ],
       "inputs": [
         "fft_bands"
       ],
-      "output": "display",
-      "cost_hint": "high",
-      "example": "",
-      "preview_values": {},
-      "ms_per_frame": 15.3,
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "shroud = MeshShroudModule(\n    MeshShroudParams(width=width, height=height, amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64))\n)",
+      "preview_values": {
+        "amplitude": 1.0
+      },
+      "ms_per_frame": 45.0,
       "preview": "MeshShroudModule.png"
     },
     {
@@ -1074,11 +1077,10 @@
       "category": "audio_reactive",
       "tags": [
         "geometric",
-        "audio-reactive",
         "minimal",
-        "rhythmic"
+        "dense"
       ],
-      "description": "Tiles a motif texture into animated, audio-reactive square patterns.",
+      "description": "Repeats its input in a grid of small squares.",
       "values": [
         {
           "name": "tile_size",
@@ -1088,17 +1090,17 @@
           "max": 128,
           "unit": "",
           "choices": null,
-          "description": "Tile grid density (cells per axis)."
+          "description": "Copies of the input per axis."
         }
       ],
       "inputs": [
         "motif_texture"
       ],
       "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "cost_hint": "low",
+      "example": "tiled = source.to(PauricSquaresModule, tile_size=8)",
       "preview_values": {},
-      "ms_per_frame": 3.4,
+      "ms_per_frame": 25.2,
       "preview": "PauricSquaresModule.png"
     },
     {
@@ -1308,13 +1310,13 @@
       "name": "RyojiLines",
       "category": "audio_reactive",
       "tags": [
-        "geometric",
         "minimal",
         "audio-reactive",
         "frequency-split",
-        "rhythmic"
+        "rhythmic",
+        "monochrome"
       ],
-      "description": "Renders FFT-driven line fields with spectral brightness modulation.",
+      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
       "values": [
         {
           "name": "num_bands",
@@ -1324,17 +1326,17 @@
           "max": 512,
           "unit": "",
           "choices": null,
-          "description": "Number of FFT bands consumed by the shader."
+          "description": "Number of FFT bands drawn."
         },
         {
           "name": "fade_rate",
           "type": "number",
-          "default": 0.95,
+          "default": 0.3,
           "min": 0.0,
-          "max": 1.0,
+          "max": 0.99,
           "unit": "",
           "choices": null,
-          "description": "Trail fade factor used by the line animation."
+          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
         },
         {
           "name": "band_levels_processor",
@@ -1344,7 +1346,7 @@
           "max": null,
           "unit": "",
           "choices": null,
-          "description": "Optional FFT processor supplying band amplitudes."
+          "description": "FFT processor supplying band amplitudes, if not given to the module."
         },
         {
           "name": "spectral_centroid_processor",
@@ -1354,15 +1356,15 @@
           "max": null,
           "unit": "",
           "choices": null,
-          "description": "Optional spectral centroid processor for brightness modulation."
+          "description": "Spectral centroid that sets the speed, if not given to the module."
         }
       ],
       "inputs": [],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "lines = RyojiLines(\n    RyojiLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
       "preview_values": {},
-      "ms_per_frame": 59.1,
+      "ms_per_frame": 238.1,
       "preview": "RyojiLines.png"
     },
     {
@@ -1410,7 +1412,7 @@
         "colorful",
         "rhythmic"
       ],
-      "description": "Displays FFT spectrum bars with dynamic color mapping.",
+      "description": "Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.",
       "values": [
         {
           "name": "num_bands",
@@ -1424,11 +1426,11 @@
         }
       ],
       "inputs": [],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "",
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "spectrum = SpectralVisualizerModule(\n    SpectralVisualizerParams(width=width, height=height), FFTBands(audio, num_bands=512)\n)",
       "preview_values": {},
-      "ms_per_frame": 5.0,
+      "ms_per_frame": 30.5,
       "preview": "SpectralVisualizerModule.png"
     },
     {
@@ -1611,11 +1613,11 @@
       ],
       "output": "linear",
       "cost_hint": "medium",
-      "example": "",
+      "example": "umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(audio))).finish()",
       "preview_values": {
         "sim_height": 270
       },
-      "ms_per_frame": 14.1,
+      "ms_per_frame": 27.7,
       "preview": "UmbraModule.png"
     },
     {

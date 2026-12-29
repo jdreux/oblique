@@ -4,12 +4,10 @@ Spectral Visualiser Shader ─ Oblique AI
 Imitates the dot-matrix style shown in the reference image.
 ------------------------------------------------------------------
 Uniforms
-  u_time         (unused here – kept for possible future tweaks)
   u_resolution   viewport size in pixels
   u_bands[512]   FFT magnitudes, each ∈ [0,1]
   u_num_bands    how many bins are valid (≤512)
 Inputs
-  v_uv           normalised coords in [0,1]²
 Output
   fragColor      RGBA
 */
@@ -19,7 +17,6 @@ precision mediump float;
 #endif
 
 /* ───── uniforms ──────────────────────────────────────────────────────── */
-uniform float      u_time;
 uniform vec2       u_resolution;
 uniform float      u_bands[512];
 uniform int        u_num_bands;
@@ -49,15 +46,14 @@ vec3 verticalGradient(float t)                    // t ∈ [0,1]
 
 /* ───── main ──────────────────────────────────────────────────────────── */
 out vec4 fragColor;
-in  vec2 v_uv;
 
-void main()
+vec4 reference_colour(vec2 uv)
 {
     /* 1. Convert to grid coordinates ----------------------------------- */
     float columns = float(max(u_num_bands, 1));       // guard /0
     vec2  gridPos = vec2(
-        v_uv.x * columns,
-        v_uv.y * float(DOT_ROWS));
+        uv.x * columns,
+        uv.y * float(DOT_ROWS));
 
     ivec2 cell = ivec2(floor(gridPos));               // integer cell indices
     vec2  cellUV = fract(gridPos);                    // local 0‒1 inside cell
@@ -74,13 +70,19 @@ void main()
     float dot = dotMask(cellUV);                      // smooth circular mask
 
     if (!lit || dot <= 0.001) {                       // quick out for speed
-        fragColor = vec4(0.0);
-        return;
+        return vec4(0.0);
     }
 
     /* Height fraction used for the gradient (0 = bottom row, 1 = top) */
     float heightT = float(cell.y) / float(DOT_ROWS - 1);
     vec3  colour  = verticalGradient(heightT);
 
-    fragColor = vec4(colour, dot);                    // premultiplied alpha
+    return vec4(colour, dot);                         // alpha is the dot's coverage
+}
+
+#include "../../../shaders/reference.glsl"
+
+void main()
+{
+    fragColor = reference_average(gl_FragCoord.xy, u_resolution);
 }

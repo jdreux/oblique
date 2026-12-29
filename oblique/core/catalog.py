@@ -28,6 +28,7 @@ from oblique.processing.spectral_centroid import SpectralCentroid
 PREVIEW_VALUES: dict[str, dict[str, Any]] = {
     "BarrelDistortionModule": {"strength": 0.5},
     "LevelModule": {"contrast": 1.8, "gamma": 0.6},
+    "MeshShroudModule": {"amplitude": 1.0},
     "TransformModule": {"angle": 20.0, "scale": (0.75, 0.75)},
     "UmbraModule": {"sim_height": 270},
 }
