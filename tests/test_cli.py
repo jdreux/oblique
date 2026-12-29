@@ -69,6 +69,7 @@ def _render_args(**overrides: object) -> Namespace:
         "audio": "patch",
         "warmup": 2.0,
         "inspect": False,
+        "no_audio": False,
         "debug": False,
         "log_level": "WARNING",
     }
@@ -101,8 +102,8 @@ def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.Monk
         def __exit__(self, *_: object) -> None:
             return None
 
-        def render_video(self, start_t: float, end_t: float, fps: int, output: str) -> None:
-            calls["render_video"] = (start_t, end_t, fps, output)
+        def render_video(self, start_t: float, end_t: float, fps: int, output: str, sound: bool = True) -> None:
+            calls["render_video"] = (start_t, end_t, fps, output, sound)
 
         def render_to_file(self, _: float, __: str) -> None:  # pragma: no cover - safety net
             raise AssertionError("render_to_file should not be called")
@@ -132,11 +133,12 @@ def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.Monk
     )
     assert run_render(args) == ExitCode.OK
 
-    start_t, end_t, fps, output = calls["render_video"]  # type: ignore[misc]
+    start_t, end_t, fps, output, sound = calls["render_video"]  # type: ignore[misc]
     assert start_t == pytest.approx(1.5)
     assert end_t == pytest.approx(2.0)
     assert fps == 20
     assert output == "/tmp/out.mp4"
+    assert sound is True
 
 
 def test_render_inspect_prints_json_for_single_frame(

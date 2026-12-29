@@ -1,7 +1,7 @@
-"""Offline render of Umbra, with its soundtrack on the video.
+"""Offline render of Umbra: the video with its soundtrack, or reference stills.
 
-``oblique render`` covers frames and sequences. This adds the sound and holds a
-scene or shot for reference pictures::
+The sound, the export and the run-up before ``--start`` come from the renderer. This adds the
+scene and shot macros, and holds a scene or shot for reference pictures::
 
     python -m projects.umbra.render --output renders/umbra.mp4
     python -m projects.umbra.render --stills 12,27,40 --output renders/umbra
@@ -10,71 +10,16 @@ scene or shot for reference pictures::
 from __future__ import annotations
 
 import argparse
-import subprocess
 import time
 from pathlib import Path
 
-import numpy as np
-
-from oblique.core.frame import frame_count, frame_times
+from oblique.core.frame import frame_count
 from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from projects.umbra.patch import oblique_patch
 
 _RUN_UP = 2.0  # seconds that let the trails and gain settle when starting mid-track
-
-
-def _to_bytes(frame: np.ndarray) -> np.ndarray:
-    return (np.clip(frame[:, :, :3], 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
-
-
-# TODO(T5): the renderer's video export has no sound yet. Once it does, delete this encoder
-# and the loop that feeds it, and call renderer.render_video().
-def _encoder(args: argparse.Namespace, soundtrack: str) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(
-        [
-            "ffmpeg",
-            "-y",
-            "-loglevel",
-            "error",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgb24",
-            "-s",
-            f"{args.width}x{args.height}",
-            "-r",
-            str(args.fps),
-            "-i",
-            "-",
-            "-ss",
-            str(args.start),
-            "-i",
-            soundtrack,
-            "-map",
-            "0:v",
-            "-map",
-            "1:a",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "slow",
-            "-crf",
-            "17",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "256k",
-            "-shortest",
-            "-movflags",
-            "+faststart",
-            args.output,
-        ],
-        stdin=subprocess.PIPE,
-    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -119,16 +64,8 @@ def main() -> None:
 
         output.parent.mkdir(parents=True, exist_ok=True)
         end = min(length, args.start + (args.duration or length))
-        run_up = round(min(args.start, _RUN_UP) * args.fps)  # frames rendered but not written
-        count = run_up + frame_count(end - args.start, args.fps)
-        times = frame_times(args.start - run_up / args.fps, count, args.fps)
-        encoder = _encoder(args, audio.file_path)
-        for i, frame in enumerate(renderer.iter_frames(times, args.fps)):
-            if i >= run_up:
-                encoder.stdin.write(_to_bytes(frame).tobytes())
-    encoder.stdin.close()
-    if encoder.wait() != 0:
-        raise SystemExit("ffmpeg failed")
+        count = frame_count(end - args.start, args.fps)
+        renderer.render_video(args.start, end, args.fps, str(output), run_up=_RUN_UP)
     print(f"Rendered {count} frames in {time.perf_counter() - began:.1f}s to {output}")
 
 
