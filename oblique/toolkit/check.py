@@ -31,7 +31,15 @@ FULL_SIZE = (1920, 1080)
 TIMED_FRAMES = 90  # frames timed at full size on a GPU
 SOFTWARE_FRAMES = 3  # enough to fill the target pool, where timing means nothing
 # Failures of the caller or the machine, not findings about the patch.
-_NOT_THE_PATCH = {"USAGE_ERROR", "GL_CONTEXT_UNAVAILABLE", "INTERNAL", "FFMPEG_MISSING"}
+_NOT_THE_PATCH = {
+    "USAGE_ERROR",
+    "GL_CONTEXT_UNAVAILABLE",
+    "INTERNAL",
+    "FFMPEG_MISSING",
+    "PARAM_UNKNOWN",
+    "PARAM_OUT_OF_RANGE",
+    "PARAM_FILE_INVALID",
+}
 _SOFTWARE = ("llvmpipe", "softpipe", "swrast", "software")
 
 
@@ -86,6 +94,8 @@ def check_patch(
     *,
     patch: str,
     audio: str = "test:groove",
+    set: dict[str, float] | None = None,
+    params: str | None = None,
     duration: float = 4.0,
     fps: int = 30,
     width: int = 480,
@@ -104,7 +114,14 @@ def check_patch(
         raise ObliqueError("USAGE_ERROR", f"duration and fps must be > 0, got {duration} and {fps}.")
     findings: list[Finding] = []
     stats = CheckStats(audio=audio)
-    options = {"patch": patch, "width": width, "height": height, "audio": audio}
+    options = {
+        "patch": patch,
+        "width": width,
+        "height": height,
+        "audio": audio,
+        "set": set,
+        "params": params,
+    }
     with collect_warnings(isolated=True), session():
         try:
             _check(options, duration, fps, findings, stats)

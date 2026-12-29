@@ -10,7 +10,7 @@ from oblique.toolkit.registry import all_tools, command
 from oblique.toolkit.results import Result
 
 
-def _table(headers: tuple[str, ...], rows: list[tuple[Any, ...]], right: tuple[int, ...]) -> str:
+def table(headers: tuple[str, ...], rows: list[tuple[Any, ...]], right: tuple[int, ...]) -> str:
     texts = [headers, *(tuple(str(cell) for cell in row) for row in rows)]
     widths = [max(len(row[column]) for row in texts) for column in range(len(headers))]
     lines = [
@@ -54,7 +54,7 @@ class MonitorList(Result):
             )
             for entry in self.monitors
         ]
-        return _table(("ID", "Name", "Resolution", "Hz", "Primary"), rows, right=(2, 3))
+        return table(("ID", "Name", "Resolution", "Hz", "Primary"), rows, right=(2, 3))
 
 
 @command("list-monitors", "List available display monitors.")
@@ -94,13 +94,13 @@ class DeviceList(Result):
         parts = ["No audio devices found.", "No MIDI devices found."]
         if self.audio:
             rows = [(entry["id"], entry["name"], entry["inputs"], entry["outputs"]) for entry in self.audio]
-            parts[0] = "Audio devices\n" + _table(("ID", "Name", "In", "Out"), rows, right=(2, 3))
+            parts[0] = "Audio devices\n" + table(("ID", "Name", "In", "Out"), rows, right=(2, 3))
         if self.midi:
             rows = [
                 (entry["name"], "yes" if entry["input"] else "-", "yes" if entry["output"] else "-")
                 for entry in self.midi
             ]
-            parts[1] = "MIDI devices\n" + _table(("Name", "In", "Out"), rows, right=(1, 2))
+            parts[1] = "MIDI devices\n" + table(("Name", "In", "Out"), rows, right=(1, 2))
         return "\n\n".join(parts)
 
 

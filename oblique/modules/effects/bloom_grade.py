@@ -69,13 +69,14 @@ class BloomGradeModule(BaseAVModule[BloomGradeParams, BloomGradeUniforms]):
 
     def __init__(self, params: BloomGradeParams) -> None:
         super().__init__(params)
+        self.texture_pass.name = "grade"
         # Each level halves the one above it, so a wide glow costs a fraction of one full pass.
         # Levels read the level above through inherited uniforms. Nesting them as TexturePass
         # inputs instead would re-render every level above, once per parent size.
         self._levels = [
             TexturePass(
                 frag_shader_path=_DOWN_SHADER,
-                name=f"bloom-{i}:{id(self)}",
+                name=f"bloom{i}",
                 filter=moderngl.LINEAR,
                 uniforms={"u_level": i},
             )
@@ -95,10 +96,10 @@ class BloomGradeModule(BaseAVModule[BloomGradeParams, BloomGradeUniforms]):
             "u_resolution": (width, height),
             "u_time": t,
             "u_input_texture": self.params.input_texture,
-            "u_exposure": self._resolve_param(self.params.exposure),
-            "u_bloom": self._resolve_param(self.params.bloom),
-            "u_fringe": self._resolve_param(self.params.fringe),
-            "u_grain": self._resolve_param(self.params.grain),
+            "u_exposure": self.value("exposure"),
+            "u_bloom": self.value("bloom"),
+            "u_fringe": self.value("fringe"),
+            "u_grain": self.value("grain"),
             "u_bloom0": self._levels[0],
             "u_bloom1": self._levels[1],
             "u_bloom2": self._levels[2],

@@ -96,13 +96,24 @@ def session() -> Iterator[Session]:
 
 @contextmanager
 def open_renderer(
-    patch: str, *, width: int, height: int, audio: str = "patch", seed: int = 0, warmup: float = 0.0
+    patch: str,
+    *,
+    width: int,
+    height: int,
+    audio: str = "patch",
+    seed: int = 0,
+    warmup: float = 0.0,
+    set: dict[str, float] | None = None,
+    params: str | None = None,
 ) -> Iterator[HeadlessRenderer]:
     """Open the patch reference *patch* for rendering in the current session.
 
     Every tool that renders goes through here. The patch is read from disk again, so an edit
     between two calls is seen. Open one renderer at a time. An error in the patch while it ticks
     or renders is raised as an :class:`~oblique.core.errors.ObliqueError`.
+
+    *set* and *params* (a JSON file) are values for the patch, by key. They hold for every run of the
+    renderer. Its store of values is ``renderer.runner.store``.
     """
     if width < 1 or height < 1:
         raise ObliqueError("USAGE_ERROR", f"The size must be at least 1x1, got {width}x{height}.")
@@ -110,16 +121,23 @@ def open_renderer(
         raise ObliqueError("USAGE_ERROR", f"warmup must be >= 0, got {warmup}.")
 
     from oblique.core.headless_renderer import HeadlessRenderer
+    from oblique.core.param_store import ParamStore, merge_values, use_store
     from oblique.core.patch_loader import load_patch, unload_patch
 
+    values = merge_values(set, params)
+    store = ParamStore()
+
     def build(width: int, height: int) -> ObliquePatch:
-        return load_patch(patch, width, height).patch
+        with store.rebuild():
+            return load_patch(patch, width, height).patch
 
     unload_patch(patch)
-    with session() as current:
+    with session() as current, use_store(store):
         with HeadlessRenderer(
             build, width, height, audio=audio, warmup=warmup, seed=seed, context=current.context
         ) as renderer:
+            renderer.runner.store = store
+            store.apply(values)
             yield renderer
 
 

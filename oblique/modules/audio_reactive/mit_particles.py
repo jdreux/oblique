@@ -172,13 +172,13 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         resolution = self._resolve_resolution()
 
         # Resolve dynamic parameters
-        num_particles = self._resolve_param(self.params.num_particles)
+        num_particles = self.value("num_particles")
         tex_w, tex_h = self._compute_state_grid(num_particles)
-        center = (self._resolve_param(self.params.width) / 2, self._resolve_param(self.params.height) / 2)
-        radius = self._resolve_param(self.params.circle_radius)
-        gravity = self._resolve_param(self.params.gravity_strength)
-        swirl = self._resolve_param(self.params.swirl_strength)
-        noise = self._resolve_param(self.params.noise_strength)
+        center = (resolution[0] / 2, resolution[1] / 2)
+        radius = self.value("circle_radius")
+        gravity = self.value("gravity_strength")
+        swirl = self.value("swirl_strength")
+        noise = self.value("noise_strength")
 
         # Keep the state texture sized to the particle grid, not the framebuffer
         self.particle_state_texture.width = tex_w
@@ -213,7 +213,7 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
             u_num_particles=num_particles,
             u_state=self.particle_state_texture,
             u_tex_size=(tex_w, tex_h),
-            u_point_size_px=float(self._resolve_param(self.params.particle_size)),
+            u_point_size_px=float(self.value("particle_size")),
             u_size_speed_scale=1.0,
             u_softness=1.0,
             u_exposure=1.0,

@@ -61,8 +61,8 @@ class MeshShroudModule(BaseAVModule[MeshShroudParams, MeshShroudUniforms]):
     def prepare_uniforms(self, t: float) -> MeshShroudUniforms:
         uniforms: MeshShroudUniforms = {
             "u_time": t,
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            "u_resolution": self._resolve_resolution(),
             "u_fft_bands": self._resolve_param(self.params.fft_bands),
-            "u_amp": self._resolve_param(self.params.amplitude),
+            "u_amp": self.value("amplitude"),
         }
         return uniforms

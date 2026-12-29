@@ -66,11 +66,21 @@ oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp
 oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --inspect
 oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio test:groove --output-dir /tmp/frames/
 
+# Contact sheet — one PNG of a patch across a piece of music (24 cells over the audio, at most 60 s,
+# 8 s without audio), with loudness, kicks and cell times drawn under each row, and measurements.
+# --bursts adds strips of 8 consecutive frames, from a time in seconds or at two kicks
+oblique sheet projects.demo.demo_audio_file --audio test:groove
+oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
+
 # Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
 oblique bench projects.demo.demo_audio_file
 oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
 # The reference patches and Umbra into one file (default bench.json); --compare prints changes
 oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
+
+# Profile — GPU time per pass, CPU time, frame time percentiles, texture bytes (5 s at 1920x1080)
+oblique profile projects.umbra.patch
+oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
 
 # List all registered modules
 oblique list-modules
@@ -84,12 +94,17 @@ oblique describe CircleEcho --json
 # --strict counts warnings as failures. Findings carry code, severity, hint, file and line
 oblique check projects.demo.demo_audio_file
 oblique check tests/reference_patches/ref_chain.py --duration 2 --strict --json
+# List the values of a patch that can be set from outside, then render with some of them set
+oblique params projects.umbra.patch
+oblique render projects.umbra.patch --t 5 --set grade.exposure=1.5 --set umbra.palette=2
+oblique render projects.umbra.patch --t 5 --params look.json   # {"grade.exposure": 1.5}; also on start and live
 
 # Launch a patch
 oblique start projects.demo.demo_audio_file
 
 # Launch with options
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
+oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
 
 # Live mode — TUI control surface + file watching + hot reload (preferred)
 oblique live
@@ -147,10 +162,14 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 
 `FrameRunner(patch, clock, source=None, store=None, seed=0, mode="live", *, ctx, size)` is the one place that ticks a patch (`tests/core/test_runner.py` checks this). A new way to run patches uses it and does not call `patch.tick()`.
 
-- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller.
-- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, or `LiveClock()`, which counts from the first frame.
+- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller, which calls `presented()` once the picture is on screen; `stats` then also carries `interval_p50_ms`, `interval_p99_ms` (last 600 frames) and `dropped` (intervals over 1.5 frame periods, since the start).
+- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, `LiveClock()`, which counts from the first frame, or `AudioClock(playback.position)`. Live clocks limit `dt` to 0.1 s.
 - `patch`, `clock`, `source` and `size` may be replaced between steps.
 - **Live**, an exception in the tick or a render does not stop the loop. `present` keeps the last good picture (black before the first), `error` is an `ObliqueError` (`PATCH_TICK_FAILED`) with file and line, and it is logged once until a good frame has been drawn or the patch is replaced. **Offline** the `ObliqueError` is raised, with the original exception as its cause.
+
+### Frame Pacing
+
+`oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and the `live` panel shows them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
 
 ### Determinism
 
@@ -175,7 +194,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
 
-Live, `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. Offline, `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input.
+`audio_time` is `t`, except live on a device, where it is the head of the input's timeline (what has been captured). Offline the renderer advances the patch's `audio_output` to `t` before each frame, and a `HopOperator` advances its own input. Live, a file `audio_output` is advanced by playback, or by the runner once nothing plays it that far.
 
 ### Module Registry
 
@@ -200,7 +219,7 @@ class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
 
 Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule`:
 
-- **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically.
+- **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically. `name="grade"` names the new module in its [keys](#values-set-from-outside).
 - **`.mix(other, amount=0.5, op=CompositeOp.SCREEN)`** – Blends this module with another via `CompositeModule`. Returns a `BaseAVModule`, so chains can continue.
 
 <!-- runnable -->
@@ -269,7 +288,7 @@ def contact_sheet(*, patch: str, width: int = 480, height: int = 270, columns: i
         ...
 ```
 
-Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audio`, `seed` and `out_dir` have shared documentation, and every other one needs an `Args:` entry. Import graphics libraries inside the function, never at the top of the file. Add an example call to `EXAMPLES` in `tests/toolkit/test_toolkit_tools.py`.
+Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audio`, `seed`, `set`, `params` and `out_dir` have shared documentation, and every other one needs an `Args:` entry. A tool that renders takes `set: dict[str, float] | None = None` and `params: str | None = None` and passes both to `open_renderer()`, which applies them. Import graphics libraries inside the function, never at the top of the file. Add an example call to `EXAMPLES` in `tests/toolkit/test_toolkit_tools.py`.
 
 ### Headless Renderer
 
@@ -289,7 +308,7 @@ Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audi
 
 `oblique/core/frame_analysis.py` provides diagnostic metrics for rendered frames:
 
-- **`analyze_frame(arr)`** – Returns brightness, color, saturation, edge density, spatial balance, and boolean flags (`is_blank`, `is_saturated`, `is_dark`, `has_color`).
+- **`analyze_frame(arr)`** – Returns brightness (`max_value` is the brightest channel of any pixel, 0 to 1), color, saturation, edge density, spatial balance, and boolean flags (`is_blank`, `is_saturated`, `is_dark`, `has_color`).
 - **`analyze_temporal(frames)`** – Motion metrics across a sequence (`mean_motion`, `is_static`, `is_chaotic`).
 - **`perceptual_hash(arr)`** / **`hash_distance(h1, h2)`** – Bitstring hashing for frame similarity.
 
@@ -303,7 +322,33 @@ Load patches with `load_patch(ref, width, height)` from `oblique.core.patch_load
 
 ### Module Parameters
 
-Module params are typed dataclasses extending `BaseAVParams` (which requires `width` and `height`). Parameters can be static values, callables, or `BaseProcessingOperator` instances—`_resolve_param()` handles all three at render time.
+Module params are typed dataclasses extending `BaseAVParams` (which requires `width` and `height`). Parameters can be static values, callables, or `BaseProcessingOperator` instances.
+
+Declare a number with its range, and read it in `prepare_uniforms` with `self.value("radius")`, never as `self.params.radius`: `value()` calls a function or operator and applies what was set from outside. A two-number field gives a tuple.
+
+```python
+from oblique import param
+
+@dataclass
+class GlowParams(BaseAVParams):
+    input_texture: ParamTexture
+    radius: ParamFloat = param(8.0, min=0.0, max=64.0, unit="px", doc="Reach of the glow.")
+```
+
+Without a declared range it is 0 to `max(1, 2 * default)`. `_resolve_param()` still resolves lists and strings, and `_resolve_resolution()` the size.
+
+### Values Set from Outside
+
+Every numeric field of every module in a patch has a key, `<module name>.<field>`, that `--set`, `--params`, the control panel and MIDI use. `oblique params <patch>` lists them. The code is in `oblique/core/param_store.py`.
+
+- **Module name:** the `name` param (`LevelParams(name="grade", ...)`, `.to(LevelModule, name="grade")`, `.mix(other, name="blend")`), or the class name in snake case without `Module`. A name already taken gets `_2`, `_3` and so on, in creation order. Name modules whose keys matter.
+- **Field:** a two-number field has `.x` and `.y` keys. Booleans are 0 or 1. Strings, enums, lists, textures, `width` and `height` have none.
+- **Fixed value:** the set value replaces it, also if the patch writes it in every tick.
+- **Bound value** (a function or operator): it keeps following its source, multiplied by the set value, which goes from 0 to 2. `oblique params` shows it as `scales`, and `--json` as `"bound": true`.
+- `PARAM_UNKNOWN` names the three closest keys, and `PARAM_OUT_OF_RANGE` the range.
+- `controls(module, group=None)` shows a module's values in the live panel, under the heading `group`. It does not change the module, and keys do not depend on it.
+
+A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():`, which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
 ### Shader System
 
@@ -327,6 +372,14 @@ When a shader fails to compile or an include is missing (e.g. during hot-reload)
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
 
+### Profiler
+
+`oblique profile <patch>` (tool `profile`) lists a patch's passes by GPU time, with the CPU time of `tick`, `uniforms`, `audio` and `present`. A `FrameRunner` has the same measurements in `runner.profiler`: `enable()`, step, then `snapshot()` (plain JSON data). It is off by default and then issues no queries.
+
+- A pass is named by its module (`bloom_grade`; class name in snake case without `Module`, `_2` for a second instance) and its pass name: `main` for a module's own shader unless it sets `self.texture_pass.name`, a `TexturePass`'s `name`, or else the uniform it is bound to (`u_outer/u_inner` when nested). Passes of one module that would share a name get `_2`. `engine` / `present` is the runner's copy of the picture.
+- CPU sections exclude what runs inside them, so audio analysis asked for by a tick or `prepare_uniforms` counts as `audio` only.
+- GPU time comes from timer queries read four frames later. On software renderers, whose queries do not count the drawing, and where queries are refused, each pass is timed between `ctx.finish()` calls.
+
 ### Debug Mode
 
 Enable with `--debug` on `start` or `render` commands, or call `set_debug_mode(True)` from `oblique.core.renderer`. When active, the renderer reports:
@@ -337,9 +390,9 @@ Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and
 
 ### Creating a New Module
 
-1. Create `oblique/modules/<category>/my_module.py` with a `MyParams(BaseAVParams)` dataclass and a `MyModule(BaseAVModule[MyParams, MyUniforms])` class.
+1. Create `oblique/modules/<category>/my_module.py` with a `MyParams(BaseAVParams)` dataclass, whose numbers are declared with `param()`, and a `MyModule(BaseAVModule[MyParams, MyUniforms])` class.
 2. Decorate the class with `@oblique_module(category=..., description=..., tags=[...], cost_hint=...)`.
-3. Implement `prepare_uniforms(self, t: float) -> MyUniforms` returning a dict of uniform values (all keys must use the `u_` prefix).
+3. Implement `prepare_uniforms(self, t: float) -> MyUniforms` returning a dict of uniform values (numbers through `self.value("...")`, all keys must use the `u_` prefix).
 4. Set `frag_shader_path` as a class attribute pointing to the `.frag` file.
 5. Create the GLSL shader at `oblique/modules/<category>/shaders/my_module.frag`.
 6. Ensure the module works with the chain API — include a `ParamTexture` / `BaseAVModule` field in your params if the module accepts a texture input.
@@ -359,7 +412,7 @@ Key files:
 - **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
 - **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
 - **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
-- **`oblique/core/param_store.py`** — `ParamStore` with `_on_change` callback. Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
+- **`oblique/core/param_store.py`** — `ParamStore` with `_on_change` callback. The panel gets the entries with `shown`; see [Values Set from Outside](#values-set-from-outside). Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
 - **`oblique/core/logger.py`** — `set_log_sink(callback)` forwards all log messages to the TUI log panel.
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
@@ -414,7 +467,7 @@ Audio source strings, for `open_source(spec)` and overrides:
 ### New Module Checklist
 
 - [ ] `@oblique_module` decorator with `category`, `description`, `tags`, `cost_hint`
-- [ ] `Params` dataclass extending `BaseAVParams`
+- [ ] `Params` dataclass extending `BaseAVParams`, numbers declared with `param()` and read with `self.value()`
 - [ ] `prepare_uniforms(t)` returning typed dict (all keys with `u_` prefix)
 - [ ] `frag_shader_path` class attribute
 - [ ] GLSL shader in `oblique/modules/<category>/shaders/`

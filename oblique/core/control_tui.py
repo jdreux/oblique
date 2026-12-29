@@ -180,6 +180,9 @@ class TelemetryPanel(Static):
     frame_count = reactive(0)
     runtime = reactive(0.0)
     memory = reactive("")
+    interval_p50 = reactive(0.0)
+    interval_p99 = reactive(0.0)
+    dropped = reactive(0)
 
     def render(self) -> str:
         return (
@@ -188,6 +191,8 @@ class TelemetryPanel(Static):
             f"  [dim]\u2502[/]  [bold]{self.frame_count}[/] frames"
             f"  [dim]\u2502[/]  [bold]{self.runtime:6.1f}[/] s"
             f"  [dim]\u2502[/]  [bold]{self.memory}[/] MB"
+            f"  [dim]\u2502[/]  p50 [bold]{self.interval_p50:.1f}[/] p99 [bold]{self.interval_p99:.1f}[/] ms"
+            f"  [dim]\u2502[/]  [bold]{self.dropped}[/] dropped"
         )
 
 
@@ -488,6 +493,9 @@ class ControlTUI(App):
         panel.frame_time = stats.get("frame_time_ms", 0.0)
         panel.frame_count = stats.get("frame_count", 0)
         panel.runtime = stats.get("runtime", 0.0)
+        panel.interval_p50 = stats.get("interval_p50_ms", 0.0)
+        panel.interval_p99 = stats.get("interval_p99_ms", 0.0)
+        panel.dropped = stats.get("dropped", 0)
         panel.memory = str(stats.get("memory", ""))
 
     def _rebuild_sliders(self, snapshot: dict[str, dict[str, Any]]) -> None:
@@ -576,8 +584,10 @@ class ControlTUI(App):
         bar_id = event.bar.id or ""
         if bar_id.startswith("bar-"):
             safe_key = bar_id[4:]
-            param_key = safe_key.replace("-", ".", 1)
-            self._send(("set_param", param_key, event.value))
+            for param_key in self._params:
+                if ParamSlider._safe_id(param_key) == safe_key:
+                    self._send(("set_param", param_key, event.value))
+                    break
 
     def action_reload(self) -> None:
         self._send(("reload",))

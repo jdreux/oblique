@@ -89,6 +89,7 @@ def analyze_frame(arr: np.ndarray) -> dict[str, Any]:
 
     mean_brightness = float(luminance.mean())
     brightness_std = float(luminance.std())
+    max_value = float(rgb.max()) if rgb.size else 0.0
     non_black_ratio = float((luminance > 0.01).mean())
     clipped_ratio = float((luminance > 0.99).mean())
     mean_color_rgb = [float(v) for v in rgb.mean(axis=(0, 1))]
@@ -130,6 +131,7 @@ def analyze_frame(arr: np.ndarray) -> dict[str, Any]:
     return {
         "mean_brightness": mean_brightness,
         "brightness_std": brightness_std,
+        "max_value": max_value,
         "non_black_ratio": non_black_ratio,
         "clipped_ratio": clipped_ratio,
         "mean_color_rgb": mean_color_rgb,
