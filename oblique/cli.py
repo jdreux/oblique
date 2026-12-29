@@ -505,7 +505,7 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
             if output is not None:
                 ext = Path(output).suffix.lower()
                 if ext in (".mp4", ".mov", ".gif"):
-                    renderer.render_video(start, end_t, args.fps, output)
+                    renderer.render_video(start, end_t, args.fps, output, sound=not args.no_audio)
                     if args.inspect:
                         print(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
                     return ExitCode.OK
@@ -815,7 +815,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Time of the first frame of a sequence or video (needs --duration or --frames; default: --t)",
     )
     render_parser.add_argument(
-        "--output", default=None, metavar="PATH", help="Output path: .png for a single frame, .mp4/.mov/.gif for video"
+        "--output",
+        default=None,
+        metavar="PATH",
+        help="Output path: .png for a single frame, .mp4/.mov (with sound) or .gif for video",
     )
     render_parser.add_argument(
         "--output-dir", default=None, metavar="DIR", help="Directory for a PNG sequence (frame_0000.png, …)"
@@ -848,6 +851,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SECS",
         help="Seconds rendered at 30 fps before a single frame, so trails and analysis are settled "
         "(default: 2.0; 0 turns it off). Sequences and video have no run-up",
+    )
+    render_parser.add_argument(
+        "--no-audio",
+        action="store_true",
+        help="Video without a soundtrack. By default an .mp4/.mov carries the patch's audio "
+        "(from --start for the length of the video); GIF is always silent",
     )
     render_parser.add_argument(
         "--inspect",
