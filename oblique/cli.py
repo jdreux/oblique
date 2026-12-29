@@ -475,6 +475,21 @@ def run_bench(args: argparse.Namespace) -> ExitCode:
 
 
 @handled
+def run_profile(args: argparse.Namespace) -> ExitCode:
+    """Implementation of the ``oblique profile`` command."""
+    # Standard output carries only the result, so logs and patch chatter go to standard error.
+    with contextlib.redirect_stdout(sys.stderr):
+        configure_logging(level=args.log_level, log_to_file=False)
+        from oblique.core import bench
+
+        width, height = bench.parse_size(args.size)
+        result = bench.profile(args.target, args.duration, width, height, args.audio)
+
+    emit(json.dumps(result.to_dict(), indent=2) if args.json else bench.format_profile(result))
+    return ExitCode.OK
+
+
+@handled
 def run_list_monitors(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique list-monitors`` command."""
     import glfw
@@ -810,6 +825,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bench_parser.add_argument("--log-level", default="WARNING")
     bench_parser.set_defaults(func=run_bench)
+
+    profile_parser = add_parser(
+        "profile",
+        help="Show which pass of a patch costs the time",
+        description=(
+            "Render a patch off screen and report the GPU time of each pass, the CPU time of the tick, uniform "
+            "preparation, audio analysis and present, frame time percentiles and texture memory. "
+            "Frames step 1/60 s from 10 s, after 30 unmeasured ones. On a software renderer, passes are timed "
+            "with ctx.finish() instead of GPU timer queries."
+        ),
+    )
+    profile_parser.add_argument("target", help="Patch module path or file (same syntax as 'start')")
+    profile_parser.add_argument("--duration", type=float, default=5.0, metavar="SECS", help="Seconds (default: 5)")
+    profile_parser.add_argument("--size", default="1920x1080", metavar="WxH", help="Frame size (default: 1920x1080)")
+    profile_parser.add_argument(
+        "--audio",
+        default="test:groove",
+        metavar="SOURCE",
+        help="Audio source that replaces the patch's file and device inputs: "
+        "test:<groove|click120|silence|sweep>, a WAV/FLAC/AIFF/OGG path, or 'patch' to leave the patch's "
+        "own (default: test:groove). Live devices (device:<name>) are not allowed here",
+    )
+    profile_parser.add_argument("--log-level", default="WARNING")
+    profile_parser.set_defaults(func=run_profile)
 
     list_monitors_parser = add_parser(
         "list-monitors",
