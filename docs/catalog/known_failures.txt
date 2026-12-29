@@ -1,0 +1,2 @@
+# Modules that are allowed not to render, one name per line. tests/toolkit/test_catalog.py fails when
+# another module does not render, and when a module listed here renders again. None at present.

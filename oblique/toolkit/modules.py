@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from oblique.core.errors import ObliqueError
 from oblique.core.registry import ModuleSpec, ParamSpec
 from oblique.toolkit.registry import tool
-from oblique.toolkit.results import Result
+from oblique.toolkit.results import ImagePath, Result
 
 
 @dataclass
 class ModuleInfo(ModuleSpec, Result):
     """Everything the registry knows about one module."""
+
+    preview: ImagePath | None = None  # its picture in the catalogue, from describe_module
 
     def summary(self) -> str:
         lines = [
@@ -28,6 +31,10 @@ class ModuleInfo(ModuleSpec, Result):
             "Parameters:",
         ]
         lines += [_param_line(param) for param in self.params] or ["  (none)"]
+        if self.example:
+            lines += ["Example:", self.example]
+        if self.preview:
+            lines.append(f"Preview: {self.preview}")
         return "\n".join(lines)
 
 
@@ -87,4 +94,13 @@ def describe_module(*, module_name: str) -> ModuleInfo:
             f"unknown module '{module_name}'",
             "run 'oblique list-modules' to view available module names",
         )
-    return ModuleInfo(**vars(spec))
+    return ModuleInfo(**vars(spec), preview=_preview(spec.name))
+
+
+def _preview(name: str) -> ImagePath | None:
+    """The module's picture in docs/catalog, of the working directory or else of the Oblique repository."""
+    for root in (Path(), Path(__file__).resolve().parents[2]):
+        picture = (root / "docs/catalog" / f"{name}.png").resolve()
+        if picture.is_file():
+            return ImagePath(picture)
+    return None

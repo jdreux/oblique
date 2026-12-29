@@ -1,0 +1,1497 @@
+{
+  "modules": [
+    {
+      "name": "BarrelDistortionModule",
+      "category": "effects",
+      "tags": [
+        "distortion",
+        "transform",
+        "geometric"
+      ],
+      "description": "Applies barrel or pincushion distortion to texture UV coordinates.",
+      "values": [
+        {
+          "name": "strength",
+          "type": "number",
+          "default": 0.1,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Distortion strength (positive=barrel, negative=pincushion)."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.5,
+            0.5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Normalized UV center point of distortion."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {
+        "strength": 0.5
+      },
+      "ms_per_frame": 4.0,
+      "preview": "BarrelDistortionModule.png"
+    },
+    {
+      "name": "BloomGradeModule",
+      "category": "effects",
+      "tags": [
+        "bloom",
+        "color-grade",
+        "clean"
+      ],
+      "description": "Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.",
+      "values": [
+        {
+          "name": "exposure",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Gain before tone mapping. 0 is blackout."
+        },
+        {
+          "name": "bloom",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Strength of the glow."
+        },
+        {
+          "name": "fringe",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Colour fringing towards the edges."
+        },
+        {
+          "name": "grain",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Film grain. Also hides banding on projectors."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 20.3,
+      "preview": "BloomGradeModule.png"
+    },
+    {
+      "name": "BlueBackNGrayModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "audio-reactive",
+        "minimal",
+        "monochrome"
+      ],
+      "description": "Renders concentric circles with strip-offset post processing.",
+      "values": [
+        {
+          "name": "n_circles",
+          "type": "number",
+          "default": 32,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of concentric circles in the source pass."
+        },
+        {
+          "name": "mod_depth",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Audio-driven radius modulation depth for circles."
+        },
+        {
+          "name": "strip_offset",
+          "type": "number",
+          "default": 3.0,
+          "min": 0.0,
+          "max": 200.0,
+          "unit": "",
+          "choices": null,
+          "description": "Vertical strip displacement in pixels for the final pass."
+        }
+      ],
+      "inputs": [
+        "audio_level"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 8.6,
+      "preview": "BlueBackNGrayModule.png"
+    },
+    {
+      "name": "BlurModule",
+      "category": "effects",
+      "tags": [
+        "blur",
+        "muted",
+        "organic"
+      ],
+      "description": "Applies Gaussian blur to upstream textures with configurable kernel size.",
+      "values": [
+        {
+          "name": "blur_amount",
+          "type": "number",
+          "default": 10.0,
+          "min": 0.0,
+          "max": 128.0,
+          "unit": "",
+          "choices": null,
+          "description": "Blur radius in pixels (module-level control)."
+        },
+        {
+          "name": "kernel_size",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Gaussian kernel radius/size used by the blur shader."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 9.0,
+      "preview": "BlurModule.png"
+    },
+    {
+      "name": "BrokenCirclesModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "audio-reactive",
+        "pulsing",
+        "monochrome"
+      ],
+      "description": "Draws concentric circles driven by independent modulation operators.",
+      "values": [
+        {
+          "name": "modulators",
+          "type": "array",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "List of five modulation operators, one per circle ring."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 6.7,
+      "preview": "BrokenCirclesModule.png"
+    },
+    {
+      "name": "CalabiYau",
+      "category": "generative",
+      "tags": [
+        "geometric",
+        "3d",
+        "raymarching",
+        "audio-reactive",
+        "organic"
+      ],
+      "description": "Raymarched Calabi-Yau manifold cross-section with audio-reactive folds.",
+      "values": [
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotation speed."
+        },
+        {
+          "name": "n_folds",
+          "type": "number",
+          "default": 5.0,
+          "min": 3.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Number of CY lobes."
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "default": 0.4,
+          "min": 0.1,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Surface radius."
+        },
+        {
+          "name": "fold_depth",
+          "type": "number",
+          "default": 0.22,
+          "min": 0.0,
+          "max": 0.4,
+          "unit": "",
+          "choices": null,
+          "description": "Depth of surface folds."
+        },
+        {
+          "name": "amplitude",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Audio amplitude."
+        },
+        {
+          "name": "bass",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Low-frequency energy."
+        },
+        {
+          "name": "centroid",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 18.1,
+      "preview": "CalabiYau.png"
+    },
+    {
+      "name": "CircleEcho",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "audio-reactive",
+        "pulsing",
+        "rhythmic"
+      ],
+      "description": "Draws concentric circles whose modulation responds to audio bands.",
+      "values": [
+        {
+          "name": "n_circles",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "Number of concentric circles to render."
+        },
+        {
+          "name": "mod_depth",
+          "type": "number",
+          "default": 0.8,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Depth of radial modulation applied to each circle."
+        }
+      ],
+      "inputs": [
+        "audio_level"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 9.2,
+      "preview": "CircleEcho.png"
+    },
+    {
+      "name": "CompositeModule",
+      "category": "composition",
+      "tags": [
+        "composite",
+        "clean",
+        "transform"
+      ],
+      "description": "Composites two texture sources using blend and passthrough operations.",
+      "values": [
+        {
+          "name": "operation",
+          "type": "choice",
+          "default": "ADD",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "add",
+            "average",
+            "multiply",
+            "screen",
+            "overlay",
+            "difference",
+            "subtract",
+            "hardlight",
+            "colorburn",
+            "colordodge",
+            "hue",
+            "color",
+            "reflect",
+            "glow",
+            "pinlight",
+            "exclusion",
+            "negation",
+            "linearburn",
+            "lineardodge",
+            "linearlight",
+            "vividlight",
+            "hardmix",
+            "darken",
+            "lighten",
+            "passthrough_top",
+            "passthrough_bottom",
+            "atop"
+          ],
+          "description": "Blend/composite operation used to combine top and bottom textures."
+        },
+        {
+          "name": "mix",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Blend amount. 0.0=bottom only, 1.0=full blend"
+        }
+      ],
+      "inputs": [
+        "top_texture",
+        "bottom_texture"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 4.9,
+      "preview": "CompositeModule.png"
+    },
+    {
+      "name": "DebugModule",
+      "category": "utility",
+      "tags": [
+        "minimal",
+        "clean",
+        "static"
+      ],
+      "description": "Displays numeric debug values with minimal shader output.",
+      "values": [
+        {
+          "name": "number",
+          "type": "number",
+          "default": 0.0,
+          "min": -1000000.0,
+          "max": 1000000.0,
+          "unit": "",
+          "choices": null,
+          "description": "Numeric value exposed to the debug shader for inspection."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 2.5,
+      "preview": "DebugModule.png"
+    },
+    {
+      "name": "FeedbackModule",
+      "category": "effects",
+      "tags": [
+        "feedback",
+        "distortion",
+        "evolving"
+      ],
+      "description": "Blends current and previous frames to create feedback trails.",
+      "values": [
+        {
+          "name": "feedback_strength",
+          "type": "number",
+          "default": 0.97,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Per-frame blend amount from the previous frame."
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "UV offset applied when sampling the previous feedback frame."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 4.0,
+      "preview": "FeedbackModule.png"
+    },
+    {
+      "name": "GridSwapModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "glitch",
+        "audio-reactive",
+        "rhythmic"
+      ],
+      "description": "Swaps grid cells between source textures with rhythmic timing controls.",
+      "values": [
+        {
+          "name": "grid_size",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of cells per axis in the swap grid."
+        },
+        {
+          "name": "swap_frequency",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 20.0,
+          "unit": "",
+          "choices": null,
+          "description": "Swap cadence in Hz."
+        },
+        {
+          "name": "swap_phase",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 6.2832,
+          "unit": "",
+          "choices": null,
+          "description": "Phase offset applied to swap timing."
+        },
+        {
+          "name": "num_swaps",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of swap pairs applied each frame."
+        }
+      ],
+      "inputs": [
+        "swapped_texture"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 6.4,
+      "preview": "GridSwapModule.png"
+    },
+    {
+      "name": "IkedaTestPatternModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "glitch",
+        "monochrome"
+      ],
+      "description": "Generates high-contrast geometric test patterns inspired by Ryoji Ikeda.",
+      "values": [],
+      "inputs": [],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 4.0,
+      "preview": "IkedaTestPatternModule.png"
+    },
+    {
+      "name": "IkedaTinyBarcodeModule",
+      "category": "audio_reactive",
+      "tags": [
+        "glitch",
+        "geometric",
+        "audio-reactive",
+        "rhythmic",
+        "monochrome"
+      ],
+      "description": "Produces glitchy barcode patterns modulated by FFT band activity.",
+      "values": [
+        {
+          "name": "speed_scale",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Time multiplier controlling pattern animation speed."
+        },
+        {
+          "name": "pattern_intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness multiplier applied to the final binary pattern."
+        },
+        {
+          "name": "barcode_width",
+          "type": "number",
+          "default": 32.0,
+          "min": 1.0,
+          "max": 512.0,
+          "unit": "",
+          "choices": null,
+          "description": "Horizontal scaling factor for barcode element width."
+        },
+        {
+          "name": "noise_scale",
+          "type": "number",
+          "default": 512.0,
+          "min": 8.0,
+          "max": 2048.0,
+          "unit": "",
+          "choices": null,
+          "description": "Vertical quantization scale used by the hash noise function."
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "default": 0.1,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Threshold subtracted from FFT values before pattern gating."
+        }
+      ],
+      "inputs": [
+        "fft_bands"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 5.7,
+      "preview": "IkedaTinyBarcodeModule.png"
+    },
+    {
+      "name": "LevelModule",
+      "category": "effects",
+      "tags": [
+        "clean",
+        "composite",
+        "transform",
+        "muted"
+      ],
+      "description": "Applies level controls such as brightness, contrast, and gamma.",
+      "values": [
+        {
+          "name": "invert",
+          "type": "toggle",
+          "default": false,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Invert output colors after other level operations."
+        },
+        {
+          "name": "black_level",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Luminance threshold below which pixels are clamped to black."
+        },
+        {
+          "name": "brightness",
+          "type": "number",
+          "default": 0.0,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Linear RGB offset added after contrast."
+        },
+        {
+          "name": "gamma",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.1,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Gamma correction factor (1.0 leaves gamma unchanged)."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Contrast multiplier around mid-gray."
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Final alpha multiplier."
+        }
+      ],
+      "inputs": [
+        "parent_module"
+      ],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {
+        "contrast": 1.8,
+        "gamma": 0.6
+      },
+      "ms_per_frame": 3.8,
+      "preview": "LevelModule.png"
+    },
+    {
+      "name": "MITParticlesModule",
+      "category": "audio_reactive",
+      "tags": [
+        "particle",
+        "audio-reactive",
+        "chaotic",
+        "evolving",
+        "dense"
+      ],
+      "description": "Simulates and renders an audio-reactive particle field with ping-pong state.",
+      "values": [
+        {
+          "name": "num_particles",
+          "type": "number",
+          "default": 200,
+          "min": 1,
+          "max": 2000,
+          "unit": "",
+          "choices": null,
+          "description": "Number of simulated particles (higher values increase GPU cost)."
+        },
+        {
+          "name": "circle_radius",
+          "type": "number",
+          "default": 200.0,
+          "min": 1.0,
+          "max": 4000.0,
+          "unit": "",
+          "choices": null,
+          "description": "Target radius of the particle orbit in pixels."
+        },
+        {
+          "name": "gravity_strength",
+          "type": "number",
+          "default": 6.0,
+          "min": 0.0,
+          "max": 50.0,
+          "unit": "",
+          "choices": null,
+          "description": "Radial spring force pulling particles toward the orbit."
+        },
+        {
+          "name": "swirl_strength",
+          "type": "number",
+          "default": 140.0,
+          "min": 0.0,
+          "max": 800.0,
+          "unit": "",
+          "choices": null,
+          "description": "Tangential swirl acceleration applied to particles."
+        },
+        {
+          "name": "noise_strength",
+          "type": "number",
+          "default": 20.0,
+          "min": 0.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Random acceleration noise injected into particle motion."
+        },
+        {
+          "name": "particle_size",
+          "type": "number",
+          "default": 3.0,
+          "min": 0.1,
+          "max": 24.0,
+          "unit": "",
+          "choices": null,
+          "description": "Base rendered size of each particle in pixels."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "high",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 25.0,
+      "preview": "MITParticlesModule.png"
+    },
+    {
+      "name": "MediaModule",
+      "category": "core",
+      "tags": [
+        "static",
+        "clean",
+        "muted",
+        "composite"
+      ],
+      "description": "Loads image files into textures with configurable aspect handling.",
+      "values": [
+        {
+          "name": "file_path",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Path to the image file to load as a texture."
+        },
+        {
+          "name": "aspect_mode",
+          "type": "choice",
+          "default": "PRESERVE",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "stretch",
+            "preserve",
+            "cover",
+            "fill"
+          ],
+          "description": "How the source image is fit into the output frame."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 2.5,
+      "preview": "MediaModule.png"
+    },
+    {
+      "name": "MeshShroudModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "flowing",
+        "dense",
+        "evolving"
+      ],
+      "description": "Renders a mesh-like spectrum shroud driven by FFT amplitudes.",
+      "values": [
+        {
+          "name": "amplitude",
+          "type": "number",
+          "default": null,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Global amplitude scaling applied to mesh motion."
+        }
+      ],
+      "inputs": [
+        "fft_bands"
+      ],
+      "cost_hint": "high",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 15.3,
+      "preview": "MeshShroudModule.png"
+    },
+    {
+      "name": "PauricSquaresModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "audio-reactive",
+        "minimal",
+        "rhythmic"
+      ],
+      "description": "Tiles a motif texture into animated, audio-reactive square patterns.",
+      "values": [
+        {
+          "name": "tile_size",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 128,
+          "unit": "",
+          "choices": null,
+          "description": "Tile grid density (cells per axis)."
+        }
+      ],
+      "inputs": [
+        "motif_texture"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 3.4,
+      "preview": "PauricSquaresModule.png"
+    },
+    {
+      "name": "PolkaDotsModule",
+      "category": "effects",
+      "tags": [
+        "geometric",
+        "pattern",
+        "colorful",
+        "overlay"
+      ],
+      "description": "Colorful polka dots on transparent background with controllable grid and palette.",
+      "values": [
+        {
+          "name": "grid_cols",
+          "type": "number",
+          "default": 12,
+          "min": 2,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of dot columns."
+        },
+        {
+          "name": "grid_rows",
+          "type": "number",
+          "default": 8,
+          "min": 2,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of dot rows."
+        },
+        {
+          "name": "dot_radius",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.05,
+          "max": 0.5,
+          "unit": "",
+          "choices": null,
+          "description": "Dot radius relative to cell size."
+        },
+        {
+          "name": "hue_shift",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotate the entire color palette."
+        },
+        {
+          "name": "saturation",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Saturation multiplier for dot colors."
+        },
+        {
+          "name": "brightness",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness multiplier for dot colors."
+        },
+        {
+          "name": "edge_softness",
+          "type": "number",
+          "default": 0.02,
+          "min": 0.0,
+          "max": 0.2,
+          "unit": "",
+          "choices": null,
+          "description": "Anti-aliasing softness at dot edges."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 2.1,
+      "preview": "PolkaDotsModule.png"
+    },
+    {
+      "name": "ProtoplasmModule",
+      "category": "audio_reactive",
+      "tags": [
+        "organic",
+        "audio-reactive",
+        "flowing",
+        "chaotic",
+        "evolving"
+      ],
+      "description": "Generates organic ray-marched forms modulated by procedural noise.",
+      "values": [],
+      "inputs": [],
+      "cost_hint": "high",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 39.4,
+      "preview": "ProtoplasmModule.png"
+    },
+    {
+      "name": "RotatingCube",
+      "category": "generative",
+      "tags": [
+        "geometric",
+        "wireframe",
+        "3d",
+        "audio-reactive",
+        "minimal"
+      ],
+      "description": "Wireframe rotating cube with audio-reactive size, glow, and color.",
+      "values": [
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 5.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotation speed multiplier."
+        },
+        {
+          "name": "edge_width",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.5,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width of cube edges in pixels."
+        },
+        {
+          "name": "cube_size",
+          "type": "number",
+          "default": 0.2,
+          "min": 0.1,
+          "max": 0.8,
+          "unit": "",
+          "choices": null,
+          "description": "Size of the cube relative to the viewport."
+        },
+        {
+          "name": "amplitude",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Overall audio amplitude (RMS)."
+        },
+        {
+          "name": "bass",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Low-frequency energy for bass-driven effects."
+        },
+        {
+          "name": "centroid",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid for color temperature."
+        },
+        {
+          "name": "explode",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Vertex displacement strength on transients."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 7.3,
+      "preview": "RotatingCube.png"
+    },
+    {
+      "name": "RyojiLines",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "audio-reactive",
+        "frequency-split",
+        "rhythmic"
+      ],
+      "description": "Renders FFT-driven line fields with spectral brightness modulation.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bands consumed by the shader."
+        },
+        {
+          "name": "fade_rate",
+          "type": "number",
+          "default": 0.95,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Trail fade factor used by the line animation."
+        },
+        {
+          "name": "band_levels_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Optional FFT processor supplying band amplitudes."
+        },
+        {
+          "name": "spectral_centroid_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Optional spectral centroid processor for brightness modulation."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 59.1,
+      "preview": "RyojiLines.png"
+    },
+    {
+      "name": "ShadertoyModule",
+      "category": "utility",
+      "tags": [
+        "evolving",
+        "colorful",
+        "frequency-split",
+        "audio-reactive"
+      ],
+      "description": "Runs Shadertoy-style fragment shaders with mapped compatibility uniforms.",
+      "values": [
+        {
+          "name": "frag_shader_path",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Path to the Shadertoy-style fragment shader to run."
+        }
+      ],
+      "inputs": [
+        "iChannel0",
+        "iChannel1",
+        "iChannel2",
+        "iChannel3",
+        "audio_tex"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 3.2,
+      "preview": "ShadertoyModule.png"
+    },
+    {
+      "name": "SpectralVisualizerModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "frequency-split",
+        "colorful",
+        "rhythmic"
+      ],
+      "description": "Displays FFT spectrum bars with dynamic color mapping.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bins to visualize as vertical bars."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 5.0,
+      "preview": "SpectralVisualizerModule.png"
+    },
+    {
+      "name": "TransformModule",
+      "category": "utility",
+      "tags": [
+        "transform",
+        "clean",
+        "static"
+      ],
+      "description": "Applies affine UV transformations using a configurable mat3 pipeline.",
+      "values": [
+        {
+          "name": "scale",
+          "type": "number",
+          "default": [
+            1.0,
+            1.0
+          ],
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "X/Y scale multipliers applied in the transform matrix."
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotation angle in degrees."
+        },
+        {
+          "name": "pivot",
+          "type": "number",
+          "default": [
+            0.5,
+            0.5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Normalized pivot point used for scaling and rotation."
+        },
+        {
+          "name": "translate",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Normalized UV translation offset (x, y)."
+        },
+        {
+          "name": "transform_order",
+          "type": "choice",
+          "default": "SRT",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "SRT",
+            "STR",
+            "RST",
+            "RTS",
+            "TSR",
+            "TRS"
+          ],
+          "description": "Order of affine operations (permutation of S, R, T)."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {
+        "angle": 20.0,
+        "scale": [
+          0.75,
+          0.75
+        ]
+      },
+      "ms_per_frame": 3.6,
+      "preview": "TransformModule.png"
+    },
+    {
+      "name": "UmbraModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "feedback",
+        "fluid",
+        "evolving"
+      ],
+      "description": "Luminous dye advected through a flow field, with three morphing emitter scenes.",
+      "values": [
+        {
+          "name": "scene",
+          "type": "number",
+          "default": -1.0,
+          "min": -1.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 corona, 1 strata, 2 lattice, fractions blend. Below 0 follows the music."
+        },
+        {
+          "name": "shot",
+          "type": "number",
+          "default": -1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 wide, 1 close (horizon, twin vortex). Below 0 alternates every 16 kicks."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much dye the music emits."
+        },
+        {
+          "name": "flow",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Speed of the flow field."
+        },
+        {
+          "name": "trail",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "How long dye hangs in the air."
+        },
+        {
+          "name": "palette",
+          "type": "number",
+          "default": -1.0,
+          "min": -1.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 ember, 1 ultraviolet, 2 bone, fractions blend. Below 0 each scene uses its own."
+        },
+        {
+          "name": "sim_height",
+          "type": "number",
+          "default": 1080,
+          "min": 90,
+          "max": 4320,
+          "unit": "",
+          "choices": null,
+          "description": "Maximum height of the flow simulation in pixels."
+        }
+      ],
+      "inputs": [
+        "audio"
+      ],
+      "cost_hint": "medium",
+      "example": "",
+      "preview_values": {
+        "sim_height": 270
+      },
+      "ms_per_frame": 14.1,
+      "preview": "UmbraModule.png"
+    },
+    {
+      "name": "VisualNoiseModule",
+      "category": "core",
+      "tags": [
+        "noisy",
+        "evolving",
+        "monochrome",
+        "colorful"
+      ],
+      "description": "Generates animated grayscale or RGBA procedural noise.",
+      "values": [
+        {
+          "name": "noise_size",
+          "type": "choice",
+          "default": "medium",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "Noise grain size preset."
+        },
+        {
+          "name": "color_mode",
+          "type": "choice",
+          "default": "gray",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "gray",
+            "rgba"
+          ],
+          "description": "Output color mode for generated noise."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Overall output intensity multiplier."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Animation speed multiplier for time-based noise updates."
+        }
+      ],
+      "inputs": [],
+      "cost_hint": "low",
+      "example": "",
+      "preview_values": {},
+      "ms_per_frame": 2.0,
+      "preview": "VisualNoiseModule.png"
+    }
+  ],
+  "failed": []
+}
