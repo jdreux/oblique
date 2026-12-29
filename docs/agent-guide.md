@@ -36,6 +36,8 @@ Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
 2. **Browse the catalogue.** [catalog/index.md](catalog/index.md) has a picture of every module
    (MCP: resource `oblique://catalog`, and `describe_module` returns the picture). Pick one or two
    sources and a few effects. `oblique describe CalabiYau` gives inputs and ranges.
+   It does not name the params class: that is the class name, less a final `Module`, plus `Params`
+   (`BlurModule` takes `BlurParams`). The exception is `GridSwapModuleParams`.
    Do not run `oblique catalog` to browse: it rewrites `docs/catalog/`.
 3. **Scaffold.** `oblique new patch my_patch --template audio` (templates: `basic`, `audio`,
    `feedback`). It writes `projects/my_patch/patch.py`. Existing files are never overwritten.
@@ -183,10 +185,13 @@ Known limits today: `circle_echo.mod_depth`, `circle_echo.audio_level`, `visual_
 - Cells are far apart, so motion does not show. `--bursts kicks` adds strips of 8 consecutive
   frames at two kicks; `--bursts 9.5` at a time. The first frames of a strip should react to the hit.
 - For detail, look at one frame large: `oblique render projects.my_patch.patch --t 12 --width 1280 --height 720`.
+  A single frame runs only the 2 s before it (`--warmup`), so `section` and `kick_count` start over
+  and it may show another scene than the sheet. Judge scene changes on the sheet, or raise `--warmup`.
   For movement, make a clip: add `--start 8 --duration 4 --output clip.mp4`.
 - Zoom a sheet on a passage with `--start 8 --duration 4`.
 - The numbers: `temporal` has the motion over all frames; `audio_reactivity.correlation` is how
   closely motion follows onsets in the sound. Use them to compare two versions, not as a score.
+  Correlation does not tell you whether a kick is visible: look at the `--bursts kicks` strips.
 
 ## Comparing
 
@@ -203,8 +208,8 @@ copy `patch.py` to `before.py` beside it before editing and compare the two file
 ## Findings and their usual fixes
 
 `check` returns `status` `pass`, `warn` or `fail`; the command exits 1 on `fail`. Each finding has a
-code, file, line and hint. `--strict` makes warnings fail. Log lines on standard error can name more
-than the report does; go by the report.
+code, file, line and hint. `--strict` makes warnings fail. Go by the report, not by log lines on
+standard error.
 
 | Code | Usual fix |
 | --- | --- |

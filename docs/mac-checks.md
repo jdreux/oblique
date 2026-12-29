@@ -333,3 +333,22 @@ The soak alone:
 ```bash
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 ```
+
+## A10 · Gate 2 with a native MCP client
+
+Gate 2's MCP trial was run with a stand-in client (see [gates/gate2.md](gates/gate2.md)). From a
+clean checkout, in the environment from F6 with `pip install -e '.[dev,mcp]'` done:
+
+```bash
+claude mcp add oblique -- "$(which oblique)" mcp
+claude
+```
+
+In that new session ask: "Read the resource oblique://guide, then build the patch that
+evals/gate2/brief.md asks for. Use only the oblique MCP tools for Oblique and your file editor for
+the patch. Use existing modules only: no new module or shader, and no scripts." Deny any shell
+command it asks for.
+
+Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
+the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
+`docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
