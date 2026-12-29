@@ -75,7 +75,7 @@ jobs:
 
           echo "Linting ${#FILES[@]} changed Python file(s) against $BASE:"
           printf '  %s\n' "${FILES[@]}"
-          ruff check -- "${FILES[@]}"
+          ruff check --force-exclude -- "${FILES[@]}"
 
       - name: Run test suite
         env:
