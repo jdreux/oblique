@@ -46,6 +46,8 @@ def contact_sheet(
     fps: int = 30,
     audio: str = "patch",
     seed: int = 0,
+    set: dict[str, float] | None = None,
+    params: str | None = None,
     warmup: float = 2.0,
     out_dir: str | None = None,
 ) -> SheetResult:
@@ -76,7 +78,16 @@ def contact_sheet(
 
     from oblique.core import contact_sheet as sheet
 
-    with open_renderer(patch, width=width, height=height, audio=audio, seed=seed, warmup=warmup) as renderer:
+    with open_renderer(
+        patch,
+        width=width,
+        height=height,
+        audio=audio,
+        seed=seed,
+        warmup=warmup,
+        set=set,
+        params=params,
+    ) as renderer:
         size = sheet.fit_cell(columns, rows, cell_width, width / height)
         span = duration if duration is not None else sheet.default_duration(renderer, start)
         run = sheet.sample_run(
