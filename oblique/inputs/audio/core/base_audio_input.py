@@ -1,7 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import Any, List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional
 
 from oblique.inputs.base_input import BaseInput
+
+if TYPE_CHECKING:
+    from ..sources import AudioSource
+    from ..timeline import AudioTimeline
 
 
 class BaseAudioInput(BaseInput, ABC):
@@ -10,6 +14,27 @@ class BaseAudioInput(BaseInput, ABC):
     def __init__(self, chunk_size: int) -> None:
         """Initialize the audio input source."""
         self.chunk_size = chunk_size
+
+    @property
+    def source(self) -> "AudioSource":
+        """Where this input's audio comes from."""
+        raise NotImplementedError
+
+    @property
+    def timeline(self) -> "AudioTimeline":
+        """This input's audio by time."""
+        return self.source.timeline
+
+    def advance_to(self, t: float) -> None:
+        """Offline: make audio up to *t* seconds readable. Live devices ignore it."""
+        self.source.advance_to(t)
+
+    def next_chunk(self) -> Any:
+        """The chunk to play next. Call :meth:`played` once it is out."""
+        return self.read()
+
+    def played(self, chunk: Any) -> None:
+        """Record that *chunk*, from :meth:`next_chunk`, has been played."""
 
     @property
     @abstractmethod

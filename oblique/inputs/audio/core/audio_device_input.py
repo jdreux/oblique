@@ -1,28 +1,34 @@
-import collections
-import queue
+import importlib
 import re
-import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, cast
 
 import numpy as np
-import sounddevice as sd
 
-from oblique.core.logger import debug, error, info, warning
+from oblique.core.logger import debug, info
 
-from .base_audio_input import BaseAudioInput
+from ..sources import DeviceSource, override_source
+from .source_audio_input import SourceAudioInput
 
 if TYPE_CHECKING:
     from .audio_device_channel_input import AudioDeviceChannelInput
 
 
-class AudioDeviceInput(BaseAudioInput):
+class _LazySoundDevice:
+    """``sounddevice``, imported on first use: an override must work without PortAudio."""
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(importlib.import_module("sounddevice"), name)
+
+
+sd: Any = _LazySoundDevice()
+
+
+class AudioDeviceInput(SourceAudioInput):
     """
     Input class that reads audio from a real-time audio device (sound card, BlackHole, etc.).
     Supports multi-channel audio and device selection.
     """
-
-    HISTORY_SIZE = 4  # Class-level constant for buffer history size
 
     def __init__(
         self,
@@ -39,201 +45,53 @@ class AudioDeviceInput(BaseAudioInput):
         :param samplerate: Sample rate in Hz.
         :param chunk_size: Number of samples per chunk.
         """
-        super().__init__(chunk_size=chunk_size)
+        source = override_source()
+        self._overridden = source is not None
+        if source is None:
+            source = DeviceSource(device_id)
+        super().__init__(source, chunk_size, channels=channels, wrap_channels=self._overridden)
         self.device_id = device_id
-        self._channel_indices = channels
-        self.samplerate = samplerate
-        self._stream = None
-        self._audio_queue = queue.Queue(maxsize=4)  # Small buffer for low latency
-        self._lock = threading.Lock()  # Thread safety for audio callback
-        self._running = False
-        self._max_channels = 0  # Will be set in start() method
-        self._last_chunk = None  # Initialize for peek()
-        self._chunk_history = collections.deque(maxlen=self.HISTORY_SIZE)
-
-        # Get device info
-        device_info = cast(Dict[str, Any], sd.query_devices(self.device_id, "input"))
-        self._max_channels = device_info.get("max_input_channels", 1)
-
-        # Use device's native sample rate instead of configured one
-        device_samplerate = device_info.get("default_samplerate", 44100)
-        self.samplerate = int(device_samplerate)
+        # The device's native rate is used, whatever was asked for.
+        self.samplerate = source.timeline.samplerate
+        self._max_channels = source.timeline.channels
 
     def start(self) -> None:
         """
         Start the audio input stream.
         """
-        if self._stream is not None:
-            return
+        if not self._overridden and not self.source.is_open:
+            self._configure_device()
+        super().start()
 
-        device_info = cast(Dict[str, Any], sd.query_devices(self.device_id, "input"))
-
-        # Validate channel selection if provided
+    def _configure_device(self) -> None:
+        """Check the channel selection and pick a block size the device is happy with."""
+        device_info = self.source.device_info()
         if self._channel_indices is not None:
-            valid_channels = [ch for ch in self._channel_indices if ch < self._max_channels]
-            if not valid_channels:
-                # Provide more helpful error message
-                requested_channels = self._channel_indices
+            if not [ch for ch in self._channel_indices if ch < self._max_channels]:
                 device_name = device_info.get("name", "Unknown Device")
                 raise ValueError(
                     f"No valid channels selected. Device {device_name} has {self._max_channels} channels "
-                    f"(0-{self._max_channels - 1}), but requested channels {requested_channels}."
+                    f"(0-{self._max_channels - 1}), but requested channels {self._channel_indices}."
                 )
 
-        # Use device's recommended blocksize for stability
-        # Don't force small buffers if device doesn't support them
-        device_blocksize = device_info.get("default_low_input_latency", 0.01)
-        if device_blocksize > 0:
-            # Convert latency to samples
-            device_samples = int(device_blocksize * self.samplerate)
-            self.chunk_size = max(self.chunk_size, device_samples)
+        # Don't force small buffers if the device doesn't support them
+        latency = device_info.get("default_low_input_latency", 0.01)
+        if latency > 0:
+            self.chunk_size = max(self.chunk_size, int(latency * self.samplerate))
+        self.source.blocksize = self.chunk_size
 
-        # Always request all channels from the device, filtering will be done in read/peek
-        self._stream = sd.InputStream(
-            device=self.device_id,
-            channels=self._max_channels,  # Request all channels from device
-            samplerate=self.samplerate,
-            blocksize=self.chunk_size,
-            dtype=np.float32,
-            callback=self._audio_callback,
-            latency="low",  # Back to low latency for correct timing
-        )
-        self._running = True
-        self._stream.start()
-        self._chunk_history.clear()
-
-    def stop(self) -> None:
-        """
-        Stop the audio input stream.
-        """
-        self._running = False
-        if self._stream is not None:
-            self._stream.stop()
-            self._stream.close()
-            self._stream = None
-
-        # Clear the queue and history
-        while not self._audio_queue.empty():
-            try:
-                self._audio_queue.get_nowait()
-            except queue.Empty:
-                break
-        self._last_chunk = None
-        self._chunk_history.clear()
-
-    def _audio_callback(self, indata: np.ndarray, frames: int, time_info, status) -> None:
-        """
-        Callback function called by sounddevice when new audio data is available.
-        """
-        if status:
-            debug(f"Audio callback status: {status}")
-
-        if not self._running:
-            return
-
-        try:
-            # Store all channels in the queue, filtering will be done in read/peek methods
-            # Put the audio chunk in the queue, drop oldest if full
-            if self._audio_queue.full():
-                try:
-                    self._audio_queue.get_nowait()  # Remove oldest
-                except queue.Empty:
-                    pass
-
-            self._audio_queue.put_nowait(indata.copy())
-        except Exception as e:
-            error(f"Error in audio callback: {e}")
-
-    def _filter_channels(self, data: np.ndarray, channels: Optional[List[int]] = None) -> np.ndarray:
-        """
-        Filter audio data to specific channels.
-
-        :param data: Audio data of shape (frames, all_channels)
-        :param channels: List of channel indices to keep. If None, uses the default channel selection.
-        :return: Filtered audio data of shape (frames, selected_channels)
-        """
-        if channels is not None:
-            # Use provided channel selection
-            selected_channels = channels
-        elif self._channel_indices is not None:
-            # Use default channel selection from constructor
-            selected_channels = self._channel_indices
-        else:
-            # Return all channels
-            return np.ascontiguousarray(data, dtype=np.float32)
-
-        # Validate channel indices
-        valid_channels = [ch for ch in selected_channels if 0 <= ch < data.shape[1]]
-        if not valid_channels:
-            raise ValueError(
-                f"No valid channels selected. Available: 0-{data.shape[1] - 1}, requested: {selected_channels}"
-            )
-
-        # Return a contiguous copy to avoid C-contiguous issues
-        return np.ascontiguousarray(data[:, valid_channels], dtype=np.float32)
-
-    def read(self, channels: Optional[List[int]] = None) -> np.ndarray:
+    def next_chunk(self, channels: Optional[List[int]] = None) -> np.ndarray:
         """
         Read the next chunk of audio data, advancing the buffer position.
+
+        ``read()`` calls this. A live device that sends nothing for 100 ms yields zeros.
+
         :param channels: List of channel indices to return. If None, uses the default channel selection.
         :return: Numpy array of shape (chunk_size, selected_channels)
         """
-        if self._stream is None:
+        if not self._running:
             raise RuntimeError("AudioDeviceInput not started. Call start() first.")
-
-        try:
-            # Wait for the next chunk with a timeout
-            chunk = self._audio_queue.get(timeout=0.1)  # 100ms timeout
-            # Store the unfiltered chunk in history
-            self._chunk_history.append(chunk.copy())
-            # Apply channel filtering for the return value
-            filtered_chunk = self._filter_channels(chunk, channels)
-            # Ensure the result is C-contiguous for sounddevice compatibility
-            result = np.ascontiguousarray(filtered_chunk, dtype=np.float32)
-            self._last_chunk = result  # Cache the filtered chunk for peek()
-            return result
-        except queue.Empty:
-            # If no chunk is available, return zeros
-            if channels is not None:
-                num_channels = len([ch for ch in channels if 0 <= ch < self._max_channels])
-            elif self._channel_indices is not None:
-                num_channels = len(self._channel_indices)
-            else:
-                num_channels = self._max_channels
-            result = np.zeros((self.chunk_size, num_channels), dtype=np.float32)
-            self._last_chunk = result  # Cache the last chunk for peek()
-            self._chunk_history.append(result)
-            return result
-
-    def peek(self, n_buffers: int = 1, channels: Optional[List[int]] = None) -> Optional[np.ndarray]:
-        """
-        Return the most recently read chunk or up to the last n_buffers chunks concatenated. Does not advance
-        the buffer position.
-        :param n_buffers: Number of previous chunks to return (concatenated). If None, returns the most recent chunk.
-        :param channels: List of channel indices to return. If None, uses the default channel selection.
-        :return: Numpy array of shape (n*chunk_size, selected_channels) or None if not available
-        """
-        # Drain any queued chunks into history so peek() works without read()
-        while not self._audio_queue.empty():
-            try:
-                chunk = self._audio_queue.get_nowait()
-                self._chunk_history.append(chunk)
-            except queue.Empty:
-                break
-
-        if n_buffers <= 0 or len(self._chunk_history) == 0:
-            return None
-        # Get up to n_buffers most recent chunks (these are unfiltered)
-        if n_buffers > self.HISTORY_SIZE:
-            warning(f"peek: requested n_buffers {n_buffers} is greater than chunk history max size {self.HISTORY_SIZE}")
-        chunks = list(self._chunk_history)[-n_buffers:]
-        if not chunks:
-            return None
-        # Concatenate the unfiltered chunks
-        concatenated = np.concatenate(chunks, axis=0)
-        # Apply channel filtering to the concatenated result
-        filtered_result = self._filter_channels(concatenated, channels)
-        return np.ascontiguousarray(filtered_result, dtype=np.float32)
+        return super().next_chunk(channels)
 
     def get_channel_audio_input(self, channels: List[int]) -> "AudioDeviceChannelInput":
         """
@@ -249,7 +107,7 @@ class AudioDeviceInput(BaseAudioInput):
         Check if the audio input stream is started.
         :return: True if the stream is started, False otherwise.
         """
-        return self._stream is not None
+        return self._running
 
     @property
     def sample_rate(self) -> int:
@@ -265,15 +123,10 @@ class AudioDeviceInput(BaseAudioInput):
         Get the number of audio channels in the input source.
         :return: Number of channels (1 for mono, 2 for stereo, etc.).
         """
-        # if self._stream is None:
-        #     raise RuntimeError("AudioDeviceInput not started. Call start() first.")
-
         # Return the number of selected channels, not the total device channels
         if self._channel_indices is not None:
             return len(self._channel_indices)
-        else:
-            # Return the total number of available channels
-            return self._max_channels
+        return self._max_channels
 
     @property
     def device_name(self) -> str:
@@ -281,12 +134,7 @@ class AudioDeviceInput(BaseAudioInput):
         Get a human-readable name for the input device/source.
         :return: Human-readable device name.
         """
-
-        try:
-            device_info = cast(Dict[str, Any], sd.query_devices(self.device_id, "input"))
-            return device_info.get("name", f"Unknown Device {self.device_id}")
-        except Exception:
-            return f"Device {self.device_id}"
+        return self.source.name
 
 
 def get_channel_names(device_id: int) -> List[str]:
@@ -397,7 +245,13 @@ def audio_device_like(
     samplerate: Optional[int] = None,
     chunk_size: int = 256,
 ) -> "AudioDeviceInput":
-    """Create an :class:`AudioDeviceInput` from the first device matching ``pattern``."""
+    """Create an :class:`AudioDeviceInput` from the first device matching ``pattern``.
+
+    Under an audio override no device is looked up.
+    """
+
+    if override_source() is not None:
+        return AudioDeviceInput(channels=channels, samplerate=samplerate or 44100, chunk_size=chunk_size)
 
     descriptor = find_audio_device_like(pattern)
     if descriptor is None:

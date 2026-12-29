@@ -882,8 +882,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--audio",
         default="test:groove",
         metavar="SOURCE",
-        help="Audio for the patch's file inputs: test:<groove|click120|silence|sweep>, a file path, "
-        "or 'patch' to leave the patch's own (default: test:groove)",
+        help="Audio source that replaces the patch's file and device inputs: "
+        "test:<groove|click120|silence|sweep>, a WAV/FLAC/AIFF/OGG path, or 'patch' to leave the patch's "
+        "own (default: test:groove). Live devices (device:<name>) are not allowed here",
     )
     bench_parser.add_argument("--json", action="store_true", help="Print one JSON object")
     bench_parser.add_argument(

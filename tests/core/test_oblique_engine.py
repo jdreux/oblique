@@ -105,3 +105,45 @@ def test_list_monitors():
     glfw.get_video_mode = lambda m: video_mode
 
     engine_mod.ObliqueEngine.list_monitors()
+
+
+def test_audio_playback_moves_the_head_after_writing(monkeypatch):
+    engine = _create_engine()
+    import sounddevice as sd
+
+    events = []
+
+    class RecordingStream:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def write(self, chunk):
+            events.append("write")
+
+    monkeypatch.setattr(sd, "OutputStream", RecordingStream)
+
+    class TimedInput:
+        sample_rate = 48000
+        num_channels = 1
+        chunk_size = 1
+        device_name = "timed"
+        chunks = [np.ones((1, 1), dtype=np.float32), np.zeros((0, 1), dtype=np.float32)]
+
+        def read(self):
+            raise AssertionError("playback must use next_chunk")
+
+        def next_chunk(self):
+            return self.chunks.pop(0)
+
+        def played(self, chunk):
+            events.append("played")
+
+    engine.running = True
+    engine._audio_stream_playback(TimedInput())
+    assert events == ["write", "played"]
