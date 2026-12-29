@@ -3,6 +3,7 @@
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,7 @@ EXAMPLES = {
         **SMALL,
     },
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
+    "scaffold": {"kind": "patch", "name": "parity_probe", "template": "audio"},
 }
 # Results that differ between two runs of the same call.
 _MEASURED = ("frame_ms", "fps", "cpu_ms", "cpu")
@@ -107,6 +109,8 @@ def test_command_and_function_agree(spec, require_gpu, workdir, capsys):
     envelope = json.loads(capsys.readouterr().out)
 
     assert envelope["ok"] is True and envelope["warnings"] == []
+    if spec.name == "scaffold":  # it never overwrites, so the function call starts from no files
+        shutil.rmtree(Path("projects") / arguments["name"], ignore_errors=True)
     assert steady(envelope["result"]) == steady(spec.func(**arguments).to_dict())
 
 

@@ -1,0 +1,44 @@
+"""Tests of $Name, made by 'oblique new module'.
+
+They check the contract between Python and the shader without a GPU: each returned uniform is
+declared by the shader, the values are in range, and no value is read straight from the params.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from oblique.core.params import numeric_fields
+from oblique.modules.$category.$snake import $Name, ${Name}Params
+
+SHADER = Path(__file__).resolve().parents[2] / "oblique" / "modules" / "$category" / "shaders" / "$snake.frag"
+PARAMS = {"width": 64, "height": 36}
+
+
+def test_every_returned_uniform_is_declared_by_the_shader() -> None:
+    module = $Name(${Name}Params(**PARAMS$texture_args))
+    source = SHADER.read_text(encoding="utf-8")
+    for key in module.prepare_uniforms(0.5):
+        assert key.startswith("u_"), key
+        assert re.search(rf"^uniform\s+\w+\s+{key}\s*;", source, re.MULTILINE), key
+
+
+def test_every_shader_uniform_is_returned() -> None:
+    module = $Name(${Name}Params(**PARAMS$texture_args))
+    source = SHADER.read_text(encoding="utf-8")
+    declared = set(re.findall(r"^uniform\s+\w+\s+(u_\w+)\s*;", source, re.MULTILINE))
+    assert declared <= set(module.prepare_uniforms(0.5)), declared - set(module.prepare_uniforms(0.5))
+
+
+def test_values_are_declared_with_ranges() -> None:
+    for field in numeric_fields(${Name}Params):
+        assert field.min is not None and field.max is not None, field.name
+        assert field.min <= field.max, field.name
+
+
+def test_values_are_read_through_value() -> None:
+    module = $Name(${Name}Params(**PARAMS$texture_args))
+    uniforms = module.prepare_uniforms(0.0)
+    assert 0.0 <= uniforms["u_intensity"] <= 1.0
+    assert 0.0 <= uniforms["u_speed"] <= 4.0
