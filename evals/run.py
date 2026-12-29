@@ -332,9 +332,47 @@ class Suite:
         self._save(brief, {**state, "agent": result})
 
     def score(self, brief: Brief, tools: Toolchain, judge: Judge, video: bool = False) -> None:
+        """Check, render and judge what is in the brief's worktree. Only what is missing is made."""
         folder, workdir = self.folder(brief), self.workdir(brief)
+        state = self._look_at_patch(brief)
+        if not state["has_patch"]:
+            self._save(brief, state)
+            return
+        patch = f"{brief.patch_dir}/patch.py"
+        log, packet = folder / "score.log", folder / "critique" / "packet.json"
+        errors: dict[str, str] = {}
+
+        def attempt(step: str, output: Path | None, action: Callable[[], None]) -> None:
+            if output is not None and output.exists():
+                return
+            try:
+                action()
+            except Exception as exc:  # one failing step must not stop the others
+                errors[step] = f"{type(exc).__name__}: {exc}"
+
+        def check() -> None:
+            _write_json(folder / "check.json", tools.check(workdir, patch, brief.tool_audio, log))
+
+        def preview() -> None:
+            tools.video(workdir, patch, brief.tool_audio, folder / "preview.mp4", log)
+
+        attempt("check", folder / "check.json", check)
+        attempt("critique", packet, lambda: self._critique(tools, brief, patch, log))
+        if video:
+            attempt("video", folder / "preview.mp4", preview)
+        if packet.exists():
+            state["judge"] = judge.label
+            # Verdict files may arrive or change at any time, so they are read on every run.
+            done = None if judge.spec == "files" else folder / "verdict.json"
+            attempt("judge", done, lambda: self._judge(judge, brief, state))
+        if errors:
+            state["errors"] = errors
+        self._save(brief, state)
+
+    def _look_at_patch(self, brief: Brief) -> dict[str, Any]:
+        """The brief's state with the patch as it is now: kept in the results, and held to the rules."""
+        folder, source = self.folder(brief), self.workdir(brief) / brief.patch_dir
         state = self.state(brief.name)
-        source = workdir / brief.patch_dir
         digest = _hash_folder(source)
         if digest != state.get("patch_hash"):  # a new or changed patch: what was made of the old one goes
             for name in ("check.json", "verdict.json", "preview.mp4", "judge.md"):
@@ -345,41 +383,11 @@ class Suite:
         state["audio"] = brief.audio
         state["has_patch"] = (source / "patch.py").is_file()
         state.pop("errors", None)
-        if not state["has_patch"]:
-            self._save(brief, state)
-            return
-        shutil.copytree(source, folder / "patch", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-        state["violations"], state["other_changes"] = self.inspect_worktree(brief)
-        (folder / "verdicts").mkdir(exist_ok=True)
-        patch = f"{brief.patch_dir}/patch.py"
-        log = folder / "score.log"
-        errors: dict[str, str] = {}
-
-        def attempt(step: str, action: Callable[[], None]) -> None:
-            try:
-                action()
-            except Exception as exc:  # one failing step must not stop the others
-                errors[step] = f"{type(exc).__name__}: {exc}"
-
-        if not (folder / "check.json").exists():
-            attempt(
-                "check",
-                lambda: _write_json(folder / "check.json", tools.check(workdir, patch, brief.tool_audio, log)),
-            )
-        if not (folder / "critique" / "packet.json").exists():
-            attempt("critique", lambda: self._critique(tools, brief, patch, log))
-        if video and not (folder / "preview.mp4").exists():
-            attempt(
-                "video", lambda: tools.video(workdir, patch, brief.tool_audio, folder / "preview.mp4", log)
-            )
-        if (folder / "critique" / "packet.json").exists():
-            # Verdict files may arrive or change at any time, so they are read on every run.
-            state["judge"] = judge.label
-            if judge.spec == "files" or not (folder / "verdict.json").exists():
-                attempt("judge", lambda: self._judge(judge, brief, state))
-        if errors:
-            state["errors"] = errors
-        self._save(brief, state)
+        if state["has_patch"]:
+            shutil.copytree(source, folder / "patch", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+            state["violations"], state["other_changes"] = self.inspect_worktree(brief)
+            (folder / "verdicts").mkdir(exist_ok=True)
+        return state
 
     def _critique(self, tools: Toolchain, brief: Brief, patch: str, log: Path) -> None:
         folder = self.folder(brief)
@@ -570,6 +578,24 @@ def _newest_run() -> Path:
     return runs[-1].parent
 
 
+def run_brief(suite: Suite, brief: Brief, args: argparse.Namespace, tools: Toolchain, judge: Judge) -> None:
+    """The stages that *args* asks for, on one brief."""
+    if args.redo and args.stage != "score":
+        if suite.workdir(brief).exists():
+            git("worktree", "remove", "--force", str(suite.workdir(brief)), cwd=suite.repo)
+        shutil.rmtree(suite.folder(brief), ignore_errors=True)
+    if args.stage in ("all", "prepare"):
+        workdir = suite.prepare(brief)
+        if args.stage == "prepare":
+            print(f"{brief.name}\n  workdir: {workdir}\n  prompt:  {suite.folder(brief) / 'prompt.md'}")
+    if args.stage == "all":
+        print(f"{brief.name}: agent", flush=True)
+        suite.agent(brief, args.agent_cmd, args.timeout_min)
+    if args.stage in ("all", "score"):
+        print(f"{brief.name}: score", flush=True)
+        suite.score(brief, tools, judge, args.video)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     out = args.out
@@ -584,24 +610,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     tools = Toolchain(args.size, args.seconds, args.video_size, args.video_seconds)
     judge = Judge(args.judge, args.judge_runs)
     print(f"Results: {suite.out}")
-    for brief in briefs:
-        if args.stage == "report":
-            break
+    for brief in [] if args.stage == "report" else briefs:
         try:
-            if args.redo and args.stage != "score":
-                if suite.workdir(brief).exists():
-                    git("worktree", "remove", "--force", str(suite.workdir(brief)), cwd=suite.repo)
-                shutil.rmtree(suite.folder(brief), ignore_errors=True)
-            if args.stage in ("all", "prepare"):
-                workdir = suite.prepare(brief)
-                if args.stage == "prepare":
-                    print(f"{brief.name}\n  workdir: {workdir}\n  prompt:  {suite.folder(brief) / 'prompt.md'}")
-            if args.stage == "all":
-                print(f"{brief.name}: agent", flush=True)
-                suite.agent(brief, args.agent_cmd, args.timeout_min)
-            if args.stage in ("all", "score"):
-                print(f"{brief.name}: score", flush=True)
-                suite.score(brief, tools, judge, args.video)
+            run_brief(suite, brief, args, tools, judge)
         except Exception as exc:  # one failing brief never stops the rest
             print(f"{brief.name}: {type(exc).__name__}: {exc}", file=sys.stderr)
             suite._save(brief, {**suite.state(brief.name), "errors": {"run": str(exc)}})
