@@ -26,11 +26,14 @@ class MeshShroudParams(BaseAVParams):
         }
     )
 
+
 class MeshShroudUniforms(Uniforms, total=True):
     u_time: float
     u_resolution: Tuple[int, int]
     u_fft_bands: list[float]
     u_amp: float
+
+
 @oblique_module(
     category="audio_reactive",
     description="Renders a mesh-like spectrum shroud driven by FFT amplitudes.",
@@ -60,6 +63,6 @@ class MeshShroudModule(BaseAVModule[MeshShroudParams, MeshShroudUniforms]):
             "u_time": t,
             "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
             "u_fft_bands": self._resolve_param(self.params.fft_bands),
-            "u_amp": self._resolve_param(self.params.amplitude)
+            "u_amp": self._resolve_param(self.params.amplitude),
         }
         return uniforms

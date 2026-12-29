@@ -9,6 +9,7 @@ from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, 
 @dataclass
 class IkedaTinyBarcodeParams(BaseAVParams):
     """Parameters for the Ikeda Tiny Barcode pattern module."""
+
     fft_bands: ParamFloatList = field(
         metadata={
             "description": "FFT amplitude array used to modulate barcode thresholds.",
@@ -54,7 +55,6 @@ class IkedaTinyBarcodeParams(BaseAVParams):
             "description": "Threshold subtracted from FFT values before pattern gating.",
         },
     )
-
 
 
 class IkedaTinyBarcodeUniforms(Uniforms, total=True):

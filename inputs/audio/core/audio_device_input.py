@@ -239,6 +239,7 @@ class AudioDeviceInput(BaseAudioInput):
         Get a new AudioDeviceChannelInput instance that captures only the specified channels.
         """
         from .audio_device_channel_input import AudioDeviceChannelInput
+
         return AudioDeviceChannelInput(from_device=self, channels=channels)
 
     @property
@@ -358,11 +359,7 @@ def iter_audio_devices() -> Iterable[AudioDeviceDescriptor]:
             continue
 
         hostapi_index = int(device_info.get("hostapi", 0))
-        backend = (
-            hostapi_names[hostapi_index]
-            if 0 <= hostapi_index < len(hostapi_names)
-            else "Unknown"
-        )
+        backend = hostapi_names[hostapi_index] if 0 <= hostapi_index < len(hostapi_names) else "Unknown"
 
         yield AudioDeviceDescriptor(
             id=index,

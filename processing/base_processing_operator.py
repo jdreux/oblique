@@ -3,6 +3,7 @@ from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
+
 class BaseProcessingOperator(ABC, Generic[T]):
     """
     Abstract base class for all processing operators in Oblique.

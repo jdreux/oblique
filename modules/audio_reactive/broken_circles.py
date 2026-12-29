@@ -1,6 +1,7 @@
 """
 BrokenCirclesModule: Generates 5 concentric circles, each responding to a different input audio amplitude.
 """
+
 from dataclasses import dataclass, field
 from typing import List, Tuple
 
@@ -20,6 +21,7 @@ metadata = {
     },
 }
 
+
 @dataclass(kw_only=True)
 class BrokenCirclesParams(BaseAVParams):
     modulators: List[BaseProcessingOperator[float]] = field(
@@ -28,10 +30,12 @@ class BrokenCirclesParams(BaseAVParams):
         }
     )
 
+
 class BrokenCirclesUniforms(Uniforms, total=True):
     u_resolution: Tuple[int, int]
     u_amplitudes: List[float]
     u_time: float
+
 
 @oblique_module(
     category="audio_reactive",
@@ -43,6 +47,7 @@ class BrokenCirclesModule(BaseAVModule[BrokenCirclesParams, BrokenCirclesUniform
     """
     AV module that draws 5 concentric circles, each modulated by a different audio amplitude.
     """
+
     metadata = {
         "name": "BrokenCirclesModule",
         "description": "Generates 5 concentric circles, each modulated by a different audio amplitude.",

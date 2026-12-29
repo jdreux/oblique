@@ -22,6 +22,7 @@ from core.shader_preprocessor import preprocess_shader
 if TYPE_CHECKING:
     from modules.core.base_av_module import BaseAVModule, Uniforms
 
+
 @dataclass
 class ShaderCacheEntry:
     """Container for shader resources cached by this module."""
@@ -83,6 +84,7 @@ def set_ctx(ctx: moderngl.Context) -> None:
     """
     global _ctx
     _ctx = ctx
+
 
 def cleanup_shader_cache() -> None:
     """Release all cached shader resources.
@@ -209,9 +211,7 @@ def render_fullscreen_quad(
             fallback = _last_good_cache.get(resolved_path)
             if fallback is None:
                 raise
-            warning(
-                f"Shader compile failed for {frag_shader_path}; using last good shader: {compile_error}"
-            )
+            warning(f"Shader compile failed for {frag_shader_path}; using last good shader: {compile_error}")
             _shader_cache[resolved_path] = fallback
             program, vao, vbo = fallback.program, fallback.vao, fallback.vbo
         else:
@@ -256,13 +256,9 @@ def render_fullscreen_quad(
         extra = provided_uniforms - shader_uniforms
         missing = shader_uniforms - provided_uniforms - {"in_vert", "in_uv"}
         if extra:
-            warning(
-                f"[{frag_shader_path}] Python provides but shader ignores: {sorted(extra)}"
-            )
+            warning(f"[{frag_shader_path}] Python provides but shader ignores: {sorted(extra)}")
         if missing:
-            warning(
-                f"[{frag_shader_path}] Shader expects but Python doesn't provide: {sorted(missing)}"
-            )
+            warning(f"[{frag_shader_path}] Shader expects but Python doesn't provide: {sorted(missing)}")
 
     # Set uniforms efficiently
     texture_unit = 0
@@ -280,6 +276,7 @@ def render_fullscreen_quad(
     vao.render(moderngl.TRIANGLE_STRIP)
     return program, vao, vbo
 
+
 def render_to_texture(
     module: "BaseAVModule",
     width: int,
@@ -287,7 +284,7 @@ def render_to_texture(
     frag_shader_path: str,
     uniforms: "Uniforms",
     filter: int = moderngl.NEAREST,
-    cache_tag: str = ""
+    cache_tag: str = "",
 ) -> moderngl.Texture:
     """Render a module pass to an off‑screen texture.
 

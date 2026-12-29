@@ -68,8 +68,4 @@ class ProtoplasmModule(BaseAVModule[ProtoplasmParams, ProtoplasmUniforms]):
         Returns:
             Uniforms: Uniform values to pass to the shader
         """
-        return ProtoplasmUniforms(
-            u_resolution=self._resolve_resolution(),
-            u_time=t,
-            u_noise_texture=self.noise_pass
-        )
+        return ProtoplasmUniforms(u_resolution=self._resolve_resolution(), u_time=t, u_noise_texture=self.noise_pass)

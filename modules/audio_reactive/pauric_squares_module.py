@@ -9,6 +9,7 @@ from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, Un
 @dataclass
 class PauricSquaresParams(BaseAVParams):
     """Parameters for the Pauric Squares module."""
+
     motif_texture: ParamTexture = field(
         metadata={
             "description": "Input motif texture sampled inside each tile cell.",
@@ -23,11 +24,13 @@ class PauricSquaresParams(BaseAVParams):
         },
     )
 
+
 class PauricSquaresUniforms(Uniforms, total=True):
     u_resolution: tuple[int, int]
     u_time: float
     u_tile_size: int
     u_texture: moderngl.Texture
+
 
 @oblique_module(
     category="audio_reactive",
@@ -47,10 +50,7 @@ class PauricSquaresModule(BaseAVModule[PauricSquaresParams, PauricSquaresUniform
     }
     frag_shader_path = "modules/audio_reactive/shaders/pauric-squares.frag"
 
-    def __init__(
-        self,
-        params: PauricSquaresParams
-    ):
+    def __init__(self, params: PauricSquaresParams):
         super().__init__(params)
 
     def prepare_uniforms(self, t: float) -> PauricSquaresUniforms:

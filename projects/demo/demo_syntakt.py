@@ -88,9 +88,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     blur_module = pauric_squares_module.to(BlurModule, blur_amount=10000)
 
     def tick_callback(t: float) -> BaseAVModule:
-        pauric_squares_module.params.tile_size = int(
-            1 + 10 * max(a10.process(), a11.process())
-        )
+        pauric_squares_module.params.tile_size = int(1 + 10 * max(a10.process(), a11.process()))
 
         if a8.process() > 0.001:
             level_module.params.invert = True

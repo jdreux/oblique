@@ -82,6 +82,7 @@ def test_resolve_texture_param():
 
 def test_render_texture_invokes_renderer(monkeypatch):
     import moderngl
+
     load_module("core.renderer", ROOT / "core" / "renderer.py")
 
     module = _make_module()

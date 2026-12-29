@@ -10,7 +10,8 @@ class ObliquePatch:
     Manages modules, connections, and output selection.
     """
 
-    def __init__(self,
+    def __init__(
+        self,
         tick_callback: Callable[[float], BaseAVModule],
         audio_output: Optional[BaseAudioInput] = None,
     ) -> None:

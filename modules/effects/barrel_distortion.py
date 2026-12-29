@@ -89,6 +89,7 @@ class BarrelDistortionModule(BaseAVModule[BarrelDistortionParams, BarrelDistorti
 
         return uniforms
 
+
 if __name__ == "__main__":
     # Test the barrel distortion module
     from modules.utility.debug import DebugModule, DebugParams

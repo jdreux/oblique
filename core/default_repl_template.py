@@ -16,15 +16,14 @@ from inputs.audio.core.audio_device_input import list_audio_devices, print_audio
 def temp_patch(width: int, height: int) -> ObliquePatch:
     """
     Basic patch template with simple visual noise.
-    
+
     Args:
         width: Window width
         height: Window height
-        
+
     Returns:
         Configured ObliquePatch instance
     """
-
 
     # Create a simple visual noise module
     blue_back_n_gray_module = BlueBackNGrayModule(
@@ -36,14 +35,9 @@ def temp_patch(width: int, height: int) -> ObliquePatch:
         )
     )
 
-
     feedback_module = FeedbackModule(
         FeedbackParams(
-            width=width,
-            height=height,
-            input_texture=blue_back_n_gray_module   ,
-            feedback_strength=0.5,
-            direction=(0,0)
+            width=width, height=height, input_texture=blue_back_n_gray_module, feedback_strength=0.5, direction=(0, 0)
         )
     )
 

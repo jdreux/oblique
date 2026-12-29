@@ -11,7 +11,7 @@ from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamBool, P
 class LevelParams(BaseAVParams):
     """
     Parameters for the Level module.
-    
+
     Attributes:
         parent_module (BaseAVModule): Parent module providing the input texture.
         invert (bool): Invert colors (black↔white, red↔cyan, etc.)
@@ -21,6 +21,7 @@ class LevelParams(BaseAVParams):
         contrast (float): Scale factor for RGB channels around mid-gray (0.5-2.0 typical)
         opacity (float): Alpha channel adjustment (0.0-1.0)
     """
+
     parent_module: BaseAVModule = field(
         metadata={
             "description": "Source module whose output texture is level-adjusted.",
@@ -77,9 +78,9 @@ class LevelParams(BaseAVParams):
     )
 
 
-
 class LevelUniforms(Uniforms, total=True):
     """Uniforms for the Level module shader."""
+
     u_time: float
     u_resolution: Tuple[int, int]
     u_texture: moderngl.Texture
@@ -100,7 +101,7 @@ class LevelUniforms(Uniforms, total=True):
 class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
     """
     Level module that applies level adjustments to input textures.
-    
+
     This module implements:
     - Brightness adjustment (add/subtract offset)
     - Contrast adjustment (scale factor around mid-gray)
@@ -108,7 +109,7 @@ class LevelModule(BaseAVModule[LevelParams, LevelUniforms]):
     - Color inversion (black↔white, red↔cyan, etc.)
     - Black level clamping (luminance-based)
     - Opacity adjustment
-    
+
     Takes a parent module as input and applies level operations in real-time.
     All operations are performed in a single GPU pass for optimal performance.
     """

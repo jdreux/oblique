@@ -37,4 +37,3 @@ def test_file_logging(tmp_path) -> None:
     logger.info("hello")
     assert log_file.exists()
     assert "hello" in log_file.read_text()
-

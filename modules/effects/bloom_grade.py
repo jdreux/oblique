@@ -28,9 +28,7 @@ class BloomGradeParams(BaseAVParams):
     exposure: ParamFloat = field(
         default=1.0, metadata={"min": 0.0, "max": 4.0, "description": "Gain before tone mapping. 0 is blackout."}
     )
-    bloom: ParamFloat = field(
-        default=0.6, metadata={"min": 0.0, "max": 2.0, "description": "Strength of the glow."}
-    )
+    bloom: ParamFloat = field(default=0.6, metadata={"min": 0.0, "max": 2.0, "description": "Strength of the glow."})
     fringe: ParamFloat = field(
         default=0.35, metadata={"min": 0.0, "max": 2.0, "description": "Colour fringing towards the edges."}
     )

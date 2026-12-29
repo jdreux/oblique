@@ -17,9 +17,7 @@ import subprocess as _sp
 
 if "PYGLFW_LIBRARY" not in _os.environ:
     try:
-        _prefix = _sp.check_output(
-            ["brew", "--prefix", "glfw"], stderr=_sp.DEVNULL, text=True
-        ).strip()
+        _prefix = _sp.check_output(["brew", "--prefix", "glfw"], stderr=_sp.DEVNULL, text=True).strip()
         _dylib = f"{_prefix}/lib/libglfw.3.dylib"
         if _os.path.isfile(_dylib):
             _os.environ["PYGLFW_LIBRARY"] = _dylib
@@ -98,6 +96,7 @@ class PatchReference:
             ) from exc
         return module
 
+
 @dataclass
 class StartConfiguration:
     """Resolved configuration for ``oblique start``."""
@@ -167,21 +166,17 @@ def instantiate_patch(
     module = patch_ref.load_module(reload=reload)
     if not hasattr(module, patch_ref.function_name):
         raise CliError(
-            cause=(
-                f"Patch function '{patch_ref.function_name}' not found in module "
-                f"'{patch_ref.module_name}'."
-            ),
+            cause=(f"Patch function '{patch_ref.function_name}' not found in module '{patch_ref.module_name}'."),
             hint="Use module:function syntax or update the patch file.",
             exit_code=ExitCode.USAGE,
         )
 
-    factory: Callable[[int, int], ObliquePatch] = getattr(
-        module, patch_ref.function_name
-    )
+    factory: Callable[[int, int], ObliquePatch] = getattr(module, patch_ref.function_name)
 
     patch = factory(width * pixel_ratio, height * pixel_ratio)
     module_path = Path(module.__file__).resolve() if module.__file__ else Path()
     return patch, module, module_path
+
 
 def resolve_start_configuration(args: argparse.Namespace) -> StartConfiguration:
     """Translate parsed arguments into a :class:`StartConfiguration`."""
@@ -227,9 +222,9 @@ def format_start_plan(config: StartConfiguration) -> str:
         f"""
         Patch: {config.patch.module_name}:{config.patch.function_name}
         Window: {config.width}x{config.height} @ {config.fps} fps
-        Monitor: {config.monitor if config.monitor is not None else 'default'}
-        Logging: level={config.log_level}{' file=' + config.log_file if config.log_file else ''}
-        Shader hot reload: {'enabled' if config.hot_reload_shaders else 'disabled'}
+        Monitor: {config.monitor if config.monitor is not None else "default"}
+        Logging: level={config.log_level}{" file=" + config.log_file if config.log_file else ""}
+        Shader hot reload: {"enabled" if config.hot_reload_shaders else "disabled"}
         """
     ).strip()
 
@@ -243,9 +238,7 @@ def run_start(args: argparse.Namespace) -> ExitCode:
     set_debug_mode(args.debug)
 
     if args.target == "repl":
-        sys.stderr.write(
-            "WARNING: 'oblique start repl' is deprecated. Use 'oblique live' instead.\n"
-        )
+        sys.stderr.write("WARNING: 'oblique start repl' is deprecated. Use 'oblique live' instead.\n")
         live_args = argparse.Namespace(
             target=args.extra_target,
             width=args.width,
@@ -396,10 +389,14 @@ def run_live(args: argparse.Namespace) -> ExitCode:
         "live",
         patch_module,
         patch_function,
-        "--width", str(args.width),
-        "--height", str(args.height),
-        "--fps", str(args.fps),
-        "--log-level", args.log_level,
+        "--width",
+        str(args.width),
+        "--height",
+        str(args.height),
+        "--fps",
+        str(args.fps),
+        "--log-level",
+        args.log_level,
     ]
     if args.log_file:
         live_args.extend(["--log-file", args.log_file])
@@ -508,6 +505,7 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
             # Video output
             if output is not None:
                 from pathlib import Path as _Path
+
                 ext = _Path(output).suffix.lower()
                 if ext in (".mp4", ".mov", ".gif"):
                     renderer.render_video(times[0], end_t, args.fps, output)
@@ -650,9 +648,7 @@ def run_list_modules(args: argparse.Namespace) -> ExitCode:
     name_width = max(len("Name"), *(len(spec.name) for spec in specs))
     category_width = max(len("Category"), *(len(spec.category) for spec in specs))
     print(f"{'Name':<{name_width}}  {'Category':<{category_width}}  Description")
-    print(
-        f"{'-' * name_width}  {'-' * category_width}  {'-' * len('Description')}"
-    )
+    print(f"{'-' * name_width}  {'-' * category_width}  {'-' * len('Description')}")
     for spec in specs:
         print(f"{spec.name:<{name_width}}  {spec.category:<{category_width}}  {spec.description}")
     return ExitCode.OK
@@ -782,21 +778,35 @@ def build_parser() -> argparse.ArgumentParser:
     )
     render_parser.add_argument("target", help="Patch module path or file (same syntax as 'start')")
     render_parser.add_argument("--t", type=float, default=0.0, help="Time offset in seconds (default: 0.0)")
-    render_parser.add_argument("--output", default=None, metavar="PATH",
-        help="Output path: .png for a single frame, .mp4/.mov/.gif for video")
-    render_parser.add_argument("--output-dir", default=None, metavar="DIR",
-        help="Directory for a PNG sequence (frame_0000.png, …)")
-    render_parser.add_argument("--duration", type=float, default=None, metavar="SECS",
-        help="Duration in seconds for sequences and video")
-    render_parser.add_argument("--frames", type=int, default=None, metavar="N",
-        help="Number of frames to render (used when --duration is not set)")
+    render_parser.add_argument(
+        "--output", default=None, metavar="PATH", help="Output path: .png for a single frame, .mp4/.mov/.gif for video"
+    )
+    render_parser.add_argument(
+        "--output-dir", default=None, metavar="DIR", help="Directory for a PNG sequence (frame_0000.png, …)"
+    )
+    render_parser.add_argument(
+        "--duration", type=float, default=None, metavar="SECS", help="Duration in seconds for sequences and video"
+    )
+    render_parser.add_argument(
+        "--frames",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Number of frames to render (used when --duration is not set)",
+    )
     render_parser.add_argument("--fps", type=int, default=30, help="Frames per second (default: 30)")
     render_parser.add_argument("--width", type=int, default=800)
     render_parser.add_argument("--height", type=int, default=600)
-    render_parser.add_argument("--prime-audio", type=float, default=0.5, metavar="SECS",
-        help="Seconds of audio to prime before rendering (default: 0.5)")
-    render_parser.add_argument("--inspect", action="store_true",
-        help="Print JSON frame stats (and temporal stats for multi-frame timelines)")
+    render_parser.add_argument(
+        "--prime-audio",
+        type=float,
+        default=0.5,
+        metavar="SECS",
+        help="Seconds of audio to prime before rendering (default: 0.5)",
+    )
+    render_parser.add_argument(
+        "--inspect", action="store_true", help="Print JSON frame stats (and temporal stats for multi-frame timelines)"
+    )
     render_parser.add_argument(
         "--debug",
         action="store_true",
@@ -907,6 +917,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry
     raise SystemExit(main())
+
 
 def _read_repl_template() -> str:
     """Return the default REPL template source bundled with the package."""

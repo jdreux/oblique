@@ -27,13 +27,16 @@ class DummyTexture:
     def use(self, location: int = 0) -> None:
         pass
 
+
 class DummyProgram(dict):
     def release(self) -> None:
         pass
 
+
 class DummyBuffer:
     def release(self) -> None:
         pass
+
 
 class DummyVAO:
     def release(self) -> None:
@@ -42,12 +45,14 @@ class DummyVAO:
     def render(self, *args) -> None:
         pass
 
+
 class DummyFramebuffer:
     def use(self) -> None:
         pass
 
     def release(self) -> None:
         pass
+
 
 class DummyContext:
     screen = types.SimpleNamespace(size=(1, 1))
@@ -71,6 +76,7 @@ class DummyContext:
         pass
 
     viewport = (0, 0, 0, 0)
+
 
 class DummyError(Exception):
     pass
@@ -127,6 +133,7 @@ def _fake_moderngl(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _fake_sounddevice(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fake audio output library."""
+
     class DummyOutputStream:
         def __init__(self, **kwargs):
             pass

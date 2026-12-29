@@ -41,9 +41,7 @@ class SpectralCentroid(BaseProcessingOperator[float]):
         freqs = np.fft.rfftfreq(len(mono), d=1.0 / self.sample_rate)
 
         # Calculate raw centroid
-        centroid = (
-            np.sum(freqs * spectrum) / np.sum(spectrum) if np.sum(spectrum) > 0 else 0.0
-        )
+        centroid = np.sum(freqs * spectrum) / np.sum(spectrum) if np.sum(spectrum) > 0 else 0.0
 
         # Humanize the centroid for techno music:
         # 1. Normalize by our "bright" threshold instead of Nyquist
@@ -83,11 +81,7 @@ if __name__ == "__main__":  # pragma: no cover
     file_path = (
         sys.argv[1]
         if len(sys.argv) > 1
-        else str(
-            resolve_asset_path(
-                "projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"
-            )
-        )
+        else str(resolve_asset_path("projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"))
     )
     input_device = AudioFileInput(file_path, chunk_size=2048)
     input_device.start()

@@ -11,18 +11,18 @@ from modules.core.base_av_module import (
 )
 
 
-
 @dataclass
 class MITParticlesParams(BaseAVParams):
     """Parameters for the MIT Particles module.
-    
+
     Performance note: This fragment shader approach has O(pixels × particles) complexity.
     For 800x600 resolution, each additional 100 particles adds ~48M operations per frame.
     Recommended ranges:
     - For 60fps: 50-200 particles
-    - For 30fps: 200-500 particles  
+    - For 30fps: 200-500 particles
     - For 15fps: 500-1000 particles
     """
+
     num_particles: ParamInt = field(
         default=200,
         metadata={
@@ -73,8 +73,6 @@ class MITParticlesParams(BaseAVParams):
     )
 
 
-
-
 class MITParticlesUniforms(Uniforms, total=True):
     u_time: float
     u_audio: float
@@ -87,7 +85,6 @@ class MITParticlesUniforms(Uniforms, total=True):
     u_exposure: float
 
 
-
 @oblique_module(
     category="audio_reactive",
     description="Simulates and renders an audio-reactive particle field with ping-pong state.",
@@ -96,8 +93,8 @@ class MITParticlesUniforms(Uniforms, total=True):
 )
 class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms]):
     """
-    MIT Particles module that renders a cloud of white particles that gravitate toward 
-    and circulate along a circle. State is stored in a floating-point texture and updated 
+    MIT Particles module that renders a cloud of white particles that gravitate toward
+    and circulate along a circle. State is stored in a floating-point texture and updated
     each frame via a ping-pong pass. Final pass renders point sprites.
 
     PERFORMANCE WARNING: This implementation has O(pixels × particles) complexity.
@@ -153,6 +150,7 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         if num_particles <= 0:
             return (1, 1)
         import math
+
         w = int(math.ceil(math.sqrt(num_particles)))
         h = int(math.ceil(num_particles / w))
         return (w, h)
@@ -183,19 +181,21 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         self.particle_state_texture.height = tex_h
 
         # Update per-frame uniforms for the state pass (these override static defaults)
-        self.particle_state_texture.uniforms.update({
-            "u_tex_size": (tex_w, tex_h),
-            "u_num_particles": num_particles,
-            "u_resolution": (tex_w, tex_h),
-            "u_center": center,
-            "u_radius": radius,
-            "u_dt": 1.0 / 60.0,
-            "u_time": t,
-            "u_audio": radius,
-            "u_gravity_strength": gravity,
-            "u_swirl_strength": swirl,
-            "u_noise_strength": noise,
-        })
+        self.particle_state_texture.uniforms.update(
+            {
+                "u_tex_size": (tex_w, tex_h),
+                "u_num_particles": num_particles,
+                "u_resolution": (tex_w, tex_h),
+                "u_center": center,
+                "u_radius": radius,
+                "u_dt": 1.0 / 60.0,
+                "u_time": t,
+                "u_audio": radius,
+                "u_gravity_strength": gravity,
+                "u_swirl_strength": swirl,
+                "u_noise_strength": noise,
+            }
+        )
 
         return MITParticlesUniforms(
             u_resolution=resolution,

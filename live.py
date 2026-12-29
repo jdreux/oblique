@@ -88,8 +88,13 @@ def main() -> None:
     midi_map_fn = make_midi_map_fn(midi_mapper)
 
     from core.live_api import _wire as _wire_live_api
+
     _wire_live_api(
-        store, controls_fn, slider_fn, midi_learn_fn, midi_map_fn,
+        store,
+        controls_fn,
+        slider_fn,
+        midi_learn_fn,
+        midi_map_fn,
         chart_fn=bridge.send_chart_data,
     )
 
@@ -130,11 +135,13 @@ def main() -> None:
     make_set_scene_fn([engine])
 
     # Send initial status to TUI
-    bridge.send_status({
-        "patch": args.patch_path,
-        "shaders": args.hot_reload_shaders,
-        "python": args.hot_reload_python,
-    })
+    bridge.send_status(
+        {
+            "patch": args.patch_path,
+            "shaders": args.hot_reload_shaders,
+            "python": args.hot_reload_python,
+        }
+    )
 
     # Send initial params snapshot
     bridge.send_params_snapshot()
@@ -208,9 +215,7 @@ def main() -> None:
                 try:
                     module = importlib.import_module(args.patch_path)
                     importlib.reload(module)
-                    engine.patch = _load_patch(
-                        args.patch_path, args.patch_function, args.width, args.height
-                    )
+                    engine.patch = _load_patch(args.patch_path, args.patch_function, args.width, args.height)
                     info("Patch reloaded successfully")
                     bridge.send_params_snapshot()
                     _render_error_sent = False
@@ -276,6 +281,7 @@ def main() -> None:
 
         # Restore terminal in case the TUI subprocess died without cleanup
         from core.control_subprocess import _TERMINAL_RESET
+
         try:
             os.system("stty sane 2>/dev/null")
             if _tty_reset_fd >= 0:
@@ -286,15 +292,13 @@ def main() -> None:
 
         # Surface TUI crash log if the subprocess died
         from core.control_subprocess import CRASH_LOG
+
         if os.path.exists(CRASH_LOG):
             try:
                 with open(CRASH_LOG) as f:
                     crash = f.read().strip()
                 if crash:
-                    msg = (
-                        f"\n--- TUI subprocess crashed ---\n{crash}\n"
-                        f"(crash log: {CRASH_LOG})\n"
-                    )
+                    msg = f"\n--- TUI subprocess crashed ---\n{crash}\n(crash log: {CRASH_LOG})\n"
                     if _tty_reset_fd >= 0:
                         # tty fd already closed above, reopen
                         try:

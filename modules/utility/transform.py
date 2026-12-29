@@ -57,7 +57,9 @@ class TransformParams(BaseAVParams):
 
 
 class TransformUniforms(Uniforms, total=True):
-    u_transform_matrix: Tuple[Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]]  # 3x3 matrix as mat3
+    u_transform_matrix: Tuple[
+        Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]
+    ]  # 3x3 matrix as mat3
     u_texture: moderngl.Texture
 
 
@@ -112,17 +114,11 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
         for op in order:
             if op == "S":  # Scale
                 sx, sy = self.params.scale
-                scale = np.array([[sx, 0.0, 0.0],
-                    [0.0, sy, 0.0],
-                    [0.0, 0.0, 1.0]])
+                scale = np.array([[sx, 0.0, 0.0], [0.0, sy, 0.0], [0.0, 0.0, 1.0]])
 
                 # use pivot (same as rotation)
-                pivot = np.array([[1, 0, -self.params.pivot[0]],
-                    [0, 1, -self.params.pivot[1]],
-                    [0, 0,  1]])
-                pivot_inv = np.array([[1, 0,  self.params.pivot[0]],
-                    [0, 1,  self.params.pivot[1]],
-                    [0, 0,  1]])
+                pivot = np.array([[1, 0, -self.params.pivot[0]], [0, 1, -self.params.pivot[1]], [0, 0, 1]])
+                pivot_inv = np.array([[1, 0, self.params.pivot[0]], [0, 1, self.params.pivot[1]], [0, 0, 1]])
 
                 matrix = pivot_inv @ scale @ pivot @ matrix
 
@@ -142,9 +138,7 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
                 )
 
                 # Rotate
-                rotate_matrix = np.array(
-                    [[cos_a, -sin_a, 0.0], [sin_a, cos_a, 0.0], [0.0, 0.0, 1.0]]
-                )
+                rotate_matrix = np.array([[cos_a, -sin_a, 0.0], [sin_a, cos_a, 0.0], [0.0, 0.0, 1.0]])
 
                 # Move back from pivot point
                 pivot_inv_matrix = np.array(
@@ -184,7 +178,7 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
         transform_matrix = self._build_transform_matrix()
 
         # Flatten matrix to 9 floats for shader uniform (column-major for OpenGL)
-        matrix_flattened = tuple(transform_matrix.flatten('F'))
+        matrix_flattened = tuple(transform_matrix.flatten("F"))
 
         uniforms: TransformUniforms = {
             "u_resolution": self._resolve_resolution(),

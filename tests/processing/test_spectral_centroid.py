@@ -46,4 +46,3 @@ def test_spectral_centroid_branches() -> None:
 
     op = mod.SpectralCentroid(DummyInput(make(10000)))
     assert op.process() > 0.0
-

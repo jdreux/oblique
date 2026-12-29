@@ -42,6 +42,7 @@ class VisualNoiseParams(BaseAVParams):
         },
     )
 
+
 class VisualNoiseUniforms(Uniforms, total=True):
     u_noise_scale: float
     u_intensity: float

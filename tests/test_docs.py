@@ -23,9 +23,7 @@ def _runnable_blocks(doc: str) -> list[str]:
 
 
 _BLOCKS = [
-    pytest.param(source, id=f"{doc}-{index}")
-    for doc in _DOCS
-    for index, source in enumerate(_runnable_blocks(doc))
+    pytest.param(source, id=f"{doc}-{index}") for doc in _DOCS for index, source in enumerate(_runnable_blocks(doc))
 ]
 
 

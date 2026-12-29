@@ -39,41 +39,41 @@ class FFTBands(BaseProcessingOperator[List[float]]):
         "parameters": {"num_bands": int, "sample_rate": int},
     }
 
-    def __init__(self,
-                 audio_input: BaseAudioInput,
-                 n_fft: int = 4096,
-                 num_bands: int = 16,
-                 f_min: float = 20.,
-                 smoothing_factor: float = 0.3) -> None:
+    def __init__(
+        self,
+        audio_input: BaseAudioInput,
+        n_fft: int = 4096,
+        num_bands: int = 16,
+        f_min: float = 20.0,
+        smoothing_factor: float = 0.3,
+    ) -> None:
 
         self.audio_input = audio_input
         self.sample_rate = audio_input.sample_rate
-        self.n_fft     = n_fft
-        self.n_bands   = num_bands
-        self.f_min     = f_min
-        self.f_max     = self.sample_rate / 2
-        self.window    = np.hanning(n_fft).astype(np.float32)
+        self.n_fft = n_fft
+        self.n_bands = num_bands
+        self.f_min = f_min
+        self.f_max = self.sample_rate / 2
+        self.window = np.hanning(n_fft).astype(np.float32)
 
         # pre‑compute bin indices for each band
-        freqs   = np.fft.rfftfreq(n_fft, 1 / self.sample_rate)
-        edges   = np.logspace(np.log10(f_min),
-                              np.log10(self.f_max),
-                              num_bands + 1)
+        freqs = np.fft.rfftfreq(n_fft, 1 / self.sample_rate)
+        edges = np.logspace(np.log10(f_min), np.log10(self.f_max), num_bands + 1)
 
         # Calculate band bins and handle empty bands
         self.band_bins = []
         for i in range(num_bands):
-            band_bins = np.where((freqs >= edges[i]) & (freqs < edges[i+1]))[0]
+            band_bins = np.where((freqs >= edges[i]) & (freqs < edges[i + 1]))[0]
             if band_bins.size == 0:
                 # If band is empty, find the closest frequency bin
-                center_freq = np.sqrt(edges[i] * edges[i+1])  # geometric mean
+                center_freq = np.sqrt(edges[i] * edges[i + 1])  # geometric mean
                 closest_idx = np.argmin(np.abs(freqs - center_freq))
                 band_bins = np.array([closest_idx])
             self.band_bins.append(band_bins)
 
         # dB scale parameters - much more conservative for electronic music
         self.db_floor = -60.0  # silence → 0.0 (much lower floor)
-        self.db_ceil  = 60.0   # full‑scale sine → 1.0 (much lower ceiling)
+        self.db_ceil = 60.0  # full‑scale sine → 1.0 (much lower ceiling)
         self.scale = 1.0 / (self.db_ceil - self.db_floor)
 
         # rolling buffer so caller can feed smaller chunks
@@ -99,7 +99,7 @@ class FFTBands(BaseProcessingOperator[List[float]]):
         # Handle the case where chunk is larger than ring buffer
         if n >= self.n_fft:
             # Keep only the last n_fft samples
-            chunk = chunk[-self.n_fft:]
+            chunk = chunk[-self.n_fft :]
             n = self.n_fft
 
         # Write to ring buffer
@@ -153,7 +153,8 @@ class FFTBands(BaseProcessingOperator[List[float]]):
             self._smoothed_bands = result.copy()
         else:
             # Exponential moving average: new = alpha * current + (1-alpha) * previous
-            self._smoothed_bands = (self._smoothing_factor * result +
-                                   (1.0 - self._smoothing_factor) * self._smoothed_bands)
+            self._smoothed_bands = (
+                self._smoothing_factor * result + (1.0 - self._smoothing_factor) * self._smoothed_bands
+            )
 
         return self._smoothed_bands.tolist()

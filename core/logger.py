@@ -24,10 +24,10 @@ class ObliqueLogger:
     - TRACE: Very detailed information for deep debugging
     """
 
-    _instance: Optional['ObliqueLogger'] = None
+    _instance: Optional["ObliqueLogger"] = None
     _initialized: bool = False
 
-    def __new__(cls) -> 'ObliqueLogger':
+    def __new__(cls) -> "ObliqueLogger":
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
@@ -49,7 +49,7 @@ class ObliqueLogger:
         log_to_file: bool = True,
         log_file_path: Optional[str] = None,
         log_to_console: bool = True,
-        format_string: Optional[str] = None
+        format_string: Optional[str] = None,
     ) -> None:
         """
         Configure the logging system.
@@ -61,7 +61,7 @@ class ObliqueLogger:
             format_string: Custom format string for log messages
         """
         # Create logger
-        self._logger = logging.getLogger('oblique')
+        self._logger = logging.getLogger("oblique")
         self._logger.setLevel(logging.DEBUG)  # Set to lowest level, handlers will filter
 
         # Clear existing handlers
@@ -69,18 +69,18 @@ class ObliqueLogger:
 
         # Set log level
         level_map = {
-            'FATAL': logging.CRITICAL,
-            'ERROR': logging.ERROR,
-            'WARNING': logging.WARNING,
-            'INFO': logging.INFO,
-            'DEBUG': logging.DEBUG,
-            'TRACE': logging.DEBUG  # TRACE maps to DEBUG in standard logging
+            "FATAL": logging.CRITICAL,
+            "ERROR": logging.ERROR,
+            "WARNING": logging.WARNING,
+            "INFO": logging.INFO,
+            "DEBUG": logging.DEBUG,
+            "TRACE": logging.DEBUG,  # TRACE maps to DEBUG in standard logging
         }
         self._log_level = level_map.get(level.upper(), logging.INFO)
 
         # Default format string
         if format_string is None:
-            format_string = '%(asctime)s [%(levelname)s] %(message)s'
+            format_string = "%(asctime)s [%(levelname)s] %(message)s"
 
         formatter = logging.Formatter(format_string)
 
@@ -160,6 +160,7 @@ class ObliqueLogger:
             except Exception:
                 pass
 
+
 # Global logger instance
 logger = ObliqueLogger()
 
@@ -179,18 +180,10 @@ def get_logger() -> logging.Logger:
 
 
 def configure_logging(
-    level: str = "INFO",
-    log_to_file: bool = True,
-    log_file_path: Optional[str] = None,
-    log_to_console: bool = True
+    level: str = "INFO", log_to_file: bool = True, log_file_path: Optional[str] = None, log_to_console: bool = True
 ) -> None:
     """Configure the global logging system."""
-    logger.configure(
-        level=level,
-        log_to_file=log_to_file,
-        log_file_path=log_file_path,
-        log_to_console=log_to_console
-    )
+    logger.configure(level=level, log_to_file=log_to_file, log_file_path=log_file_path, log_to_console=log_to_console)
 
 
 # Convenience functions for direct logging

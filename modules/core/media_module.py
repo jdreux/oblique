@@ -19,6 +19,7 @@ class AspectMode(int, Enum):
     COVER = 2
     FILL = 3
 
+
 @dataclass(kw_only=True)
 class MediaParams(BaseAVParams):
     file_path: str = field(
@@ -34,12 +35,14 @@ class MediaParams(BaseAVParams):
         },
     )
 
+
 class MediaUniforms(Uniforms, total=True):
     u_resolution: Tuple[int, int]
     u_img_resolution: Tuple[int, int]
     u_aspect_mode: int
     u_transform: Tuple[float, float, float, float]  # scale_x, scale_y, offset_x, offset_y
     u_tex: moderngl.Texture
+
 
 @oblique_module(
     category="core",
@@ -51,6 +54,7 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
     """
     Loads an image file and outputs it as a texture, with aspect ratio handling.
     """
+
     metadata = {
         "name": "FileTextureModule",
         "description": "Outputs a texture from an image file with aspect ratio handling.",
@@ -75,9 +79,7 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
                 break
         else:
             searched = ", ".join(str(path) for path in candidate_paths)
-            raise FileNotFoundError(
-                f"Media file '{self.params.file_path}' was not found. Checked: {searched}."
-            )
+            raise FileNotFoundError(f"Media file '{self.params.file_path}' was not found. Checked: {searched}.")
 
         self.params.file_path = str(source_path)
 
@@ -144,7 +146,7 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
             "u_img_resolution": (self.img_width, self.img_height),
             "u_aspect_mode": int(self.aspect_mode),
             "u_transform": transform,
-            "u_tex": self.texture
+            "u_tex": self.texture,
         }
         return uniforms
 

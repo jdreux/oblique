@@ -107,4 +107,5 @@ def chart(channel: str, value: float) -> None:
 def log(*args: object) -> None:
     """Print to the TUI log panel. Drop-in replacement for ``print()``."""
     from core.logger import info
+
     info(" ".join(str(a) for a in args))

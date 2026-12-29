@@ -1,4 +1,5 @@
 """Tests for the .to() / .mix() chainable composition API on BaseAVModule."""
+
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -112,7 +113,6 @@ def _make_effect_cls(base_mod, field_name="input_texture"):
 
 
 class TestTo:
-
     def test_basic_chain(self):
         base_mod = _get_base_mod()
         source = _make_source(base_mod)
@@ -149,12 +149,7 @@ class TestTo:
         source = _make_source(base_mod)
         EffectModule, _ = _make_effect_cls(base_mod)
 
-        result = (
-            source
-            .to(EffectModule, strength=0.1)
-            .to(EffectModule, strength=0.2)
-            .to(EffectModule, strength=0.3)
-        )
+        result = source.to(EffectModule, strength=0.1).to(EffectModule, strength=0.2).to(EffectModule, strength=0.3)
 
         # Final module's input is the middle module
         assert isinstance(result, EffectModule)
@@ -226,7 +221,6 @@ class TestTo:
 
 
 class TestMix:
-
     def test_basic_mix(self):
         base_mod = _get_base_mod()
         # Need CompositeModule loaded
@@ -304,7 +298,6 @@ class TestMix:
 
 
 class TestChainedComposition:
-
     def test_to_then_mix(self):
         base_mod = _get_base_mod()
         load_module(
@@ -316,15 +309,11 @@ class TestChainedComposition:
         source = _make_source(base_mod)
         background = _make_source(base_mod)
 
-        result = (
-            source
-            .to(EffectModule, strength=0.5)
-            .to(EffectModule, strength=0.9)
-            .mix(background, amount=0.8)
-        )
+        result = source.to(EffectModule, strength=0.5).to(EffectModule, strength=0.9).mix(background, amount=0.8)
 
         # result is a CompositeModule
         from modules.composition.composite_module import CompositeModule
+
         assert isinstance(result, CompositeModule)
         assert result.params.mix == 0.8
         # top_texture is the end of the effect chain
@@ -345,8 +334,7 @@ class TestChainedComposition:
         bg = _make_source(base_mod)
 
         result = (
-            source
-            .to(EffectModule, strength=0.1)
+            source.to(EffectModule, strength=0.1)
             .to(EffectModule, strength=0.2)
             .mix(bg, amount=0.5)
             .to(EffectModule, strength=0.3)

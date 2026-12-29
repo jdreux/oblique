@@ -80,8 +80,7 @@ class ShadertoyModule(BaseAVModule[ShadertoyParams, ShadertoyUniforms]):
     metadata = {
         "name": "ShadertoyModule",
         "description": (
-            "Renders a Shadertoy fragment shader and maps common uniforms "
-            "(iResolution, iTime, iChannel0..3, audioTex)."
+            "Renders a Shadertoy fragment shader and maps common uniforms (iResolution, iTime, iChannel0..3, audioTex)."
         ),
         "parameters": ShadertoyParams.__annotations__,
     }

@@ -168,9 +168,7 @@ class HeadlessRenderer:
             Destination file path.
         """
         if shutil.which("ffmpeg") is None:
-            raise RuntimeError(
-                "ffmpeg not found on PATH. Install it to use render_video()."
-            )
+            raise RuntimeError("ffmpeg not found on PATH. Install it to use render_video().")
 
         n_frames = max(1, int((end_t - start_t) * fps))
         times = [start_t + i / fps for i in range(n_frames)]
@@ -183,15 +181,24 @@ class HeadlessRenderer:
 
     def _render_ffmpeg(self, times: list[float], fps: int, output_path: str) -> None:
         cmd = [
-            "ffmpeg", "-y",
-            "-f", "rawvideo",
-            "-pix_fmt", "rgb24",
-            "-s", f"{self.width}x{self.height}",
-            "-r", str(fps),
-            "-i", "pipe:0",
-            "-c:v", "libx264",
-            "-pix_fmt", "yuv420p",
-            "-preset", "fast",
+            "ffmpeg",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{self.width}x{self.height}",
+            "-r",
+            str(fps),
+            "-i",
+            "pipe:0",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "fast",
             output_path,
         ]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)

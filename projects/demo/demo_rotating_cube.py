@@ -84,8 +84,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
         # Mix raw modules first, then shared post-processing
         scene = (
-            tess
-            .mix(cy, amount=mix_amount[0], op=CompositeOp.SCREEN)
+            tess.mix(cy, amount=mix_amount[0], op=CompositeOp.SCREEN)
             .to(FeedbackModule, feedback_strength=0.75, direction=(0.0, -0.0005))
             .to(BarrelDistortionModule, strength=0.06 + amp * 0.1)
             .to(LevelModule, contrast=1.1)
