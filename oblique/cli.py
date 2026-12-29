@@ -1,6 +1,6 @@
 """The ``oblique`` command: parse the arguments, call a function, print its result.
 
-Every command but ``start``, ``live``, ``calibrate``, ``ctl`` and ``mcp`` comes from the table in
+Every command but ``start``, ``live``, ``calibrate``, ``ctl``, ``panel`` and ``mcp`` comes from the table in
 :mod:`oblique.toolkit.registry`.
 Nothing here may import the graphics stack: a command loads what it needs when it runs.
 """
@@ -87,6 +87,13 @@ def run_ctl(args: argparse.Namespace) -> None:
         if args.json
         else result.summary()
     )
+
+
+def run_panel(args: argparse.Namespace) -> None:
+    """Run ``panel``."""
+    from oblique.core import control_tui
+
+    control_tui.run_panel(args.session)
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -181,6 +188,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ctl_parser.add_argument("--list", action="store_true", help="List the running shows")
     ctl_parser.set_defaults(func=run_ctl)
+
+    panel_help = "Open the terminal panel of a running show"
+    panel_parser = add_parser(
+        "panel",
+        help=panel_help,
+        description=f"{panel_help}: sliders, status and log of an 'oblique start' or 'oblique live'. "
+        "Keys: q quits the show, ctrl+q only the panel, r reloads, / filters.",
+    )
+    panel_parser.add_argument(
+        "--session",
+        metavar="PID",
+        default="latest",
+        help="Process id of the show (default: the one started last, and the next one when it ends)",
+    )
+    panel_parser.set_defaults(func=run_panel)
 
     mcp_parser = add_parser("mcp", help="Serve the tools to an MCP client on standard input and output")
     mcp_parser.add_argument(

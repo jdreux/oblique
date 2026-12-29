@@ -393,6 +393,27 @@ Expected: it names the patch, a check report with no errors and a contact sheet;
 the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
 `docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
 
+## S3 · Panel on the socket, hardened
+
+The panel was run in the container on a pseudo terminal, not in a Mac terminal. From the repository:
+
+```bash
+oblique live projects.demo.demo_audio_file
+```
+
+For 10 minutes move sliders with the arrows, shift+arrows and by dragging, filter with `/`, save the patch
+file a few times, once with a syntax error, and press `d`, `m` and `l`.
+
+Expected: the sliders follow at once and the picture does not stutter. The status line shows `connected`,
+fps, p99, dropped, audio and reload, and names the file and line of the error until the next good save.
+The log stays readable. `q` ends the show and leaves the shell usable.
+
+Then run `oblique start projects.demo.demo_audio_file` in one terminal and `oblique panel` in a second.
+Close the window, then start it again.
+
+Expected: the panel shows `disconnected`, then `connected` within 2 seconds of the new window. `ctrl+q`
+closes only the panel. `kill -9` of an `oblique live` also ends its panel; `reset` if the terminal is left odd.
+
 ## S10 · MCP tools for a running show
 
 The container proves the tools against headless shows and a window on Xvfb. On a Mac, check that a
