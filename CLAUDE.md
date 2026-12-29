@@ -505,7 +505,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` only the panel (ctrl+q closes only the panel); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` closes only the panel; `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.
