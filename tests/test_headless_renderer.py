@@ -223,10 +223,11 @@ class TestContextManager:
 
 
 @pytest.mark.usefixtures("gpu")
-class TestPrimeAudio:
+class TestNoAudio:
     def test_no_audio_is_safe(self, renderer):
-        """prime_audio should be a no-op when the patch has no audio output."""
-        renderer.prime_audio(t=1.0)  # should not raise
+        """A patch without audio output renders, and inspect reports no audio."""
+        stats = renderer.inspect(1.0)
+        assert stats["audio_rms"] is None and stats["audio_peak"] is None
 
 
 @pytest.mark.usefixtures("gpu")

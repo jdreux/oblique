@@ -96,6 +96,16 @@ def rng(frame: FrameContext | None = None) -> np.random.Generator:
     return np.random.default_rng((frame.seed % 2**64, frame.index))
 
 
+def frame_count(duration: float, fps: float) -> int:
+    """Frames in *duration* seconds at *fps*: the nearest whole number, and at least one."""
+    return max(1, round(duration * fps))
+
+
+def frame_times(start: float, count: int, fps: float) -> list[float]:
+    """The times of *count* frames at *fps* from *start*."""
+    return [start + i / fps for i in range(count)]
+
+
 class FrameClock:
     """Numbers the frames of one loop and measures the time between them."""
 
