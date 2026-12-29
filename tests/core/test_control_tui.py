@@ -158,6 +158,46 @@ def test_filter(start_show) -> None:
     drive(test, app)
 
 
+def test_s_saves_a_preset_and_shift_digits_load_slots(start_show, tmp_path) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    def show_call(method: str, **params):
+        with ControlClient.connect(pid) as show:
+            return show.call(method, **params)
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected and len(app.query(ParamBar)) == 4)
+        bar(app, SPEED).focus()
+
+        # "s" asks; keys typed there are text, not commands, and escape saves nothing.
+        await pilot.press("s", "q", "escape")
+        await pilot.pause(0.2)
+        assert show_call("preset.list") == [] and app.focused_key == SPEED and app.state.connected
+        show_call("params.set", key=SPEED, value=3.0)
+        await pilot.press("s", "s", "l", "o", "w", "enter")
+        await until(pilot, lambda: "Saved preset 'slow'" in logged(app))
+        assert [item["name"] for item in show_call("preset.list")] == ["slow"]
+        assert app.focused_key == SPEED
+
+        show_call("preset.save", name="slow", slot=1)
+        show_call("params.set", key=SPEED, value=2.0)
+        show_call("preset.save", name="two", slot=2)
+        show_call("preset.save", name="nine", slot=9)
+        for key, slot, name, value in (("exclamation_mark", 1, "slow", 3.0), ("at", 2, "two", 2.0)):
+            await pilot.press(key)
+            await until(pilot, lambda: f"Loaded preset '{name}' (slot {slot})" in logged(app))  # noqa: B023
+            await until(pilot, lambda: bar(app, SPEED).value == value)  # noqa: B023
+            assert value_in_show(pid, SPEED) == value
+        await pilot.press("left_parenthesis")
+        await until(pilot, lambda: "Loaded preset 'nine' (slot 9)" in logged(app))
+        await pilot.press("number_sign")
+        await until(pilot, lambda: "No preset is in slot 3" in logged(app))
+
+    drive(test, app)
+    assert (tmp_path / "presets" / "slow.json").is_file()
+
+
 def test_disconnects_and_reconnects_to_a_new_show(start_show) -> None:
     first = start_show()
     app = panel()
@@ -352,7 +392,7 @@ def test_a_list_key_logs_the_command() -> None:
 
     async def test(pilot) -> None:
         await pilot.press("l")
-        await until(pilot, lambda: "RotatingCube" in "\n".join(app.logs.unsaved()), seconds=30.0)
+        await until(pilot, lambda: "RotatingCube" in logged(app), seconds=30.0)  # the panel drains unsaved()
 
     drive(test, app)
 

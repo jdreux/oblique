@@ -37,6 +37,7 @@ from oblique.core.control_tui_widgets import (
     GroupHeader,
     LogBuffer,
     LogPanel,
+    NameQuestion,
     ParamBar,
     number,
     widget_id,
@@ -47,6 +48,18 @@ _TICK_SECONDS = 0.05
 _QUIT_AGAIN_SECONDS = 1.0  # the second q has to follow within this
 _LOG_FILE = ".oblique_tui.log"
 _LOG_FILE_BYTES = 2 * 1024 * 1024  # it starts again once it is larger
+# What Shift with 1 to 9 types on a US keyboard. A terminal sends that character, not the key.
+_SHIFTED_DIGITS = (
+    "exclamation_mark",
+    "at",
+    "number_sign",
+    "dollar_sign",
+    "percent_sign",
+    "circumflex_accent",
+    "ampersand",
+    "asterisk",
+    "left_parenthesis",
+)
 
 
 @dataclass
@@ -123,6 +136,11 @@ STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
 ]
 
 
+def _saved(result: dict[str, Any]) -> str:
+    slot = f" (slot {result['slot']})" if result.get("slot") else ""
+    return f"Saved preset '{result.get('name')}'{slot}"
+
+
 def status_line(state: PanelState) -> Text:
     parts = [part for entry in STATUS_ENTRIES if (part := entry(state))]
     return Text(" \u2502 ").join(Text(part) if isinstance(part, str) else part for part in parts)
@@ -158,6 +176,11 @@ class ControlTUI(App):
         ("d", "list('devices')", "Devices"),
         ("m", "list('monitors')", "Monitors"),
         ("l", "list('modules')", "Modules"),
+        ("s", "save_preset", "Save preset"),
+        *(
+            Binding(f"{key},shift+{slot}", f"load_slot({slot})", f"Preset {slot}", show=False)
+            for slot, key in enumerate(_SHIFTED_DIGITS, start=1)
+        ),
     ]
 
     def __init__(self, session: int | None = None, owner: int | None = None, log_file: str | None = _LOG_FILE) -> None:
@@ -273,6 +296,30 @@ class ControlTUI(App):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input is self._filter_box:
             self._focus_a_slider()
+
+    def action_save_preset(self) -> None:
+        def save(name: str | None) -> None:
+            if name is not None:
+                self.send("preset.save", on_result=lambda saved: self.logs.add("INFO", _saved(saved)), name=name)
+            if self.focused_key is None:  # the sliders may have been made anew meanwhile
+                self._focus_a_slider()
+
+        self.push_screen(NameQuestion("Save the values as a preset named; escape cancels"), save)
+
+    def action_load_slot(self, slot: int) -> None:
+        def loaded(result: dict[str, Any]) -> None:
+            self.logs.add("INFO", f"Loaded preset '{result.get('name')}' (slot {slot})")
+            if result.get("unknown"):
+                self.logs.add("WARNING", f"The patch lacks {', '.join(result['unknown'])}: skipped")
+
+        def listed(presets: list[dict[str, Any]]) -> None:
+            name = next((preset["name"] for preset in presets if preset.get("slot") == slot), None)
+            if name is None:
+                self.logs.add("WARNING", f"No preset is in slot {slot}")
+            else:
+                self.send("preset.load", on_result=loaded, name=name)
+
+        self.send("preset.list", on_result=listed)
 
     def action_list(self, what: str) -> None:
         """Log the output of ``oblique list-<what>``."""

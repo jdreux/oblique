@@ -39,6 +39,8 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--log-file", default=None)
     parser.add_argument("--set", action=KeyValue, default={}, metavar="KEY=VALUE")
 
+    parser.add_argument("--preset", default=None)
+
     args = parser.parse_args()
 
     configure_logging(
@@ -80,7 +82,7 @@ def main() -> None:  # noqa: C901
         size = startup_render_size(
             args.width, args.height, args.monitor, args.pixel_density, args.render_scale, args.fullscreen
         )
-        loaded = show.load(size, args.set)
+        loaded = show.load(size, args.set, args.preset)
     except Exception as exc:
         message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
         _end_panel(tui_process, _tty_reset_fd)

@@ -140,7 +140,38 @@ Not available yet: `midi.list`, `midi.learn`, `midi.unmap`.
 
 ### Presets
 
-Not available yet: `preset.list`, `preset.save`, `preset.load`.
+A preset is a set of values saved as `presets/<name>.json` beside the patch file:
+
+```json
+{"version": 1, "patch": "patch.py", "created": "2026-05-01T20:15:00+00:00", "slot": null,
+ "values": {"grade.exposure": 1.4}, "untouched": []}
+```
+
+`values` holds what a load sets. A saved preset has every value of the patch, and `untouched` lists the
+keys that nothing had set: a load leaves such a key to the patch as long as nothing has set it, so a
+value the patch animates is not frozen. A file written by hand needs `version` and `values` alone.
+
+Errors: `PRESET_NOT_FOUND`, and `PRESET_INVALID` for a name, slot or file that cannot be used.
+
+### `preset.list`
+
+No parameters. Returns the presets of this patch, by slot and then by name: `name`, `slot` (1 to 9 or
+`null`), `created` and `path`. Presets saved by another patch in the same folder are left out.
+
+### `preset.save`
+
+`name` (no slash, no leading dot, at most 100 characters) and optional `slot` (1 to 9). Saves the values
+as they are now, replacing a preset of that name. Returns `name`, `slot` and `path`. A slot moves to this
+preset from any other; without `slot`, a preset that is replaced keeps its own.
+
+### `preset.load`
+
+`name` and optional `morph_s` (seconds, default 0). Returns `name` and `unknown`, the keys of the preset
+that the patch lacks, which are skipped. Numbers are moved into their range. With `morph_s` every value
+moves there linearly in patch time, and an `int` or `bool` switches halfway; another load starts from
+where the values are then. The values that change come as [`param_changed`](#param_changed) events, also
+to the client that asked. The action `preset.load` does the same, for MIDI, with the same
+parameters: `run_action("preset.load", name="warm", morph_s=2)`.
 
 ### Scenes
 

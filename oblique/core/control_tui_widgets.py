@@ -15,7 +15,8 @@ from textual import events
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.message import Message
-from textual.widgets import Label, RichLog, Sparkline, Static
+from textual.screen import ModalScreen
+from textual.widgets import Input, Label, RichLog, Sparkline, Static
 
 # -- Sliders ------------------------------------------------------------------
 
@@ -160,6 +161,31 @@ class GroupHeader(Static):
     def __init__(self, group: str) -> None:
         super().__init__(Text(f"\u25b8 {group}"))
         self.group = group
+
+
+# -- Questions ----------------------------------------------------------------
+
+
+class NameQuestion(ModalScreen):
+    """Asks for a name. Enter gives it back, without spaces around it; escape gives ``None``."""
+
+    DEFAULT_CSS = """
+    NameQuestion { align: center middle; }
+    NameQuestion Input { width: 60; }
+    """
+    BINDINGS: ClassVar = [("escape", "dismiss(None)", "Cancel")]
+    AUTO_FOCUS = "Input"  # or it would take the app's, none, and typed letters would be keys of the panel
+
+    def __init__(self, question: str) -> None:
+        super().__init__()
+        self._question = question
+
+    def compose(self) -> ComposeResult:
+        yield Input(placeholder=self._question)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self.dismiss(event.value.strip() or None)
 
 
 # -- Charts -------------------------------------------------------------------

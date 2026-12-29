@@ -14,6 +14,7 @@ from oblique.core.live_helpers import make_controls_fn, make_midi_learn_fn, make
 from oblique.core.logger import error, info, warning
 from oblique.core.midi_mapper import MidiMapper
 from oblique.core.param_store import ParamStore, set_active_store
+from oblique.core.presets import load_preset, unknown_keys_warning
 from oblique.core.reload import Reloader, default_roots
 
 if TYPE_CHECKING:
@@ -91,10 +92,16 @@ class Show:
 
     # -- For start and live ---------------------------------------------------
 
-    def load(self, size: tuple[int, int], values: Mapping[str, float] | None = None) -> LoadedPatch:
-        """Build the patch at *size* in pixels and set *values*."""
+    def load(
+        self, size: tuple[int, int], values: Mapping[str, float] | None = None, preset: str | None = None
+    ) -> LoadedPatch:
+        """Build the patch at *size* in pixels, load *preset* if one is named, and set *values* over it."""
         with self.store.rebuild():
             self.loaded = patch_loader.load_patch(self.patch, *size)
+        if preset is not None:
+            done = load_preset(self.loaded.file, preset, self.store)
+            if done.unknown:
+                warning(unknown_keys_warning(done).message)
         self.store.apply(values or {})
         return self.loaded
 

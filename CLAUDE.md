@@ -172,6 +172,11 @@ oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
 oblique ctl frame.grab path=now.png --json
 oblique ctl subscribe events=status,error,log                  # prints events until interrupted
+
+# Presets: values saved under a name in presets/<name>.json beside the patch
+oblique ctl preset.save name=warm slot=1
+oblique ctl preset.load name=warm morph_s=4
+oblique start projects.umbra.patch --preset warm    # also live, render, sheet and check; --set wins
 ```
 
 ### Other commands
@@ -431,6 +436,14 @@ Every numeric field of every module in a patch has a key, `<module name>.<field>
 
 A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():` (`keep=False` to undo it afterwards in any case), which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
+### Presets
+
+`oblique/core/presets.py` reads and writes them ([file format](docs/control-protocol.md#presets)).
+`load_preset(patch_file, name, store, ramps=None, morph_s=0.0)` sets a preset's values and returns the
+keys the patch lacks; with `ramps` (`oblique.control.ramps.Ramps` of the same store) it morphs over patch
+time. `open_renderer(..., preset=name)` does it offline, before `set` and `params`, so a tool that renders
+takes `preset: str | None = None` and passes it on. The action `preset.load` takes `name` and `morph_s`.
+
 ### Shader System
 
 - Shaders live alongside their module in `oblique/modules/<category>/shaders/` or in `oblique/shaders/` for shared snippets.
@@ -512,7 +525,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.

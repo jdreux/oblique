@@ -69,6 +69,7 @@ def render_frame(
     seed: int = 0,
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
     warmup: float = 2.0,
     out_dir: str | None = None,
     output: str | None = None,
@@ -84,7 +85,15 @@ def render_frame(
         save: Write the image. Without it only the metrics are returned.
     """
     _check_fps(fps)
-    options = {"width": width, "height": height, "audio": audio, "seed": seed, "set": set, "params": params}
+    options = {
+        "width": width,
+        "height": height,
+        "audio": audio,
+        "seed": seed,
+        "set": set,
+        "params": params,
+        "preset": preset,
+    }
     with open_renderer(patch, warmup=warmup, **options) as renderer:
         pixels = renderer.render_single(t, fps)
         path = save_image(pixels, output_file("render_frame", out_dir, "frame.png", output)) if save else None
@@ -104,6 +113,7 @@ def render_video(
     seed: int = 0,
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
     sound: bool = True,
     format: Literal["mp4", "mov", "gif", "png"] = "mp4",
     out_dir: str | None = None,
@@ -132,7 +142,15 @@ def render_video(
     path: Path | None = None
     has_audio = False
     measured = None
-    options = {"width": width, "height": height, "audio": audio, "seed": seed, "set": set, "params": params}
+    options = {
+        "width": width,
+        "height": height,
+        "audio": audio,
+        "seed": seed,
+        "set": set,
+        "params": params,
+        "preset": preset,
+    }
     with open_renderer(patch, **options) as renderer:
         if save and output is None and format == "png":
             path = output_folder("render_video", out_dir)
@@ -166,6 +184,7 @@ def render(
     seed: int = 0,
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
     warmup: float = 2.0,
     output: str | None = None,
     output_dir: str | None = None,
@@ -216,6 +235,7 @@ def render(
         "seed": seed,
         "set": set,
         "params": params,
+        "preset": preset,
         "out_dir": out_dir,
     }
     save = not inspect or output is not None or output_dir is not None
