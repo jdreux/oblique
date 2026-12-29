@@ -60,6 +60,14 @@ _pool: TargetPool | None = None
 _draw_logs: list[list[tuple[str, str, frozenset[str]]]] = []
 
 
+class PassUniforms(dict):
+    """The uniforms of a pass that inherited some: only those in ``own`` are reported if the shader ignores them."""
+
+    def __init__(self, values: dict[str, Any], own: set[str]) -> None:
+        super().__init__(values)
+        self.own = own
+
+
 def set_debug_mode(enabled: bool) -> None:
     """Enable or disable debug checks for shader/uniform contracts."""
     global _debug_mode
@@ -262,7 +270,11 @@ def _warn_uniforms(code: str, names: list[str], shader_path: str, module: str | 
 
 
 def render_fullscreen_quad(  # noqa: C901
-    ctx: moderngl.Context, frag_shader_path: str, uniforms: dict[str, Any], module_name: str | None = None
+    ctx: moderngl.Context,
+    frag_shader_path: str,
+    uniforms: dict[str, Any],
+    module_name: str | None = None,
+    own: set[str] | None = None,
 ) -> tuple[moderngl.Program, moderngl.VertexArray, moderngl.Buffer]:
     """Draw a fullscreen quad with a stock vertex shader.
 
@@ -287,6 +299,8 @@ def render_fullscreen_quad(  # noqa: C901
         extra = provided_uniforms - shader_uniforms
         missing = shader_uniforms - provided_uniforms - {"in_vert", "in_uv"}
         extra.discard("u_resolution")  # offered to every shader
+        if own is not None:  # the rest was inherited, and the shader may ignore it
+            extra &= own
         if extra:
             _warn_uniforms("UNIFORM_EXTRA", sorted(extra), resolved_path, module_name)
         if missing:
@@ -356,7 +370,8 @@ def render_to_texture(
             draws.append((type(module).__name__, str(resolve_asset_path(frag_shader_path)), frozenset(uniforms)))
 
         # Render the shader to the texture
-        render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__)
+        own = uniforms.own if isinstance(uniforms, PassUniforms) else None
+        render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__, own)
     finally:
         _restore_framebuffer(_ctx, previous)
 

@@ -84,6 +84,27 @@
       "texture_bytes": 7372800,
       "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
     },
+    "ref_finish": {
+      "patch": "ref_finish",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 15.905,
+        "p95": 19.317,
+        "p99": 21.312,
+        "max": 21.861
+      },
+      "fps": 61.24,
+      "cpu_ms": {
+        "tick": 0.004,
+        "render": 13.278
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 10128960,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
     "ref_generative": {
       "patch": "ref_generative",
       "size": "640x360",
