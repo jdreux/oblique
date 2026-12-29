@@ -38,12 +38,14 @@ class Show:
 
     ``store`` and ``midi`` are there from the start. ``engine``, ``runner``, ``reloader`` and
     ``server`` are there once the engine has opened its window: in features, hooks and handlers.
-    With *control* false ``server`` has no socket, and is otherwise the same.
+    With *control* false ``server`` has no socket, and is otherwise the same. *midi* says which MIDI
+    inputs are opened: ``all``, ``none`` or part of a name.
     """
 
-    def __init__(self, patch: str, *, control: bool = True) -> None:
+    def __init__(self, patch: str, *, control: bool = True, midi: str = "none") -> None:
         self.patch = patch
         self.control = control
+        self.midi_wanted = midi  # the inputs to open: all, none or part of a name
         self.store = ParamStore()
         self.midi = MidiMapper(self.store)
         self.loaded: LoadedPatch | None = None

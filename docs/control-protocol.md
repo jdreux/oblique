@@ -133,9 +133,34 @@ Optional `profile` (`true` or `false`) turns the profiler on or off; it is off a
 
 No parameters. Ends the show before the next frame. Returns nothing.
 
-### MIDI
+### `midi.list`
 
-Not available yet: `midi.list`, `midi.learn`, `midi.unmap`.
+No parameters. Returns `devices` (names of the open inputs, chosen with `--midi`), `mappings`, `learning`
+(the target being learned, else `null`) and `actions` (names that can be mapped).
+
+A mapping binds one control: `device`, `channel` (from 0) and `cc` or `note`. It has either `key`, `min`,
+`max` and `pickup`, or `action` and `args`. `source` is `patch` for a `midi_map()` of the patch, whose
+`device` and `channel` are `null` (any), and `file` for one that was learned. Learned mappings are kept in
+`midi.json` beside the patch (`"version": 1`, the same fields) and override the patch's.
+
+### `midi.learn`
+
+`key` (a value), or `action` with optional `args` (an object). The next control moved within 10 seconds is
+bound, in place of the target's earlier one. A value takes a controller (CC); an action takes a note, or a
+CC pressed to 64 or more. Optional for a value: `min` and `max` (default: the value's range; `min` above
+`max` turns the knob round) and `pickup` (default `true`: the knob takes effect once it reaches or passes
+the value, so that nothing jumps). Returns `learning` and `timeout_s` at once; the outcome is in the `midi`
+entry of the [`status`](#status) event.
+
+```bash
+oblique ctl midi.learn key=grade.exposure
+oblique ctl midi.learn action=preset.load args='{"name": "drop"}'
+```
+
+### `midi.unmap`
+
+`key`, or `action` with optional `args` (without them, every mapping of the action). Returns `removed`, the
+number of mappings dropped. A removed default of the patch stays removed, as `midi.json` records it.
 
 ### Presets
 
@@ -174,6 +199,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | Entry | Value |
 |---|---|
 | `audio` | `none`, `ok`, `lost` or `ended` |
+| `midi` | `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |

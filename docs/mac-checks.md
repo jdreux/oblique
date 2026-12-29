@@ -392,3 +392,26 @@ command it asks for.
 Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
 the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
 `docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
+
+## S4 · MIDI with learn
+
+Tested with a fake MIDI port only. With a controller plugged in:
+
+```bash
+oblique list-devices
+oblique start projects.umbra.patch --log-level INFO
+# in another terminal
+oblique ctl midi.list
+oblique ctl params.list | head -40
+oblique ctl midi.learn key=grade.exposure      # then turn a knob, within 10 s
+# repeat for three more keys and knobs
+oblique ctl midi.list
+oblique ctl quit
+oblique start projects.umbra.patch             # again
+```
+
+Expected: the start log and `midi.list` name the controller under `devices`. Each learn adds a mapping
+with that device, its channel and CC number. Turning a learned knob does nothing until it passes the
+current value, then moves it smoothly, without steps or jumps. After the restart the four knobs still
+work, and `projects/umbra/midi.json` holds them. Delete that file afterwards if the mappings are not
+wanted. `oblique start projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
