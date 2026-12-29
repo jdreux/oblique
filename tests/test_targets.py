@@ -9,8 +9,9 @@ import moderngl
 import numpy as np
 import pytest
 
+from oblique import BaseAVModule, BaseAVParams, TexturePass
 from oblique.core import bench, frame, renderer
-from oblique.core.targets import TargetPool
+from oblique.core.targets import TargetPool, read_pixels
 from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
 from oblique.modules.effects.feedback import FeedbackModule
 from tests.conftest import create_gpu_context
@@ -164,3 +165,57 @@ def test_no_gl_objects_are_made_after_warmup(name, monkeypatch) -> None:
 
     assert result["gl_objects_per_frame"] == 0
     assert made == []
+
+
+@pytest.mark.parametrize(("fmt", "pixel_bytes"), [("rgba8", 4), ("rgba16f", 8), ("rgba32f", 16)])
+def test_each_format_holds_its_bytes_and_reads_back_as_float32(pool, fmt, pixel_bytes) -> None:
+    target = pool.acquire(4, 2, fmt, moderngl.NEAREST)
+    target.fbo.clear(1.0, 0.0, 1.0, 1.0)
+
+    assert pool.stats.bytes == 4 * 2 * pixel_bytes
+    pixels = read_pixels(target.texture)
+    assert pixels.dtype == np.float32 and pixels.shape == (2, 4, 4)
+    assert (pixels == [1.0, 0.0, 1.0, 1.0]).all()
+
+
+def test_an_unknown_format_is_named_in_the_error(pool) -> None:
+    with pytest.raises(ValueError, match="'rgb10'.*rgba8, rgba16f, rgba32f"):
+        pool.acquire(4, 4, "rgb10", moderngl.NEAREST)
+
+
+class Layered(BaseAVModule):
+    """A ping-pong root in the class's format over one pass in the class's format and one in its own."""
+
+    frag_shader_path = "shaders/passthrough.frag"
+    texture_format = "rgba8"
+
+    def __init__(self) -> None:
+        super().__init__(BaseAVParams(4, 4))
+        self.texture_pass.ping_pong = True
+
+    def prepare_uniforms(self, t: float) -> dict:
+        return {
+            "u_texture": TexturePass("shaders/passthrough.frag"),
+            "u_other": TexturePass("shaders/passthrough.frag", format="rgba32f"),
+        }
+
+
+def test_a_pass_format_overrides_the_module_format_and_history_shares_it(pool, monkeypatch) -> None:
+    previous: list[str] = []
+    real = pool.acquire_persistent
+
+    def spy(*args):
+        previous.append(args[4])
+        return real(*args)
+
+    monkeypatch.setattr(pool, "acquire_persistent", spy)
+    with one_frame():
+        assert Layered().render_texture(pool.ctx, 4, 4, 0.0).dtype == "f1"
+        assert [target.fmt for target in pool._leased] == ["rgba8", "rgba32f"]
+    # The history that is read, then the target that is drawn.
+    assert previous == ["rgba8", "rgba8"]
+
+
+def test_modules_draw_in_half_floats_unless_they_say_otherwise(pool) -> None:
+    with one_frame():
+        assert feedback(8).render_texture(pool.ctx, 8, 8, 0.0).dtype == "f2"

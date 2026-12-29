@@ -13,9 +13,10 @@ import sys
 import threading
 from pathlib import Path
 
+from oblique.cli import add_render_size_arguments
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
-from oblique.core.oblique_engine import ObliqueEngine
+from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
 from oblique.core.patch_loader import load_patch, unload_patch
 from oblique.core.runner import StepResult
 from oblique.toolkit.registry import KeyValue
@@ -33,6 +34,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("patch_function", help="Patch factory function name")
     parser.add_argument("--width", type=int, default=800)
     parser.add_argument("--height", type=int, default=600)
+    add_render_size_arguments(parser)
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--hot-reload-shaders", action="store_true", default=True)
     parser.add_argument("--no-hot-reload-shaders", dest="hot_reload_shaders", action="store_false")
@@ -104,8 +106,9 @@ def main() -> None:  # noqa: C901
     # Load patch
     patch_ref = f"{args.patch_path}:{args.patch_function}"
     try:
+        size = startup_render_size(args.width, args.height, args.monitor, args.pixel_density, args.render_scale)
         with store.rebuild():
-            loaded = load_patch(patch_ref, args.width, args.height)
+            loaded = load_patch(patch_ref, *size)
         patch = loaded.patch
         store.apply(args.set)
     except Exception as exc:
@@ -135,6 +138,8 @@ def main() -> None:  # noqa: C901
         target_fps=args.fps,
         hot_reload_shaders=args.hot_reload_shaders,
         monitor=args.monitor,
+        pixel_density=args.pixel_density,
+        render_scale=args.render_scale,
         vsync=args.vsync,
     )
 
@@ -203,7 +208,7 @@ def main() -> None:  # noqa: C901
         try:
             unload_patch(patch_ref)
             with store.rebuild():  # values set by hand stay
-                patch = load_patch(patch_ref, args.width, args.height).patch
+                patch = load_patch(patch_ref, *engine.runner.size).patch
             engine.runner.patch = patch
             info("Patch reloaded successfully")
         except Exception as e:

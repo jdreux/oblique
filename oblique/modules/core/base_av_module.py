@@ -115,6 +115,9 @@ class TexturePass:
         Controls whether this pass receives uniforms inherited from its parent pass/module.
         When ``False``, only this pass's explicit ``uniforms`` values and ``u_resolution``
         are provided.
+    format:
+        Texture format of this pass's targets: ``rgba8``, ``rgba16f`` or ``rgba32f``. When
+        ``None``, the module's ``texture_format`` is used.
     """
 
     frag_shader_path: str
@@ -129,6 +132,7 @@ class TexturePass:
     previous_uniform_name: str = "u_previous"
     filter: int | None = None
     inherit_parent_uniforms: bool = True
+    format: str | None = None
 
 
 class Uniforms(TypedDict, total=True):
@@ -159,6 +163,8 @@ class BaseAVModule(ABC, Generic[P, U]):
     ----------------
     - ``render_texture(ctx, width, height, t)`` – override to customise rendering
       beyond the default :func:`oblique.core.renderer.render_to_texture`
+    - ``texture_format`` – ``rgba8``, ``rgba16f`` (default) or ``rgba32f``, for all of the
+      module's passes that set no ``format`` of their own
     """
 
     metadata: dict[str, Any] = {
@@ -171,6 +177,7 @@ class BaseAVModule(ABC, Generic[P, U]):
     frag_shader_path: str  # Must be set by subclass
     ping_pong: bool = False
     previous_uniform_name: str = "u_previous_frame"
+    texture_format: str = DEFAULT_FORMAT
 
     def __init__(self, params: P):
         """
@@ -410,6 +417,8 @@ class BaseAVModule(ABC, Generic[P, U]):
 
             uniforms[key] = tex
 
+        fmt = pass_obj.format or self.texture_format
+
         # A ping-pong pass draws into one of two persistent targets and reads the other (zeros at first).
         slot = None
         if pass_obj.ping_pong:
@@ -420,7 +429,7 @@ class BaseAVModule(ABC, Generic[P, U]):
                 f"{name}:{1 - parity}",
                 pass_width,
                 pass_height,
-                DEFAULT_FORMAT,
+                fmt,
                 history.filters.get(1 - parity, pass_filter),
             )
             uniforms[pass_obj.previous_uniform_name or "u_previous"] = previous.texture
@@ -436,6 +445,7 @@ class BaseAVModule(ABC, Generic[P, U]):
                 cast(Uniforms, uniforms),
                 pass_filter,
                 slot=slot,
+                fmt=fmt,
             )
 
         # Update memo and ping-pong history
