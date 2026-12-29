@@ -1,18 +1,18 @@
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-import sys
 
 import pytest
 
 from core.paths import resolve_asset_path
-from tests.utils.stubs import load_module, setup_stubs
-
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
+
 
 def _make_module():
-    setup_stubs()
     base_mod = sys.modules.get("modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module("modules.core.base_av_module", ROOT / "modules/core/base_av_module.py")
@@ -35,7 +35,6 @@ def _make_module():
 
 
 def test_resolve_param():
-    setup_stubs()
     module = _make_module()
     base_mod = sys.modules["modules.core.base_av_module"]
     BaseProcessingOperator = base_mod.BaseProcessingOperator
@@ -50,7 +49,6 @@ def test_resolve_param():
 
 
 def test_resolve_param_prefers_processing_operator_over_callable():
-    setup_stubs()
     module = _make_module()
     base_mod = sys.modules["modules.core.base_av_module"]
     BaseProcessingOperator = base_mod.BaseProcessingOperator
@@ -66,7 +64,6 @@ def test_resolve_param_prefers_processing_operator_over_callable():
 
 
 def test_resolve_texture_param():
-    setup_stubs()
     import moderngl
 
     module = _make_module()
@@ -84,9 +81,8 @@ def test_resolve_texture_param():
 
 
 def test_render_texture_invokes_renderer(monkeypatch):
-    setup_stubs()
     import moderngl
-    renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
+    load_module("core.renderer", ROOT / "core" / "renderer.py")
 
     module = _make_module()
     dummy_tex = moderngl.Texture()
@@ -109,7 +105,6 @@ def test_render_texture_invokes_renderer(monkeypatch):
 
 
 def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
-    setup_stubs()
     import moderngl
 
     base_mod = sys.modules.get("modules.core.base_av_module")
@@ -182,7 +177,6 @@ def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
 
 
 def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
-    setup_stubs()
     import moderngl
 
     base_mod = sys.modules.get("modules.core.base_av_module")
@@ -240,7 +234,6 @@ def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
 
 
 def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
-    setup_stubs()
     import moderngl
 
     base_mod = sys.modules.get("modules.core.base_av_module")
@@ -304,7 +297,6 @@ def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
 
 
 def test_texture_pass_filter_override_is_opt_in(monkeypatch):
-    setup_stubs()
     import moderngl
 
     base_mod = sys.modules.get("modules.core.base_av_module")
@@ -316,7 +308,6 @@ def test_texture_pass_filter_override_is_opt_in(monkeypatch):
 
     BaseAVModule = base_mod.BaseAVModule
     BaseAVParams = base_mod.BaseAVParams
-    TexturePass = base_mod.TexturePass
     Uniforms = base_mod.Uniforms
 
     @dataclass

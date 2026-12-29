@@ -15,16 +15,16 @@ import dataclasses
 import importlib
 import inspect
 import warnings
+from pathlib import Path
 from typing import Any
 
 import moderngl
 import pytest
 
 from core.paths import resolve_asset_path
-from core.registry import discover_modules, _extract_params_class
+from core.registry import _extract_params_class, discover_modules
 from core.shader_preprocessor import preprocess_shader
-from modules.core.base_av_module import BaseAVModule, BaseAVParams
-
+from modules.core.base_av_module import BaseAVModule
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -49,23 +49,6 @@ _VERTEX_ATTRS = {"in_vert", "in_uv"}
 _AUTO_INJECTED = {"u_resolution"}
 
 
-def _can_create_standalone_context() -> bool:
-    if not hasattr(moderngl, "__version__"):
-        return False
-    try:
-        ctx = moderngl.create_context(standalone=True)
-    except Exception:
-        return False
-    try:
-        ctx.release()
-    except Exception:
-        pass
-    return True
-
-
-_GPU_AVAILABLE = _can_create_standalone_context()
-
-
 def _program_uniform_names(program: moderngl.Program) -> set[str]:
     """Extract all uniform / binding names from a compiled program."""
     names: set[str] = set()
@@ -88,7 +71,7 @@ def _compile_shader(ctx: moderngl.Context, frag_path: str) -> moderngl.Program:
     return ctx.program(vertex_shader=_VERTEX_SHADER, fragment_shader=source)
 
 
-def _build_minimal_params(params_cls: type) -> Any:
+def _build_minimal_params(params_cls: type) -> Any:  # noqa: C901
     """Construct a Params dataclass with width=64, height=64 and sensible defaults.
 
     Required fields with no default that look like textures or BaseAVModule
@@ -127,7 +110,6 @@ def _build_minimal_params(params_cls: type) -> Any:
 def _try_instantiate(module_cls: type, params: Any) -> BaseAVModule | None:
     """Try to create a module instance. Returns None if it needs extra args."""
     sig = inspect.signature(module_cls.__init__)
-    init_params = list(sig.parameters.keys())
     # Expect (self, params) — anything more means extra required dependencies.
     required = [
         name for name, p in sig.parameters.items()
@@ -143,15 +125,32 @@ def _try_instantiate(module_cls: type, params: Any) -> BaseAVModule | None:
         return None
 
 
-def _is_texture_uniform(value: Any) -> bool:
-    """Return True if the value represents a texture that the framework resolves."""
-    if value is None:
-        return True
-    if isinstance(value, BaseAVModule):
-        return True
-    if isinstance(value, moderngl.Texture):
-        return True
-    return False
+class _ConstantProcessor:
+    """Stands in for an audio processing operator."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def process(self) -> Any:
+        return self.value
+
+
+# Modules that the minimal params above cannot construct.
+_BUILDERS = {
+    "BrokenCirclesModule": lambda cls, params_cls: cls(
+        params_cls(width=64, height=64, modulators=[_ConstantProcessor(0.0) for _ in range(5)])
+    ),
+    "RyojiLines": lambda cls, params_cls: cls(
+        params_cls(width=64, height=64), _ConstantProcessor([0.0]), _ConstantProcessor(0.0)
+    ),
+    "ShadertoyModule": lambda cls, params_cls: cls(
+        params_cls(
+            width=64,
+            height=64,
+            frag_shader_path=str(Path(__file__).parent / "fixtures" / "shadertoy_probe.frag"),
+        )
+    ),
+}
 
 
 # ---------------------------------------------------------------------------
@@ -159,12 +158,8 @@ def _is_texture_uniform(value: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
-def ctx():
-    if not _GPU_AVAILABLE:
-        pytest.skip("No GPU / standalone moderngl context available")
-    context = moderngl.create_context(standalone=True)
-    yield context
-    context.release()
+def ctx(gpu):
+    return gpu
 
 
 @pytest.fixture(scope="module")
@@ -190,7 +185,7 @@ _SKIP_INSTANTIATION = {
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("module_name", sorted(discover_modules().keys()))
-def test_shader_uniforms_match_python(module_name, ctx, all_modules):
+def test_shader_uniforms_match_python(module_name, ctx, all_modules):  # noqa: C901
     spec = all_modules[module_name]
 
     # Import the module class
@@ -198,8 +193,13 @@ def test_shader_uniforms_match_python(module_name, ctx, all_modules):
     mod = importlib.import_module(parts[0])
     module_cls = getattr(mod, parts[1])
 
+    params_cls = _extract_params_class(module_cls)
+    built = None
+    if module_name in _BUILDERS:
+        built = _BUILDERS[module_name](module_cls, params_cls)
+
     # --- Shader side ---
-    frag_path = getattr(module_cls, "frag_shader_path", None)
+    frag_path = getattr(built or module_cls, "frag_shader_path", None)
     if frag_path is None or frag_path == "":
         pytest.skip(f"{module_name} has no frag_shader_path")
 
@@ -213,12 +213,10 @@ def test_shader_uniforms_match_python(module_name, ctx, all_modules):
         # Just verify the shader compiles without error (already done above).
         return
 
-    params_cls = _extract_params_class(module_cls)
     if params_cls is None:
         pytest.skip(f"{module_name}: cannot determine Params class")
 
-    params = _build_minimal_params(params_cls)
-    instance = _try_instantiate(module_cls, params)
+    instance = built or _try_instantiate(module_cls, _build_minimal_params(params_cls))
     if instance is None:
         pytest.skip(f"{module_name}: cannot instantiate (extra __init__ args)")
 
@@ -228,11 +226,6 @@ def test_shader_uniforms_match_python(module_name, ctx, all_modules):
         pytest.skip(f"{module_name}: prepare_uniforms raised {exc!r}")
 
     python_keys = set(uniforms_dict.keys())
-
-    # Identify texture-valued keys — their GLSL type is sampler2D which won't
-    # appear by the same name if the Python value is a BaseAVModule (resolved
-    # later by the framework). We still expect the name to match.
-    texture_keys = {k for k, v in uniforms_dict.items() if _is_texture_uniform(v)}
 
     # --- Compare ---
     # Missing: shader expects it but Python doesn't provide it.

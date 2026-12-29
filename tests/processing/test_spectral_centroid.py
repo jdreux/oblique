@@ -1,11 +1,6 @@
-from pathlib import Path
-
 import numpy as np
 
-from tests.utils.stubs import setup_stubs, load_module
-
-
-ROOT = Path(__file__).resolve().parents[2]
+from processing import spectral_centroid as mod
 
 
 class DummyInput:
@@ -17,8 +12,6 @@ class DummyInput:
 
 
 def test_spectral_centroid_basic() -> None:
-    setup_stubs()
-    mod = load_module("processing.spectral_centroid", ROOT / "processing" / "spectral_centroid.py")
 
     sr = 44100
     t = np.arange(sr // 100) / sr
@@ -31,8 +24,6 @@ def test_spectral_centroid_basic() -> None:
 
 
 def test_spectral_centroid_branches() -> None:
-    setup_stubs()
-    mod = load_module("processing.spectral_centroid", ROOT / "processing" / "spectral_centroid.py")
 
     sr = 44100
     t = np.arange(sr // 100) / sr

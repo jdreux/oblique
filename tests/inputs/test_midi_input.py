@@ -1,11 +1,4 @@
-import sys
-from pathlib import Path
-
 from mido import Message
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-sys.modules.pop("inputs", None)
 
 from inputs.midi.core.midi_input import MidiInput
 

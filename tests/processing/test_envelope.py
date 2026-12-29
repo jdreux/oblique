@@ -1,15 +1,9 @@
-from pathlib import Path
-
 import numpy as np
 
-from tests.utils.stubs import setup_stubs, load_module
-
-ROOT = Path(__file__).resolve().parents[2]
+from processing import envelope as mod
 
 
 def test_envelope_smoothing() -> None:
-    setup_stubs()
-    mod = load_module("processing.envelope", ROOT / "processing" / "envelope.py")
 
     values = [1.0, 0.0]
 

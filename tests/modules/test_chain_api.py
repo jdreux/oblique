@@ -1,19 +1,19 @@
 """Tests for the .to() / .mix() chainable composition API on BaseAVModule."""
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT))
 
 import pytest
 
 from core.paths import resolve_asset_path
-from tests.utils.stubs import load_module, setup_stubs
+from tests.utils.stubs import load_module
+
+ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _get_base_mod():
-    setup_stubs()
     base_mod = sys.modules.get("modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
@@ -229,7 +229,6 @@ class TestMix:
 
     def test_basic_mix(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         # Need CompositeModule loaded
         comp_mod = load_module(
             "modules.composition.composite_module",
@@ -251,7 +250,6 @@ class TestMix:
 
     def test_mix_defaults(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         comp_mod = load_module(
             "modules.composition.composite_module",
             ROOT / "modules/composition/composite_module.py",
@@ -270,7 +268,6 @@ class TestMix:
 
     def test_mix_inherits_resolution(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
             "modules.composition.composite_module",
             ROOT / "modules/composition/composite_module.py",
@@ -286,7 +283,6 @@ class TestMix:
 
     def test_mix_is_chainable(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
             "modules.composition.composite_module",
             ROOT / "modules/composition/composite_module.py",
@@ -311,7 +307,6 @@ class TestChainedComposition:
 
     def test_to_then_mix(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
             "modules.composition.composite_module",
             ROOT / "modules/composition/composite_module.py",
@@ -340,7 +335,6 @@ class TestChainedComposition:
     def test_full_pipeline(self):
         """End-to-end: source → effect → effect → mix → effect."""
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
             "modules.composition.composite_module",
             ROOT / "modules/composition/composite_module.py",

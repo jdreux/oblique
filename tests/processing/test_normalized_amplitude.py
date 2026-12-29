@@ -1,12 +1,7 @@
-from pathlib import Path
-
 import numpy as np
 import pytest
 
-from tests.utils.stubs import setup_stubs, load_module
-
-
-ROOT = Path(__file__).resolve().parents[2]
+from processing import normalized_amplitude as mod
 
 
 class DummyInput:
@@ -18,8 +13,6 @@ class DummyInput:
 
 
 def test_normalized_amplitude_curves() -> None:
-    setup_stubs()
-    mod = load_module("processing.normalized_amplitude", ROOT / "processing" / "normalized_amplitude.py")
 
     data = np.ones((4, 1), dtype=np.float32) * 0.5
 
@@ -43,8 +36,6 @@ def test_normalized_amplitude_curves() -> None:
 
 
 def test_normalized_amplitude_edge_cases() -> None:
-    setup_stubs()
-    mod = load_module("processing.normalized_amplitude", ROOT / "processing" / "normalized_amplitude.py")
 
     op = mod.NormalizedAmplitudeOperator(DummyInput(np.array([])))
     assert op.process() == 0.0

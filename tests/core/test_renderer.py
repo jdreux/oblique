@@ -7,14 +7,14 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 import pytest
 
 from core.paths import resolve_asset_path
-from tests.utils.stubs import load_module, setup_stubs
-
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
+
 
 def test_set_hot_reload_and_ctx():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
 
     ctx = object()
@@ -27,7 +27,6 @@ def test_set_hot_reload_and_ctx():
 
 
 def test_cleanup_shader_cache():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
 
     released = {"program": False, "vao": False, "vbo": False}
@@ -48,7 +47,6 @@ def test_cleanup_shader_cache():
 
 
 def test_cleanup_last_good_cache():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
 
     released = {"program": False, "vao": False, "vbo": False}
@@ -70,7 +68,6 @@ def test_cleanup_last_good_cache():
 
 
 def test_render_to_texture_requires_ctx():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
     renderer._ctx = None
     with pytest.raises(RuntimeError):
@@ -85,7 +82,6 @@ def test_render_to_texture_requires_ctx():
 
 
 def test_blend_textures_requires_ctx():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
     import moderngl
 
@@ -102,7 +98,6 @@ def test_blend_textures_requires_ctx():
 
 
 def test_render_fullscreen_quad_caches():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
     import moderngl
 
@@ -116,10 +111,10 @@ def test_render_fullscreen_quad_caches():
 
 
 def test_hot_reload_only_on_change(tmp_path):
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
-    import moderngl
     import time
+
+    import moderngl
 
     ctx = moderngl.create_context()
     shader_src = (ROOT / "shaders" / "passthrough.frag").read_text()
@@ -145,10 +140,10 @@ def test_hot_reload_only_on_change(tmp_path):
 
 
 def test_shader_compile_falls_back_to_last_good(tmp_path, monkeypatch):
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
-    import moderngl
     import time
+
+    import moderngl
 
     ctx = moderngl.create_context()
     shader_src = (ROOT / "shaders" / "passthrough.frag").read_text()
@@ -178,7 +173,6 @@ def test_shader_compile_falls_back_to_last_good(tmp_path, monkeypatch):
 
 
 def test_shader_compile_error_raises_without_fallback(tmp_path, monkeypatch):
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
     import moderngl
 
@@ -200,7 +194,6 @@ def test_shader_compile_error_raises_without_fallback(tmp_path, monkeypatch):
 
 
 def test_texture_cache_lru_enforces_capacity():
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
 
     released: list[str] = []
@@ -222,7 +215,6 @@ def test_texture_cache_lru_enforces_capacity():
 
 
 def test_debug_mode_logs_uniform_contract_mismatches(tmp_path, monkeypatch):
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
     import moderngl
 
@@ -261,7 +253,6 @@ def test_debug_mode_logs_uniform_contract_mismatches(tmp_path, monkeypatch):
 
 
 def test_render_fullscreen_quad_preserves_input_texture_filter(monkeypatch):
-    setup_stubs()
     renderer = load_module("core.renderer", ROOT / "core" / "renderer.py")
     import moderngl
 

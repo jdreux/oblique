@@ -1,8 +1,9 @@
 """Headless rendering for Oblique.
 
 Renders patches to images or video without a display or GLFW window.  Uses a
-standalone ModernGL context (macOS CGL under the hood) so the full shader
-pipeline runs on the GPU but no window ever appears.
+standalone ModernGL context (CGL on macOS, EGL on Linux; see
+:mod:`core.gl_context`) so the full shader pipeline runs but no window ever
+appears.
 
 Typical agent workflow::
 
@@ -22,18 +23,17 @@ CLI equivalent::
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Optional
 
 import moderngl
 import numpy as np
 from PIL import Image
 
 from core.frame_analysis import analyze_frame, analyze_temporal
-from core.logger import info, warning
+from core.gl_context import create_headless_context
+from core.logger import info
 from core.oblique_patch import ObliquePatch
 from core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, set_ctx
 
@@ -56,7 +56,7 @@ class HeadlessRenderer:
         self.width = width
         self.height = height
 
-        self.ctx: moderngl.Context = moderngl.create_context(standalone=True)
+        self.ctx: moderngl.Context = create_headless_context()
         set_ctx(self.ctx)
 
     # ------------------------------------------------------------------

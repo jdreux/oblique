@@ -22,8 +22,8 @@ import sys, json, importlib
 sys.path.insert(0, "/Users/juliendreux/Documents/dev/oblique")
 
 import numpy as np
-import moderngl
 from core import renderer as oblique_renderer
+from core.gl_context import create_headless_context
 from core.frame_analysis import analyze_frame
 
 # --- Setup ---
@@ -31,7 +31,7 @@ WIDTH, HEIGHT = <width>, <height>
 T = <t>
 OUTPUT = <output_path or None>
 
-ctx = moderngl.create_context(standalone=True)
+ctx = create_headless_context()
 oblique_renderer.set_ctx(ctx)
 
 # --- Load and render ---

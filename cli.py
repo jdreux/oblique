@@ -34,40 +34,18 @@ import os
 import re
 import sys
 import textwrap
-import time
 from dataclasses import dataclass
-from enum import IntEnum
 from pathlib import Path
 from types import ModuleType
 from typing import Callable, Optional, Sequence, Tuple
 
+from core.errors import CliError, ExitCode
 from core.logger import configure_logging, error, info
 from core.oblique_engine import ObliqueEngine
 from core.oblique_patch import ObliquePatch
 from core.paths import resolve_asset_path
+
 REPL_SANDBOX_DIR_NAME = ".oblique"
-
-
-class ExitCode(IntEnum):
-    """Enumerate CLI exit codes for consistent error handling."""
-
-    OK = 0
-    USAGE = 2
-    MISSING_DEPENDENCY = 10
-    DEVICE = 20
-    GPU = 30
-    IO = 40
-    INTERNAL = 50
-
-
-class CliError(RuntimeError):
-    """Structured error with actionable hint and exit code."""
-
-    def __init__(self, cause: str, hint: str, exit_code: ExitCode) -> None:
-        super().__init__(cause)
-        self.cause = cause
-        self.hint = hint
-        self.exit_code = exit_code
 
 
 @dataclass
@@ -406,7 +384,7 @@ def run_live(args: argparse.Namespace) -> ExitCode:
         f"FPS: {args.fps}",
         f"Shader hot reload: {'enabled' if args.hot_reload_shaders else 'disabled'}",
         f"Python hot reload: {'enabled' if args.hot_reload_python else 'disabled'}",
-        f"TUI control surface: enabled",
+        "TUI control surface: enabled",
     ]
     plan = "\n".join(plan_lines)
 
@@ -444,7 +422,7 @@ def run_live(args: argparse.Namespace) -> ExitCode:
     return ExitCode.OK
 
 
-def run_render(args: argparse.Namespace) -> ExitCode:
+def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     """Implementation of the ``oblique render`` command."""
     from core.logger import configure_logging
     from core.renderer import set_debug_mode
@@ -549,6 +527,9 @@ def run_render(args: argparse.Namespace) -> ExitCode:
                     print(json.dumps(renderer.inspect_sequence(times), indent=2))
                 return ExitCode.OK
 
+    except CliError as err:
+        print_cli_error(err)
+        return err.exit_code
     except RuntimeError as exc:
         error(f"Render error: {exc}")
         return ExitCode.GPU

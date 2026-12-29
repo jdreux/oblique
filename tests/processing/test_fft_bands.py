@@ -1,10 +1,6 @@
-from pathlib import Path
-
 import numpy as np
 
-from tests.utils.stubs import setup_stubs, load_module
-
-ROOT = Path(__file__).resolve().parents[2]
+from processing import fft_bands as mod
 
 
 class DummyAudio:
@@ -17,8 +13,6 @@ class DummyAudio:
 
 
 def test_fft_bands_basic() -> None:
-    setup_stubs()
-    mod = load_module("processing.fft_bands", ROOT / "processing" / "fft_bands.py")
 
     chunks = [
         np.array([], dtype=np.float32),
@@ -38,8 +32,6 @@ def test_fft_bands_basic() -> None:
 
 
 def test_fft_bands_missing_audio() -> None:
-    setup_stubs()
-    mod = load_module("processing.fft_bands", ROOT / "processing" / "fft_bands.py")
 
     audio = DummyAudio([None])
     fft = mod.FFTBands(audio, n_fft=8, num_bands=2)
