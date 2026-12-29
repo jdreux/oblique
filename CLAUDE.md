@@ -45,8 +45,10 @@ python -m pytest tests/test_headless_renderer.py -v
 python -m pytest --cov
 
 # The audio demos play a synthesised test track; OBLIQUE_DEMO_TRACK=<file> overrides it.
-# Headless render — single frame (for AI agent verification)
-oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png
+# Headless render — single frame (for AI agent verification). 480x270 unless --width/--height say otherwise.
+# Without --output the file goes into a new folder under .oblique/out/, and its path is printed
+oblique render projects.demo.demo_audio_file --t 1.0
+oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png --width 1280 --height 720
 
 # Headless render — print stats without saving
 oblique render projects.demo.demo_audio_file --t 1.0 --inspect
@@ -102,8 +104,13 @@ oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect
 # Custom factory function (module:function syntax)
 oblique start my_project.live:build_patch
 
-# A failure as one JSON object on standard output (any command); --debug adds the traceback
-oblique render projects.demo.demo_audio_file --t 1.0 --inspect --json
+# Any command: one JSON object on standard output, the result or the error; logs go to standard error.
+# --debug adds the traceback of a failure
+oblique render projects.demo.demo_audio_file --t 1.0 --json
+
+# The tools behind these commands, with the JSON Schema of their parameters
+oblique tools
+oblique tools --json
 ```
 
 ## Architecture
@@ -221,13 +228,51 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
 Prefer `.to()` / `.mix()` over manually constructing nested params.
 
+### Toolkit
+
+Every capability is one typed function in `oblique/toolkit/`, and the command line is built from the table of those functions (`oblique/toolkit/registry.py`). `cli.py` only parses, calls and prints.
+
+```python
+from oblique.toolkit import render_frame, session
+
+with session():  # one GL context and its compiled shaders for every call inside
+    result = render_frame(patch="projects.umbra.patch", t=5.0, audio="test:groove")
+result.path, result.metrics, result.to_dict()
+```
+
+- A tool called outside `session()` opens its own. Between calls in a session, edits to the patch file, its shaders and their includes are picked up, and a broken shader is an error rather than the last good version.
+- `--json` prints `{"ok": true, "result": {...}, "warnings": [...]}`, where `result` is the function's `to_dict()`, or `{"ok": false, "error": {...}}`.
+- To add a tool, add one file to `oblique/toolkit/`:
+
+```python
+@dataclass
+class SheetResult(Result):
+    path: ImagePath  # an image the caller may want to see
+
+    def summary(self) -> str:  # printed without --json
+        return f"Wrote {self.path}"
+
+
+@tool("contact_sheet", "Render a patch over time into one image.", cli="sheet")
+def contact_sheet(*, patch: str, width: int = 480, height: int = 270, columns: int = 6) -> SheetResult:
+    """Longer explanation.
+
+    Args:
+        columns: Cells in a row.
+    """
+    with open_renderer(patch, width=width, height=height) as renderer:
+        ...
+```
+
+Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audio`, `seed` and `out_dir` have shared documentation, and every other one needs an `Args:` entry. Import graphics libraries inside the function, never at the top of the file. Add an example call to `EXAMPLES` in `tests/toolkit/test_toolkit_tools.py`.
+
 ### Headless Renderer
 
 `oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. `--inspect` prints frame analysis stats without saving, plus `audio_rms` and `audio_peak` of the 50 ms before `t` (`null` without audio).
 
 `render_video(start_t, end_t, fps, output_path, sound=True, run_up=0.0)` writes `.mp4`/`.mov` with H.264 (`-crf 16`, yuv420p) and, unless `sound=False` (`--no-audio`), AAC sound: the patch's `audio_output` from `start_t` for the length of the video, zeros past the end of the audio, no audio track without an `audio_output`. Sound is read from the in-memory data, so it does not depend on the head. The file goes to `<output>.partial` and is renamed only on success; any failure, including one raised by the patch, deletes the partial and leaves an old file alone. Odd sizes round down to even with a warning (a factory is rebuilt at the even size; a patch instance is cropped). Missing ffmpeg exits 10 before anything is written. GIF is silent and needs no ffmpeg. `run_up` renders seconds before `start_t` without writing them.
 
-`HeadlessRenderer(patch, width, height, audio="patch", warmup=2.0)` takes a patch or its factory. The audio moves with the picture.
+`HeadlessRenderer(patch, width, height, audio="patch", warmup=2.0, seed=0)` takes a patch or its factory. Tools reach it through `open_renderer()` in `oblique/toolkit/session.py`. The audio moves with the picture.
 
 - **Sequence or video:** frame `i` is at `t = start + i / fps`, with no run-up. The frame count is `frame_count(duration, fps)` from `oblique.core.frame`.
 - **Single frame at `t`** (`--t`, `render_to_file`, `render_single`, `inspect`): the last frame of a run at 30 fps over the `warmup` seconds before `t` (`--warmup 0` turns it off), so it equals that frame of a sequence.
