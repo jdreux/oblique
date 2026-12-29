@@ -61,14 +61,10 @@ def _unseeded(call: ast.Call) -> bool:
     )
 
 
-def violations(source: str) -> list[tuple[int, str]]:
-    """``(line, what)`` for every clock read or unseeded random source in *source*."""
-    tree = ast.parse(source)
-    tree.body = [node for node in tree.body if not _is_main_block(node)]
-    nodes = list(ast.walk(tree))
-
-    found: list[tuple[int, str]] = []
+def _imports(nodes: list[ast.AST]) -> tuple[dict[str, str], list[tuple[int, str]]]:
+    """What each imported name stands for, and the banned imports."""
     aliases: dict[str, str] = {}
+    found: list[tuple[int, str]] = []
     for node in nodes:
         if isinstance(node, ast.Import):
             for item in node.names:
@@ -82,6 +78,15 @@ def violations(source: str) -> list[tuple[int, str]]:
                 aliases[item.asname or item.name] = name
                 if _banned(name):
                     found.append((node.lineno, f"from {node.module} import {item.name}"))
+    return aliases, found
+
+
+def violations(source: str) -> list[tuple[int, str]]:
+    """``(line, what)`` for every clock read or unseeded random source in *source*."""
+    tree = ast.parse(source)
+    tree.body = [node for node in tree.body if not _is_main_block(node)]
+    nodes = list(ast.walk(tree))
+    aliases, found = _imports(nodes)
 
     for node in nodes:
         if isinstance(node, ast.Attribute):
