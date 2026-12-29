@@ -232,6 +232,30 @@ Expected: rows for `umbra` `flow` and `main`, `bloom_grade` `bloom0` to `bloom4`
 `oblique bench`. Attach the first output and `umbra-profile.json` to the pull request. If the passes
 read 0 or their sum is far off, note it: queries then cannot be trusted on this driver.
 
+## E7 · Audio latency compensation
+
+From the repository root, in the environment from F6. Do this once on the built-in speakers and once
+with an external audio interface chosen as the system output. If you already have
+`~/.config/oblique/config.toml`, copy it first.
+
+```bash
+oblique calibrate
+```
+
+Expected: a black window, a click twice a second and a white flash on each; the title and terminal
+show the offset. Press Right (or Up) if the flash comes after the click, Left (or Down) if it comes
+before, until they coincide; the flash moves in 5 ms steps. Press Enter. The command prints
+`Offset for '<device>': N ms, saved to ….config/oblique/config.toml.` Run it again: it starts at N.
+Press Esc: it prints `not saved` and the file is unchanged. Record both devices' offsets in the pull
+request.
+
+```bash
+oblique start projects.demo.demo_audio_file
+```
+
+Expected: the log shows `Output latency: …ms` and `Audio/video offset: N ms`, and the rings move with
+the kick as heard, also after the change of output device (each uses its own offset).
+
 ## A6 · Values set from outside the patch
 
 From the repository root, in the environment from F6:
@@ -243,6 +267,34 @@ oblique live projects.umbra.patch --set umbra.palette=2
 Expected: the picture is in the bone palette, and the panel lists `umbra` and `grade` with the
 `palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
 (`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.
+
+## E6 · Safe hot reload
+
+From the repository root, in the environment from F6, with sound on and an editor open next to the
+window:
+
+```bash
+cp projects/umbra/patch.py /tmp/umbra-before.py
+cp oblique/modules/effects/shaders/bloom-grade.frag /tmp/bloom-before.frag
+oblique live projects.umbra.patch
+```
+
+Move two sliders in the panel, then make 20 edits, saving after each: about ten in
+`projects/umbra/patch.py` (such as adding `trail=0.9` or `flow=2.0` to `UmbraParams(...)`) and ten in
+`oblique/modules/effects/shaders/bloom-grade.frag` (such as a factor on the final colour). Make one of
+the Python edits a syntax error and one of the shader edits a misspelt name, and fix each with the
+next edit.
+
+Expected: every edit shows within half a second. The music never stops, clicks or starts over. The
+sliders keep their values and the glowing trails go on through each reload; the flow under them may
+jump, as Umbra starts its own clock afresh. Each of the two errors appears once in the panel's log with
+its file and line, while the picture goes on. Note the times in `Reloaded in N ms` and the `dropped`
+count: a Python edit may hold up a few frames.
+
+```bash
+cp /tmp/umbra-before.py projects/umbra/patch.py
+cp /tmp/bloom-before.frag oblique/modules/effects/shaders/bloom-grade.frag
+```
 
 ## A9 · MCP server with a Mac's OpenGL
 
@@ -257,3 +309,27 @@ claude mcp add oblique -- "$(which oblique)" mcp
 
 Expected: all tests pass. In a new Claude Code session started here, asking for a contact sheet of
 `projects.umbra.patch` on `test:groove` shows the picture.
+
+## E8 · Soak and leak tests
+
+From the repository root, in the environment from F6 (`pip install -e '.[dev]'` again, for psutil),
+on a display of at least 1920x1080 points, with sound on, the Mac plugged in and kept awake:
+
+```bash
+caffeinate -dims tools/gate3.sh --mac
+```
+
+It takes a little over an hour: the bench suite at 1920x1080, the 100-reload and faulty-patch tests,
+then 60 minutes of Umbra in a window, its test track repeating (`UMBRA_TRACK=<file>` plays another),
+reloading once a minute. Keep the window visible.
+
+Expected: five `PASS` lines and exit status 0. The music never stops. In the soak's
+`summary.json` (in `soak/` under the folder printed last) `size` is `1920x1080`, `errors` is empty and `frames` is
+about 216,000 at 60 fps. Record the lines and the numbers in [gates/gate3.md](gates/gate3.md) and
+attach `samples.csv`.
+
+The soak alone:
+
+```bash
+python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+```

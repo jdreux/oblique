@@ -3,6 +3,8 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from oblique.inputs.base_input import BaseInput
 
+from ..timeline import sample_index
+
 if TYPE_CHECKING:
     from ..sources import AudioSource
     from ..timeline import AudioTimeline
@@ -30,9 +32,22 @@ class BaseAudioInput(BaseInput, ABC):
         """True when audio arrives on its own clock, as from a sound card."""
         return False
 
+    @property
+    def is_started(self) -> bool:
+        """True between :meth:`start` and :meth:`stop`."""
+        return False
+
     def advance_to(self, t: float) -> None:
         """Offline: make audio up to *t* seconds readable. Live devices ignore it."""
         self.source.advance_to(t)
+
+    def hear_up_to(self, t: float) -> None:
+        """
+        Live, for audio that is all in memory: make it readable up to *t* seconds, never less than
+        before. Unlike :meth:`advance_to` it leaves the read cursor, which playback goes by, alone.
+        """
+        timeline = self.source.timeline
+        timeline.advance(sample_index(t, timeline.samplerate))
 
     def next_chunk(self) -> Any:
         """The chunk to play next. Call :meth:`played` once it is out."""

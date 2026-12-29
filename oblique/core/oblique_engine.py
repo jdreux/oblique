@@ -16,13 +16,14 @@ from typing import Dict, Literal, Optional
 import glfw  # type: ignore
 import moderngl
 
+from oblique.core.av_config import stored_offset_ms
 from oblique.core.logger import debug, error, info, warning
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.pacing import FrameLimiter
 from oblique.core.performance_monitor import PerformanceMonitor
-from oblique.core.playback import AudioPlayback
+from oblique.core.playback import output_device_name, play
 from oblique.core.renderer import render_fullscreen_quad
-from oblique.core.runner import AudioClock, FrameRunner, LiveClock, StepResult
+from oblique.core.runner import FrameRunner, LiveClock, StepResult
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 PixelDensity = int | Literal["auto"]
@@ -118,11 +119,11 @@ class ObliqueEngine:
         height: int = 600,
         title: str = "Oblique MVP",
         target_fps: int = 60,
-        hot_reload_shaders: bool = False,
         monitor: Optional[int] = None,
         pixel_density: PixelDensity = 1,
         render_scale: float = 1.0,
         vsync: bool = True,
+        av_offset_ms: Optional[float] = None,
     ):
         """
         Initialize the Oblique engine with a patch and display settings.
@@ -133,11 +134,12 @@ class ObliqueEngine:
             height: Window height in pixels
             title: Window title
             target_fps: Target frame rate for rendering
-            hot_reload_shaders: Reload shaders from disk every frame
             monitor: Monitor index to open window on (None for default)
             pixel_density: Pixels drawn per logical window pixel, or ``auto``; see :func:`render_size`
             render_scale: Factor on that size
             vsync: Present frames in step with the display's refresh
+            av_offset_ms: How much earlier the picture reacts to the sound. None for the value
+                stored for the sound output by ``oblique calibrate``
         """
         self.patch = patch
         self.width = width
@@ -146,14 +148,10 @@ class ObliqueEngine:
         self.target_fps = target_fps
         self.vsync = vsync
         self.limiter = FrameLimiter(target_fps, vsync)
-        self.hot_reload_shaders = hot_reload_shaders
+        self.av_offset_ms = av_offset_ms
         self.monitor = monitor
         self.pixel_density = pixel_density
         self.render_scale = render_scale
-        # Set global shader hot reload mode
-        from oblique.core.renderer import set_hot_reload_shaders
-
-        set_hot_reload_shaders(hot_reload_shaders)
 
         # Performance monitoring
         self.performance_monitor = PerformanceMonitor()
@@ -162,11 +160,8 @@ class ObliqueEngine:
         self.window: Optional[glfw._GLFWwindow] = None
         self.ctx: Optional[moderngl.Context] = None
 
-        # Audio handling
-        self.audio_output: Optional[BaseAudioInput] = None
-        self.playback: Optional[AudioPlayback] = None
-
-        self.audio_output = patch.audio_output
+        # What the patch opens with. From then on the runner has what is heard and played.
+        self.audio_output: Optional[BaseAudioInput] = patch.audio_output
 
         # False stops the render loop
         self.running = False
@@ -197,11 +192,7 @@ class ObliqueEngine:
 
             info(f"Starting Oblique engine with patch {self.patch}")
 
-            if self.hot_reload_shaders:
-                info("Hot shader reload enabled")
-
-            if self.audio_output is not None:
-                self._start_audio()
+            self._start_audio()
 
             while not glfw.window_should_close(self.window):
                 if before_frame is not None:
@@ -230,12 +221,15 @@ class ObliqueEngine:
             self.cleanup()
 
     def _start_audio(self) -> None:
-        """Start the patch's audio and its playback. A file's playback then keeps the time."""
-        self.audio_output.start()
-        self.playback = AudioPlayback(self.audio_output)
-        self.playback.start()
-        if not self.audio_output.is_live:
-            self.runner.clock = AudioClock(self.playback.position, self.target_fps)
+        """Start the patch's audio, if any, and load the offset between picture and sound."""
+        play(self.runner, self.audio_output)
+        offset_ms = self.av_offset_ms
+        if offset_ms is None:
+            device = output_device_name()
+            offset_ms = stored_offset_ms(device) if device else 0.0
+        if offset_ms:
+            info(f"Audio/video offset: {offset_ms:+g} ms")
+        self.runner.av_offset = offset_ms / 1000.0
 
     def stop(self) -> None:
         """Leave the render loop before the next frame."""
@@ -326,23 +320,22 @@ class ObliqueEngine:
         """Clean up resources."""
         self.running = False
 
-        if self.playback is not None:
-            self.playback.stop()
-
-        if self.audio_output is not None:
-            self.audio_output.stop()
-
+        audio = self.audio_output
         if self.runner is not None:
+            audio = self.runner.source
+            if self.runner.playback is not None:
+                self.runner.playback.stop()
             self.runner.release()
             self.runner = None
+        if audio is not None:
+            audio.stop()
 
         # Clean up targets and the shader cache
-        from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache
+        from oblique.core.renderer import cleanup_shader_cache, cleanup_texture_cache
 
         cleanup_texture_cache()
 
         cleanup_shader_cache()
-        cleanup_last_good_cache()
 
         if self.window is not None:
             glfw.terminate()

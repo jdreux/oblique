@@ -7,19 +7,18 @@ The implementation targets OpenGL 3.3 / GLSL 330 and is primarily tested on
 Apple Silicon.
 """
 
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import moderngl
 import numpy as np
 
-from oblique.core.errors import NotFoundError, ObliqueError, add_warning, format_error
+from oblique.core.errors import ObliqueError, add_warning, format_error
 from oblique.core.frame import at_every_frame_end
 from oblique.core.logger import warning
-from oblique.core.paths import resolve_asset_path
+from oblique.core.paths import Stamp, file_stamp, resolve_asset_path
 from oblique.core.shader_preprocessor import compile_error, preprocess_shader
 from oblique.core.targets import DEFAULT_FORMAT, TargetPool
 
@@ -27,38 +26,38 @@ if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule, Uniforms
 
 
+_VERTEX_SHADER = """
+    #version 330
+    in vec2 in_vert;
+    in vec2 in_uv;
+    out vec2 v_uv;
+    void main() {
+        v_uv = in_uv;
+        gl_Position = vec4(in_vert, 0.0, 1.0);
+    }
+"""
+_QUAD = np.array([-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1], dtype="f4")  # x, y, u, v
+
+
 @dataclass
 class ShaderCacheEntry:
-    """Container for shader resources cached by this module."""
+    """A compiled shader, or the error of one that never compiled."""
 
-    program: moderngl.Program
-    vao: moderngl.VertexArray
-    vbo: moderngl.Buffer
-    mtime: float
+    program: moderngl.Program | None
+    vao: moderngl.VertexArray | None
+    vbo: moderngl.Buffer | None
     source: str = ""  # with its includes expanded
+    # The files of the last attempt to compile it, as they were just before it
+    files: dict[str, Stamp | None] = field(default_factory=dict)
+    error: ObliqueError | None = None  # set if there is no program
 
 
 _shader_cache: dict[str, ShaderCacheEntry] = {}
-_last_good_cache: dict[str, ShaderCacheEntry] = {}
-_hot_reload_shaders_enabled = False
 _debug_mode = False
 _ctx: moderngl.Context | None = None
 _pool: TargetPool | None = None
 # Open record_draws() lists: one (module class, shader path, uniform names) per module pass.
 _draw_logs: list[list[tuple[str, str, frozenset[str]]]] = []
-
-
-def set_hot_reload_shaders(enabled: bool) -> None:
-    """Enable or disable automatic shader reloading.
-
-    When enabled, shaders are reloaded from disk every time ``render_fullscreen_quad``
-    or ``blend_textures`` is called, bypassing the internal shader cache.
-
-    Args:
-        enabled: If ``True``, always reload shaders from file.
-    """
-    global _hot_reload_shaders_enabled
-    _hot_reload_shaders_enabled = enabled
 
 
 def set_debug_mode(enabled: bool) -> None:
@@ -132,7 +131,6 @@ def cleanup_shader_cache() -> None:
 
     Call this when shutting down the application to avoid leaking GPU resources.
     """
-    global _shader_cache
     for entry in _shader_cache.values():
         _release_shader_cache_entry(entry)
     _shader_cache.clear()
@@ -141,25 +139,58 @@ def cleanup_shader_cache() -> None:
 def drop_changed_shaders() -> None:
     """Release the cached shaders whose source, includes and all, differs from what was compiled.
 
-    Call it between runs that share a context, after :func:`cleanup_last_good_cache`.
+    Those that did not compile are forgotten too. Call it between runs that share a context.
     """
     for path, entry in list(_shader_cache.items()):
         try:
-            unchanged = preprocess_shader(path).source == entry.source
+            unchanged = entry.error is None and preprocess_shader(path).source == entry.source
         except (OSError, ObliqueError):
             unchanged = False  # compiling it again reports what is wrong
         if not unchanged:
             _release_shader_cache_entry(_shader_cache.pop(path))
 
 
-def cleanup_last_good_cache() -> None:
-    """Release all cached last-known-good shader resources."""
-    global _last_good_cache, _shader_cache
-    active_entry_ids = {id(entry) for entry in _shader_cache.values()}
-    for entry in _last_good_cache.values():
-        if id(entry) not in active_entry_ids:
-            _release_shader_cache_entry(entry)
-    _last_good_cache.clear()
+def shader_files() -> list[dict[str, Stamp | None]]:
+    """For each shader in use, the files it was made from as they were then. Any thread may call this."""
+    return [entry.files for entry in list(_shader_cache.values())]
+
+
+def recompile_changed_shaders() -> tuple[int, list[ObliqueError]]:
+    """Compile again the shaders with a file that has changed since they were last compiled.
+
+    Returns how many there were, and the errors of those that failed. A shader that fails keeps its
+    last good program, and is not tried again until one of its files changes. A file that is missing
+    does not count as changed: an editor may be replacing it.
+    """
+    now: dict[str, Stamp | None] = {}
+    count, errors = 0, []
+    for path, entry in list(_shader_cache.items()):
+        now.update({file: file_stamp(file) for file in entry.files if file not in now})
+        if all(now[file] in (None, stamp) for file, stamp in entry.files.items()):
+            continue
+        count += 1
+        assert _ctx is not None  # it compiled the entry
+        new = _compile(_ctx, path)
+        if new.error is not None:
+            errors.append(new.error)
+            if entry.program is not None:
+                entry.files = new.files
+                continue
+        _release_shader_cache_entry(entry)
+        _shader_cache[path] = new
+    return count, errors
+
+
+def failed_shader_files() -> dict[str, Stamp | None]:
+    """The files of the shaders that never compiled, as they were when that was tried."""
+    failed = [entry for entry in _shader_cache.values() if entry.error is not None]
+    return {file: stamp for entry in failed for file, stamp in entry.files.items()}
+
+
+def forget_failed_shaders() -> None:
+    """Let the shaders that never compiled be tried again when they are next drawn with."""
+    for path in [path for path, entry in _shader_cache.items() if entry.error is not None]:
+        del _shader_cache[path]
 
 
 def cleanup_texture_cache() -> None:
@@ -173,38 +204,44 @@ def cleanup_texture_cache() -> None:
 
 def _release_shader_cache_entry(entry: ShaderCacheEntry) -> None:
     """Safely release program, VAO and VBO resources from a cache entry."""
-    if entry is not None:
+    for name, resource in (("VAO", entry.vao), ("VBO", entry.vbo), ("program", entry.program)):
         try:
-            entry.vao.release()
+            if resource is not None:
+                resource.release()
         except Exception:
-            warning("Failed to release VAO")
-        try:
-            entry.vbo.release()
-        except Exception:
-            warning("Failed to release VBO")
-        try:
-            entry.program.release()
-        except Exception:
-            warning("Failed to release program")
+            warning(f"Failed to release {name}")
 
 
-def _shader_mtime(path: str, name: str) -> float:
+def _compile(ctx: moderngl.Context, path: str) -> ShaderCacheEntry:
+    """Compile the fragment shader at *path*. The entry holds the error if that fails."""
+    files: dict[str, Stamp | None] = {}
     try:
-        return os.path.getmtime(path)
-    except FileNotFoundError as exc:
-        raise NotFoundError("SHADER_NOT_FOUND", f"Shader file not found: {name}", details={"path": path}) from exc
+        shader = preprocess_shader(path, files)
+        try:
+            program = ctx.program(vertex_shader=_VERTEX_SHADER, fragment_shader=shader.source)
+        except moderngl.Error as exc:
+            raise compile_error(str(exc), shader) from exc
+    except (ObliqueError, OSError, UnicodeError) as exc:
+        if not isinstance(exc, ObliqueError):  # the file went away, or holds something else than text
+            exc = ObliqueError("SHADER_COMPILE", f"Shader '{path}' could not be read: {exc}", "", path)
+        return ShaderCacheEntry(None, None, None, files=files, error=exc)
+    vbo = ctx.buffer(_QUAD.tobytes())
+    vao = ctx.simple_vertex_array(program, vbo, "in_vert", "in_uv")
+    return ShaderCacheEntry(program, vao, vbo, shader.source, files)
 
 
-def _compile(ctx: moderngl.Context, path: str, vertex_shader: str) -> tuple[moderngl.Program, str]:
-    """Compile the fragment shader at *path* and return it with its expanded source.
+def _shader(ctx: moderngl.Context, path: str) -> ShaderCacheEntry:
+    """The compiled shader at *path*, from the cache after the first time.
 
-    A failure names the file and line at fault.
+    Raises :class:`~oblique.core.errors.ObliqueError` if it does not compile, again without another
+    attempt until :func:`recompile_changed_shaders` finds a change.
     """
-    shader = preprocess_shader(path)
-    try:
-        return ctx.program(vertex_shader=vertex_shader, fragment_shader=shader.source), shader.source
-    except moderngl.Error as exc:
-        raise compile_error(str(exc), shader) from exc
+    entry = _shader_cache.get(path)
+    if entry is None:
+        entry = _shader_cache[path] = _compile(ctx, path)
+    if entry.error is not None:
+        raise entry.error.with_traceback(None)
+    return entry
 
 
 def _warn_uniforms(code: str, names: list[str], shader_path: str, module: str | None) -> None:
@@ -238,74 +275,10 @@ def render_fullscreen_quad(  # noqa: C901
     tuple
         ``(program, vao, vbo)`` for optional manual management.
     """
-    global _shader_cache, _last_good_cache, _hot_reload_shaders_enabled, _debug_mode
-
     resolved_path = str(resolve_asset_path(frag_shader_path))
-
-    current_mtime = _shader_mtime(resolved_path, frag_shader_path)
-    if resolved_path in _shader_cache:
-        cached = _shader_cache[resolved_path]
-        if _hot_reload_shaders_enabled and current_mtime > cached.mtime:
-            # Keep resources alive when this is also our last-known-good fallback.
-            if _last_good_cache.get(resolved_path) is not cached:
-                _release_shader_cache_entry(cached)
-            del _shader_cache[resolved_path]
-
-    if resolved_path not in _shader_cache:
-        vertex_shader = """
-            #version 330
-            in vec2 in_vert;
-            in vec2 in_uv;
-            out vec2 v_uv;
-            void main() {
-                v_uv = in_uv;
-                gl_Position = vec4(in_vert, 0.0, 1.0);
-            }
-        """
-        try:
-            program, source = _compile(ctx, resolved_path, vertex_shader)
-        except ObliqueError as failure:
-            fallback = _last_good_cache.get(resolved_path)
-            if fallback is None:
-                raise
-            warning(f"Shader compile failed for {frag_shader_path}; using last good shader: {format_error(failure)}")
-            _shader_cache[resolved_path] = fallback
-            program, vao, vbo = fallback.program, fallback.vao, fallback.vbo
-        else:
-            vertices = np.array(
-                [
-                    -1.0,
-                    -1.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                    -1.0,
-                    1.0,
-                    0.0,
-                    -1.0,
-                    1.0,
-                    0.0,
-                    1.0,
-                    1.0,
-                    1.0,
-                    1.0,
-                    1.0,
-                ],
-                dtype="f4",
-            )
-            vbo = ctx.buffer(vertices.tobytes())
-            vao = ctx.simple_vertex_array(program, vbo, "in_vert", "in_uv")
-            cache_entry = ShaderCacheEntry(program, vao, vbo, current_mtime, source)
-
-            previous_last_good = _last_good_cache.get(resolved_path)
-            if previous_last_good is not None and previous_last_good is not cache_entry:
-                _release_shader_cache_entry(previous_last_good)
-
-            _shader_cache[resolved_path] = cache_entry
-            _last_good_cache[resolved_path] = cache_entry
-    else:
-        cached_entry = _shader_cache[resolved_path]
-        program, vao, vbo = cached_entry.program, cached_entry.vao, cached_entry.vbo
+    entry = _shader(ctx, resolved_path)
+    program, vao, vbo = entry.program, entry.vao, entry.vbo
+    assert program is not None and vao is not None and vbo is not None
 
     if _debug_mode:
         shader_uniforms = _program_binding_names(program)
@@ -399,8 +372,6 @@ def blend_textures(
     """
     Blend two textures using the specified blend shader into a texture leased until the frame ends.
     """
-    global _ctx
-
     if _ctx is None:
         raise RuntimeError("OpenGL Context not set")
 
@@ -412,54 +383,9 @@ def blend_textures(
         ctx.viewport = (0, 0, width, height)
         ctx.clear(0.0, 0.0, 0.0, 1.0)
 
-        global _shader_cache, _hot_reload_shaders_enabled
-
-        current_mtime = _shader_mtime(blend_shader_path, blend_shader_path)
-        if blend_shader_path in _shader_cache:
-            cached = _shader_cache[blend_shader_path]
-            if _hot_reload_shaders_enabled and current_mtime > cached.mtime:
-                _release_shader_cache_entry(cached)
-                del _shader_cache[blend_shader_path]
-
-        if blend_shader_path not in _shader_cache:
-            vertex_shader = """
-                #version 330
-                in vec2 in_vert;
-                in vec2 in_uv;
-                out vec2 v_uv;
-                void main() {
-                    v_uv = in_uv;
-                    gl_Position = vec4(in_vert, 0.0, 1.0);
-                }
-            """
-            program, source = _compile(ctx, blend_shader_path, vertex_shader)
-            vertices = np.array(
-                [
-                    -1.0,
-                    -1.0,
-                    0.0,
-                    0.0,
-                    1.0,
-                    -1.0,
-                    1.0,
-                    0.0,
-                    -1.0,
-                    1.0,
-                    0.0,
-                    1.0,
-                    1.0,
-                    1.0,
-                    1.0,
-                    1.0,
-                ],
-                dtype="f4",
-            )
-            vbo = ctx.buffer(vertices.tobytes())
-            vao = ctx.simple_vertex_array(program, vbo, "in_vert", "in_uv")
-            _shader_cache[blend_shader_path] = ShaderCacheEntry(program, vao, vbo, current_mtime, source)
-        else:
-            cached_entry = _shader_cache[blend_shader_path]
-            program, vao, vbo = cached_entry.program, cached_entry.vao, cached_entry.vbo
+        entry = _shader(ctx, blend_shader_path)
+        program, vao = entry.program, entry.vao
+        assert program is not None and vao is not None
 
         # Efficient texture binding
         tex0.use(location=0)

@@ -14,13 +14,21 @@ import re
 import sys
 import sysconfig
 import traceback
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
 
+from oblique.core.building import recording
 from oblique.core.errors import ObliqueError
+from oblique.core.logger import warning
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.sources import AudioDeviceError
+
+if TYPE_CHECKING:
+    from oblique.inputs.base_input import BaseInput
+    from oblique.modules.core.base_av_module import BaseAVModule
 
 DEFAULT_FUNCTION = "oblique_patch"
 _FILE_PREFIX = "oblique_patch_"
@@ -39,12 +47,14 @@ class PatchReference:
 
 @dataclass
 class LoadedPatch:
-    """A built patch, the module that defines it, its reference and its file."""
+    """A built patch, the module that defines it, its reference, its file, and what it built."""
 
     patch: ObliquePatch
     module: ModuleType
     ref: str
     file: Path
+    inputs: list[BaseInput] = field(default_factory=list)
+    modules: list[BaseAVModule] = field(default_factory=list)
 
 
 def sanitize_module_name(path: Path) -> str:
@@ -69,15 +79,41 @@ def parse_patch_reference(raw: str) -> PatchReference:
     return PatchReference(module_name, function, "module", module_name)
 
 
-def load_patch(ref: str, width: int, height: int) -> LoadedPatch:
+def load_patch(ref: str, width: int, height: int, running: Sequence[BaseInput] = ()) -> LoadedPatch:
     """Import the patch *ref* names and call its factory with *width* and *height*.
 
     A file is executed again on every call. A module is imported once; see :func:`unload_patch`.
+    The patch gets the *running* inputs it asks for again, as they are. If loading fails, the inputs
+    it did build are stopped.
 
     Raises :class:`~oblique.core.errors.ObliqueError` with a ``PATCH_*`` code, or the error the
     patch raised if it already is one, such as ``MEDIA_NOT_FOUND``.
     """
-    reference = parse_patch_reference(ref)
+    with recording(running) as built:
+        try:
+            patch, module, file = _build(parse_patch_reference(ref), width, height)
+        except Exception:
+            stop_inputs(item for item in built.inputs if item not in built.reused)
+            raise
+    return LoadedPatch(patch, module, ref, file, built.inputs, built.modules)
+
+
+def stop_inputs(inputs: Iterable[BaseInput]) -> None:
+    """
+    Stop *inputs*, logging those that cannot be, such as a device that was unplugged.
+
+    One that shows channels of a device leaves that to the device, which is an input too.
+    """
+    for item in inputs:
+        if hasattr(item, "from_device"):
+            continue
+        try:
+            item.stop()
+        except Exception as exc:
+            warning(f"Stopping the input '{item.device_name}' failed: {exc}")
+
+
+def _build(reference: PatchReference, width: int, height: int) -> tuple[ObliquePatch, ModuleType, Path]:
     module = load_module(reference)
     file = Path(module.__file__).resolve() if module.__file__ else Path()
 
@@ -104,7 +140,7 @@ def load_patch(ref: str, width: int, height: int) -> LoadedPatch:
             where,
             line,
         )
-    return LoadedPatch(patch, module, ref, file)
+    return patch, module, file
 
 
 def load_module(reference: PatchReference) -> ModuleType:
@@ -162,7 +198,8 @@ def _load_file(reference: PatchReference) -> ModuleType:
     return module
 
 
-def _is_stdlib(filename: str) -> bool:
+def is_stdlib(filename: str) -> bool:
+    """Whether *filename* is a file of Python itself, or code without a file."""
     if filename.startswith("<"):
         return True
     path = Path(filename).resolve()
@@ -176,7 +213,7 @@ def author_location(exc: BaseException) -> tuple[str | None, int | None]:
     if isinstance(exc, SyntaxError) and exc.filename:
         return exc.filename, exc.lineno
     for frame in reversed(traceback.extract_tb(exc.__traceback__)):
-        if frame.filename != __file__ and not _is_stdlib(frame.filename):
+        if frame.filename != __file__ and not is_stdlib(frame.filename):
             return frame.filename, frame.lineno
     return None, None
 

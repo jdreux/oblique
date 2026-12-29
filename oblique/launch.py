@@ -1,4 +1,4 @@
-"""What ``oblique start`` and ``oblique live`` do once their command line is parsed."""
+"""What ``oblique start``, ``live`` and ``calibrate`` do once their command line is parsed."""
 
 from __future__ import annotations
 
@@ -6,11 +6,15 @@ import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import configure_logging, info
 from oblique.core.paths import resolve_asset_path
 from oblique.toolkit.results import Result
+
+if TYPE_CHECKING:
+    from oblique.core.calibrate import CalibrationResult
 
 REPL_SANDBOX_DIR_NAME = ".oblique"
 REPL_FUNCTION = "temp_patch"
@@ -31,6 +35,7 @@ class LaunchPlan(Result):
     log_file: str | None
     live: bool  # the control surface of 'oblique live'
     vsync: bool = True
+    av_offset_ms: float | None = None  # None: what is stored for the sound output
     pixel_density: int | str = 1
     render_scale: float = 1.0
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
@@ -59,6 +64,8 @@ class LaunchPlan(Result):
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
             ]
+        if self.av_offset_ms is not None:
+            lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if self.values:
             lines.append("Values: " + ", ".join(f"{key}={value:g}" for key, value in self.values.items()))
         return "\n".join(lines)
@@ -120,34 +127,54 @@ def launch(plan: LaunchPlan) -> None:
         _run_engine(plan)
 
 
+def calibrate(monitor: int | None, log_level: str) -> CalibrationResult:
+    """Run ``oblique calibrate``."""
+    from oblique.core.calibrate import run_calibration
+
+    configure_logging(log_level, log_to_file=False)
+    return run_calibration(monitor)
+
+
 def _run_engine(plan: LaunchPlan) -> None:
     from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
     from oblique.core.param_store import ParamStore, use_store
     from oblique.core.patch_loader import load_patch
+    from oblique.core.reload import Reloader
 
     configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
     info(plan.summary())
     size = startup_render_size(plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale)
     store = ParamStore()
     with store.rebuild():
-        patch = load_patch(plan.patch, *size).patch
+        loaded = load_patch(plan.patch, *size)
     store.apply(plan.values)
     engine = ObliqueEngine(
-        patch=patch,
+        patch=loaded.patch,
         width=plan.width,
         height=plan.height,
         target_fps=plan.fps,
-        hot_reload_shaders=plan.hot_reload_shaders,
         monitor=plan.monitor,
         vsync=plan.vsync,
+        av_offset_ms=plan.av_offset_ms,
         pixel_density=plan.pixel_density,
         render_scale=plan.render_scale,
     )
+    reloader: Reloader | None = None
+
+    def before_frame() -> None:
+        nonlocal reloader
+        if reloader is None:  # the runner is there once the engine runs
+            reloader = Reloader(engine.runner, loaded, [], python=False)
+        reloader.poll()
+
     try:
         with use_store(store):
-            engine.run()
+            engine.run(before_frame if plan.hot_reload_shaders else None)
     except KeyboardInterrupt:
         info("Shutting down…")
+    finally:
+        if reloader is not None:
+            reloader.close()
 
 
 def _run_live(plan: LaunchPlan) -> None:
@@ -168,6 +195,8 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments.append("--no-hot-reload-python")
     if not plan.vsync:
         arguments.append("--no-vsync")
+    if plan.av_offset_ms is not None:
+        arguments.append(f"--av-offset-ms={plan.av_offset_ms}")
     for key, value in plan.values.items():
         arguments += ["--set", f"{key}={value!r}"]
 

@@ -64,7 +64,7 @@ Save it as `my_patch.py` and run `oblique render my_patch.py --t 2 --output /tmp
 - **Frame Analysis** – Diagnostic metrics (brightness, color, motion, perceptual hashing) for rendered output
 - **Audio-reactive** analysis and feature extraction
 - **Hardware integration** with external devices (e.g. Elektron gear)
-- **Hot reload** – Live shader editing with automatic error recovery (falls back to last good shader)
+- **Hot reload** – Edit shaders and patches while they run; a broken edit leaves the last good version on screen
 - **Debug mode** – `--debug` reports extra/missing uniforms at runtime
 - **GPU-native** GLSL rendering with pooled, reused render targets
 - **Performance** – 60 FPS @ 1080p on Apple Silicon

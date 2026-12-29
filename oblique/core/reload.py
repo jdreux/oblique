@@ -1,0 +1,395 @@
+"""Hot reload: an edited patch or shader takes over in the middle of a show, or changes nothing.
+
+:class:`Reloader` watches the files a patch is made of. When a Python file changes it builds a
+:class:`Candidate` next to the running patch, tries it off screen, and swaps it in between two
+frames. When a shader file changes it compiles again only the shaders that include the file.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
+from dataclasses import dataclass
+from importlib.util import cache_from_source
+from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING, Literal
+
+from oblique.core import live_api, renderer
+from oblique.core.errors import ObliqueError, as_oblique_error, format_error
+from oblique.core.logger import error, info
+from oblique.core.param_store import active_store
+from oblique.core.patch_loader import LoadedPatch, is_stdlib, load_patch, parse_patch_reference, stop_inputs
+from oblique.core.paths import Stamp, file_stamp, package_root
+from oblique.core.playback import play
+from oblique.core.runner import FrameRunner
+from oblique.inputs.audio.sources import AudioDeviceError
+from oblique.inputs.base_input import BaseInput
+from oblique.inputs.midi.core.midi_input import MidiInput
+
+if TYPE_CHECKING:
+    from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+    from oblique.modules.core.base_av_module import BaseAVModule
+
+_SETTLE = 0.05  # seconds without another change before a change counts: editors write in several steps
+
+
+@dataclass(frozen=True)
+class ReloadEvent:
+    kind: Literal["reload_started", "reload_ok", "reload_failed"]
+    seconds: float | None = None  # reload_ok: how long the render loop was held up
+    error: ObliqueError | None = None  # reload_failed
+
+
+def default_roots(loaded: LoadedPatch) -> list[Path]:
+    """The folders whose Python files belong to the patch: where its imports start, and the working directory."""
+    return [loaded.file.parents[loaded.module.__name__.count(".")], Path.cwd()]
+
+
+class Reloader:
+    """
+    Keeps what *runner* shows up to date with the files of *loaded_patch*.
+
+    Only the files' times are read on a thread, every *interval* seconds. The work is done in
+    :meth:`poll`, on the render thread between two frames. The values set in the active store, the
+    running inputs and the feedback trails carry over to the new patch. Until it has drawn two trial
+    frames nothing changes, and if it fails the old patch goes on.
+
+    Parameters
+    ----------
+    runner:
+        Draws the patch.
+    loaded_patch:
+        The patch *runner* has, from :func:`~oblique.core.patch_loader.load_patch`.
+    roots:
+        Folders whose imported Python files are watched and loaded again along with the patch file.
+        Installed libraries and Oblique itself never are.
+    python, shaders:
+        Whether to watch the Python files and the shader files.
+    sound:
+        Whether audio that a new patch opens is played. False for a run without a sound card, which
+        also keeps its clock.
+    on_event:
+        Called with a :class:`ReloadEvent` when a reload starts and when it ends. They are logged too.
+    interval:
+        ``None`` starts no thread: every :meth:`poll` looks at the files itself.
+    """
+
+    def __init__(
+        self,
+        runner: FrameRunner,
+        loaded_patch: LoadedPatch,
+        roots: Iterable[Path],
+        *,
+        python: bool = True,
+        shaders: bool = True,
+        sound: bool = True,
+        on_event: Callable[[ReloadEvent], None] | None = None,
+        interval: float | None = 0.25,
+    ) -> None:
+        self.runner = runner
+        self.patch = loaded_patch
+        self.roots = list(roots)
+        self._python = python
+        self._shaders = shaders
+        self._sound = sound
+        self._on_event = on_event
+        # The Python files of the patch, and all files a failed one was made from, as they were when read
+        self._files: dict[str, Stamp | None] = _stamps(_python_files(self.roots, loaded_patch.ref))
+        self._requested = threading.Event()
+        self._changed = threading.Event()
+        self._closed = threading.Event()
+        self._interval = interval
+        self._thread = threading.Thread(target=self._watch, name="reload-watch", daemon=True)
+        if interval is not None:
+            self._thread.start()
+
+    def request(self) -> None:
+        """Load the patch again at the next :meth:`poll`, changed or not. Any thread may call this."""
+        self._requested.set()
+
+    def poll(self) -> None:
+        """Bring the patch up to date if a file has changed. Call it between two frames. It does not raise."""
+        requested = self._requested.is_set()
+        if not requested and not self._changed.is_set() and self._interval is not None:
+            return
+        self._requested.clear()
+        self._changed.clear()
+        python = requested or (self._python and _differs(self._files, _stamps(self._files)))
+        if python:
+            renderer.forget_failed_shaders()  # the trial compiles them again and reports them
+        if self._shaders:
+            self._reload_shaders()
+        if python:
+            self._reload_patch()
+
+    def close(self) -> None:
+        """Stop watching."""
+        self._closed.set()
+        if self._thread.is_alive():
+            self._thread.join()
+
+    # -- Watching, on the thread ----------------------------------------------
+
+    def _watch(self) -> None:
+        while not self._closed.wait(self._interval):
+            before = self._look()
+            if not self._is_stale(before):
+                continue
+            while not self._closed.wait(_SETTLE):
+                now = self._look()
+                if now == before:
+                    if self._is_stale(now):
+                        self._changed.set()
+                    break
+                before = now
+
+    def _made_from(self) -> list[Mapping[str, Stamp | None]]:
+        """What is in use, as groups of files with their stamps when they were read."""
+        return [*([self._files] if self._python else []), *(renderer.shader_files() if self._shaders else [])]
+
+    def _look(self) -> dict[str, Stamp | None]:
+        return _stamps({file for files in self._made_from() for file in files})
+
+    def _is_stale(self, now: Mapping[str, Stamp | None]) -> bool:
+        return any(_differs(files, now) for files in self._made_from())
+
+    # -- Reloading, on the render thread --------------------------------------
+
+    def _reload_shaders(self) -> None:
+        began = time.perf_counter()
+        count, errors = renderer.recompile_changed_shaders()
+        if not count:
+            return
+        self._emit(ReloadEvent("reload_started"))
+        # Several shaders can fail for the same line of a file they include.
+        distinct = {(failure.code, failure.file, failure.line): failure for failure in errors}
+        for failure in distinct.values():
+            self._emit(ReloadEvent("reload_failed", error=failure))
+        if not errors:
+            self._emit(ReloadEvent("reload_ok", time.perf_counter() - began))
+
+    def _reload_patch(self) -> None:
+        self._emit(ReloadEvent("reload_started"))
+        began = time.perf_counter()
+        candidate = Candidate(self.patch.ref, self.runner, self.roots, self.patch.inputs, self._files)
+        try:
+            loaded = candidate.build()
+        except _EditedMeanwhile:
+            return  # it is seen as a change again
+        except Exception as exc:
+            self._files = candidate.files
+            self._emit(ReloadEvent("reload_failed", error=as_oblique_error(exc)))
+            return
+        old, self.patch, self._files = self.patch, loaded, candidate.files
+        self._swap(old, loaded)
+        for call in candidate.held_calls:
+            call()
+        self._emit(ReloadEvent("reload_ok", time.perf_counter() - began))
+
+    def _swap(self, old: LoadedPatch, new: LoadedPatch) -> None:
+        """Show *new* from the next frame on, and let go of everything only *old* used."""
+        runner = self.runner
+        runner.patch = new.patch
+        takes_over = _match_modules(old, new)
+        for before, after in takes_over:
+            after.take_over_from(before)
+        # At once, as reference cycles can keep the old modules around for long.
+        renderer.target_pool().release_all_but({after.uid for _, after in takes_over})
+
+        audio = new.patch.audio_output
+        if audio is not runner.source:
+            if self._sound:
+                play(runner, audio)
+            else:
+                runner.source = audio
+        stop_inputs(item for item in old.inputs if item not in new.inputs)
+
+    def _emit(self, event: ReloadEvent) -> None:
+        if event.kind == "reload_started":
+            info("Reloading…")
+        elif event.kind == "reload_ok":
+            info(f"Reloaded in {event.seconds * 1000:.0f} ms")
+        else:
+            error(f"Reload failed; the last good version stays. {format_error(event.error)}")
+        if self._on_event is not None:
+            self._on_event(event)
+
+
+class _EditedMeanwhile(Exception):
+    """A file changed while the candidate was built from it."""
+
+
+class Candidate:
+    """
+    The patch *ref*, built and tried next to the one that *runner* is showing.
+
+    :meth:`build` returns it ready to be shown, or raises and leaves the imported modules, the active
+    store, the inputs and the pool as they were. It gets the *running* inputs it asks for again.
+
+    ``files`` are the files it was made from, as far as it got, with their stamps from before they
+    were read; *known* are those of the previous version. ``held_calls`` is what the patch asked of
+    the panel and the MIDI mapper, to be called once it is shown.
+    """
+
+    def __init__(
+        self,
+        ref: str,
+        runner: FrameRunner,
+        roots: Sequence[Path],
+        running: Sequence[BaseInput] = (),
+        known: Iterable[str] = (),
+    ) -> None:
+        self.ref = ref
+        self.runner = runner
+        self.roots = roots
+        self.running = running
+        self.files: dict[str, Stamp | None] = _stamps(known)
+        self.held_calls: list[Callable[[], None]] = []
+
+    def build(self) -> LoadedPatch:
+        """
+        Load the patch, draw two frames of it, and load it once more.
+
+        The second copy is the one to show. Modules, operators and the patch's own code keep state in
+        attributes and variables of any kind, such as clocks and counters, which only a new copy is
+        sure not to have from the trial. Compiled shaders are kept, so it costs little.
+        """
+        store = active_store()
+        imported = _forget_modules(self.roots, self.ref)
+        new_inputs: list[BaseInput] = []
+        started: list[BaseInput] = []
+        try:
+            with live_api.hold(), store.rebuild(keep=False) if store is not None else nullcontext():
+                tried = load_patch(self.ref, *self.runner.size, self.running)
+                new_inputs = [item for item in tried.inputs if item not in self.running]
+                audio = tried.patch.audio_output
+                if audio is not None and audio is not self.runner.source and not audio.is_started:
+                    started.append(audio)
+                    _start(audio)  # if the device is gone, that must show now
+                with _midi_undisturbed(tried.inputs):
+                    self.runner.try_out(tried.patch)
+
+            self._note_files()
+            self.files = {file: self.files[file] for file in _python_files(self.roots, self.ref)}
+            _forget_modules(self.roots, self.ref)
+            with live_api.hold() as calls, store.rebuild() if store is not None else nullcontext():
+                loaded = load_patch(self.ref, *self.runner.size, [*self.running, *new_inputs])
+                new_inputs += [item for item in loaded.inputs if item not in [*self.running, *new_inputs]]
+                if _stamps(self.files) != self.files:
+                    raise _EditedMeanwhile
+        except Exception as exc:
+            self._note_files_of(exc)
+            _forget_modules(self.roots, self.ref)
+            sys.modules.update(imported)
+            stop_inputs([*new_inputs, *started])
+            raise
+        stop_inputs(item for item in new_inputs if item not in loaded.inputs)
+        self.held_calls = calls
+        return loaded
+
+    def _note_files(self) -> None:
+        """Add the files imported by now that were not known, as they are now."""
+        self.files.update(_stamps(_python_files(self.roots, self.ref) - self.files.keys()))
+
+    def _note_files_of(self, exc: Exception) -> None:
+        """Add the files whose change may put *exc* right."""
+        self._note_files()
+        self.files.update(renderer.failed_shader_files())
+        others = set()
+        if isinstance(exc, ObliqueError) and exc.file is not None:
+            others.add(exc.file)  # a module with a syntax error is never imported
+        if isinstance(exc.__cause__, ModuleNotFoundError) and exc.__cause__.name:
+            missing = exc.__cause__.name.replace(".", "/")
+            places = [Path(entry or ".") / missing for entry in sys.path]
+            others.update(str(file) for place in places for file in (place.with_suffix(".py"), place / "__init__.py"))
+        self.files.update(_stamps(others - self.files.keys()))
+
+
+def _start(audio: BaseAudioInput) -> None:
+    try:
+        audio.start()
+    except Exception as exc:
+        raise AudioDeviceError(f"The audio of the new patch cannot start: {type(exc).__name__}: {exc}") from exc
+
+
+@contextmanager
+def _midi_undisturbed(inputs: Iterable[BaseInput]) -> Iterator[None]:
+    """Give the MIDI messages that are read in the block back afterwards: they are for the patch that is shown."""
+    with ExitStack() as stack:
+        for item in inputs:
+            if isinstance(item, MidiInput):
+                stack.enter_context(item.undisturbed())
+        yield
+
+
+def _match_modules(old: LoadedPatch, new: LoadedPatch) -> list[tuple[BaseAVModule, BaseAVModule]]:
+    """The modules of the two patches with the same name and class. A reload makes classes anew, so by name too."""
+
+    def identity(module: BaseAVModule) -> tuple[str, str, str]:
+        return module.name, type(module).__module__, type(module).__qualname__
+
+    waiting: dict[tuple[str, str, str], list[BaseAVModule]] = {}
+    for module in old.modules:
+        waiting.setdefault(identity(module), []).append(module)
+    return [(waiting[key].pop(0), module) for module in new.modules if waiting.get(key := identity(module))]
+
+
+def _stamps(files: Iterable[str]) -> dict[str, Stamp | None]:
+    return {file: file_stamp(file) for file in files}
+
+
+def _differs(files: Mapping[str, Stamp | None], now: Mapping[str, Stamp | None]) -> bool:
+    """Whether a file is not as it was. One that is missing now may just be being replaced, so it does not count."""
+    return any(now.get(file) not in (None, stamp) for file, stamp in files.items())
+
+
+def _author_modules(roots: Iterable[Path], ref: str) -> dict[str, ModuleType]:
+    """The module of the patch *ref* and every other imported one under *roots* that is not a library's.
+
+    That takes in modules that were imported before the patch, which looking at what an import adds
+    would miss.
+    """
+    own = parse_patch_reference(ref).module_name
+    folders = tuple({os.path.join(path(root), "") for root in roots for path in (os.path.abspath, os.path.realpath)})
+    found = {}
+    for name, module in list(sys.modules.items()):
+        if name == own or (name != "__main__" and _is_authors(_path_of(module), folders)):
+            found[name] = module
+    return found
+
+
+def _path_of(module: ModuleType) -> str:
+    """The file of *module*, or the folder of a package without an ``__init__.py``."""
+    names = getattr(module, "__dict__", {})
+    return names.get("__file__") or next(iter(names.get("__path__") or ()), "")
+
+
+def _is_authors(path: str, folders: tuple[str, ...]) -> bool:
+    # On strings first, as this runs for every imported module.
+    if not path.startswith(folders) or path.startswith(os.path.join(package_root(), "")):
+        return False
+    return not {"site-packages", "dist-packages"} & set(path.split(os.sep)) and not is_stdlib(path)
+
+
+def _python_files(roots: Iterable[Path], ref: str) -> set[str]:
+    return {path for module in _author_modules(roots, ref).values() if (path := _path_of(module)).endswith(".py")}
+
+
+def _forget_modules(roots: Iterable[Path], ref: str) -> dict[str, ModuleType]:
+    """Take the author's modules out of ``sys.modules``, so that the next import reads their files. Returns them."""
+    modules = _author_modules(roots, ref)
+    for name, module in modules.items():
+        del sys.modules[name]
+        path = _path_of(module)
+        if path.endswith(".py"):
+            # Python tells by the second and the size whether bytecode is stale, which misses quick edits.
+            with suppress(OSError):
+                os.unlink(cache_from_source(path))
+    importlib.invalidate_caches()  # folders listed within the same second hide new files likewise
+    return modules

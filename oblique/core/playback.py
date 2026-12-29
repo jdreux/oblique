@@ -9,9 +9,39 @@ from collections.abc import Callable
 import sounddevice as sd
 
 from oblique.core.logger import debug, error, info, warning
+from oblique.core.runner import AudioClock, FrameRunner
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 _MAX_FAILURES = 10  # chunks in a row that cannot be written before playback gives up
+_NOTHING_HEARD_YET = -1.0  # seconds of audio: before anything, whatever the latency turns out to be
+
+
+def output_device_name() -> str | None:
+    """The name of the sound output that playback uses, or ``None`` without one."""
+    try:
+        return str(sd.query_devices(kind="output")["name"])
+    except Exception:
+        return None
+
+
+def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
+    """
+    Start *audio_input*, play it, and make *runner* follow it instead of what it plays now.
+
+    A file then keeps the time, from 0. With ``None`` the sound stops and time runs on.
+    """
+    if runner.playback is not None:
+        runner.playback.stop()
+        runner.playback = None
+    runner.source = audio_input
+    if audio_input is None:
+        return
+    if not audio_input.is_started:
+        audio_input.start()
+    runner.playback = AudioPlayback(audio_input)
+    runner.playback.start()
+    if not audio_input.is_live:
+        runner.clock = AudioClock(runner.playback.position, runner.clock.fps)
 
 
 class AudioPlayback:
@@ -28,6 +58,7 @@ class AudioPlayback:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._over = False
+        self.latency = 0.0  # seconds from handing audio to the sound card to hearing it, once open
         # Seconds handed to the sound card, the length of the last chunk, and when it went out.
         self._anchor: tuple[float, float, float] | None = None
 
@@ -57,6 +88,21 @@ class AudioPlayback:
         handed_out, chunk, at = anchor
         return handed_out - chunk + min(self._now() - at, chunk)
 
+    def heard(self) -> float | None:
+        """
+        The audio time coming out of the speakers now, ``None`` once playback is over.
+
+        That is what has been handed to the sound card less the stream's latency, moving on between
+        chunks as :meth:`position` does. It is -1 until the first chunk is out.
+        """
+        if self._over:
+            return None
+        anchor = self._anchor
+        if anchor is None:
+            return _NOTHING_HEARD_YET
+        handed_out, chunk, at = anchor
+        return handed_out + min(self._now() - at, chunk) - self.latency
+
     def _run(self) -> None:
         try:
             self._stream()
@@ -83,6 +129,8 @@ class AudioPlayback:
             blocksize=chunk_size,
             latency="low",  # Match input latency mode
         ) as stream:
+            self.latency = float(stream.latency)
+            info(f"[AUDIO] Output latency: {self.latency * 1000:.1f}ms")
             # Timing monitoring for buffer underruns
             last_chunk_time = self._now()
             expected_interval = chunk_size / samplerate

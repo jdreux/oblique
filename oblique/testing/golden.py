@@ -23,7 +23,7 @@ from oblique.core.gl_context import create_headless_context
 from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.paths import package_root
-from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache
+from oblique.core.renderer import cleanup_shader_cache, cleanup_texture_cache
 
 WIDTH = 320
 HEIGHT = 180
@@ -93,7 +93,6 @@ def render_reference(name: str) -> dict[int, np.ndarray]:
 
     # Drop whatever an earlier render in this process left behind.
     cleanup_shader_cache()
-    cleanup_last_good_cache()
     cleanup_texture_cache()
 
     frames: dict[int, np.ndarray] = {}

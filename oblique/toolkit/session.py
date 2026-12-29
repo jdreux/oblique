@@ -44,11 +44,11 @@ class Session:
             self._ctx.gc_mode = "context_gc"  # objects of finished patches wait for _collect()
         else:
             self._ctx.__enter__()  # current again, in case another context was made since
-            renderer.cleanup_last_good_cache()
             renderer.drop_changed_shaders()
             self._collect()
         renderer.set_ctx(self._ctx)
-        renderer.target_pool().stats = PoolStats()  # every target is released, so count the next patch alone
+        renderer.target_pool().release_dead_owners()
+        renderer.target_pool().stats = PoolStats()  # everything is released, so count the next patch alone
         return self._ctx
 
     def _collect(self) -> None:
@@ -66,7 +66,6 @@ class Session:
 
         self._ctx.__enter__()
         renderer.cleanup_shader_cache()
-        renderer.cleanup_last_good_cache()
         self._collect()
         self._ctx.release()
         self._ctx = None

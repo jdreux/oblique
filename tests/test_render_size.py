@@ -47,7 +47,7 @@ def test_start_builds_the_patch_at_the_render_size(retina, monkeypatch, flags, e
     built: list = []
     patch = Namespace(patch=None)
     monkeypatch.setattr(patch_loader, "load_patch", lambda ref, *size: built.append(size) or patch)
-    monkeypatch.setattr(oblique_engine, "ObliqueEngine", lambda **options: Namespace(run=lambda: None))
+    monkeypatch.setattr(oblique_engine, "ObliqueEngine", lambda **options: Namespace(run=lambda *hooks: None))
     monkeypatch.setattr(launch, "configure_logging", lambda *args, **options: None)
 
     assert cli.main(["start", "some.patch", "--width", "1920", "--height", "1080", *flags]) == 0

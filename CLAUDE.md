@@ -129,6 +129,8 @@ oblique live --width 1920 --height 1080 --no-hot-reload-python
 oblique start projects.demo.demo_audio_file
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
 oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
+oblique calibrate                                       # line a flash up with a click, store the offset
+oblique start projects.demo.demo_audio_file --av-offset-ms 20   # picture 20 ms earlier, this run only
 # Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
 oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
 oblique start projects.demo.demo_audio_file --dry-run   # inspect config without launching
@@ -159,6 +161,14 @@ python -m pytest --cov
 
 # Gate 1: determinism, click sync, video sound, no wall clock (run in the virtual environment)
 tools/gate1.sh
+
+# Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the hour-long one
+tools/gate3.sh
+
+# Soak: run a patch for long, reloading it, and judge memory, render targets and errors
+# (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
+python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
 ```
 
 ## Architecture
@@ -179,7 +189,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 
 `FrameRunner.step()` opens a frame around tick and render. While it is open:
 
-- `current_frame()` returns the `FrameContext`: `index`, `t`, `dt`, `fps`, `audio_time`, `seed` and `mode` (`"live"` or `"offline"`). Outside a frame it raises `RuntimeError`.
+- `current_frame()` returns the `FrameContext`: `index`, `t`, `dt`, `fps`, `audio_time`, `seed`, `mode` (`"live"` or `"offline"`) and `audio_delay`. Outside a frame it raises `RuntimeError`.
 - `rng()` returns a random generator seeded from the run's seed and the frame index. Each call in a frame yields the same numbers.
 - Each operator computes once, and each module renders once per size and filter. A module used in two branches of a chain hands the same texture to both, and its ping-pong history advances once.
 - Textures handed out stay valid until the frame ends.
@@ -198,6 +208,12 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 ### Frame Pacing
 
 `oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and the `live` panel shows them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
+
+### Audio Latency
+
+Live with a file, `audio_time` is what is coming out of the speakers (audio handed to the sound card less the output stream's latency) plus the A/V offset; with nothing playing it is `t` plus the offset. It never goes back, and may run ahead of playback or be below zero (silence). Live with a device, it is what has been captured; a negative offset delays it (`frame.audio_delay`), a positive one cannot look ahead, and `FrameStats.audio_lag_ms` estimates the lag.
+
+The offset is in milliseconds, positive for a picture that reacts earlier. `oblique calibrate` stores it per sound output in `~/.config/oblique/config.toml` (`$XDG_CONFIG_HOME`), table `[av_offset_ms]` (`oblique/core/av_config.py`); `start` and `live` use it, and `--av-offset-ms` replaces it for one run.
 
 ### Determinism
 
@@ -222,7 +238,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
 
-`audio_time` is `t`, except live on a device, where it is the head of the input's timeline (what has been captured). Offline the renderer advances the patch's `audio_output` to `t` before each frame, and a `HopOperator` advances its own input. Live, a file `audio_output` is advanced by playback, or by the runner once nothing plays it that far.
+Offline `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input. Live, see [Audio Latency](#audio-latency).
 
 ### Module Registry
 
@@ -376,7 +392,7 @@ Every numeric field of every module in a patch has a key, `<module name>.<field>
 - `PARAM_UNKNOWN` names the three closest keys, and `PARAM_OUT_OF_RANGE` the range.
 - `controls(module, group=None)` shows a module's values in the live panel, under the heading `group`. It does not change the module, and keys do not depend on it.
 
-A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():`, which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
+A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():` (`keep=False` to undo it afterwards in any case), which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
 ### Shader System
 
@@ -389,14 +405,26 @@ A `ParamStore` belongs to one run. Modules register with `active_store()` when t
 
 ### Shader Error Recovery
 
-When a shader fails to compile or an include is missing (e.g. during hot-reload), the renderer falls back to the last successfully compiled version of that shader. This prevents black screens during live editing. The fallback is logged as a warning. If no previous good version exists, the error propagates normally.
+A compiled shader is kept with the stamps of the files it was made from (`_shader_cache` in `oblique/core/renderer.py`), and drawing never looks at the files again. With hot reload on, `recompile_changed_shaders()` compiles again only the shaders that include a changed file. One that fails (it does not compile, or an include is missing) keeps its last good program, is reported once with the mapped file and line, and is tried again only when one of its files changes. A shader that never compiled raises its error in every frame that draws with it.
+
+### Hot Reload
+
+`oblique/core/reload.py`: `Reloader(runner, loaded_patch, roots)` keeps a running patch up to date with its files, and changes nothing if the edit is broken. A thread only polls file times, four times a second. `poll()`, called by the live loop before each frame, does the work on the render thread, and `request()` forces a reload.
+
+- **Watched:** the patch file, every imported Python file under `roots` (`default_roots()`: where the patch's imports start, and the working directory; never installed packages or `oblique/` itself), and every file of every shader in use.
+- **Python edit:** a `Candidate` loads the patch, draws two frames of it off screen at a quarter of the width and height, then loads it once more and swaps that copy in. An error at any point leaves the old patch, its imported modules, the stored values, the inputs and the MIDI map as they were. A factory therefore runs twice per reload, so it must not have side effects beyond building.
+- **Inputs:** an audio or MIDI input constructed with the same arguments as a running one is the running one (`oblique/core/building.py`), so the sound is not interrupted. Other audio replaces it and starts from its beginning. Inputs the new patch does not build are stopped.
+- **What carries over:** set values by key, and ping-pong targets by module name, class, pass name, size, format and filter. State that a module keeps in Python attributes starts afresh; audio operators warm up on the last 2 seconds.
+- **Events:** `reload_started`, `reload_ok` (seconds) and `reload_failed` (error) are logged and passed to `on_event`.
 
 ### Render Targets
 
 `core/targets.py` provides a `TargetPool`, one per GL context, installed by `set_ctx` and reached with `target_pool()`. A `Target` is a texture and its framebuffer, made once and reused, so a warmed-up frame creates no GPU objects.
 
 - **Transient** targets hold the output of an ordinary pass. They return to a free list when the frame ends, so a texture from `render_texture` is valid until then.
-- **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`.
+- **Persistent** targets hold ping-pong history. They are keyed by the module's `uid` and released when the module is garbage collected or through `release_owner(uid)`. `move_owner(old, new)` hands them on.
+- **Images** that a module uploads go through `upload(uid, ...)`, which releases them with the module's targets.
+- `scratch()` is a block for frames that are only tried: what is made inside it is released at its end.
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
 - **Format**: `rgba16f` by default. A module's class attribute `texture_format` (`rgba8`, `rgba16f` or `rgba32f`) applies to all its passes, and `TexturePass(format=...)` overrides it. A pass that stores state rather than colour, such as particle positions, needs `rgba32f`. Read a texture back with `read_pixels(texture)`, which returns float32 for any format.
@@ -437,7 +465,7 @@ Two-process architecture for live performance:
 - **IPC:** a Unix domain socket wrapped in `multiprocessing.connection.Connection` (pickle framing), with a background sender thread (never blocks the render loop).
 
 Key files:
-- **`oblique/live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, and passes `ObliqueEngine.run` the work around each frame (TUI messages, reload, MIDI, telemetry).
+- **`oblique/live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, and passes `ObliqueEngine.run` the work around each frame (TUI messages, `Reloader.poll()`, MIDI, telemetry).
 - **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
 - **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
 - **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.

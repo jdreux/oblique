@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import List, Optional, Union
 
 from oblique.core.errors import NotFoundError, ObliqueError
-from oblique.core.paths import resolve_asset_path
+from oblique.core.paths import Stamp, file_stamp, resolve_asset_path
 
 # Optional trailing semicolon; the trailing whitespace is consumed with the directive.
 _INCLUDE = re.compile(r'#include\s+["<]([^">]+)[">]\s*;?')
@@ -79,13 +79,17 @@ class ShaderPreprocessor:
         self.shader_dir = shader_root
         self.lygia_dir = lygia_root
         self._include_stack: List[str] = []
+        self._seen: dict[str, Optional[Stamp]] = {}
 
-    def preprocess_shader(self, shader_path: str) -> PreprocessedShader:
+    def preprocess_shader(
+        self, shader_path: str, seen: Optional[dict[str, Optional[Stamp]]] = None
+    ) -> PreprocessedShader:
         """
         Pre-process a shader file, resolving all #include directives.
 
         Args:
             shader_path: Path to the shader file to pre-process
+            seen: Filled with every file looked for, also when this raises, as it was before it was read
 
         Returns:
             The source, with the file and line behind each of its lines
@@ -95,7 +99,9 @@ class ShaderPreprocessor:
                 ``FileNotFoundError``) or ``SHADER_INCLUDE_CYCLE``
         """
         self._include_stack.clear()
+        self._seen = {} if seen is None else seen
         full_path = self._resolve_path(shader_path)
+        self._seen[str(full_path)] = file_stamp(full_path)
         if not full_path.exists():
             raise NotFoundError(
                 "SHADER_NOT_FOUND",
@@ -133,6 +139,7 @@ class ShaderPreprocessor:
                 output.write(content[position : match.start()], name, line)
                 include_line = content.count("\n", 0, match.start()) + 1
                 target = self._include_target(match.group(1), path.parent)
+                self._seen.setdefault(str(target), file_stamp(target))
                 if not target.is_file():
                     raise NotFoundError(
                         "SHADER_INCLUDE_MISSING",
@@ -206,18 +213,9 @@ def get_shader_preprocessor() -> ShaderPreprocessor:
     return _shader_preprocessor
 
 
-def preprocess_shader(shader_path: str) -> PreprocessedShader:
-    """
-    Pre-process a shader file using the global pre-processor.
-
-    Args:
-        shader_path: Path to the shader file
-
-    Returns:
-        The source and its line map
-    """
-    preprocessor = get_shader_preprocessor()
-    return preprocessor.preprocess_shader(shader_path)
+def preprocess_shader(shader_path: str, seen: Optional[dict[str, Optional[Stamp]]] = None) -> PreprocessedShader:
+    """:meth:`ShaderPreprocessor.preprocess_shader` with the global pre-processor."""
+    return get_shader_preprocessor().preprocess_shader(shader_path, seen)
 
 
 def compile_error(log: str, shader: PreprocessedShader) -> ObliqueError:
