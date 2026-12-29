@@ -46,7 +46,7 @@ include = [
 ]
 
 [tool.setuptools.package-data]
-"oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl"]
+"oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl", "assets/*.png"]
 "projects.demo" = ["media/*"]
 
 [tool.ruff]

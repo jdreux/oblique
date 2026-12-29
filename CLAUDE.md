@@ -90,6 +90,11 @@ oblique list-modules --json --tag audio-reactive --category effects
 oblique describe CircleEcho
 oblique describe CircleEcho --json
 
+# Pictures of every module: docs/catalog/ (index.md, catalog.json, <Name>.png). Rebuild it after
+# adding or changing a module; describe returns the module's picture from there
+oblique catalog
+oblique catalog --out-dir /tmp/catalog --json
+
 # Is the patch sound? Loads, compiles and renders it on test:groove. Exit 1 on status fail;
 # --strict counts warnings as failures. Findings carry code, severity, hint, file and line
 oblique check projects.demo.demo_audio_file
@@ -198,7 +203,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 
 ### Module Registry
 
-Modules are registered via the `@oblique_module` decorator (`oblique/core/registry.py`). The decorator attaches metadata and enables discovery via `oblique list-modules` and `oblique describe`.
+Modules are registered via the `@oblique_module` decorator (`oblique/core/registry.py`). The decorator attaches metadata and enables discovery via `oblique list-modules` and `oblique describe`. An optional `example="..."` argument adds a short usage snippet to the catalogue.
 
 ```python
 from oblique.core.registry import oblique_module

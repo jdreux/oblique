@@ -49,6 +49,7 @@ class ModuleSpec:
     cost_hint: str
     shader_path: str
     module_class: str
+    example: str = ""  # a short usage snippet, shown in the catalogue
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ class _DecoratorConfig:
     description: str
     tags: tuple[str, ...]
     cost_hint: str
+    example: str = ""
 
 
 _registry: dict[str, ModuleSpec] = {}
@@ -260,6 +262,7 @@ def _build_spec(module_cls: type) -> ModuleSpec | None:
         cost_hint=config.cost_hint,
         shader_path=shader_path,
         module_class=f"{module_cls.__module__}.{module_cls.__name__}",
+        example=config.example,
     )
 
 
@@ -287,6 +290,7 @@ def oblique_module(
     description: str,
     tags: Sequence[str],
     cost_hint: str,
+    example: str = "",
 ) -> Callable[[type], type]:
     """Decorator used by AV modules to publish registry metadata."""
     normalized_tags = _normalize_tags(tags)
@@ -295,6 +299,7 @@ def oblique_module(
         description=description,
         tags=tuple(normalized_tags),
         cost_hint=cost_hint,
+        example=example,
     )
 
     def _decorator(module_cls: type) -> type:
