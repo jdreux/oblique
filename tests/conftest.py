@@ -2,6 +2,7 @@
 
 import os
 import sys
+import tempfile
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -119,6 +120,7 @@ def _fake_glfw(monkeypatch: pytest.MonkeyPatch) -> None:
             poll_events=lambda: None,
             swap_buffers=lambda win: None,
             VISIBLE=0,
+            AUTO_ICONIFY=0,
             destroy_window=lambda win: None,
             get_window_size=lambda win: (1, 1),
             get_framebuffer_size=lambda win: (1, 1),
@@ -263,6 +265,14 @@ def stubbed_deps(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def _own_config_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
     """No test reads or writes the user's ``~/.config``."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _own_run_dir() -> Iterator[None]:
+    """No test sees or touches the user's running shows. The path is short, as that of a socket must be."""
+    with tempfile.TemporaryDirectory(prefix="oblique-", dir="/tmp") as folder, pytest.MonkeyPatch.context() as patch:
+        patch.setenv("OBLIQUE_RUN_DIR", folder)
+        yield
 
 
 def create_gpu_context():

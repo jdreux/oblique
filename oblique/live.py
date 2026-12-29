@@ -8,23 +8,15 @@ from __future__ import annotations
 
 import argparse
 import os
-import resource
 import sys
 
-from oblique.cli import add_render_size_arguments
+from oblique.cli import add_monitor_arguments, add_render_size_arguments
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.logger import configure_logging, error, info, set_log_sink, warning
-from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
-from oblique.core.patch_loader import load_patch
-from oblique.core.reload import Reloader, ReloadEvent, default_roots
+from oblique.core.oblique_engine import ObliqueEngine, check_monitor, startup_render_size
+from oblique.core.reload import ReloadEvent
 from oblique.core.runner import StepResult
 from oblique.toolkit.registry import KeyValue
-
-
-def _peak_memory() -> str:
-    """The most memory the process has held, in MB, as the control panel shows it."""
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # bytes on macOS, KB elsewhere
-    return f"{peak / (1024 * 1024 if sys.platform == 'darwin' else 1024):.1f}"
 
 
 def main() -> None:  # noqa: C901
@@ -39,8 +31,9 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--no-hot-reload-shaders", dest="hot_reload_shaders", action="store_false")
     parser.add_argument("--hot-reload-python", action="store_true", default=True)
     parser.add_argument("--no-hot-reload-python", dest="hot_reload_python", action="store_false")
-    parser.add_argument("--monitor", type=int, default=None)
+    add_monitor_arguments(parser)
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
+    parser.add_argument("--no-control", dest="control", action="store_false")
     parser.add_argument("--av-offset-ms", type=float, default=None)
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
@@ -55,21 +48,17 @@ def main() -> None:  # noqa: C901
         log_to_console=False,  # TUI owns the terminal
     )
 
-    # -- Live control infrastructure ------------------------------------------
-    from oblique.core.control_subprocess import spawn_control_tui
-    from oblique.core.live_helpers import (
-        make_controls_fn,
-        make_midi_learn_fn,
-        make_midi_map_fn,
-        make_set_scene_fn,
-        make_slider_fn,
-    )
-    from oblique.core.midi_mapper import MidiMapper
-    from oblique.core.param_store import ParamStore, set_active_store
+    if args.monitor is not None or args.fullscreen:
+        check_monitor(args.monitor)  # fail before the control surface takes the terminal
 
-    store = ParamStore()
-    set_active_store(store)
-    midi_mapper = MidiMapper(store)
+    # -- Live control infrastructure ------------------------------------------
+    from oblique.control.server import peak_memory_mb
+    from oblique.control.show import Show
+    from oblique.core.control_subprocess import spawn_control_tui
+    from oblique.core.live_helpers import make_set_scene_fn
+
+    show = Show(f"{args.patch_path}:{args.patch_function}", control=args.control)
+    store = show.store
 
     # Save a tty fd for terminal reset on exit (before stdout gets redirected)
     try:
@@ -86,37 +75,21 @@ def main() -> None:  # noqa: C901
     # Forward log messages to TUI
     set_log_sink(bridge.send_log)
 
-    # Build helpers and wire them into the importable live_api module
-    controls_fn = make_controls_fn(store, bridge)
-    slider_fn = make_slider_fn(store, bridge)
-    midi_learn_fn = make_midi_learn_fn(midi_mapper)
-    midi_map_fn = make_midi_map_fn(midi_mapper)
-
-    from oblique.core.live_api import _wire as _wire_live_api
-
-    _wire_live_api(
-        store,
-        controls_fn,
-        slider_fn,
-        midi_learn_fn,
-        midi_map_fn,
-        chart_fn=bridge.send_chart_data,
-    )
-
     # Load patch
-    patch_ref = f"{args.patch_path}:{args.patch_function}"
+    show.__enter__()
+    show.use_panel(bridge)
     try:
-        size = startup_render_size(args.width, args.height, args.monitor, args.pixel_density, args.render_scale)
-        with store.rebuild():
-            loaded = load_patch(patch_ref, *size)
-        store.apply(args.set)
+        size = startup_render_size(
+            args.width, args.height, args.monitor, args.pixel_density, args.render_scale, args.fullscreen
+        )
+        loaded = show.load(size, args.set)
     except Exception as exc:
         message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
         error(f"Failed to load patch: {message}")
         bridge.send_log("ERROR", f"Failed to load patch: {message}")
         bridge.close()
         tui_process.terminate()
-        set_active_store(None)
+        show.close()
         raise
 
     # TUI owns the terminal — silence the parent's stdout/stderr so stray
@@ -138,6 +111,7 @@ def main() -> None:  # noqa: C901
         render_scale=args.render_scale,
         vsync=args.vsync,
         av_offset_ms=args.av_offset_ms,
+        fullscreen=args.fullscreen,
     )
 
     make_set_scene_fn([engine])
@@ -156,23 +130,15 @@ def main() -> None:  # noqa: C901
 
     # -- Work around each frame ------------------------------------------------
     tui_dead = False
-    reloader: Reloader | None = None
 
     def on_reload(event: ReloadEvent) -> None:
         if event.kind != "reload_started":
             bridge.send_params_snapshot()
 
-    def before_frame() -> None:
-        nonlocal tui_dead, reloader
-        if reloader is None:  # the runner is there once the engine runs
-            reloader = Reloader(
-                engine.runner,
-                loaded,
-                default_roots(loaded),
-                python=args.hot_reload_python,
-                shaders=args.hot_reload_shaders,
-                on_event=on_reload,
-            )
+    def poll_panel(dt: float) -> None:
+        nonlocal tui_dead
+        if on_reload not in show.reloader.listeners:
+            show.reloader.listeners.append(on_reload)
         # Poll IPC from TUI — graceful degradation if TUI dies
         if not tui_dead and tui_process.poll() is not None:
             tui_dead = True
@@ -181,18 +147,17 @@ def main() -> None:  # noqa: C901
 
         signal = None if tui_dead else bridge.poll_incoming()
         if signal == "quit":
-            engine.stop()
-            return
-        if signal == "reload":
-            reloader.request()
-        reloader.poll()
-        midi_mapper.poll()
+            show.quit()
+        elif signal == "reload":
+            show.reloader.request()
+
+    show.on_frame(poll_panel)
 
     def after_frame(result: StepResult) -> None:
         stats = engine.get_performance_stats()
         stats["frame_count"] = result.frame.index + 1
         stats["runtime"] = result.frame.t
-        stats["memory"] = _peak_memory()
+        stats["memory"] = f"{peak_memory_mb():.1f}"
         stats["interval_p50_ms"] = result.stats.interval_p50_ms
         stats["interval_p99_ms"] = result.stats.interval_p99_ms
         stats["dropped"] = result.stats.dropped
@@ -201,12 +166,10 @@ def main() -> None:  # noqa: C901
 
     try:
         info(f"Starting Oblique live mode with patch {args.patch_path}")
-        engine.run(before_frame, after_frame)
+        show.run(engine, python=args.hot_reload_python, shaders=args.hot_reload_shaders, after_frame=after_frame)
     finally:
         set_log_sink(None)
-        set_active_store(None)
-        if reloader is not None:
-            reloader.close()
+        show.close()
         bridge.close()
         if tui_process.poll() is None:
             tui_process.terminate()

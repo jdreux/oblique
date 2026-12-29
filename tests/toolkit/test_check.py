@@ -8,6 +8,7 @@ import pytest
 from oblique import cli
 from oblique.core import renderer
 from oblique.core.errors import ObliqueError, collect_warnings
+from oblique.core.logger import set_log_sink
 from oblique.toolkit import check, check_patch
 from tests.conftest import create_gpu_context
 
@@ -96,6 +97,17 @@ def test_the_check_keeps_its_warnings_and_debug_mode_to_itself(require_gpu):
         report = check_patch(patch=str(FIXTURES / "uniform_missing.py"), **SMALL)
 
     assert report.findings and not outer and not renderer.debug_mode()
+
+
+def test_uniform_mismatches_are_reported_and_not_logged(require_gpu):
+    logged: list[str] = []
+    set_log_sink(lambda level, message: logged.append(message))
+    try:
+        report = check_patch(patch=str(FIXTURES / "uniform_extra.py"), **SMALL)
+    finally:
+        set_log_sink(None)
+    assert "UNIFORM_EXTRA" in [finding.code for finding in report.findings]
+    assert not [message for message in logged if "UNIFORM_" in message]
 
 
 def test_a_missing_patch_is_a_finding(require_gpu, tmp_path):

@@ -81,7 +81,7 @@ def debug_mode() -> bool:
 
 @contextmanager
 def record_draws() -> Iterator[list[tuple[str, str, frozenset[str]]]]:
-    """List the module passes drawn inside the block."""
+    """List the module passes drawn inside the block. Uniform mismatches in it are collected, not logged."""
     draws: list[tuple[str, str, frozenset[str]]] = []
     _draw_logs.append(draws)
     try:
@@ -265,7 +265,8 @@ def _warn_uniforms(code: str, names: list[str], shader_path: str, module: str | 
         details={"module": module, "uniforms": names},
     )
     add_warning(diagnostic)
-    warning(format_error(diagnostic, "warning"))
+    if not _draw_logs:  # whoever records the draws reports the mismatches itself
+        warning(format_error(diagnostic, "warning"))
 
 
 def render_fullscreen_quad(  # noqa: C901

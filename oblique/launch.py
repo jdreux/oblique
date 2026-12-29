@@ -28,7 +28,7 @@ class LaunchPlan(Result):
     width: int
     height: int
     fps: int
-    monitor: int | None
+    monitor: int | str | None
     hot_reload_shaders: bool
     hot_reload_python: bool
     log_level: str
@@ -38,7 +38,9 @@ class LaunchPlan(Result):
     av_offset_ms: float | None = None  # None: what is stored for the sound output
     pixel_density: int | str = 1
     render_scale: float = 1.0
+    control: bool = True  # the control socket
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
+    fullscreen: bool = False
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
@@ -64,8 +66,13 @@ class LaunchPlan(Result):
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
             ]
+        if self.fullscreen:
+            where = self.monitor if self.monitor is not None else "primary"
+            lines.append(f"Fullscreen: monitor {where}")
         if self.av_offset_ms is not None:
             lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
+        if not self.control:
+            lines.append("Control socket: disabled")
         if self.values:
             lines.append("Values: " + ", ".join(f"{key}={value:g}" for key, value in self.values.items()))
         return "\n".join(lines)
@@ -136,45 +143,32 @@ def calibrate(monitor: int | None, log_level: str) -> CalibrationResult:
 
 
 def _run_engine(plan: LaunchPlan) -> None:
+    from oblique.control.show import Show
     from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
-    from oblique.core.param_store import ParamStore, use_store
-    from oblique.core.patch_loader import load_patch
-    from oblique.core.reload import Reloader
 
     configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
     info(plan.summary())
-    size = startup_render_size(plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale)
-    store = ParamStore()
-    with store.rebuild():
-        loaded = load_patch(plan.patch, *size)
-    store.apply(plan.values)
-    engine = ObliqueEngine(
-        patch=loaded.patch,
-        width=plan.width,
-        height=plan.height,
-        target_fps=plan.fps,
-        monitor=plan.monitor,
-        vsync=plan.vsync,
-        av_offset_ms=plan.av_offset_ms,
-        pixel_density=plan.pixel_density,
-        render_scale=plan.render_scale,
+    size = startup_render_size(
+        plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
     )
-    reloader: Reloader | None = None
-
-    def before_frame() -> None:
-        nonlocal reloader
-        if reloader is None:  # the runner is there once the engine runs
-            reloader = Reloader(engine.runner, loaded, [], python=False)
-        reloader.poll()
-
-    try:
-        with use_store(store):
-            engine.run(before_frame if plan.hot_reload_shaders else None)
-    except KeyboardInterrupt:
-        info("Shutting down…")
-    finally:
-        if reloader is not None:
-            reloader.close()
+    with Show(plan.patch, control=plan.control) as show:
+        loaded = show.load(size, plan.values)
+        engine = ObliqueEngine(
+            patch=loaded.patch,
+            width=plan.width,
+            height=plan.height,
+            target_fps=plan.fps,
+            monitor=plan.monitor,
+            vsync=plan.vsync,
+            av_offset_ms=plan.av_offset_ms,
+            pixel_density=plan.pixel_density,
+            render_scale=plan.render_scale,
+            fullscreen=plan.fullscreen,
+        )
+        try:
+            show.run(engine, shaders=plan.hot_reload_shaders)
+        except KeyboardInterrupt:
+            info("Shutting down…")
 
 
 def _run_live(plan: LaunchPlan) -> None:
@@ -189,12 +183,16 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments += ["--log-file", plan.log_file]
     if plan.monitor is not None:
         arguments += ["--monitor", str(plan.monitor)]
+    if plan.fullscreen:
+        arguments.append("--fullscreen")
     if not plan.hot_reload_shaders:
         arguments.append("--no-hot-reload-shaders")
     if not plan.hot_reload_python:
         arguments.append("--no-hot-reload-python")
     if not plan.vsync:
         arguments.append("--no-vsync")
+    if not plan.control:
+        arguments.append("--no-control")
     if plan.av_offset_ms is not None:
         arguments.append(f"--av-offset-ms={plan.av_offset_ms}")
     for key, value in plan.values.items():

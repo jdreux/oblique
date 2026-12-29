@@ -333,3 +333,62 @@ The soak alone:
 ```bash
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 ```
+
+## S1 · Fullscreen on a chosen display
+
+Connect a projector or second display, leave the panel on the laptop, and from the repository root:
+
+```bash
+oblique list-monitors
+oblique live projects.demo.demo_audio_file --fullscreen --monitor <index or part of its name>
+```
+
+Expected:
+
+1. The picture fills the external display, with no title bar, menu bar or dock, and the display does
+   not change mode. The pointer is hidden while it is over the picture.
+2. Clicking in the terminal does not minimise the output.
+3. `pgrep -fl "caffeinate -d"` lists one process. Left alone for 15 minutes with the display set to
+   sleep sooner than that, it stays on. After quitting, `pgrep` lists none.
+4. Unplugging the display: the show goes on in a window on the laptop, with the pointer visible, and
+   the panel's log says `Monitor '<name>' was disconnected`. Sound does not stop.
+5. `oblique start projects.demo.demo_audio_file --fullscreen --monitor nosuch` exits with
+   `error[USAGE_ERROR]` and the names of the connected displays.
+
+Also on the Retina screen, `--fullscreen --pixel-density auto` (no `--monitor`) is sharp and fills
+the whole screen.
+
+## S2 · Control socket
+
+Tested on Linux only. While `oblique start projects.umbra.patch` runs, in another terminal:
+
+```bash
+python -m pytest tests/control
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.8 ramp_s=2
+oblique ctl frame.grab path=/tmp/now.png && open /tmp/now.png
+oblique ctl quit
+ls ~/.oblique/run
+```
+
+Expected: all tests pass. The list has one show. The picture brightens over 2 seconds without a hitch, the
+PNG looks like the window, `quit` closes the window, and the folder is empty.
+
+## A10 · Gate 2 with a native MCP client
+
+Gate 2's MCP trial was run with a stand-in client (see [gates/gate2.md](gates/gate2.md)). From a
+clean checkout, in the environment from F6 with `pip install -e '.[dev,mcp]'` done:
+
+```bash
+claude mcp add oblique -- "$(which oblique)" mcp
+claude
+```
+
+In that new session ask: "Read the resource oblique://guide, then build the patch that
+evals/gate2/brief.md asks for. Use only the oblique MCP tools for Oblique and your file editor for
+the patch. Use existing modules only: no new module or shader, and no scripts." Deny any shell
+command it asks for.
+
+Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
+the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
+`docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.

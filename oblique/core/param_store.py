@@ -84,6 +84,8 @@ class ParamStore:
     def __init__(self) -> None:
         self._entries: dict[str, ParamEntry] = {}
         self._on_change: Optional[Callable[[str, float], None]] = None
+        self._watchers: list[Callable[[str, float], None]] = []
+        self.version = 0  # goes up when entries come, go or are described anew, not with their values
         self._names: set[str] = set()  # of the modules
         # While the patch is being built:
         self._building = False
@@ -104,6 +106,8 @@ class ParamStore:
         key = f"{group}.{name}"
         entry = ParamEntry(key, group, name, default, min, max, doc=description)
         self._keep_value(entry, self._before.get(key))
+        if _description(self._entries.get(key)) != _description(entry):
+            self.version += 1
         self._entries[key] = entry
 
     # -- Modules --------------------------------------------------------------
@@ -122,6 +126,7 @@ class ParamStore:
     def _describe(self, module: BaseAVModule) -> None:
         """Make the entries of *module* from its params as they are now."""
         module.param_entries = {}
+        self.version += 1
         for numeric in numeric_fields(module.params):
             own = getattr(module.params, numeric.name)
             if numeric.pair:
@@ -173,6 +178,8 @@ class ParamStore:
             self.add_module(module)  # it was built without a store, or with another one
         for entries in module.param_entries.values():
             for entry in entries:
+                if not entry.shown or entry.group != (group or module.name):
+                    self.version += 1
                 entry.group = group or module.name
                 entry.shown = True
 
@@ -201,6 +208,7 @@ class ParamStore:
                 self._describe(module)
             kept = keep
         finally:
+            self.version += 1
             if not kept:
                 self._entries.clear()
                 self._entries.update(entries)
@@ -216,6 +224,13 @@ class ParamStore:
             entry.set(value)
             if self._on_change is not None:
                 self._on_change(key, entry.value)
+            for watcher in tuple(self._watchers):
+                watcher(key, entry.value)
+
+    def watch(self, callback: Callable[[str, float], None]) -> Callable[[], None]:
+        """Call *callback* with the key and value of every :meth:`set`. Returns a function that stops it."""
+        self._watchers.append(callback)
+        return lambda: self._watchers.remove(callback) if callback in self._watchers else None
 
     def apply(self, values: Mapping[str, float]) -> None:
         """Set several values, or none of them if a key is unknown or a number is out of range.
@@ -227,13 +242,18 @@ class ParamStore:
         for key, value in values.items():
             self.set(key, value)
 
-    def _check(self, key: str, value: float) -> None:
+    def entry(self, key: str) -> ParamEntry:
+        """The entry of *key*. Raises :class:`~oblique.core.errors.ObliqueError` with ``PARAM_UNKNOWN``."""
         entry = self._entries.get(key)
         if entry is None:
             closest = difflib.get_close_matches(key, self._entries, n=3, cutoff=0.0)
             hint = f"The closest are {', '.join(closest)}. " if closest else "This patch has no values to set. "
             hint += "'oblique params <patch>' lists them all."
             raise ObliqueError("PARAM_UNKNOWN", f"No value is called '{key}'.", hint, details={"closest": closest})
+        return entry
+
+    def _check(self, key: str, value: float) -> None:
+        entry = self.entry(key)
         whole = entry.kind == "bool" and value not in (0, 1)
         if whole or not entry.min <= value <= entry.max:
             allowed = "0 or 1" if entry.kind == "bool" else f"from {entry.min:g} to {entry.max:g}"
@@ -284,6 +304,12 @@ class ParamStore:
         for k, v in data.items():
             if k in self._entries:
                 self.set(k, v)
+
+
+def _description(entry: ParamEntry | None) -> tuple[Any, ...] | None:
+    if entry is None:
+        return None
+    return entry.group, entry.name, entry.default, entry.min, entry.max, entry.doc, entry.shown
 
 
 _active: ParamStore | None = None

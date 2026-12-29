@@ -4,7 +4,7 @@ Import these in your patch files instead of relying on builtins::
 
     from oblique.core.live_api import controls, slider, store, midi_learn, midi_map
 
-The functions are no-ops until ``oblique live`` wires them up, so patches
+The functions are no-ops until ``oblique start`` or ``live`` wires them up, so patches
 can still be loaded by ``oblique render`` or tests without crashing.
 """
 
@@ -20,7 +20,7 @@ from oblique.core.param_store import ParamStore, active_store
 if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule
 
-# -- Module-level state, wired by live.py at startup -------------------------
+# -- Module-level state, wired by oblique/control/show.py at startup ---------
 
 _controls_fn: Optional[callable] = None
 _slider_fn: Optional[callable] = None
@@ -36,7 +36,7 @@ class _StoreProxy:
 
     def __getattr__(self, name: str):
         if self._store is None:
-            raise RuntimeError("store is not available outside of `oblique live`")
+            raise RuntimeError("store is not available outside of `oblique start` and `oblique live`")
         return getattr(self._store, name)
 
 
@@ -51,7 +51,7 @@ def _wire(
     midi_map_fn: callable,
     chart_fn: Optional[callable] = None,
 ) -> None:
-    """Called once by live.py to install the real implementations."""
+    """Called by a show to install the real implementations."""
     global _controls_fn, _slider_fn, _midi_learn_fn, _midi_map_fn, _chart_fn
     store._store = real_store  # type: ignore[attr-defined]
     _controls_fn = controls_fn
@@ -59,6 +59,13 @@ def _wire(
     _midi_learn_fn = midi_learn_fn
     _midi_map_fn = midi_map_fn
     _chart_fn = chart_fn
+
+
+def _unwire() -> None:
+    """Make the functions no-ops again."""
+    global _controls_fn, _slider_fn, _midi_learn_fn, _midi_map_fn, _chart_fn
+    store._store = None  # type: ignore[attr-defined]
+    _controls_fn = _slider_fn = _midi_learn_fn = _midi_map_fn = _chart_fn = None
 
 
 _held: Optional[list[Callable[[], None]]] = None
@@ -134,7 +141,7 @@ def midi_map(cc: int, param_key: str) -> None:
 
 
 def chart(channel: str, value: float) -> None:
-    """Send a data point to a named sparkline chart in the TUI.
+    """Send a data point to a named sparkline chart in the TUI, and to clients of the control socket.
 
     Call this every frame from your tick callback to visualize a value
     over time without flooding the log panel::
