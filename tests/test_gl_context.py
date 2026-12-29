@@ -50,7 +50,8 @@ def test_render_without_gl_exits_30_with_hint(monkeypatch, capsys):
     monkeypatch.setattr(cli, "instantiate_patch", lambda *a, **k: (object(), None, None))
     args = Namespace(
         target="patch",
-        t=0.0,
+        t=None,
+        start=None,
         output="unused.png",
         output_dir=None,
         duration=None,
@@ -58,7 +59,8 @@ def test_render_without_gl_exits_30_with_hint(monkeypatch, capsys):
         fps=30,
         width=8,
         height=8,
-        prime_audio=0.0,
+        audio="patch",
+        warmup=0.0,
         inspect=False,
         debug=False,
         log_level="WARNING",

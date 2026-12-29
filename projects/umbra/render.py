@@ -1,8 +1,7 @@
-"""Offline render of Umbra with the audio in step with the picture.
+"""Offline render of Umbra, with its soundtrack on the video.
 
-``oblique render`` reads the audio once and then holds it, so every frame would
-see the same instant of music. This advances the file with each frame and adds
-the soundtrack to the video::
+``oblique render`` covers frames and sequences. This adds the sound and holds a
+scene or shot for reference pictures::
 
     python -m projects.umbra.render --output renders/umbra.mp4
     python -m projects.umbra.render --stills 12,27,40 --output renders/umbra
@@ -16,17 +15,22 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
+from oblique.core.frame import frame_count, frame_times
 from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from projects.umbra.patch import oblique_patch
+
+_RUN_UP = 2.0  # seconds that let the trails and gain settle when starting mid-track
 
 
 def _to_bytes(frame: np.ndarray) -> np.ndarray:
     return (np.clip(frame[:, :, :3], 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
 
+# TODO(T5): the renderer's video export has no sound yet. Once it does, delete this encoder
+# and the loop that feeds it, and call renderer.render_video().
 def _encoder(args: argparse.Namespace, soundtrack: str) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         [
@@ -79,7 +83,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--stills", help="Comma-separated times in seconds: write PNGs instead of a video")
     parser.add_argument("--width", type=int, default=1920)
     parser.add_argument("--height", type=int, default=1080)
-    parser.add_argument("--fps", type=int, default=60)
+    parser.add_argument("--fps", type=int, default=60, help="Video frame rate (stills warm up at 30 fps)")
     parser.add_argument("--start", type=float, default=0.0, help="Where to start in the track")
     parser.add_argument("--duration", type=float, help="Seconds to render (default: to the end of the track)")
     parser.add_argument("--scene", type=float, default=-1.0, help="Hold one scene instead of following the music")
@@ -87,57 +91,45 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> None:  # noqa: C901
+def main() -> None:
     parser = _parser()
     args = parser.parse_args()
 
-    patch = oblique_patch(args.width, args.height)
-    macros = patch.tick(0.0).params.input_texture.params
-    macros.scene, macros.shot = args.scene, args.shot
-    audio = patch.audio_output
-    if not isinstance(audio, AudioFileInput):
-        parser.error("offline rendering needs an audio file, not a live device")
-    length = len(audio._buffer) / audio.sample_rate
-    stills = sorted(float(s) for s in args.stills.split(",")) if args.stills else []
-    end = min(length, max(stills) if stills else args.start + (args.duration or length))
+    def factory(width: int, height: int) -> ObliquePatch:
+        patch = oblique_patch(width, height)
+        macros = patch.tick(0.0).params.input_texture.params
+        macros.scene, macros.shot = args.scene, args.shot
+        return patch
 
-    output = Path(args.output)
-    encoder = None
-    if stills:
-        output.mkdir(parents=True, exist_ok=True)
-    else:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        encoder = _encoder(args, audio.file_path)
-
-    # Two seconds of run-up let the trails and gain settle when starting mid-track.
-    first = max(0.0, args.start - 2.0)
-    frames = int(round((end - first) * args.fps)) + (1 if stills else 0)
     began = time.perf_counter()
-    with HeadlessRenderer(patch, args.width, args.height) as renderer:
-        audio.start()
-        position = 0
-        for i in range(frames):
-            t = first + i / args.fps
-            while position + audio.chunk_size <= t * audio.sample_rate:
-                audio.read()
-                position += audio.chunk_size
-            if stills:
-                if t + 0.5 / args.fps >= stills[0]:
-                    frame = renderer.render_frame(t)
-                    Image.fromarray(_to_bytes(frame)).save(output / f"umbra_{stills.pop(0):06.2f}.png")
-                    if not stills:
-                        break
-                else:
-                    patch.tick(t).render_texture(renderer.ctx, args.width, args.height, t)
-            else:
-                frame = renderer.render_frame(t)
-                if t >= args.start - 1e-6:
-                    encoder.stdin.write(_to_bytes(frame).tobytes())
-    if encoder is not None:
-        encoder.stdin.close()
-        if encoder.wait() != 0:
-            raise SystemExit("ffmpeg failed")
-    print(f"Rendered {frames} frames in {time.perf_counter() - began:.1f}s to {output}")
+    output = Path(args.output)
+    with HeadlessRenderer(factory, args.width, args.height) as renderer:
+        audio = renderer.patch.audio_output
+        if not isinstance(audio, AudioFileInput):
+            parser.error("offline rendering needs an audio file, not a live device")
+        length = audio.source.length / audio.sample_rate
+
+        if args.stills:
+            output.mkdir(parents=True, exist_ok=True)
+            stills = [min(length, float(s)) for s in args.stills.split(",")]
+            for t in sorted(stills):
+                renderer.render_to_file(t, str(output / f"umbra_{t:06.2f}.png"))
+            print(f"Rendered {len(stills)} stills in {time.perf_counter() - began:.1f}s to {output}")
+            return
+
+        output.parent.mkdir(parents=True, exist_ok=True)
+        end = min(length, args.start + (args.duration or length))
+        run_up = round(min(args.start, _RUN_UP) * args.fps)  # frames rendered but not written
+        count = run_up + frame_count(end - args.start, args.fps)
+        times = frame_times(args.start - run_up / args.fps, count, args.fps)
+        encoder = _encoder(args, audio.file_path)
+        for i, frame in enumerate(renderer.iter_frames(times, args.fps)):
+            if i >= run_up:
+                encoder.stdin.write(_to_bytes(frame).tobytes())
+    encoder.stdin.close()
+    if encoder.wait() != 0:
+        raise SystemExit("ffmpeg failed")
+    print(f"Rendered {count} frames in {time.perf_counter() - began:.1f}s to {output}")
 
 
 if __name__ == "__main__":

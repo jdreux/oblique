@@ -29,8 +29,6 @@ WIDTH = 320
 HEIGHT = 180
 FPS = 30
 GOLDEN_FRAMES = (0, 15, 45)
-# Audio does not move with time yet, so every frame hears the same chunk. 10 s is inside the groove.
-AUDIO_PRIME_SECONDS = 10.0
 
 # Shared golden tolerance, on a 0 to 255 scale.
 MAX_MEAN_ABS = 1.5
@@ -95,7 +93,6 @@ def render_reference(name: str) -> dict[int, np.ndarray]:
 
     frames: dict[int, np.ndarray] = {}
     with HeadlessRenderer(factory(WIDTH, HEIGHT), WIDTH, HEIGHT) as renderer:
-        renderer.prime_audio(t=AUDIO_PRIME_SECONDS)
         for index in range(max(GOLDEN_FRAMES) + 1):
             # Every frame is rendered, as feedback carries state from one to the next.
             pixels = renderer.render_frame(index / FPS)

@@ -58,7 +58,6 @@ def test_demo_renders_a_frame(name: str) -> None:
     create_gpu_context().release()
     patch = importlib.import_module(f"projects.demo.{name}").oblique_patch(_WIDTH, _HEIGHT)
     with HeadlessRenderer(patch, _WIDTH, _HEIGHT) as renderer:
-        renderer.prime_audio(t=2.0)
         frame = renderer.render_frame(2.0)
 
     assert frame.shape == (_HEIGHT, _WIDTH, 4)

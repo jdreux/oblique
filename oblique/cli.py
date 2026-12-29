@@ -428,56 +428,62 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     configure_logging(level=args.log_level)
     set_debug_mode(args.debug)
 
+    from oblique.core.frame import frame_count, frame_times
+
+    sequence = args.duration is not None or args.frames is not None
+    problem = None
     if args.fps <= 0:
-        sys.stderr.write("error: --fps must be > 0\n")
+        problem = "--fps must be > 0"
+    elif args.duration is not None and args.duration < 0:
+        problem = "--duration must be >= 0"
+    elif args.frames is not None and args.frames <= 0:
+        problem = "--frames must be > 0"
+    elif args.duration is not None and args.frames is not None:
+        problem = "use either --duration or --frames, not both"
+    elif not args.warmup >= 0:
+        problem = "--warmup must be >= 0"
+    elif args.start is not None and args.t is not None:
+        problem = "use either --t (a single frame) or --start (a sequence), not both"
+    elif args.start is not None and not sequence:
+        problem = "--start needs --duration or --frames; use --t for a single frame"
+    if problem:
+        sys.stderr.write(f"error: {problem}\n")
         return ExitCode.USAGE
-    if args.duration is not None and args.duration < 0:
-        sys.stderr.write("error: --duration must be >= 0\n")
-        return ExitCode.USAGE
-    if args.frames is not None and args.frames <= 0:
-        sys.stderr.write("error: --frames must be > 0\n")
-        return ExitCode.USAGE
-    if args.duration is not None and args.frames is not None:
-        sys.stderr.write("error: use either --duration or --frames, not both\n")
-        return ExitCode.USAGE
+
+    t = args.t if args.t is not None else 0.0
+    start = args.start if args.start is not None else t
+    count = frame_count(args.duration, args.fps) if args.duration is not None else args.frames or 1
+    times = frame_times(start, count, args.fps)
+    end_t = start + count / args.fps
 
     try:
         patch_ref = parse_patch_reference(args.target)
-        patch, _, _ = instantiate_patch(
-            patch_ref,
-            args.width,
-            args.height,
-            pixel_ratio=1,
-        )
     except CliError as err:
         print_cli_error(err)
         return err.exit_code
-    except Exception as exc:
-        error(f"Unexpected error while loading patch: {exc}")
-        return ExitCode.INTERNAL
+
+    from oblique.inputs.audio.sources import AudioDeviceError
+
+    def build(width: int, height: int) -> ObliquePatch:
+        try:
+            return instantiate_patch(patch_ref, width, height, pixel_ratio=1)[0]
+        except (CliError, AudioDeviceError):
+            raise  # the renderer and the handler below know these
+        except Exception as exc:
+            raise CliError(
+                f"Unexpected error while loading patch: {exc}", "Check the patch.", ExitCode.INTERNAL
+            ) from exc
 
     from oblique.core.headless_renderer import HeadlessRenderer
 
     try:
-        with HeadlessRenderer(patch, args.width, args.height) as renderer:
-            renderer.prime_audio(t=args.prime_audio)
-
-            # Determine output mode
+        with HeadlessRenderer(build, args.width, args.height, audio=args.audio, warmup=args.warmup) as renderer:
             output: Optional[str] = args.output
             output_dir: Optional[str] = args.output_dir
 
             # --inspect without output: print frame stats and exit
             if args.inspect and output is None and output_dir is None:
-                if args.duration is not None or args.frames is not None:
-                    times, _ = _build_render_timeline(
-                        start_t=args.t,
-                        duration=args.duration,
-                        frames=args.frames,
-                        fps=args.fps,
-                    )
-                    stats = renderer.inspect_sequence(times)
-                else:
-                    stats = renderer.inspect(args.t)
+                stats = renderer.inspect_sequence(times, args.fps) if sequence else renderer.inspect(t)
                 print(json.dumps(stats, indent=2))
                 return ExitCode.OK
 
@@ -489,41 +495,31 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
                 return ExitCode.USAGE
 
             # Single frame
-            if output is not None and args.duration is None and args.frames is None:
-                renderer.render_to_file(args.t, output)
+            if output is not None and not sequence:
+                renderer.render_to_file(t, output)
                 if args.inspect:
-                    print(json.dumps(renderer.inspect(args.t), indent=2))
+                    print(json.dumps(renderer.inspect(t), indent=2))
                 return ExitCode.OK
-
-            # Build time list
-            times, end_t = _build_render_timeline(
-                start_t=args.t,
-                duration=args.duration,
-                frames=args.frames,
-                fps=args.fps,
-            )
 
             # Video output
             if output is not None:
-                from pathlib import Path as _Path
-
-                ext = _Path(output).suffix.lower()
+                ext = Path(output).suffix.lower()
                 if ext in (".mp4", ".mov", ".gif"):
-                    renderer.render_video(times[0], end_t, args.fps, output)
+                    renderer.render_video(start, end_t, args.fps, output)
                     if args.inspect:
-                        print(json.dumps(renderer.inspect_sequence(times), indent=2))
+                        print(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
                     return ExitCode.OK
                 # Fallback: treat as single frame
-                renderer.render_to_file(times[0], output)
+                renderer.render_to_file(start, output)
                 if args.inspect:
-                    print(json.dumps(renderer.inspect(times[0]), indent=2))
+                    print(json.dumps(renderer.inspect(start), indent=2))
                 return ExitCode.OK
 
             # Sequence to directory
             if output_dir is not None:
-                renderer.render_sequence(times, output_dir)
+                renderer.render_sequence(times, output_dir, args.fps)
                 if args.inspect:
-                    print(json.dumps(renderer.inspect_sequence(times), indent=2))
+                    print(json.dumps(renderer.inspect_sequence(times, args.fps), indent=2))
                 return ExitCode.OK
 
     except CliError as err:
@@ -760,26 +756,6 @@ def run_describe(args: argparse.Namespace) -> ExitCode:
     return ExitCode.OK
 
 
-def _build_render_timeline(
-    start_t: float,
-    duration: Optional[float],
-    frames: Optional[int],
-    fps: int,
-) -> Tuple[list[float], float]:
-    """Return render sample times and the exclusive timeline end time."""
-    if duration is not None:
-        n_frames = max(1, int(duration * fps))
-    elif frames is not None:
-        n_frames = frames
-    else:
-        n_frames = 1
-
-    dt = 1.0 / fps
-    times = [start_t + i * dt for i in range(n_frames)]
-    end_t = start_t + n_frames * dt
-    return times, end_t
-
-
 def build_parser() -> argparse.ArgumentParser:
     """Construct the top-level argument parser."""
 
@@ -826,9 +802,18 @@ def build_parser() -> argparse.ArgumentParser:
     render_parser = subparsers.add_parser(
         "render",
         help="Render a patch headlessly to image(s) or video",
+        description="Render a patch off screen. The audio moves with the picture: each frame hears the "
+        "audio up to its own time.",
     )
     render_parser.add_argument("target", help="Patch module path or file (same syntax as 'start')")
-    render_parser.add_argument("--t", type=float, default=0.0, help="Time offset in seconds (default: 0.0)")
+    render_parser.add_argument("--t", type=float, default=None, help="Time in seconds of a single frame (default: 0.0)")
+    render_parser.add_argument(
+        "--start",
+        type=float,
+        default=None,
+        metavar="SECS",
+        help="Time of the first frame of a sequence or video (needs --duration or --frames; default: --t)",
+    )
     render_parser.add_argument(
         "--output", default=None, metavar="PATH", help="Output path: .png for a single frame, .mp4/.mov/.gif for video"
     )
@@ -849,14 +834,26 @@ def build_parser() -> argparse.ArgumentParser:
     render_parser.add_argument("--width", type=int, default=800)
     render_parser.add_argument("--height", type=int, default=600)
     render_parser.add_argument(
-        "--prime-audio",
-        type=float,
-        default=0.5,
-        metavar="SECS",
-        help="Seconds of audio to prime before rendering (default: 0.5)",
+        "--audio",
+        default="patch",
+        metavar="SOURCE",
+        help="Audio source that replaces the patch's file and device inputs: "
+        "test:<groove|click120|silence|sweep>, a WAV/FLAC/AIFF/OGG path, or 'patch' (default). "
+        "Live devices (device:<name>) are not allowed here",
     )
     render_parser.add_argument(
-        "--inspect", action="store_true", help="Print JSON frame stats (and temporal stats for multi-frame timelines)"
+        "--warmup",
+        type=float,
+        default=2.0,
+        metavar="SECS",
+        help="Seconds rendered at 30 fps before a single frame, so trails and analysis are settled "
+        "(default: 2.0; 0 turns it off). Sequences and video have no run-up",
+    )
+    render_parser.add_argument(
+        "--inspect",
+        action="store_true",
+        help="Print JSON frame stats (and temporal stats for multi-frame timelines), "
+        "with audio_rms and audio_peak for the 50 ms before t",
     )
     render_parser.add_argument(
         "--debug",
@@ -871,7 +868,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Measure the frame time and GL allocations of a patch",
         description=(
             "Render a patch off screen as fast as possible and report frame time, CPU time, "
-            "GL objects created per frame and texture memory."
+            "GL objects created per frame and texture memory. "
+            "Frames step 1/60 s from 10 s, and the audio is stepped with them."
         ),
     )
     bench_parser.add_argument("target", nargs="?", help="Patch module path or file (same syntax as 'start')")
