@@ -213,9 +213,11 @@ def test_the_folder_for_julien_has_no_scores(suite):
     names = ["brief.md", "burst_0.png", "burst_1.png", "preview.mp4", "sheet.png"]
     assert files == sorted(["README.md", "human_scores.csv", *(f"{brief.name}/{n}" for n in names)])
     assert (target / "human_scores.csv").read_text() == f"brief,{','.join(CRITERIA)}\n{brief.name},,,,,,\n"
-    (target / "human_scores.csv").write_text("filled")
+    scores = (target / "human_scores.csv").read_text().replace(",,,,,,", ",1,2,3,4,5,1")
+    (target / "human_scores.csv").write_text(scores)
+    suite.prepare(BRIEFS[1])  # a brief added later gets a row, and the filled ones stay
     suite.report()
-    assert (target / "human_scores.csv").read_text() == "filled"
+    assert (target / "human_scores.csv").read_text() == f"{scores}{BRIEFS[1].name},,,,,,\n"
 
 
 def test_agreement(suite, capsys):

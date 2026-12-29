@@ -523,11 +523,17 @@ class Suite:
         readme = self.repo / "evals" / "README.md"
         if readme.exists():
             shutil.copy(readme, target / "README.md")
-        scores = target / "human_scores.csv"
-        if not scores.exists():  # never overwrite what he has filled in
-            header = ",".join(["brief", *CRITERIA])
-            rows = [name + "," * len(CRITERIA) for name in self.settings["briefs"]]
-            scores.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+        _add_rows(target / "human_scores.csv", self.settings["briefs"])
+
+
+def _add_rows(path: Path, briefs: Sequence[str]) -> None:
+    """A blank CSV, or the rows of briefs that it does not have yet. What he has filled in stays."""
+    header = ",".join(["brief", *CRITERIA])
+    lines = path.read_text(encoding="utf-8-sig").splitlines() if path.exists() else [header]
+    listed = {line.split(",")[0] for line in lines}
+    missing = [name + "," * len(CRITERIA) for name in briefs if name not in listed]
+    if missing:
+        path.write_text("\n".join([*lines, *missing]) + "\n", encoding="utf-8")
 
 
 def _hash_folder(folder: Path) -> str | None:
