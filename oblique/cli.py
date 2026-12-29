@@ -1,6 +1,7 @@
 """The ``oblique`` command: parse the arguments, call a function, print its result.
 
-Every command but ``start``, ``live`` and ``mcp`` comes from the table in :mod:`oblique.toolkit.registry`.
+Every command but ``start``, ``live``, ``calibrate``, ``ctl`` and ``mcp`` comes from the table in
+:mod:`oblique.toolkit.registry`.
 Nothing here may import the graphics stack: a command loads what it needs when it runs.
 """
 
@@ -64,6 +65,28 @@ def run_mcp(args: argparse.Namespace) -> None:
     from oblique import mcp_server
 
     mcp_server.serve(args.workdir, log_level=args.log_level)
+
+
+def run_ctl(args: argparse.Namespace) -> None:
+    """Run ``ctl``. ``subscribe`` prints events, one per line, until interrupted or the show ends."""
+    from oblique.control import ctl
+
+    if args.list:
+        result = ctl.list_sessions()
+    elif args.method == "subscribe":
+        try:
+            for event in ctl.follow(args.arguments, args.session):
+                print(json.dumps(event.to_dict()) if args.json else event.summary(), flush=True)
+        except BrokenPipeError:  # as from '| head'; what Python still flushes on exit must go somewhere
+            _os.dup2(_os.open(_os.devnull, _os.O_WRONLY), sys.stdout.fileno())
+        return
+    else:
+        result = ctl.call(args.method, args.arguments, args.session)
+    print(
+        json.dumps({"ok": True, "result": result.to_dict(), "warnings": []}, indent=2)
+        if args.json
+        else result.summary()
+    )
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -138,6 +161,27 @@ def build_parser() -> argparse.ArgumentParser:
     calibrate_parser.add_argument("--log-level", default="INFO")
     calibrate_parser.set_defaults(func=run_calibrate)
 
+    ctl_parser = add_parser(
+        "ctl",
+        help="Read and steer a running show ('ctl --list' shows them)",
+        description="Call a method of a running 'oblique start' or 'oblique live'. docs/control-protocol.md "
+        "describes the methods.",
+        epilog="examples: oblique ctl params.set key=umbra.intensity value=0.8 ramp_s=2    "
+        "oblique ctl frame.grab path=now.png    oblique ctl subscribe events=status,error",
+    )
+    ctl_parser.add_argument("method", nargs="?", help="Such as hello, params.list, params.set or frame.grab")
+    ctl_parser.add_argument(
+        "arguments",
+        nargs="*",
+        metavar="key=value",
+        help="Parameters of the method. A value is read as JSON if it is valid JSON, else as text",
+    )
+    ctl_parser.add_argument(
+        "--session", metavar="PID", default="latest", help="Process id of the show (default: the one started last)"
+    )
+    ctl_parser.add_argument("--list", action="store_true", help="List the running shows")
+    ctl_parser.set_defaults(func=run_ctl)
+
     mcp_parser = add_parser("mcp", help="Serve the tools to an MCP client on standard input and output")
     mcp_parser.add_argument(
         "--workdir", default=".", help="Folder of the session; no path outside it is accepted (default: .)"
@@ -204,6 +248,12 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         dest="vsync",
         action="store_false",
         help="Do not wait for the display's refresh; pace frames to --fps by a timer",
+    )
+    parser.add_argument(
+        "--no-control",
+        dest="control",
+        action="store_false",
+        help="Do not open the local control socket that 'oblique ctl' connects to",
     )
     parser.add_argument(
         "--av-offset-ms",

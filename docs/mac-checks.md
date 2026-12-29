@@ -333,3 +333,19 @@ The soak alone:
 ```bash
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 ```
+
+## S2 · Control socket
+
+Tested on Linux only. While `oblique start projects.umbra.patch` runs, in another terminal:
+
+```bash
+python -m pytest tests/control
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.8 ramp_s=2
+oblique ctl frame.grab path=/tmp/now.png && open /tmp/now.png
+oblique ctl quit
+ls ~/.oblique/run
+```
+
+Expected: all tests pass. The list has one show. The picture brightens over 2 seconds without a hitch, the
+PNG looks like the window, `quit` closes the window, and the folder is empty.

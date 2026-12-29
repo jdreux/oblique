@@ -111,6 +111,10 @@ oblique live
 
 # Custom factory function
 oblique start my_project.live:build_patch
+
+# Read and steer a running show from another shell (docs/control-protocol.md)
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
 ```
 
 `--audio` takes `test:<groove|click120|silence|sweep>` or a WAV/FLAC/AIFF/OGG file and
@@ -194,6 +198,7 @@ oblique/                 # repository root
 │   ├── launch.py        # What `oblique start` and `oblique live` run
 │   ├── live.py          # Live mode entry point
 │   ├── core/            # Engine loop, renderer, registry, frame analysis, patch definitions
+│   ├── control/         # The control socket of a running show, and what `start` and `live` share
 │   ├── inputs/          # Audio, MIDI, and device input sources
 │   ├── modules/         # AV modules paired with GLSL shaders
 │   ├── processing/      # Signal processing operators

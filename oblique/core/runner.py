@@ -163,6 +163,7 @@ class FrameRunner:
     ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps. ``profiler`` times
     the steps once it is enabled. Live, ``playback`` is what plays the source, if anything, and
     ``av_offset`` (seconds) shifts what frames hear: positive makes the picture react earlier.
+    ``last`` is the result of the last step, ``None`` before the first.
 
     Parameters
     ----------
@@ -208,6 +209,7 @@ class FrameRunner:
         self.mode: Mode = mode
         self.ctx = ctx
         self.size = size
+        self.last: StepResult | None = None
         self._index = 0
         self._last_frame = replace(unframed_context(), dt=1.0 / clock.fps, fps=clock.fps, seed=seed, mode=mode)
         # Filled by presented(). Whoever shows the frames may set the display's period.
@@ -306,7 +308,8 @@ class FrameRunner:
         p50, p99 = self.intervals.percentiles_ms()
         frame_ms = (time.perf_counter() - started) * 1000.0
         stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped, self._audio_lag() * 1000.0)
-        return StepResult(self.present, frame, failure, stats)
+        self.last = StepResult(self.present, frame, failure, stats)
+        return self.last
 
     def try_out(self, patch: ObliquePatch) -> None:
         """Draw two frames of *patch* at a quarter of the width and height and keep nothing of them.
