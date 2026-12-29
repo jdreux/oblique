@@ -217,6 +217,12 @@ tools/gate3.sh
 # (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
+
+# Gate 4: the stage checklist (docs/stage-checklist.md) against a running show. Samples stats.get every
+# 10 s to .oblique/rehearsal/<time>/samples.csv and writes docs/gates/gate4.md. Manual items are asked
+# only on a terminal; otherwise NOT RUN. --results FILE writes elsewhere
+oblique ctl --list
+python tools/rehearsal.py --session <PID> --minutes 60
 ```
 
 ## Architecture
