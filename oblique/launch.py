@@ -1,4 +1,4 @@
-"""What ``oblique start`` and ``oblique live`` do once their command line is parsed."""
+"""What ``oblique start``, ``live`` and ``calibrate`` do once their command line is parsed."""
 
 from __future__ import annotations
 
@@ -6,11 +6,15 @@ import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import configure_logging, info
 from oblique.core.paths import resolve_asset_path
 from oblique.toolkit.results import Result
+
+if TYPE_CHECKING:
+    from oblique.core.calibrate import CalibrationResult
 
 REPL_SANDBOX_DIR_NAME = ".oblique"
 REPL_FUNCTION = "temp_patch"
@@ -31,6 +35,7 @@ class LaunchPlan(Result):
     log_file: str | None
     live: bool  # the control surface of 'oblique live'
     vsync: bool = True
+    av_offset_ms: float | None = None  # None: what is stored for the sound output
     pixel_density: int | str = 1
     render_scale: float = 1.0
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
@@ -59,6 +64,8 @@ class LaunchPlan(Result):
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
             ]
+        if self.av_offset_ms is not None:
+            lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if self.values:
             lines.append("Values: " + ", ".join(f"{key}={value:g}" for key, value in self.values.items()))
         return "\n".join(lines)
@@ -120,6 +127,14 @@ def launch(plan: LaunchPlan) -> None:
         _run_engine(plan)
 
 
+def calibrate(monitor: int | None, log_level: str) -> CalibrationResult:
+    """Run ``oblique calibrate``."""
+    from oblique.core.calibrate import run_calibration
+
+    configure_logging(log_level, log_to_file=False)
+    return run_calibration(monitor)
+
+
 def _run_engine(plan: LaunchPlan) -> None:
     from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
     from oblique.core.param_store import ParamStore, use_store
@@ -140,6 +155,7 @@ def _run_engine(plan: LaunchPlan) -> None:
         hot_reload_shaders=plan.hot_reload_shaders,
         monitor=plan.monitor,
         vsync=plan.vsync,
+        av_offset_ms=plan.av_offset_ms,
         pixel_density=plan.pixel_density,
         render_scale=plan.render_scale,
     )
@@ -168,6 +184,8 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments.append("--no-hot-reload-python")
     if not plan.vsync:
         arguments.append("--no-vsync")
+    if plan.av_offset_ms is not None:
+        arguments.append(f"--av-offset-ms={plan.av_offset_ms}")
     for key, value in plan.values.items():
         arguments += ["--set", f"{key}={value!r}"]
 

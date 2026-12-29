@@ -66,6 +66,11 @@ class SourceAudioInput(BaseAudioInput):
         if not self._source.live:
             self._cursor = self._source.timeline.head_sample
 
+    @property
+    def input_latency(self) -> float:
+        """Seconds between a sound reaching a live device and its samples arriving, 0 if unknown."""
+        return getattr(self._source, "latency", 0.0)
+
     # -- lifecycle --------------------------------------------------------
 
     def start(self) -> None:
@@ -108,8 +113,8 @@ class SourceAudioInput(BaseAudioInput):
     def played(self, chunk: np.ndarray) -> None:
         """Move the head of a file or silence up to what has been handed out."""
         timeline = self._source.timeline
-        if not self._source.live and self._cursor > timeline.head_sample:
-            timeline.seek(self._cursor)
+        if not self._source.live:
+            timeline.advance(self._cursor)
 
     def peek(self, n_buffers: int = 1, channels: Optional[List[int]] = None) -> Optional[np.ndarray]:
         """The last ``n_buffers`` chunks before the head, or ``None`` if there is no audio yet."""

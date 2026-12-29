@@ -232,6 +232,30 @@ Expected: rows for `umbra` `flow` and `main`, `bloom_grade` `bloom0` to `bloom4`
 `oblique bench`. Attach the first output and `umbra-profile.json` to the pull request. If the passes
 read 0 or their sum is far off, note it: queries then cannot be trusted on this driver.
 
+## E7 · Audio latency compensation
+
+From the repository root, in the environment from F6. Do this once on the built-in speakers and once
+with an external audio interface chosen as the system output. If you already have
+`~/.config/oblique/config.toml`, copy it first.
+
+```bash
+oblique calibrate
+```
+
+Expected: a black window, a click twice a second and a white flash on each; the title and terminal
+show the offset. Press Right (or Up) if the flash comes after the click, Left (or Down) if it comes
+before, until they coincide; the flash moves in 5 ms steps. Press Enter. The command prints
+`Offset for '<device>': N ms, saved to ….config/oblique/config.toml.` Run it again: it starts at N.
+Press Esc: it prints `not saved` and the file is unchanged. Record both devices' offsets in the pull
+request.
+
+```bash
+oblique start projects.demo.demo_audio_file
+```
+
+Expected: the log shows `Output latency: …ms` and `Audio/video offset: N ms`, and the rings move with
+the kick as heard, also after the change of output device (each uses its own offset).
+
 ## A6 · Values set from outside the patch
 
 From the repository root, in the environment from F6:
