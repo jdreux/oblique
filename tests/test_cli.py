@@ -76,6 +76,13 @@ def test_start_dry_run_prints_the_plan(capsys) -> None:
     assert result["patch"] == PATCH and result["live"] is False
 
 
+@pytest.mark.parametrize("command", ["start", "live"])
+def test_vsync_is_on_unless_turned_off(command, capsys) -> None:
+    assert cli.build_parser().parse_args([command, PATCH]).vsync is True
+    assert cli.main([command, PATCH, "--no-vsync", "--dry-run"]) == 0
+    assert "vsync off" in capsys.readouterr().out
+
+
 def test_live_without_a_patch_makes_the_sandbox(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("OBLIQUE_REPL_DIR", str(tmp_path / "sandbox"))
     monkeypatch.setattr("sys.path", [])
@@ -95,11 +102,12 @@ def test_live_passes_its_options_on(monkeypatch) -> None:
     seen: list[list[str]] = []
     monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
 
-    assert cli.main(["live", f"{CHAIN}:oblique_patch", "--no-hot-reload-python", "--monitor", "1"]) == 0
+    assert cli.main(["live", f"{CHAIN}:oblique_patch", "--no-hot-reload-python", "--monitor", "1", "--no-vsync"]) == 0
 
     assert seen[0][1:3] == [CHAIN, "oblique_patch"]
     assert "--no-hot-reload-python" in seen[0] and "--no-hot-reload-shaders" not in seen[0]
     assert seen[0][seen[0].index("--monitor") + 1] == "1"
+    assert "--no-vsync" in seen[0]
 
 
 @pytest.mark.parametrize(

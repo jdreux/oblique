@@ -15,12 +15,12 @@ class PerformanceMonitor:
 
     def begin_frame(self) -> None:
         """Mark the beginning of a frame."""
-        self.last_frame_time = time.time()
+        self.last_frame_time = time.perf_counter()
 
     def end_frame(self) -> None:
         """Mark the end of a frame."""
         if self.last_frame_time is not None:
-            self.frame_times.append(time.time() - self.last_frame_time)
+            self.frame_times.append(time.perf_counter() - self.last_frame_time)
 
     def get_stats(self) -> dict[str, float]:
         """The mean frame time over the window and the frame rate it allows; zeros before a frame."""

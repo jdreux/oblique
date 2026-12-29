@@ -10,7 +10,7 @@ def test_performance_monitor_stats(monkeypatch):
     assert pm.get_stats() == {"avg_fps": 0.0, "frame_time_ms": 0.0}
 
     times = iter([0.0, 0.5, 1.0, 1.01, 2.0, 2.03])
-    monkeypatch.setattr(time, "time", lambda: next(times))
+    monkeypatch.setattr(time, "perf_counter", lambda: next(times))
     for _ in range(3):
         pm.begin_frame()
         pm.end_frame()

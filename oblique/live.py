@@ -38,6 +38,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--hot-reload-python", action="store_true", default=True)
     parser.add_argument("--no-hot-reload-python", dest="hot_reload_python", action="store_false")
     parser.add_argument("--monitor", type=int, default=None)
+    parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
 
@@ -128,6 +129,7 @@ def main() -> None:  # noqa: C901
         target_fps=args.fps,
         hot_reload_shaders=args.hot_reload_shaders,
         monitor=args.monitor,
+        vsync=args.vsync,
     )
 
     make_set_scene_fn([engine])
@@ -206,6 +208,9 @@ def main() -> None:  # noqa: C901
         stats["frame_count"] = result.frame.index + 1
         stats["runtime"] = result.frame.t
         stats["memory"] = _peak_memory()
+        stats["interval_p50_ms"] = result.stats.interval_p50_ms
+        stats["interval_p99_ms"] = result.stats.interval_p99_ms
+        stats["dropped"] = result.stats.dropped
         bridge.send_telemetry(stats)
 
     try:

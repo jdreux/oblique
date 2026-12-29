@@ -30,14 +30,16 @@ class LaunchPlan(Result):
     log_level: str
     log_file: str | None
     live: bool  # the control surface of 'oblique live'
+    vsync: bool = True
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
+        vsync = "" if self.vsync else ", vsync off"
         if self.live:
             lines = [
                 f"Patch module: {self.patch}",
                 f"Resolution: {self.width}x{self.height}",
-                f"FPS: {self.fps}",
+                f"FPS: {self.fps}{vsync}",
                 f"Shader hot reload: {shaders}",
                 f"Python hot reload: {'enabled' if self.hot_reload_python else 'disabled'}",
                 "TUI control surface: enabled",
@@ -46,7 +48,7 @@ class LaunchPlan(Result):
             log_file = f" file={self.log_file}" if self.log_file else ""
             lines = [
                 f"Patch: {self.patch}",
-                f"Window: {self.width}x{self.height} @ {self.fps} fps",
+                f"Window: {self.width}x{self.height} @ {self.fps} fps{vsync}",
                 f"Monitor: {self.monitor if self.monitor is not None else 'default'}",
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
@@ -116,6 +118,7 @@ def _run_engine(plan: LaunchPlan) -> None:
         target_fps=plan.fps,
         hot_reload_shaders=plan.hot_reload_shaders,
         monitor=plan.monitor,
+        vsync=plan.vsync,
     )
     try:
         engine.run()
@@ -138,6 +141,8 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments.append("--no-hot-reload-shaders")
     if not plan.hot_reload_python:
         arguments.append("--no-hot-reload-python")
+    if not plan.vsync:
+        arguments.append("--no-vsync")
 
     original = sys.argv
     sys.argv = arguments
