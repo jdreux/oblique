@@ -142,7 +142,7 @@ def picture(module: BaseAVModule, width: int = 160, height: int = 90, count: int
 
 
 def test_every_audio_reactive_module_is_covered() -> None:
-    names = {name for name, spec in discover_modules().items() if spec.category == "audio_reactive"}
+    names = {name for name, spec in discover_modules().items() if spec.category in ("audio_reactive", "experimental")}
     assert names == set(BUILDERS)
 
 
