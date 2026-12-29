@@ -1,13 +1,15 @@
 from pathlib import Path
 
-from tests.utils.stubs import load_module, setup_stubs
+import pytest
 
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
+
 
 def test_composite_default_mix_uniform():
-    setup_stubs()
     composite_module = load_module(
         "modules.composition.composite_module",
         ROOT / "modules/composition/composite_module.py",
@@ -32,7 +34,6 @@ def test_composite_default_mix_uniform():
 
 
 def test_composite_resolves_callable_mix():
-    setup_stubs()
     composite_module = load_module(
         "modules.composition.composite_module",
         ROOT / "modules/composition/composite_module.py",

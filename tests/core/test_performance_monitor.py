@@ -1,20 +1,8 @@
-import importlib.util
 import time
-from pathlib import Path
 
 import pytest
 
-from tests.utils.stubs import setup_stubs, load_module
-
-
-def load_performance_monitor():
-    setup_stubs()
-    path = Path(__file__).resolve().parents[2] / "core" / "performance_monitor.py"
-    module = load_module("core.performance_monitor", path)
-    return module.PerformanceMonitor
-
-
-PerformanceMonitor = load_performance_monitor()
+from core.performance_monitor import PerformanceMonitor
 
 
 def test_performance_monitor_stats(monkeypatch):
