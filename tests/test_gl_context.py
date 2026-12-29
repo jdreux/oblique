@@ -1,11 +1,13 @@
 """Tests for headless context creation and the ``gpu`` fixture helper."""
 
-from argparse import Namespace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from tests.conftest import create_gpu_context
+
+CHAIN = Path(__file__).parent / "reference_patches/ref_chain.py"
 
 
 def _fake_moderngl(monkeypatch, working_backend):
@@ -46,27 +48,8 @@ def test_render_without_gl_exits_30_with_hint(monkeypatch, capsys):
     from oblique import cli
 
     _fake_moderngl(monkeypatch, working_backend=None)
-    monkeypatch.setattr(cli, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(cli, "instantiate_patch", lambda *a, **k: (object(), None, None))
-    args = Namespace(
-        target="patch",
-        t=None,
-        start=None,
-        output="unused.png",
-        output_dir=None,
-        duration=None,
-        frames=None,
-        fps=30,
-        width=8,
-        height=8,
-        audio="patch",
-        warmup=0.0,
-        inspect=False,
-        debug=False,
-        log_level="WARNING",
-    )
 
-    assert cli.run_render(args) == 30
+    assert cli.main(["render", str(CHAIN), "--width", "8", "--height", "8", "--inspect"]) == 30
 
     err = capsys.readouterr().err
     assert "libegl1 libgl1-mesa-dri" in err
