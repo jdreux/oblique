@@ -1,4 +1,6 @@
 import collections
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import List, Optional
 
@@ -11,6 +13,22 @@ from oblique.core.paths import resolve_asset_path
 from .base_audio_input import BaseAudioInput
 
 SUPPORTED_FORMATS = (".wav", ".flac", ".aiff", ".aif", ".ogg")
+
+_override_path: Optional[str] = None
+
+
+@contextmanager
+def override_audio_file(file_path: Optional[str]) -> Iterator[None]:
+    """Make every :class:`AudioFileInput` built inside the block read *file_path* instead.
+
+    ``None`` changes nothing. Live device inputs are not affected.
+    """
+    global _override_path
+    previous, _override_path = _override_path, file_path
+    try:
+        yield
+    finally:
+        _override_path = previous
 
 
 class AudioFileInput(BaseAudioInput):
@@ -26,6 +44,8 @@ class AudioFileInput(BaseAudioInput):
         :param config: Optional configuration dictionary.
         """
         super().__init__(chunk_size=chunk_size)
+        if _override_path is not None:
+            file_path = _override_path
         # Validate supported audio file formats
         if not file_path.lower().endswith(SUPPORTED_FORMATS):
             raise ValueError(

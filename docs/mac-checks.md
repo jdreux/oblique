@@ -25,3 +25,32 @@ oblique live projects.umbra.patch
 ```
 
 Expected: the panel lists the `umbra` and `grade` groups, and moving a slider changes the picture.
+
+## F7 · Golden frames
+
+From the repository root, in the environment from F6. Only the `llvmpipe` frames are committed;
+the Mac ones have to be made on a Mac.
+
+```bash
+python -m oblique.testing.golden --update
+open tests/golden/mac
+python -m pytest tests/test_golden.py
+```
+
+Expected: the update prints 18 paths under `tests/golden/mac/` (frames 0, 15 and 45 of six
+patches). Look at the images: none is blank or visibly broken, and they match their counterparts in
+`tests/golden/llvmpipe/` apart from small shading differences. Commit `tests/golden/mac/`; then
+`tests/test_golden.py` passes.
+
+## F8 · Benchmark command
+
+From the repository root, plugged in and with other heavy applications closed.
+
+```bash
+oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json
+```
+
+Expected: the command ends without an error, prints seven patches (six references and
+`projects.umbra.patch`) and writes the file. Each `renderer` names the Apple GPU, not `llvmpipe`.
+`gl_objects_per_frame` equals the value in `docs/bench/baseline-llvmpipe.json` for each patch; the
+times are not comparable with it. Commit `docs/bench/baseline-mac.json`.

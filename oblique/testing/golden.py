@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from PIL import Image
 
 from oblique.core.gl_context import create_headless_context
 from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.paths import package_root
 from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache
 
@@ -67,18 +69,24 @@ def reference_names() -> list[str]:
     return sorted(path.stem for path in PATCH_DIR.glob("ref_*.py"))
 
 
-def render_reference(name: str) -> dict[int, np.ndarray]:
-    """Render frames 0 to 45 of a reference patch in order and return the golden ones.
-
-    Frames are ``(180, 320, 3)`` uint8 arrays. Each call starts from a new patch,
-    a new GL context and empty renderer caches.
-    """
+def load_reference(name: str) -> Callable[[int, int], ObliquePatch]:
+    """Return the patch factory of a reference patch, freshly imported."""
     path = PATCH_DIR / f"{name}.py"
     spec = importlib.util.spec_from_file_location(f"oblique_reference_{name}", path)
     if spec is None or spec.loader is None or not path.is_file():
         raise ValueError(f"Unknown reference patch '{name}'. Choose from: {', '.join(reference_names())}.")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    return module.oblique_patch
+
+
+def render_reference(name: str) -> dict[int, np.ndarray]:
+    """Render frames 0 to 45 of a reference patch in order and return the golden ones.
+
+    Frames are ``(180, 320, 3)`` uint8 arrays. Each call starts from a new patch,
+    a new GL context and empty renderer caches.
+    """
+    factory = load_reference(name)
 
     # Drop whatever an earlier render in this process left behind.
     cleanup_shader_cache()
@@ -86,7 +94,7 @@ def render_reference(name: str) -> dict[int, np.ndarray]:
     cleanup_texture_cache()
 
     frames: dict[int, np.ndarray] = {}
-    with HeadlessRenderer(module.oblique_patch(WIDTH, HEIGHT), WIDTH, HEIGHT) as renderer:
+    with HeadlessRenderer(factory(WIDTH, HEIGHT), WIDTH, HEIGHT) as renderer:
         renderer.prime_audio(t=AUDIO_PRIME_SECONDS)
         for index in range(max(GOLDEN_FRAMES) + 1):
             # Every frame is rendered, as feedback carries state from one to the next.

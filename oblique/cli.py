@@ -25,6 +25,7 @@ if "PYGLFW_LIBRARY" not in _os.environ:
         pass
 
 import argparse
+import contextlib
 import importlib
 import importlib.util
 import json
@@ -535,6 +536,56 @@ def run_render(args: argparse.Namespace) -> ExitCode:  # noqa: C901
     return ExitCode.OK
 
 
+def run_bench(args: argparse.Namespace) -> ExitCode:
+    """Implementation of the ``oblique bench`` command."""
+    # Standard output carries only the result, so logs and patch chatter go to standard error.
+    with contextlib.redirect_stdout(sys.stderr):
+        configure_logging(level=args.log_level, log_to_file=False)
+        try:
+            from oblique.core import bench
+
+            if (args.target is None) != args.suite:
+                raise CliError(
+                    cause="Give 'oblique bench' either a patch or --suite.",
+                    hint="Run 'oblique bench <patch>' or 'oblique bench --suite'.",
+                    exit_code=ExitCode.USAGE,
+                )
+            width, height = bench.parse_size(args.size)
+            old = bench.load_result(args.compare) if args.compare else None
+            options = {
+                "width": width,
+                "height": height,
+                "frames": args.frames,
+                "warmup": args.warmup,
+                "audio": args.audio,
+            }
+            if args.suite:
+                result = bench.run_suite(**options)
+            else:
+                patch_ref = parse_patch_reference(args.target)
+                result = bench.run_bench(
+                    lambda w, h: instantiate_patch(patch_ref, w, h, pixel_ratio=1)[0],
+                    name=args.target,
+                    **options,
+                )
+            output = args.output or (bench.SUITE_OUTPUT if args.suite else None)
+            if output:
+                bench.save_result(result, output)
+        except CliError as err:
+            print_cli_error(err)
+            return err.exit_code
+        except Exception as exc:
+            error(f"Benchmark failed: {exc}")
+            return ExitCode.INTERNAL
+
+    print(json.dumps(result, indent=2) if args.json else bench.format_result(result))
+    if old is not None:
+        print(bench.compare(old, result), file=sys.stderr if args.json else sys.stdout)
+    if output:
+        print(f"Wrote {output}", file=sys.stderr)
+    return ExitCode.OK
+
+
 def run_list_monitors(args: argparse.Namespace) -> ExitCode:
     """Implementation of the ``oblique list-monitors`` command."""
     import glfw
@@ -814,6 +865,43 @@ def build_parser() -> argparse.ArgumentParser:
     )
     render_parser.add_argument("--log-level", default="WARNING")
     render_parser.set_defaults(func=run_render)
+
+    bench_parser = subparsers.add_parser(
+        "bench",
+        help="Measure the frame time and GL allocations of a patch",
+        description=(
+            "Render a patch off screen as fast as possible and report frame time, CPU time, "
+            "GL objects created per frame and texture memory."
+        ),
+    )
+    bench_parser.add_argument("target", nargs="?", help="Patch module path or file (same syntax as 'start')")
+    bench_parser.add_argument("--frames", type=int, default=300, help="Frames to measure (default: 300)")
+    bench_parser.add_argument("--warmup", type=int, default=30, help="Frames rendered first, unmeasured (default: 30)")
+    bench_parser.add_argument("--size", default="1920x1080", metavar="WxH", help="Frame size (default: 1920x1080)")
+    bench_parser.add_argument(
+        "--audio",
+        default="test:groove",
+        metavar="SOURCE",
+        help="Audio for the patch's file inputs: test:<groove|click120|silence|sweep>, a file path, "
+        "or 'patch' to leave the patch's own (default: test:groove)",
+    )
+    bench_parser.add_argument("--json", action="store_true", help="Print one JSON object")
+    bench_parser.add_argument(
+        "--suite",
+        action="store_true",
+        help="Run the six reference patches and projects.umbra.patch (needs a source checkout)",
+    )
+    bench_parser.add_argument(
+        "--output", default=None, metavar="PATH", help="Write the JSON result to PATH (--suite default: bench.json)"
+    )
+    bench_parser.add_argument(
+        "--compare",
+        default=None,
+        metavar="OLD.json",
+        help="Print the change per number since an earlier result (on standard error with --json)",
+    )
+    bench_parser.add_argument("--log-level", default="WARNING")
+    bench_parser.set_defaults(func=run_bench)
 
     list_monitors_parser = subparsers.add_parser(
         "list-monitors",

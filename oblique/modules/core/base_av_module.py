@@ -24,7 +24,7 @@ from typing import (
 
 import moderngl
 
-from oblique.core.renderer import release_texture_reference, render_to_texture
+from oblique.core.renderer import release_texture_reference, render_to_texture, stats
 from oblique.processing.base_processing_operator import BaseProcessingOperator
 
 # Dynamic parameter types - can be static values or computed at runtime
@@ -350,6 +350,7 @@ class BaseAVModule(ABC, Generic[P, U]):
             if prev_tex is None:
                 # Sane default: provide a zero-initialized texture as previous
                 prev_tex = ctx.texture((pass_width, pass_height), 4, dtype="f4", alignment=1)
+                stats.count_texture(prev_tex, (pass_width, pass_height), 4, "f4")
                 prev_tex.filter = (pass_filter, pass_filter)
                 prev_tex.repeat_x = False
                 prev_tex.repeat_y = False

@@ -57,6 +57,12 @@ oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir 
 # Headless render — video (requires ffmpeg)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 
+# Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
+oblique bench projects.demo.demo_audio_file
+oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
+# The reference patches and Umbra into one file (default bench.json); --compare prints changes
+oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
+
 # List all registered modules
 oblique list-modules
 oblique list-modules --json --tag audio-reactive --category effects
