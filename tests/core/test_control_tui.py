@@ -167,7 +167,7 @@ def test_s_saves_a_preset_and_shift_digits_load_slots(start_show, tmp_path) -> N
             return show.call(method, **params)
 
     async def test(pilot) -> None:
-        await until(pilot, lambda: app.state.connected and len(app.query(ParamBar)) == 3)
+        await until(pilot, lambda: app.state.connected and len(app.query(ParamBar)) == 4)
         bar(app, SPEED).focus()
 
         # "s" asks; keys typed there are text, not commands, and escape saves nothing.

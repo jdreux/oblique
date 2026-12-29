@@ -69,6 +69,12 @@ def test_save_then_load_restores_every_value_exactly(show_stage) -> None:
     assert data["values"] == before and A not in data["untouched"] and B in data["untouched"]
 
 
+def test_the_output_level_is_not_part_of_a_preset(show_stage) -> None:
+    show_stage.store.register("level", group="master", default=1.0)
+    saved = show_stage.call(show_stage.connect(), "preset.save", name="look")
+    assert "master.level" not in json.loads(Path(saved["path"]).read_text())["values"]
+
+
 def test_a_load_leaves_alone_what_nothing_had_set(show_stage) -> None:
     client = show_stage.connect()
     show_stage.store.set(A, 2.0)

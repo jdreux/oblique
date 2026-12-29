@@ -36,6 +36,8 @@ SLOTS = range(1, 10)
 _NAME = re.compile(r"(?!\.)[^/\\\x00-\x1f\x7f]{1,100}")
 
 
+_STAGE_LEVEL = "master.level"
+
 @dataclass
 class Preset:
     """What one preset file holds, and where it is."""
@@ -133,7 +135,8 @@ def save_preset(patch_file: str | Path, name: str, store: ParamStore, slot: int 
             message = f"The preset '{name}' belongs to {earlier.patch}, which shares this folder."
             raise ObliqueError("PRESET_INVALID", message, "Choose another name.", path)
         slot = earlier.slot if slot is None else int(slot)
-    entries = [entry for entry in store.all_entries() if math.isfinite(entry.value)]
+    # The output level belongs to the night, not to a look, and offline renders have no such value.
+    entries = [entry for entry in store.all_entries() if entry.key != _STAGE_LEVEL and math.isfinite(entry.value)]
     preset = Preset(
         name,
         path,
