@@ -165,6 +165,51 @@ Displays numeric debug values with minimal shader output.
 | --- | --- | --- | --- |
 | number | 0.0 | -1e+06 to 1e+06 | Numeric value exposed to the debug shader for inspection. |
 
+## DisplaceModule
+
+![DisplaceModule](DisplaceModule.png)
+
+Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.
+
+- effects; cost low, 20.3 ms per frame
+- Tags: warp, distortion, fluid
+- Inputs: input_texture, map_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| mode | noise | noise, map, radial | What shifts the picture. |
+| amount | 0.025 | -0.5 to 0.5 | Largest shift, as a share of the frame height. |
+| scale | 2.0 | 0.1 to 40 | Noise swirls or ripples per frame height. |
+| speed | 0.2 | -4 to 4 | How fast noise and ripples move. |
+
+```python
+source.to(DisplaceModule, mode="radial", amount=0.02, scale=8.0).finish()
+```
+
+## EchoModule
+
+![EchoModule](EchoModule.png)
+
+Shows delayed copies of its input, each dimmer and optionally zoomed, turned and recoloured.
+
+- effects; cost medium, 15.3 ms per frame
+- Tags: echo, trails, rhythmic, feedback
+- Inputs: input_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| taps | 4 | 2 to 8 | Copies, counting the undelayed one. |
+| interval | 0.25 | 0.02 to 1 s | Delay between one copy and the next. |
+| decay | 0.6 | 0 to 1 | Brightness of each copy relative to the one before. |
+| zoom | 1.0 | 0.5 to 2 | Size of each copy relative to the one before. |
+| rotate | 0.0 | -180 to 180 deg | Turn of each copy, anticlockwise. |
+| hue_shift | 0.0 | -1 to 1 | Turn of the colour of each copy. 1 is a full circle. |
+| sim_scale | 0.5 | 0.25 to 1 | Height of the 64 stored copies, at most this share of 1080 rows. Limits memory. |
+
+```python
+source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()
+```
+
 ## FeedbackModule
 
 ![FeedbackModule](FeedbackModule.png)
@@ -179,6 +224,28 @@ Blends current and previous frames to create feedback trails.
 | --- | --- | --- | --- |
 | feedback_strength | 0.97 | 0 to 1 | Per-frame blend amount from the previous frame. |
 | direction | [0.0, 0.0] | -1 to 1 | UV offset applied when sampling the previous feedback frame. |
+
+## FlowFieldModule
+
+![FlowFieldModule](FlowFieldModule.png)
+
+Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().
+
+- effects; cost medium, 210.2 ms per frame
+- Tags: flow, trails, fluid, evolving
+- Inputs: source, velocity; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| flow | 1.0 | 0 to 8 | Speed of the flow. 0 holds the dye still. |
+| curl_scale | 1.0 | 0.25 to 4 | Size of the curl noise's swirls; higher is smaller. |
+| decay | 0.7 | 0 to 10 1/s | Rate at which trails fade. |
+| inject | 8.0 | 0 to 60 1/s | Rate at which dye takes up the source. It never piles up. |
+| sim_scale | 0.6 | 0.25 to 1 | Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper. |
+
+```python
+source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()
+```
 
 ## GradeModule
 

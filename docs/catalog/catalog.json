@@ -524,6 +524,164 @@
       "preview": "DebugModule.png"
     },
     {
+      "name": "DisplaceModule",
+      "category": "effects",
+      "tags": [
+        "warp",
+        "distortion",
+        "fluid"
+      ],
+      "description": "Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.",
+      "values": [
+        {
+          "name": "mode",
+          "type": "choice",
+          "default": "noise",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "noise",
+            "map",
+            "radial"
+          ],
+          "description": "What shifts the picture."
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "default": 0.025,
+          "min": -0.5,
+          "max": 0.5,
+          "unit": "",
+          "choices": null,
+          "description": "Largest shift, as a share of the frame height."
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.1,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "Noise swirls or ripples per frame height."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 0.2,
+          "min": -4.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How fast noise and ripples move."
+        }
+      ],
+      "inputs": [
+        "input_texture",
+        "map_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(DisplaceModule, mode=\"radial\", amount=0.02, scale=8.0).finish()",
+      "preview_values": {},
+      "ms_per_frame": 20.3,
+      "preview": "DisplaceModule.png"
+    },
+    {
+      "name": "EchoModule",
+      "category": "effects",
+      "tags": [
+        "echo",
+        "trails",
+        "rhythmic",
+        "feedback"
+      ],
+      "description": "Shows delayed copies of its input, each dimmer and optionally zoomed, turned and recoloured.",
+      "values": [
+        {
+          "name": "taps",
+          "type": "number",
+          "default": 4,
+          "min": 2,
+          "max": 8,
+          "unit": "",
+          "choices": null,
+          "description": "Copies, counting the undelayed one."
+        },
+        {
+          "name": "interval",
+          "type": "number",
+          "default": 0.25,
+          "min": 0.02,
+          "max": 1.0,
+          "unit": "s",
+          "choices": null,
+          "description": "Delay between one copy and the next."
+        },
+        {
+          "name": "decay",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness of each copy relative to the one before."
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.5,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Size of each copy relative to the one before."
+        },
+        {
+          "name": "rotate",
+          "type": "number",
+          "default": 0.0,
+          "min": -180.0,
+          "max": 180.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "Turn of each copy, anticlockwise."
+        },
+        {
+          "name": "hue_shift",
+          "type": "number",
+          "default": 0.0,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Turn of the colour of each copy. 1 is a full circle."
+        },
+        {
+          "name": "sim_scale",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.25,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the 64 stored copies, at most this share of 1080 rows. Limits memory."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()",
+      "preview_values": {},
+      "ms_per_frame": 15.3,
+      "preview": "EchoModule.png"
+    },
+    {
       "name": "FeedbackModule",
       "category": "effects",
       "tags": [
@@ -566,6 +724,79 @@
       "preview_values": {},
       "ms_per_frame": 4.0,
       "preview": "FeedbackModule.png"
+    },
+    {
+      "name": "FlowFieldModule",
+      "category": "effects",
+      "tags": [
+        "flow",
+        "trails",
+        "fluid",
+        "evolving"
+      ],
+      "description": "Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().",
+      "values": [
+        {
+          "name": "flow",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Speed of the flow. 0 holds the dye still."
+        },
+        {
+          "name": "curl_scale",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.25,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Size of the curl noise's swirls; higher is smaller."
+        },
+        {
+          "name": "decay",
+          "type": "number",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 10.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which trails fade."
+        },
+        {
+          "name": "inject",
+          "type": "number",
+          "default": 8.0,
+          "min": 0.0,
+          "max": 60.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which dye takes up the source. It never piles up."
+        },
+        {
+          "name": "sim_scale",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.25,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper."
+        }
+      ],
+      "inputs": [
+        "source",
+        "velocity"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()",
+      "preview_values": {},
+      "ms_per_frame": 210.2,
+      "preview": "FlowFieldModule.png"
     },
     {
       "name": "GradeModule",
