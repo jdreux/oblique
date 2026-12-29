@@ -309,3 +309,27 @@ claude mcp add oblique -- "$(which oblique)" mcp
 
 Expected: all tests pass. In a new Claude Code session started here, asking for a contact sheet of
 `projects.umbra.patch` on `test:groove` shows the picture.
+
+## E8 · Soak and leak tests
+
+From the repository root, in the environment from F6 (`pip install -e '.[dev]'` again, for psutil),
+on a display of at least 1920x1080 points, with sound on, the Mac plugged in and kept awake:
+
+```bash
+caffeinate -dims tools/gate3.sh --mac
+```
+
+It takes a little over an hour: the bench suite at 1920x1080, the 100-reload and faulty-patch tests,
+then 60 minutes of Umbra in a window, its test track repeating (`UMBRA_TRACK=<file>` plays another),
+reloading once a minute. Keep the window visible.
+
+Expected: five `PASS` lines and exit status 0. The music never stops. In the soak's
+`summary.json` (its folder is printed last) `size` is `1920x1080`, `errors` is empty and `frames` is
+about 216,000 at 60 fps. Record the lines and the numbers in [gates/gate3.md](gates/gate3.md) and
+attach `samples.csv`.
+
+The soak alone:
+
+```bash
+python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+```

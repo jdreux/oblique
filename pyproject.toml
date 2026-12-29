@@ -28,6 +28,7 @@ mcp = ["mcp>=2.4,<3"]
 dev = [
     "mcp>=2.4,<3",  # the server's tests
     "pytest>=8.4.0",
+    "psutil>=5.9",
     "pytest-cov>=6.0.0",
     "pytest-randomly>=3.16.0",
     "ruff==0.16.9",
