@@ -15,11 +15,12 @@ The first positional argument is either:
 - A **patch path** like `projects.demo.demo_audio_file` or `.oblique.repl_patch:temp_patch` (module path with optional `:function` suffix)
 - A **module class name** like `PolkaDotsModule` (will be auto-discovered from the registry)
 
-Write and execute a Python script in `/tmp/oblique_render_inspect.py` that does the following:
+Write a Python script in `/tmp/oblique_render_inspect.py` that does the following, and run it
+from the repository root with `.venv/bin/python /tmp/oblique_render_inspect.py`:
 
 ```python
-import sys, json, importlib
-sys.path.insert(0, "/Users/juliendreux/Documents/dev/oblique")
+import sys, json, importlib, os
+sys.path.insert(0, os.getcwd())  # the repository root
 
 import numpy as np
 from core import renderer as oblique_renderer
@@ -90,9 +91,8 @@ Adapt the script based on the actual arguments. Key patterns for loading:
 
 **Patch path** (contains `.` or `:`):
 ```python
-module_name, _, func_name = patch_arg.rpartition(":")
-if not func_name:
-    func_name = "patch"
+module_name, _, func_name = patch_arg.partition(":")
+func_name = func_name or "oblique_patch"
 mod = importlib.import_module(module_name)
 factory = getattr(mod, func_name)
 patch = factory(WIDTH, HEIGHT)
@@ -104,12 +104,12 @@ module = patch.tick(T)
 from core.registry import discover_modules, get_registry
 discover_modules()
 registry = get_registry()
-entry = registry[class_name]
-cls = entry["cls"]
+module_path, _, attr = registry[class_name].module_class.rpartition(".")
+cls = getattr(importlib.import_module(module_path), attr)
 # Build minimal params — just width + height, defaults for everything else
 import dataclasses
-params_cls = ... # get from cls type hints or the first generic arg
-fields = dataclasses.fields(params_cls)
+from modules.core.base_av_module import _get_params_class
+params_cls = _get_params_class(cls)
 kwargs = {"width": WIDTH, "height": HEIGHT}
 module = cls(params_cls(**kwargs))
 ```

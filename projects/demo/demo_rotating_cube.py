@@ -10,6 +10,7 @@ from modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
 from processing.fft_bands import FFTBands
 from processing.normalized_amplitude import NormalizedAmplitudeOperator
 from processing.spectral_centroid import SpectralCentroid
+from projects.demo import demo_track
 
 
 class Smooth:
@@ -27,10 +28,7 @@ class Smooth:
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
-    audio = AudioFileInput(
-        file_path="projects/demo/audio/"
-        "Just takes one try mix even shorter [master]19.06.2025.wav"
-    )
+    audio = AudioFileInput(file_path=demo_track())
 
     amplitude = NormalizedAmplitudeOperator(audio)
     fft = FFTBands(audio, num_bands=8)

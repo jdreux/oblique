@@ -1,6 +1,6 @@
+from core.errors import CliError, ExitCode
 from core.oblique_patch import ObliquePatch
 from inputs.device.elektron.syntakt_device import SyntaktChannel, SyntaktDevice
-
 from modules.audio_reactive.broken_circles import BrokenCirclesModule, BrokenCirclesParams
 from modules.audio_reactive.pauric_squares_module import PauricSquaresModule
 from modules.composition.composite_module import CompositeOp
@@ -19,10 +19,16 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     This is a demo of the Syntakt audio interface.
     """
 
-    syntakt = SyntaktDevice()
-    syntakt.start()
-
-    mix_LR = syntakt.get_main_lr_track()
+    try:
+        syntakt = SyntaktDevice()
+        syntakt.start()
+        mix_LR = syntakt.get_main_lr_track()
+    except Exception as exc:
+        raise CliError(
+            cause=f"No Syntakt available: {exc}",
+            hint="Connect a Syntakt in Overbridge mode. 'oblique list-devices' lists what is connected.",
+            exit_code=ExitCode.DEVICE,
+        ) from exc
 
     t1, t2, t3, t4, t5, t8, t9, t10, t11 = [
         syntakt.get_track(track_number)
@@ -39,7 +45,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
         ]
     ]
 
-    a1 = NormalizedAmplitudeOperator(t1)
+    a1 = NormalizedAmplitudeOperator(t1)  # noqa: F841
     a2 = NormalizedAmplitudeOperator(t2)
     a3 = NormalizedAmplitudeOperator(t3)
     a4 = NormalizedAmplitudeOperator(t4)
@@ -75,7 +81,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
     composite_module = level_module.mix(media_module, op=CompositeOp.ATOP)
 
-    feedback_module = pauric_squares_module.to(
+    feedback_module = pauric_squares_module.to(  # noqa: F841
         FeedbackModule, feedback_strength=0.5, direction=(-0.01, 0.010)
     )
 

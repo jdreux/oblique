@@ -17,6 +17,7 @@ from modules.utility.transform import TransformModule
 from processing.fft_bands import FFTBands
 from processing.normalized_amplitude import NormalizedAmplitudeOperator
 from processing.spectral_centroid import SpectralCentroid
+from projects.demo import demo_track
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
@@ -25,9 +26,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
     This is a demo of the audio input from file
     """
 
-    audio_input = AudioFileInput(
-        file_path="projects/demo/audio/Just takes one try mix even shorter [master]19.06.2025.wav"
-    )
+    audio_input = AudioFileInput(file_path=demo_track())
 
     fft_bands_processor16 = FFTBands(audio_input, num_bands=16)
     fft_bands_processor512 = FFTBands(audio_input, num_bands=512)
@@ -35,10 +34,10 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
 
     # --- Source generators (take extra constructor args, not chainable targets) ---
 
-    ikeda_tiny_barcode_module = IkedaTinyBarcodeModule(
+    ikeda_tiny_barcode_module = IkedaTinyBarcodeModule(  # noqa: F841
         IkedaTinyBarcodeParams(fft_bands=fft_bands_processor512, width=width, height=height),
     )
-    spectral_visualizer_module = SpectralVisualizerModule(
+    spectral_visualizer_module = SpectralVisualizerModule(  # noqa: F841
         SpectralVisualizerParams(width=width, height=height), fft_bands_processor512
     )
     ryoji_lines_module = RyojiLines(
@@ -46,7 +45,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
         fft_bands_processor512,
         spectral_centroid_processor,
     )
-    circle_echo_module = CircleEcho(
+    circle_echo_module = CircleEcho(  # noqa: F841
         CircleEchoParams(width=width, height=height, n_circles=32),
         fft_bands_processor16,
     )

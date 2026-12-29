@@ -1,12 +1,23 @@
-"""Synthesises the original test track for Umbra: 126 BPM, 24 bars, about 46 seconds.
+"""Deterministic test audio, synthesised on first use and cached.
 
-Audio files are git-ignored in this repository, so the track is generated on
-first use. It is laid out to exercise the patch: a beatless intro, a groove, a
-breakdown and a full drop.
+====================  =========================================================
+Name                  Signal (all 44.1 kHz stereo, 16-bit WAV)
+====================  =========================================================
+``groove``            An original 126 BPM track, about 47 s
+``click120``          A full-scale click, 1 ms long, every 0.5 s, for 10 s
+``silence``           10 s of zeros
+``sweep``             A 20 Hz to 16 kHz exponential sine sweep over 10 s
+====================  =========================================================
+
+Files are cached in ``~/.cache/oblique/audio/``, or in ``$OBLIQUE_CACHE_DIR/audio/``
+when that variable is set.
 """
 
 from __future__ import annotations
 
+import os
+import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +28,7 @@ BPM = 126.0
 BEAT = 60.0 / BPM
 BAR = 4 * BEAT
 BARS = 24
-TRACK_PATH = Path(__file__).parent / "media" / "umbra_test_track.wav"
+_SECONDS = 10.0  # length of click120, silence and sweep
 
 
 def _filter(x: np.ndarray, low: float = 0.0, high: float = 22_050.0) -> np.ndarray:
@@ -54,8 +65,8 @@ def _tone(seconds: float) -> np.ndarray:
     return np.arange(int(seconds * SR)) / SR
 
 
-def synthesise() -> np.ndarray:
-    """Return the finished stereo track."""
+def _groove() -> np.ndarray:  # noqa: C901
+    """126 BPM, 24 bars: beatless intro, groove, breakdown and full drop. About 47 seconds."""
     rng = np.random.default_rng(7)
     total = BARS * BAR + 1.5
     n = int(total * SR)
@@ -128,9 +139,58 @@ def synthesise() -> np.ndarray:
     return (mix / np.max(np.abs(mix)) * 0.92).astype(np.float32)
 
 
-def ensure_track() -> Path:
-    """Write the track on first use and return its path."""
-    if not TRACK_PATH.exists():
-        TRACK_PATH.parent.mkdir(parents=True, exist_ok=True)
-        sf.write(TRACK_PATH, synthesise(), SR, subtype="PCM_16")
-    return TRACK_PATH
+def _stereo(x: np.ndarray) -> np.ndarray:
+    return np.repeat(x[:, None], 2, axis=1).astype(np.float32)
+
+
+def _click120() -> np.ndarray:
+    x = np.zeros(int(_SECONDS * SR))
+    for start in range(0, len(x), SR // 2):
+        x[start : start + SR // 1000] = 1.0
+    return _stereo(x)
+
+
+def _silence() -> np.ndarray:
+    return _stereo(np.zeros(int(_SECONDS * SR)))
+
+
+def _sweep() -> np.ndarray:
+    low, high = 20.0, 16_000.0
+    rate = np.log(high / low) / _SECONDS
+    phase = 2 * np.pi * low * np.expm1(rate * _tone(_SECONDS)) / rate
+    return _stereo(0.8 * np.sin(phase))
+
+
+_SIGNALS: dict[str, Callable[[], np.ndarray]] = {
+    "groove": _groove,
+    "click120": _click120,
+    "silence": _silence,
+    "sweep": _sweep,
+}
+
+
+def _cache_dir() -> Path:
+    override = os.environ.get("OBLIQUE_CACHE_DIR")
+    root = Path(override).expanduser() if override else Path.home() / ".cache" / "oblique"
+    return root / "audio"
+
+
+def ensure_test_audio(name: str) -> Path:
+    """Return the path of a test signal, writing the WAV file on first use.
+
+    Raises :class:`ValueError` for a name that is not one of the four signals.
+    """
+    if name not in _SIGNALS:
+        raise ValueError(f"Unknown test signal '{name}'. Choose from: {', '.join(_SIGNALS)}.")
+
+    path = _cache_dir() / f"{name}.wav"
+    if path.exists():
+        return path
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Write beside the target and rename, so an interrupted run leaves no half-written file.
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        partial = Path(tmp) / path.name
+        sf.write(partial, _SIGNALS[name](), SR, subtype="PCM_16")
+        os.replace(partial, path)
+    return path
