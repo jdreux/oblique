@@ -76,6 +76,7 @@ class Reloader:
         also keeps its clock.
     on_event:
         Called with a :class:`ReloadEvent` when a reload starts and when it ends. They are logged too.
+        ``listeners`` holds it, and takes more.
     interval:
         ``None`` starts no thread: every :meth:`poll` looks at the files itself.
     """
@@ -98,7 +99,7 @@ class Reloader:
         self._python = python
         self._shaders = shaders
         self._sound = sound
-        self._on_event = on_event
+        self.listeners: list[Callable[[ReloadEvent], None]] = [] if on_event is None else [on_event]
         # The Python files of the patch, and all files a failed one was made from, as they were when read
         self._files: dict[str, Stamp | None] = _stamps(_python_files(self.roots, loaded_patch.ref))
         self._requested = threading.Event()
@@ -123,7 +124,7 @@ class Reloader:
         python = requested or (self._python and _differs(self._files, _stamps(self._files)))
         if python:
             renderer.forget_failed_shaders()  # the trial compiles them again and reports them
-        if self._shaders:
+        if self._shaders or requested:
             self._reload_shaders()
         if python:
             self._reload_patch()
@@ -217,8 +218,8 @@ class Reloader:
             info(f"Reloaded in {event.seconds * 1000:.0f} ms")
         else:
             error(f"Reload failed; the last good version stays. {format_error(event.error)}")
-        if self._on_event is not None:
-            self._on_event(event)
+        for listener in tuple(self.listeners):
+            listener(event)
 
 
 class _EditedMeanwhile(Exception):

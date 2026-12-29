@@ -24,6 +24,11 @@ def test_importing_the_tui_entry_point_loads_no_graphics_or_audio(tmp_path: Path
     _run(f"import sys, oblique.core.control_tui_main\nassert not set({_HEAVY!r}) & set(sys.modules)", tmp_path)
 
 
+def test_importing_the_control_client_loads_no_graphics_audio_or_toolkit(tmp_path: Path) -> None:
+    unwanted = (*_HEAVY, "numpy", "oblique.toolkit")
+    _run(f"import sys, oblique.control.client\nassert not set({unwanted!r}) & set(sys.modules)", tmp_path)
+
+
 @pytest.mark.parametrize(
     "path",
     ["shaders/passthrough.frag", "external/lygia/draw/fill.glsl", "projects/demo/media/banana.png"],

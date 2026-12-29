@@ -159,6 +159,11 @@ class ObliqueLogger:
                 _log_sink(level_name, formatted_message)
             except Exception:
                 pass
+        for sink in tuple(_log_sinks):
+            try:
+                sink(logging.getLevelName(level), formatted_message)
+            except Exception:
+                pass
 
 
 # Global logger instance
@@ -166,12 +171,25 @@ logger = ObliqueLogger()
 
 # External log sink (e.g. for forwarding to TUI subprocess)
 _log_sink: Optional[Callable[[str, str], None]] = None
+# Further ones, for the control socket
+_log_sinks: list[Callable[[str, str], None]] = []
 
 
 def set_log_sink(callback: Optional[Callable[[str, str], None]]) -> None:
     """Set an external log sink that receives (level_name, message) for every log call."""
     global _log_sink
     _log_sink = callback
+
+
+def add_log_sink(callback: Callable[[str, str], None]) -> None:
+    """Call *callback* with (level_name, message) for every log call, on the thread that logs, until it is removed."""
+    _log_sinks.append(callback)
+
+
+def remove_log_sink(callback: Callable[[str, str], None]) -> None:
+    """Stop calling *callback*. Removing one that is not there does nothing."""
+    if callback in _log_sinks:
+        _log_sinks.remove(callback)
 
 
 def get_logger() -> logging.Logger:

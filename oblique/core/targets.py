@@ -30,9 +30,14 @@ released_owners: deque[int] = deque()
 
 def read_pixels(texture: moderngl.Texture) -> np.ndarray:
     """The texels of an RGBA texture of any pool format, as float32 ``(H, W, 4)`` with the bottom row first."""
-    texels = np.frombuffer(texture.read(), dtype=_NUMPY_DTYPES[texture.dtype]).reshape(*texture.size[::-1], 4)
+    return unpack_pixels(texture.read(), texture.size, texture.dtype)
+
+
+def unpack_pixels(data: bytes, size: tuple[int, int], dtype: str) -> np.ndarray:
+    """What :func:`read_pixels` gives, from what the texture's ``read()`` gave. Needs no GL context."""
+    texels = np.frombuffer(data, dtype=_NUMPY_DTYPES[dtype]).reshape(*size[::-1], 4)
     pixels = texels.astype(np.float32)
-    return pixels / 255.0 if texture.dtype == "f1" else pixels
+    return pixels / 255.0 if dtype == "f1" else pixels
 
 
 @dataclass(eq=False)

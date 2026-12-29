@@ -137,6 +137,12 @@ oblique start projects.demo.demo_audio_file --dry-run   # inspect config without
 oblique start projects.demo.demo_audio_file --debug
 oblique start my_project.live:build_patch   # custom factory (module:function)
 oblique start repl   # deprecated, redirects to `oblique live`
+
+# Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
+oblique ctl frame.grab path=now.png --json
+oblique ctl subscribe events=status,error,log                  # prints events until interrupted
 ```
 
 ### Other commands
@@ -456,6 +462,18 @@ Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and
 
 See `oblique/modules/audio_reactive/circle_echo.py` as a minimal reference.
 
+### Control Socket
+
+Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--no-control`: none) that speaks JSON lines. [docs/control-protocol.md](docs/control-protocol.md) describes every method and event; `oblique ctl` and `ControlClient` (`oblique/control/client.py`) are its clients. Code in `oblique/control/`:
+
+- **`show.py`** — `Show`, the shared work around the frames of `start` and `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
+- **`features/`** — one file per feature with `install(show)`, found by itself, for both commands. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
+- **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
+- **`ramps.py`** — `server.ramps.start({key: target}, seconds)` moves values over patch time.
+- **`sessions.py`** — `live_sessions()`, `find_session()`, `wait_for_session(process)`.
+
+`python -m oblique.testing.headless_show <patch> --size 320x180 --seconds 120` is such a show without a window or sound, for containers and tests.
+
 ### Live Mode (`oblique live`)
 
 Two-process architecture for live performance:
@@ -465,7 +483,7 @@ Two-process architecture for live performance:
 - **IPC:** a Unix domain socket wrapped in `multiprocessing.connection.Connection` (pickle framing), with a background sender thread (never blocks the render loop).
 
 Key files:
-- **`oblique/live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, and passes `ObliqueEngine.run` the work around each frame (TUI messages, `Reloader.poll()`, MIDI, telemetry).
+- **`oblique/live.py`** — Entry point. Spawns the TUI, wires IPC, and runs a [`Show`](#control-socket) with the TUI's messages as a hook before each frame and its telemetry after.
 - **`oblique/core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
 - **`oblique/core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
 - **`oblique/core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
