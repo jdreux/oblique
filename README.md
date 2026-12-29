@@ -97,8 +97,11 @@ oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png
 # Render with frame analysis stats
 oblique render projects.demo.demo_audio_file --t 1.0 --inspect
 
-# Export a video (needs ffmpeg)
-oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
+# The frame 30 s into a track: the audio moves with the picture
+oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --output /tmp/frame.png
+
+# Export a video (needs ffmpeg; no sound yet)
+oblique render projects.demo.demo_audio_file --start 10 --duration 3 --fps 30 --output /tmp/preview.mp4
 
 # Launch with options
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
@@ -109,6 +112,11 @@ oblique live
 # Custom factory function
 oblique start my_project.live:build_patch
 ```
+
+`--audio` takes `test:<groove|click120|silence|sweep>` or a WAV/FLAC/AIFF/OGG file and
+replaces the patch's own audio, so a patch that opens a sound card renders without one.
+A single frame is preceded by 2 seconds of run-up so trails and analysis are settled
+(`--warmup` changes that); sequences and video start at their first frame.
 
 Patches written before the code moved into the `oblique` package import `core`, `modules`,
 `inputs` or `processing` directly. Convert them with

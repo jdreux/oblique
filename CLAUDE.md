@@ -57,6 +57,10 @@ oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir 
 # Headless render — video (requires ffmpeg)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 
+# Headless render — the frame 30 s into the test track, or a 2 s sequence from 28 s
+oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --inspect
+oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio test:groove --output-dir /tmp/frames/
+
 # Benchmark — frame time (p50/p95/p99/max), fps, CPU ms, GL objects per frame, texture bytes
 oblique bench projects.demo.demo_audio_file
 oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --json
@@ -132,7 +136,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
 
-In the live loops `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. A `HeadlessRenderer` after `prime_audio()` keeps `audio_time` where priming left the audio.
+In the live loops `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. Offline, `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input.
 
 ### Module Registry
 
@@ -192,7 +196,15 @@ Prefer `.to()` / `.mix()` over manually constructing nested params.
 
 ### Headless Renderer
 
-`oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. Supports `--inspect` to print frame analysis stats without saving.
+`oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. `--inspect` prints frame analysis stats without saving, plus `audio_rms` and `audio_peak` of the 50 ms before `t` (`null` without audio). Video export has no sound yet.
+
+`HeadlessRenderer(patch, width, height, audio="patch", warmup=2.0)` takes a patch or its factory. The audio moves with the picture.
+
+- **Sequence or video:** frame `i` is at `t = start + i / fps`, with no run-up. The frame count is `frame_count(duration, fps)` from `oblique.core.frame`.
+- **Single frame at `t`** (`--t`, `render_to_file`, `render_single`, `inspect`): the last frame of a run at 30 fps over the `warmup` seconds before `t` (`--warmup 0` turns it off), so it equals that frame of a sequence.
+- With a factory, every single frame and sequence starts from a newly built patch. A patch instance keeps its state, such as feedback trails.
+- `render_frame(t)` is the raw primitive: the next frame, with no run-up.
+- `--audio` (`audio=`) replaces the patch's audio inputs with `test:<name>` or a file, and needs a factory. A live device cannot be rendered offline.
 
 ### Frame Analysis
 
