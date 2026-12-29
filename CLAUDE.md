@@ -54,7 +54,7 @@ oblique render projects.demo.demo_audio_file --t 1.0 --inspect
 # Headless render — PNG sequence (time sweep)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir /tmp/frames/
 
-# Headless render — video (requires ffmpeg)
+# Headless render — video with its sound (requires ffmpeg; --no-audio for picture only)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 
 # Headless render — the frame 30 s into the test track, or a 2 s sequence from 28 s
@@ -196,7 +196,9 @@ Prefer `.to()` / `.mix()` over manually constructing nested params.
 
 ### Headless Renderer
 
-`oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. `--inspect` prints frame analysis stats without saving, plus `audio_rms` and `audio_peak` of the 50 ms before `t` (`null` without audio). Video export has no sound yet.
+`oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. `--inspect` prints frame analysis stats without saving, plus `audio_rms` and `audio_peak` of the 50 ms before `t` (`null` without audio).
+
+`render_video(start_t, end_t, fps, output_path, sound=True, run_up=0.0)` writes `.mp4`/`.mov` with H.264 (`-crf 16`, yuv420p) and, unless `sound=False` (`--no-audio`), AAC sound: the patch's `audio_output` from `start_t` for the length of the video, zeros past the end of the audio, no audio track without an `audio_output`. Sound is read from the in-memory data, so it does not depend on the head. The file goes to `<output>.partial` and is renamed only on success; any failure, including one raised by the patch, deletes the partial and leaves an old file alone. Odd sizes round down to even with a warning (a factory is rebuilt at the even size; a patch instance is cropped). Missing ffmpeg exits 10 before anything is written. GIF is silent and needs no ffmpeg. `run_up` renders seconds before `start_t` without writing them.
 
 `HeadlessRenderer(patch, width, height, audio="patch", warmup=2.0)` takes a patch or its factory. The audio moves with the picture.
 

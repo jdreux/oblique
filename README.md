@@ -100,7 +100,7 @@ oblique render projects.demo.demo_audio_file --t 1.0 --inspect
 # The frame 30 s into a track: the audio moves with the picture
 oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --output /tmp/frame.png
 
-# Export a video (needs ffmpeg; no sound yet)
+# Export a video with its sound (needs ffmpeg; add --no-audio for picture only)
 oblique render projects.demo.demo_audio_file --start 10 --duration 3 --fps 30 --output /tmp/preview.mp4
 
 # Launch with options
