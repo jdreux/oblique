@@ -23,27 +23,29 @@ decorator and discoverable through the CLI.
 
 ### Patches
 
-A **patch** is a small Python function that returns an `ObliquePatch` describing
-the inputs and AV module to run. Here's a patch using the chain API:
+A **patch** is a function `oblique_patch(width, height)` that returns an `ObliquePatch`
+describing the inputs and AV module to run. Here's a patch using the chain API:
 
+<!-- runnable -->
 ```python
 from core.oblique_patch import ObliquePatch
 from inputs.audio.core.audio_file_input import AudioFileInput
+from inputs.audio.testsignals import ensure_test_audio
 from modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
 from modules.effects.blur_module import BlurModule
-from modules.effects.feedback import Feedback
+from modules.effects.feedback import FeedbackModule
 from processing.fft_bands import FFTBands
 
-def patch(width, height):
-    audio = AudioFileInput("beat.wav")
-    fft = FFTBands(audio)
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    audio = AudioFileInput(str(ensure_test_audio("groove")))  # or the path of your own file
+    fft = FFTBands(audio, n_fft=1024)  # one audio chunk fills it, so single frames react too
     circle = CircleEcho(CircleEchoParams(width=width, height=height), fft)
 
     # Chain API: pipe through effects fluently
     scene = (
         circle
-        .to(BlurModule, radius=2.0)
-        .to(Feedback, decay=0.92)
+        .to(BlurModule, kernel_size=5)
+        .to(FeedbackModule, feedback_strength=0.92)
     )
 
     def tick(t: float):
@@ -51,6 +53,8 @@ def patch(width, height):
 
     return ObliquePatch(audio_output=audio, tick_callback=tick)
 ```
+
+Save it as `my_patch.py` and run `oblique render my_patch.py --t 2 --output /tmp/frame.png`.
 
 ## Key Features
 
@@ -67,6 +71,8 @@ def patch(width, height):
 
 ## Quick Start
 
+Oblique needs Python 3.11 or newer. On Linux, see the Linux setup in [CLAUDE.md](CLAUDE.md).
+
 ```bash
 # Create a virtual environment
 python3 -m venv venv
@@ -81,7 +87,8 @@ oblique list-modules
 # Describe a module
 oblique describe CircleEcho
 
-# Launch a demo patch
+# Launch a demo patch. The audio demos play a bundled test track;
+# set OBLIQUE_DEMO_TRACK=/path/to/file.wav to use your own
 oblique start projects.demo.demo_audio_file
 
 # Headless render a single frame
@@ -90,14 +97,14 @@ oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png
 # Render with frame analysis stats
 oblique render projects.demo.demo_audio_file --t 1.0 --inspect
 
-# Export a video
+# Export a video (needs ffmpeg)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 
 # Launch with options
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
 
-# Start a REPL workspace with hot reload
-oblique start repl --hot-reload-shaders --hot-reload-python
+# Live mode: control panel, file watching and hot reload
+oblique live
 
 # Custom factory function
 oblique start my_project.live:build_patch
@@ -114,21 +121,29 @@ oblique start my_project.live:build_patch
 Audio sources are configured inside project files. Helper utilities make
 device discovery straightforward:
 
+<!-- runnable -->
 ```python
 from inputs.audio.core import audio_device_like
 
-# Create an AudioDeviceInput from the first device whose name matches the pattern
-audio_input = audio_device_like("Digitakt")
+
+def digitakt_input():
+    """An AudioDeviceInput for the first device whose name matches the pattern."""
+    return audio_device_like("Digitakt")
 ```
 
 `AudioDeviceInput` captures from a live audio device or interface. For file-based
 audio, use `AudioFileInput`:
 
+<!-- runnable -->
 ```python
 from inputs.audio.core.audio_file_input import AudioFileInput
+from inputs.audio.testsignals import ensure_test_audio
 
-audio = AudioFileInput("path/to/beat.wav", chunk_size=1024)
+audio = AudioFileInput(str(ensure_test_audio("click120")), chunk_size=1024)
 ```
+
+`ensure_test_audio` synthesises `groove`, `click120`, `silence` or `sweep` on first use
+and caches it under `~/.cache/oblique/audio/` (`$OBLIQUE_CACHE_DIR/audio/` if set).
 
 ## Modules
 
@@ -152,9 +167,9 @@ estimate tempo.
 ## Testing
 
 ```bash
-pip install -r requirements.txt
-pytest
-pytest --cov  # with coverage
+pip install -e '.[dev]'
+python -m pytest
+python -m pytest --cov  # with coverage
 ```
 
 ## Repository Structure
@@ -169,7 +184,7 @@ oblique/
 ├── shaders/       # Shared GLSL snippets
 ├── external/      # Third-party resources (e.g. vendored LYGIA shader library)
 ├── projects/      # Example patches and experiments
-├── docs/          # Design documents and backlog
+├── docs/          # Project notes
 ├── tests/         # Test suite
 ├── pyproject.toml # Packaging metadata and CLI entry points
 └── README.md

@@ -7,24 +7,41 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-pip install --editable .
+pip install --editable '.[dev]'
 ```
+
+Python 3.11 or newer is required.
 
 > **Note:** Do not use `uv venv` + `uv pip install -e .` — uv's editable install
 > does not support `py-modules` (`cli.py`, `live.py`) and the CLI entry point will fail.
 
+### Linux (containers and CI)
+
+```bash
+sudo apt-get install -y libasound2-dev libportaudio2 libegl1 libgl1-mesa-dri xvfb ffmpeg
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+export LIBGL_ALWAYS_SOFTWARE=1 OBLIQUE_REQUIRE_GPU=1
+xvfb-run -a python -m pytest
+```
+
+`libasound2-dev` is needed to build `python-rtmidi`. `oblique render` and the graphics tests
+also work without a display (EGL); `xvfb-run` is needed for windowed commands.
+`OBLIQUE_REQUIRE_GPU=1` turns a missing GPU context into a test failure instead of a skip.
+
 ## Commands
 
 ```bash
-# Unit tests (stubs, no GPU)
-pytest
+# Tests. Always `python -m pytest`, never a bare `pytest` from the system path
+python -m pytest
 
-# GPU/headless tests
-pytest tests/test_headless_renderer.py -v
+# GPU/headless tests only
+python -m pytest tests/test_headless_renderer.py -v
 
 # Run with coverage
-pytest --cov
+python -m pytest --cov
 
+# The audio demos play a synthesised test track; OBLIQUE_DEMO_TRACK=<file> overrides it.
 # Headless render — single frame (for AI agent verification)
 oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png
 
@@ -108,14 +125,32 @@ Modules can be composed fluently using `.to()` and `.mix()` on any `BaseAVModule
 - **`.to(ModuleClass, **kwargs)`** – Pipes this module's output texture into the first `ParamTexture` / `BaseAVModule` field of the target module. `width` and `height` are inherited automatically.
 - **`.mix(other, amount=0.5, op=CompositeOp.SCREEN)`** – Blends this module with another via `CompositeModule`. Returns a `BaseAVModule`, so chains can continue.
 
+<!-- runnable -->
 ```python
-result = (
-    source
-    .to(BlurModule, radius=4.0)
-    .to(LevelModule, brightness=1.2)
-    .mix(background, amount=0.5, op=CompositeOp.ADD)
-    .to(Feedback, decay=0.95)
-)
+from core.oblique_patch import ObliquePatch
+from modules.composition.composite_module import CompositeOp
+from modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
+from modules.effects.blur_module import BlurModule
+from modules.effects.feedback import FeedbackModule
+from modules.effects.level_module import LevelModule
+from modules.generative.calabi_yau import CalabiYau, CalabiYauParams
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    source = VisualNoiseModule(VisualNoiseParams(width=width, height=height))
+    background = CalabiYau(CalabiYauParams(width=width, height=height))
+    result = (
+        source
+        .to(BlurModule, kernel_size=5)
+        .to(LevelModule, brightness=0.1)
+        .mix(background, amount=0.5, op=CompositeOp.ADD)
+        .to(FeedbackModule, feedback_strength=0.9)
+    )
+
+    def tick(t: float):
+        return result
+
+    return ObliquePatch(tick_callback=tick)
 ```
 
 Prefer `.to()` / `.mix()` over manually constructing nested params.
@@ -175,13 +210,13 @@ Two-process architecture for live performance:
 
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, MIDI polling.
 - **Process B (subprocess):** Textual TUI in the terminal — param sliders, telemetry bar, error log, status footer.
-- **IPC:** `multiprocessing.Pipe` with a background sender thread (never blocks the render loop).
+- **IPC:** a Unix domain socket wrapped in `multiprocessing.connection.Connection` (pickle framing), with a background sender thread (never blocks the render loop).
 
 Key files:
 - **`live.py`** — Entry point. Loads patch, creates engine, spawns TUI, wires IPC, runs render loop.
 - **`core/control_ipc.py`** — `ControlBridge`: engine-side IPC bridge. Sends telemetry (~10Hz), param snapshots, log messages. Receives `set_param`/`reload`/`quit` from TUI. Duck-type compatible with old `ControlWindow` via `mark_dirty()`.
 - **`core/control_tui.py`** — Textual `App` subclass. Polls IPC at 20Hz, rebuilds sliders dynamically on `params_snapshot`, routes `ParamBar.Changed` back as `set_param`.
-- **`core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Process)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
+- **`core/control_subprocess.py`** — `spawn_control_tui(store)` → `(ControlBridge, Popen)`. Reopens `/dev/tty` in the subprocess so Textual can drive the terminal.
 - **`core/param_store.py`** — `ParamStore` with `_on_change` callback. Wired to `bridge.send_param_update` so MIDI/code changes auto-forward to TUI.
 - **`core/logger.py`** — `set_log_sink(callback)` forwards all log messages to the TUI log panel.
 
@@ -202,8 +237,8 @@ All inputs extend `BaseInput` (`inputs/base_input.py`) with `start()`, `stop()`,
 - Prefer absolute imports.
 - Prefer `.to()` / `.mix()` over nested module constructors.
 - Prefer adding new modules over modifying the core engine.
-- `patch` factory functions always have signature `(width: int, height: int) -> ObliquePatch` — the engine passes `width * 2` / `height * 2` internally for Retina displays.
-- macOS / Apple Silicon only; GLSL 330 required.
+- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — the engine passes `width * 2` / `height * 2` internally for Retina displays.
+- Targets macOS / Apple Silicon (Linux renders headless for development and CI); GLSL 330 required.
 - Target 60 FPS at 1080p; avoid blocking CPU calls and large CPU↔GPU transfers.
 
 ### New Module Checklist

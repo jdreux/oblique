@@ -18,11 +18,11 @@ from core.live_api import chart, controls, midi_map
 from core.oblique_patch import ObliquePatch
 from inputs.audio.core.audio_file_input import AudioFileInput
 from inputs.audio.core.base_audio_input import BaseAudioInput
+from inputs.audio.testsignals import ensure_test_audio
 from modules.audio_reactive.umbra import UmbraModule, UmbraParams
 from modules.core.base_av_module import BaseAVModule
 from modules.effects.bloom_grade import BloomGradeModule
 from processing.audio_features import AudioFeatures
-from projects.umbra.soundtrack import ensure_track
 
 
 def _audio_input() -> BaseAudioInput:
@@ -31,7 +31,7 @@ def _audio_input() -> BaseAudioInput:
         from inputs.audio.core.audio_device_input import AudioDeviceInput, audio_device_like
 
         return AudioDeviceInput(device_id=audio_device_like(device))
-    return AudioFileInput(os.environ.get("UMBRA_TRACK") or str(ensure_track()), chunk_size=512)
+    return AudioFileInput(os.environ.get("UMBRA_TRACK") or str(ensure_test_audio("groove")), chunk_size=512)
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:

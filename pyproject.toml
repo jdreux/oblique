@@ -7,7 +7,7 @@ name = "oblique"
 version = "0.1.0"
 description = "Shader-driven audiovisual synthesizer"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { file = "LICENSE.md" }
 authors = [{ name = "Oblique Contributors" }]
 dependencies = [
