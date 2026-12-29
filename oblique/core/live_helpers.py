@@ -6,7 +6,6 @@ These are injected into the REPL namespace so the performer can type
 
 from __future__ import annotations
 
-from dataclasses import fields
 from typing import TYPE_CHECKING, Any, Optional
 
 from oblique.core.logger import info as _log_info
@@ -17,44 +16,10 @@ if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule
 
 
-def register_module_params(
-    module: "BaseAVModule",
-    store: ParamStore,
-    group: Optional[str] = None,
-) -> None:
-    """Introspect a module's Params dataclass and register controllable fields."""
-    params = module.params
-    group_name = group or module.__class__.__name__
-
-    for f in fields(params):
-        if f.name in ("width", "height"):
-            continue
-        meta = f.metadata
-        if "min" not in meta or "max" not in meta:
-            continue
-        key = f"{group_name}.{f.name}"
-        if key not in store:
-            current = getattr(params, f.name)
-            default = float(current) if isinstance(current, (int, float)) else float(f.default)
-
-            store.register(
-                name=f.name,
-                group=group_name,
-                default=default,
-                min=float(meta["min"]),
-                max=float(meta["max"]),
-                description=meta.get("description", ""),
-            )
-
-        # Always re-wire the param to the store (new module instances after
-        # hot-reload need their params bound even if the key already existed).
-        current = getattr(params, f.name)
-        bound = store.bind(key)
-        is_int = isinstance(current, int) and not isinstance(current, bool)
-        if is_int:
-            setattr(params, f.name, lambda _b=bound: int(_b()))
-        else:
-            setattr(params, f.name, bound)
+def show_controls(store: ParamStore, *modules: "BaseAVModule", group: Optional[str] = None) -> None:
+    """Show the values of *modules* in the control panel. *group* is the heading for a single module."""
+    for module in modules:
+        store.show(module, group if len(modules) == 1 else None)
 
 
 def make_controls_fn(
@@ -64,13 +29,11 @@ def make_controls_fn(
     """Build the ``controls(module, group=...)`` helper for the REPL."""
 
     def controls(*modules: "BaseAVModule", group: Optional[str] = None) -> None:
-        for mod in modules:
-            g = group if len(modules) == 1 else None
-            register_module_params(mod, store, group=g or None)
+        show_controls(store, *modules, group=group)
         if control_window is not None:
             control_window.mark_dirty()
-        count = sum(1 for _ in store.all_entries())
-        _log_info(f"[controls] {count} params registered — sliders updated")
+        count = sum(entry.shown for entry in store.all_entries())
+        _log_info(f"[controls] {count} params shown — sliders updated")
 
     return controls
 

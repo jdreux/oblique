@@ -146,6 +146,45 @@ except Exception as e:
 
 Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
 
+## E3 · Half-float targets and render scale
+
+From the repository root. First the bench, before and after, on the same machine:
+
+```bash
+git checkout bd00799   # rework before E3
+oblique bench --suite --size 1920x1080 --output /tmp/e3-before.json
+git checkout rework
+oblique bench --suite --size 1920x1080 --output /tmp/e3-after.json --compare /tmp/e3-before.json
+```
+
+Expected: both files are attached to the pull request, and `texture_bytes` of
+`projects.umbra.patch` is about half of before.
+
+```bash
+oblique start projects.umbra.patch
+oblique start projects.umbra.patch --pixel-density auto
+oblique live projects.umbra.patch --width 1920 --height 1080 --render-scale 0.5
+```
+
+Expected: watch each for 2 minutes. The dark gradients show no banding. The first command draws
+800x600 and the window scales it up smoothly; the second draws 1600x1200 on a Retina screen and
+is as sharp as before this change; the third draws 960x540. Resizing a window keeps the
+picture's proportions and fills the window, and no extra window flashes up at start.
+
+## A3 · Frame times in `oblique check`
+
+The SLOW rule is skipped on a software renderer. From the repository root:
+
+```bash
+for p in tests/reference_patches/ref_{audio,chain,click,feedback,generative,nested,shared}.py projects.umbra.patch; do
+    oblique check $p --json | python -c "import json,sys; r=json.load(sys.stdin)['result']; print(r['status'], r['stats']['frame_ms_1080p_p95'], [f['code'] for f in r['findings']])"
+done
+python -m pytest tests/toolkit/test_check.py
+```
+
+Expected: every line has a number for the 1080p frame time and no `error` status, SLOW appears only
+where that number is over 16.7, and the tests pass.
+
 ## E4 · Frame pacing
 
 From the repository root, in the environment from F6, on a 60 Hz display (or a ProMotion display set
@@ -217,3 +256,14 @@ oblique start projects.demo.demo_audio_file
 Expected: the log shows `Output latency: …ms` and `Audio/video offset: N ms`, and the rings move with
 the kick as heard, also after the change of output device (each uses its own offset).
 
+## A6 · Values set from outside the patch
+
+From the repository root, in the environment from F6:
+
+```bash
+oblique live projects.umbra.patch --set umbra.palette=2
+```
+
+Expected: the picture is in the bone palette, and the panel lists `umbra` and `grade` with the
+`palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
+(`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.

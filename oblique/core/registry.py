@@ -12,9 +12,10 @@ import pkgutil
 from dataclasses import MISSING, asdict, dataclass, fields, is_dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Sequence, get_args, get_origin
+from typing import Any, Callable, ForwardRef, Sequence, get_args, get_origin
 
-_SKIP_PARAMS = {"width", "height"}
+from oblique.core.params import STRUCTURAL_FIELDS, NumericField, field_hints, numeric_fields
+
 _REGISTRY_CONFIG_ATTR = "__oblique_registry_config__"
 
 
@@ -30,6 +31,8 @@ class ParamSpec:
     description: str
     enum_values: list[str] | None
     semantic: str
+    step: float | None = None
+    unit: str = ""
 
 
 @dataclass
@@ -108,6 +111,21 @@ def _infer_semantic(name: str, type_text: str) -> str:
     return "generic"
 
 
+def _takes_texture(hint: Any) -> bool:
+    """Whether a type hint accepts a module or a texture, also in a list or from a function."""
+    if isinstance(hint, (list, tuple)):  # the arguments of a Callable
+        return any(_takes_texture(arg) for arg in hint)
+    if isinstance(hint, ForwardRef):
+        return hint.__forward_arg__ == "BaseAVModule"
+    if get_origin(hint) is not None:
+        return _takes_texture(get_args(hint))
+    if not isinstance(hint, type):
+        return False
+    from oblique.modules.core import base_av_module as base
+
+    return issubclass(hint, (base.BaseAVModule, base.moderngl.Texture))
+
+
 def _extract_params_class(module_cls: type) -> type | None:
     """Resolve the Params generic type from ``BaseAVModule[Params, Uniforms]``."""
     for base in getattr(module_cls, "__orig_bases__", ()):
@@ -124,6 +142,22 @@ def _extract_params_class(module_cls: type) -> type | None:
     return None
 
 
+def _semantic(name: str, annotation: Any, hint: Any, is_number: bool) -> str:
+    """What a dataclass field is for, by its resolved type *hint* first and its name second."""
+    if _takes_texture(hint):
+        return "texture"
+    type_text = _type_to_string(annotation)
+    semantic = _infer_semantic(name, type_text)
+    if semantic in ("numeric", "toggle") and not is_number:  # it only mentions a number, like a list of them
+        return "array" if "list" in type_text.lower() else "generic"
+    return semantic
+
+
+def _derived_range(number: NumericField, default: Any) -> tuple[float, float]:
+    value = default[0] if number.pair and isinstance(default, tuple) else default
+    return number.range_for(value if isinstance(value, (int, float)) else 0.0)
+
+
 def _extract_params(module_cls: type) -> list[ParamSpec]:
     """Extract ``ParamSpec`` entries from a module class."""
     params_cls = _extract_params_class(module_cls)
@@ -132,8 +166,10 @@ def _extract_params(module_cls: type) -> list[ParamSpec]:
 
     specs: list[ParamSpec] = []
     if is_dataclass(params_cls):
+        hints = field_hints(params_cls)
+        numbers = {numeric.name: numeric for numeric in numeric_fields(params_cls)}
         for param in fields(params_cls):
-            if param.name in _SKIP_PARAMS:
+            if param.name in STRUCTURAL_FIELDS:
                 continue
 
             default: Any = None
@@ -143,27 +179,33 @@ def _extract_params(module_cls: type) -> list[ParamSpec]:
                 default = "<factory>"
 
             metadata = param.metadata or {}
+            low, high = metadata.get("min"), metadata.get("max")
+            number = numbers.get(param.name)
+            if number is not None and number.kind != "bool" and (low is None or high is None):
+                low, high = _derived_range(number, default)
             specs.append(
                 ParamSpec(
                     name=param.name,
                     type=_type_to_string(param.type),
                     default=default,
-                    min=metadata.get("min"),
-                    max=metadata.get("max"),
+                    min=low,
+                    max=high,
                     description=metadata.get("description", ""),
                     enum_values=(
                         [str(item) for item in metadata.get("enum_values", [])]
                         if metadata.get("enum_values") is not None
                         else None
                     ),
-                    semantic=_infer_semantic(param.name, _type_to_string(param.type)),
+                    semantic=_semantic(param.name, param.type, hints.get(param.name), number is not None),
+                    step=metadata.get("step"),
+                    unit=metadata.get("unit", ""),
                 )
             )
         return specs
 
     annotations = getattr(params_cls, "__annotations__", {})
     for name, annotation in annotations.items():
-        if name in _SKIP_PARAMS:
+        if name in STRUCTURAL_FIELDS:
             continue
         default = _normalize_default(getattr(params_cls, name, None))
         type_text = _type_to_string(annotation)

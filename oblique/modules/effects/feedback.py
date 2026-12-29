@@ -72,12 +72,9 @@ class FeedbackModule(BaseAVModule[FeedbackParams, FeedbackUniforms]):
         uniforms: FeedbackUniforms = {
             "u_time": t,
             "u_resolution": self._resolve_resolution(),
-            "u_feedback_strength": self._resolve_param(self.params.feedback_strength),
+            "u_feedback_strength": self.value("feedback_strength"),
             "u_input_texture": self.params.input_texture,
-            "u_direction": (
-                self._resolve_param(self.params.direction[0]),
-                self._resolve_param(self.params.direction[1]),
-            ),
+            "u_direction": self.value("direction"),
         }
 
         return uniforms

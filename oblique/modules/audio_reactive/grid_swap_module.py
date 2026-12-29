@@ -92,11 +92,11 @@ class GridSwapModule(BaseAVModule[GridSwapModuleParams, GridSwapModuleUniforms])
         """
         uniforms: GridSwapModuleUniforms = {
             "u_time": t,
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
-            "u_grid_size": self._resolve_param(self.params.grid_size),
-            "u_swap_frequency": self._resolve_param(self.params.swap_frequency),
-            "u_swap_phase": self._resolve_param(self.params.swap_phase),
-            "u_num_swaps": self._resolve_param(self.params.num_swaps),
+            "u_resolution": self._resolve_resolution(),
+            "u_grid_size": self.value("grid_size"),
+            "u_swap_frequency": self.value("swap_frequency"),
+            "u_swap_phase": self.value("swap_phase"),
+            "u_num_swaps": self.value("num_swaps"),
             "u_tex0": self.params.swapped_texture,
         }
         return uniforms

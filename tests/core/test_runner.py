@@ -15,6 +15,7 @@ from oblique import BaseAVModule, BaseAVParams, ObliquePatch
 from oblique.core import frame, renderer, runner
 from oblique.core.errors import ObliqueError
 from oblique.core.runner import FrameRunner, LiveClock, OfflineClock
+from oblique.core.targets import read_pixels
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.testing import golden
 
@@ -76,9 +77,9 @@ def make(gpu) -> Iterator[Callable[..., FrameRunner]]:
 
 def value(texture) -> float:
     """The one value that every pixel's red, green and blue hold."""
-    pixels = np.frombuffer(texture.read(), dtype=np.float32).reshape(-1, 4)[:, :3]
+    pixels = read_pixels(texture)[..., :3]
     assert pixels.min() == pixels.max()
-    return float(pixels[0, 0])
+    return float(pixels.flat[0])
 
 
 # -- clocks --------------------------------------------------------------------
@@ -137,7 +138,7 @@ def test_present_is_made_once_and_counted(make, flat) -> None:
     stats = renderer.target_pool().stats
     before = stats.bytes
     run = make(lambda t: flat)
-    assert stats.bytes - before == 8 * 4 * 16
+    assert stats.bytes - before == 8 * 4 * 8
     run.step()
     created, present = stats.created, run.present
     renderer.cleanup_texture_cache()  # as between two offline runs: the runner keeps its picture
@@ -327,7 +328,7 @@ def test_after_an_error_in_a_nested_pass_the_next_frame_matches_its_golden(make,
 
     result = run.step()
     assert result.error is None and result.frame.t == 15 / golden.FPS
-    pixels = np.frombuffer(result.texture.read(), dtype=np.float32).reshape(*size[::-1], 4)[::-1, :, :3]
+    pixels = read_pixels(result.texture)[::-1, :, :3]
     actual = np.round(np.clip(pixels, 0.0, 1.0) * 255).astype(np.uint8)
     expected = golden.load_frame(golden.golden_path(golden.current_platform(), "ref_nested", 15))
     assert golden.diff(expected, actual).matches

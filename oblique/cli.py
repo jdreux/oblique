@@ -34,7 +34,7 @@ from typing import NoReturn
 from oblique import launch, toolkit  # noqa: F401  (importing the toolkit fills its table)
 from oblique.core.errors import ExitCode, ObliqueError, as_oblique_error, format_error
 from oblique.core.logger import configure_logging
-from oblique.toolkit.registry import Command, all_commands, call
+from oblique.toolkit.registry import SHARED_DOCS, Command, KeyValue, all_commands, call
 
 
 def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
@@ -49,13 +49,14 @@ def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
     return err.exit_code
 
 
-def run_command(command: Command, args: argparse.Namespace) -> None:
+def run_command(command: Command, args: argparse.Namespace) -> int:
     """Run a command of the table."""
     # Standard output carries only the result, so logs and patch chatter go to standard error.
     with contextlib.redirect_stdout(sys.stderr):
         configure_logging(level=args.log_level, log_to_file=False)
         outcome = call(command.func, command.arguments(args), debug=args.debug)
     print(json.dumps(outcome.envelope(), indent=2) if args.json else outcome.result.summary())
+    return getattr(outcome.result, "exit_code", 0)  # not 0 for a check that failed
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -138,9 +139,38 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _pixel_density(text: str) -> int | str:
+    return text if text == "auto" else int(text)
+
+
+def _render_scale(text: str) -> float:
+    scale = float(text)
+    if not 0.25 <= scale <= 1.0:
+        raise argparse.ArgumentTypeError(f"must be from 0.25 to 1.0, got {text}")
+    return scale
+
+
+def add_render_size_arguments(parser: argparse.ArgumentParser) -> None:
+    """The flags of ``start`` and ``live`` that set how many pixels are drawn."""
+    parser.add_argument(
+        "--pixel-density",
+        type=_pixel_density,
+        choices=("auto", 1, 2),
+        default=1,
+        help="Pixels drawn per window pixel; 'auto' follows the screen, 2 on Retina (default: 1)",
+    )
+    parser.add_argument(
+        "--render-scale",
+        type=_render_scale,
+        default=1.0,
+        help="Factor from 0.25 to 1.0 on the size that is drawn (default: 1.0)",
+    )
+
+
 def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> None:
     parser.add_argument("--width", type=int, default=800)
     parser.add_argument("--height", type=int, default=600)
+    add_render_size_arguments(parser)
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
     state = "on" if hot_reload else "off"
@@ -151,6 +181,10 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
             default=hot_reload,
             help=f"Reload {what} when files change (default: {state})",
         )
+    parser.add_argument(
+        "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
+    )
+    parser.add_argument("--params", default=argparse.SUPPRESS, help=SHARED_DOCS["params"])
     parser.add_argument(
         "--no-vsync",
         dest="vsync",
@@ -196,10 +230,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ObliqueError as err:
         return int(report_error(err, argparse.Namespace(json=True, debug=False)))
     try:
-        args.func(args)
+        status = args.func(args)
     except Exception as exc:
         return int(report_error(exc, args))
-    return int(ExitCode.OK)
+    return int(status or ExitCode.OK)
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI entry

@@ -11,7 +11,7 @@ not been tested.
 """
 
 from collections.abc import Callable
-from typing import Dict, Optional
+from typing import Dict, Literal, Optional
 
 import glfw  # type: ignore
 import moderngl
@@ -25,6 +25,74 @@ from oblique.core.playback import AudioPlayback, output_device_name
 from oblique.core.renderer import render_fullscreen_quad
 from oblique.core.runner import AudioClock, FrameRunner, LiveClock, StepResult
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+
+PixelDensity = int | Literal["auto"]
+
+
+def render_size(window: "glfw._GLFWwindow", pixel_density: PixelDensity, render_scale: float) -> tuple[int, int]:
+    """The width and height to draw at for *window*, in pixels.
+
+    This is the window's logical size times *pixel_density*, times *render_scale*. The density
+    ``auto`` is that of the framebuffer, which is 2 on a Retina screen.
+    """
+    if pixel_density == "auto":
+        width, height = glfw.get_framebuffer_size(window)
+    else:
+        width, height = (side * pixel_density for side in glfw.get_window_size(window))
+    return max(1, round(width * render_scale)), max(1, round(height * render_scale))
+
+
+def startup_render_size(
+    width: int, height: int, monitor: Optional[int], pixel_density: PixelDensity, render_scale: float
+) -> tuple[int, int]:
+    """:func:`render_size` of the window the engine is going to open, for building its patch.
+
+    A hidden window of the same size on the same monitor is asked, then closed.
+    """
+    window = _open_window(width, height, "Oblique", monitor, visible=False)
+    try:
+        return render_size(window, pixel_density, render_scale)
+    finally:
+        glfw.destroy_window(window)
+
+
+def _open_window(
+    width: int, height: int, title: str, monitor: Optional[int], visible: bool = True
+) -> "glfw._GLFWwindow":
+    """Open a window with an OpenGL 3.3 core context, centred on *monitor* if one is given."""
+    if not glfw.init():
+        raise RuntimeError("Failed to initialize GLFW")
+
+    glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
+    glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
+    glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
+    glfw.window_hint(glfw.VISIBLE, visible)
+
+    # Create windowed window (not fullscreen)
+    window = glfw.create_window(width, height, title, None, None)
+    if not window:
+        glfw.terminate()
+        raise RuntimeError("Failed to create GLFW window")
+
+    # Position window on specified monitor if requested
+    if monitor is not None:
+        monitors = glfw.get_monitors()
+        if 0 <= monitor < len(monitors):
+            monitor_obj = monitors[monitor]
+            # Get monitor position and work area
+            monitor_pos = glfw.get_monitor_pos(monitor_obj)
+            work_area = glfw.get_monitor_workarea(monitor_obj)
+
+            # Center the window on the monitor
+            x = monitor_pos[0] + (work_area[2] - width) // 2
+            y = monitor_pos[1] + (work_area[3] - height) // 2
+
+            glfw.set_window_pos(window, x, y)
+            debug(f"Positioned window on monitor {monitor} at ({x}, {y})")
+        else:
+            warning(f"Monitor {monitor} not found. Using default position.")
+            debug(f"Available monitors: {len(monitors)}")
+    return window
 
 
 class ObliqueEngine:
@@ -53,6 +121,8 @@ class ObliqueEngine:
         target_fps: int = 60,
         hot_reload_shaders: bool = False,
         monitor: Optional[int] = None,
+        pixel_density: PixelDensity = 1,
+        render_scale: float = 1.0,
         vsync: bool = True,
         av_offset_ms: Optional[float] = None,
     ):
@@ -67,6 +137,8 @@ class ObliqueEngine:
             target_fps: Target frame rate for rendering
             hot_reload_shaders: Reload shaders from disk every frame
             monitor: Monitor index to open window on (None for default)
+            pixel_density: Pixels drawn per logical window pixel, or ``auto``; see :func:`render_size`
+            render_scale: Factor on that size
             vsync: Present frames in step with the display's refresh
             av_offset_ms: How much earlier the picture reacts to the sound. None for the value
                 stored for the sound output by ``oblique calibrate``
@@ -81,6 +153,8 @@ class ObliqueEngine:
         self.av_offset_ms = av_offset_ms
         self.hot_reload_shaders = hot_reload_shaders
         self.monitor = monitor
+        self.pixel_density = pixel_density
+        self.render_scale = render_scale
         # Set global shader hot reload mode
         from oblique.core.renderer import set_hot_reload_shaders
 
@@ -182,37 +256,7 @@ class ObliqueEngine:
 
     def _create_window(self) -> None:
         """Create and configure the GLFW window."""
-        if not glfw.init():
-            raise RuntimeError("Failed to initialize GLFW")
-
-        glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
-        glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
-        glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
-
-        # Create windowed window (not fullscreen)
-        self.window = glfw.create_window(self.width, self.height, self.title, None, None)
-        if not self.window:
-            glfw.terminate()
-            raise RuntimeError("Failed to create GLFW window")
-
-        # Position window on specified monitor if requested
-        if self.monitor is not None:
-            monitors = glfw.get_monitors()
-            if 0 <= self.monitor < len(monitors):
-                monitor_obj = monitors[self.monitor]
-                # Get monitor position and work area
-                monitor_pos = glfw.get_monitor_pos(monitor_obj)
-                work_area = glfw.get_monitor_workarea(monitor_obj)
-
-                # Center the window on the monitor
-                x = monitor_pos[0] + (work_area[2] - self.width) // 2
-                y = monitor_pos[1] + (work_area[3] - self.height) // 2
-
-                glfw.set_window_pos(self.window, x, y)
-                info(f"Positioned window on monitor {self.monitor} at ({x}, {y})")
-            else:
-                warning(f"Monitor {self.monitor} not found. Using default position.")
-                debug(f"Available monitors: {len(monitors)}")
+        self.window = _open_window(self.width, self.height, self.title, self.monitor)
 
         glfw.make_context_current(self.window)
         glfw.swap_interval(1 if self.vsync else 0)
@@ -228,7 +272,7 @@ class ObliqueEngine:
             LiveClock(self.target_fps),
             source=self.audio_output,
             ctx=self.ctx,
-            size=self.ctx.screen.size,
+            size=render_size(self.window, self.pixel_density, self.render_scale),
         )
         self.runner.intervals.period = self._frame_period()
 
@@ -267,8 +311,7 @@ class ObliqueEngine:
             raise RuntimeError("OpenGL context not initialized")
 
         self.performance_monitor.begin_frame()
-        # Framebuffer size, to account for Retina display scaling
-        self.runner.size = self.ctx.screen.size
+        self.runner.size = render_size(self.window, self.pixel_density, self.render_scale)
         result = self.runner.step()
         self._display(result.texture)
         self.runner.presented()
@@ -279,7 +322,8 @@ class ObliqueEngine:
     def _display(self, texture: moderngl.Texture) -> None:
         """Fill the window with *texture* and swap buffers."""
         self.ctx.screen.use()
-        self.ctx.viewport = (0, 0, *self.ctx.screen.size)
+        # ctx.screen.size keeps the size the window had when the context was made.
+        self.ctx.viewport = (0, 0, *glfw.get_framebuffer_size(self.window))
         self.ctx.clear(0.0, 0.0, 0.0, 1.0)
         render_fullscreen_quad(self.ctx, "shaders/passthrough.frag", {"u_texture": texture})
         self.limiter.present(lambda: glfw.swap_buffers(self.window))

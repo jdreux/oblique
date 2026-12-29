@@ -65,7 +65,8 @@ class UmbraParams(BaseAVParams):
         },
     )
     sim_height: ParamInt = field(
-        default=1080, metadata={"description": "Maximum height of the flow simulation in pixels."}
+        default=1080,
+        metadata={"min": 90, "max": 4320, "description": "Maximum height of the flow simulation in pixels."},
     )
 
 
@@ -124,7 +125,7 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
 
     def _scene_target(self, audio: AudioFeatures | None) -> np.ndarray:
         """Scene weights: from the macro, or from the music when the macro is below zero."""
-        scene = self._resolve_param(self.params.scene)
+        scene = self.value("scene")
         if scene < 0.0:
             groove = audio.groove if audio else 0.0
             if self._in_break and groove > 0.6:
@@ -149,13 +150,13 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
         self._weights += (target - self._weights) * (1.0 - math.exp(-dt / 0.35))
         scene = tuple(float(w) for w in self._weights)
 
-        palette = self._resolve_param(self.params.palette)
+        palette = self.value("palette")
         colours = scene if palette < 0.0 else tuple(float(w) for w in _blend(palette))
 
-        flow = self._resolve_param(self.params.flow)
+        flow = self.value("flow")
         # Integrated clock: louder music moves the field faster without ever making it jump.
         self._clock += dt * flow * (0.35 + 1.1 * energy + 1.4 * kick)
-        shot = self._resolve_param(self.params.shot)
+        shot = self.value("shot")
         if shot < 0.0:
             phrase = (audio.kick_count - self._drop_kick) // 16 if audio else 0
             shot = 0.0 if self._in_break else float(phrase % 2)
@@ -163,7 +164,7 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
         ring = 0.50 + 0.80 * self._shot + 0.035 * bass + 0.05 * kick
 
         width, height = self._resolve_resolution()
-        sim_h = min(height, self._resolve_param(self.params.sim_height))
+        sim_h = min(height, self.value("sim_height"))
         self._flow_pass.height = sim_h
         self._flow_pass.width = max(1, round(width * sim_h / max(1, height)))
         self._flow_pass.uniforms = {
@@ -172,8 +173,8 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
             "u_reset": self._frame_index == 0,
             "u_scene": scene,
             "u_flow": flow,
-            "u_trail": self._resolve_param(self.params.trail),
-            "u_intensity": self._resolve_param(self.params.intensity),
+            "u_trail": self.value("trail"),
+            "u_intensity": self.value("intensity"),
             "u_kick": kick,
             "u_mid": mid,
             "u_hat": hat,

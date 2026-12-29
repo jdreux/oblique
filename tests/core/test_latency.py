@@ -13,6 +13,7 @@ from oblique.core.calibrate import ClickFlash, _Keys, click_patch
 from oblique.core.errors import ObliqueError
 from oblique.core.playback import AudioPlayback
 from oblique.core.runner import AudioClock, FrameRunner, LiveClock
+from oblique.core.targets import read_pixels
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from tests.core.test_pacing import RATE, Card
@@ -206,7 +207,7 @@ def test_calibrate_flashes_twice_a_second(make) -> None:
     lit = []
     for _ in range(170):
         result = run.step()
-        lit.append(np.frombuffer(result.texture.read(), dtype=np.float32)[0] > 0.5)
+        lit.append(read_pixels(result.texture)[0, 0, 0] > 0.5)
 
     starts = np.flatnonzero(np.diff(np.array(lit, dtype=int)) == 1) / 60
     assert np.diff(starts) == pytest.approx(0.5, abs=0.04) and len(starts) >= 4

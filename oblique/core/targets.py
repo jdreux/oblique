@@ -14,13 +14,22 @@ from collections import deque
 from dataclasses import dataclass
 
 import moderngl
+import numpy as np
 
-DEFAULT_FORMAT = "rgba32f"
-_FORMATS = {"rgba32f": (4, "f4", 16)}  # components, dtype, bytes per pixel
+DEFAULT_FORMAT = "rgba16f"
+_FORMATS = {"rgba8": ("f1", 4), "rgba16f": ("f2", 8), "rgba32f": ("f4", 16)}  # dtype, bytes per pixel
+_NUMPY_DTYPES = {"f1": np.uint8, "f2": np.float16, "f4": np.float32}
 
 # Owners whose persistent targets the next end_frame() releases. Finalisers run on any thread, so they
 # only append here.
 released_owners: deque[int] = deque()
+
+
+def read_pixels(texture: moderngl.Texture) -> np.ndarray:
+    """The texels of an RGBA texture of any pool format, as float32 ``(H, W, 4)`` with the bottom row first."""
+    texels = np.frombuffer(texture.read(), dtype=_NUMPY_DTYPES[texture.dtype]).reshape(*texture.size[::-1], 4)
+    pixels = texels.astype(np.float32)
+    return pixels / 255.0 if texture.dtype == "f1" else pixels
 
 
 @dataclass(eq=False)
@@ -82,8 +91,10 @@ class TargetPool:
 
         It is never leased out, and :meth:`release_all` leaves it alone.
         """
-        components, dtype, pixel_bytes = _FORMATS[fmt]
-        texture = self.ctx.texture((width, height), components, dtype=dtype, alignment=1)
+        if fmt not in _FORMATS:
+            raise ValueError(f"Unknown texture format {fmt!r}. Use one of: {', '.join(_FORMATS)}.")
+        dtype, pixel_bytes = _FORMATS[fmt]
+        texture = self.ctx.texture((width, height), 4, dtype=dtype, alignment=1)
         texture.filter = (filter, filter)
         texture.repeat_x = False
         texture.repeat_y = False
@@ -98,7 +109,7 @@ class TargetPool:
         target.fbo.release()
         target.texture.release()
         self.stats.alive -= 1
-        self.stats.bytes -= target.width * target.height * _FORMATS[target.fmt][2]
+        self.stats.bytes -= target.width * target.height * _FORMATS[target.fmt][1]
 
     def release_owner(self, uid: int) -> None:
         """Release every persistent target of *uid* at the next :meth:`end_frame`."""

@@ -105,11 +105,9 @@ class RyojiLines(BaseAVModule[RyojiLinesParams, RyojiLinesUniforms]):
 
         uniforms: RyojiLinesUniforms = {
             "u_time": t,
-            "u_resolution": (self._resolve_param(self.params.width), self._resolve_param(self.params.height)),
+            "u_resolution": self._resolve_resolution(),
             "u_bands": bands,  # Always 512 bands now
-            "u_num_bands": min(
-                self._resolve_param(self.params.num_bands), SHADER_BANDS_SIZE
-            ),  # Use actual number of bands (up to 512)
+            "u_num_bands": min(self.value("num_bands"), SHADER_BANDS_SIZE),  # Use actual number of bands (up to 512)
             "u_spectral_brightness": spectral_brightness,
             # Same values as the shader's defaults. ``params.fade_rate`` is not
             # wired up: its default differs, so using it would change the picture.

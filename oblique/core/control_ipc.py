@@ -51,14 +51,15 @@ class ControlBridge:
         """Send full param state to TUI for slider rebuilding."""
         snapshot: dict[str, dict[str, Any]] = {}
         for entry in self._store.all_entries():
-            key = f"{entry.group}.{entry.name}"
-            snapshot[key] = {
+            if not entry.shown:
+                continue
+            snapshot[entry.key] = {
                 "value": entry.value,
                 "min": entry.min,
                 "max": entry.max,
                 "name": entry.name,
                 "group": entry.group,
-                "description": entry.description,
+                "description": entry.doc,
             }
         self._enqueue(("params_snapshot", snapshot), priority=True)
 

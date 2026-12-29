@@ -8,6 +8,8 @@ Apple Silicon.
 """
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -42,6 +44,8 @@ _hot_reload_shaders_enabled = False
 _debug_mode = False
 _ctx: moderngl.Context | None = None
 _pool: TargetPool | None = None
+# Open record_draws() lists: one (module class, shader path, uniform names) per module pass.
+_draw_logs: list[list[tuple[str, str, frozenset[str]]]] = []
 
 
 def set_hot_reload_shaders(enabled: bool) -> None:
@@ -61,6 +65,22 @@ def set_debug_mode(enabled: bool) -> None:
     """Enable or disable debug checks for shader/uniform contracts."""
     global _debug_mode
     _debug_mode = enabled
+
+
+def debug_mode() -> bool:
+    """Whether the uniform checks are on."""
+    return _debug_mode
+
+
+@contextmanager
+def record_draws() -> Iterator[list[tuple[str, str, frozenset[str]]]]:
+    """List the module passes drawn inside the block."""
+    draws: list[tuple[str, str, frozenset[str]]] = []
+    _draw_logs.append(draws)
+    try:
+        yield draws
+    finally:
+        _draw_logs.pop()
 
 
 def _program_binding_names(program: Any) -> set[str]:
@@ -331,6 +351,7 @@ def render_to_texture(
     uniforms: "Uniforms",
     filter: int = moderngl.NEAREST,
     slot: str | None = None,
+    fmt: str = DEFAULT_FORMAT,
 ) -> moderngl.Texture:
     """Render a module pass to an off‑screen texture.
 
@@ -340,21 +361,25 @@ def render_to_texture(
 
     Without *slot* the texture is leased until the frame ends. With one it is the
     target *module* keeps under that name, for reading in a later frame.
+    *fmt* is the texture format: ``rgba8``, ``rgba16f`` or ``rgba32f``.
     The framebuffer bound before the call is bound again afterwards.
     """
     if _ctx is None:
         raise RuntimeError("OpenGL Context not set")
 
     if slot is None:
-        target = target_pool().acquire(width, height, DEFAULT_FORMAT, filter)
+        target = target_pool().acquire(width, height, fmt, filter)
     else:
-        target = target_pool().acquire_persistent(module.uid, slot, width, height, DEFAULT_FORMAT, filter)
+        target = target_pool().acquire_persistent(module.uid, slot, width, height, fmt, filter)
 
     previous = _ctx.fbo
     try:
         target.fbo.use()
         _ctx.viewport = (0, 0, width, height)
         _ctx.clear(0.0, 0.0, 0.0, 1.0)
+
+        for draws in _draw_logs:
+            draws.append((type(module).__name__, str(resolve_asset_path(frag_shader_path)), frozenset(uniforms)))
 
         # Render the shader to the texture
         render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__)

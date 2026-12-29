@@ -43,7 +43,14 @@ class ProfileResult(Result):
 
 @tool("profile", "Show which pass of a patch costs the time.", cli="profile")
 def profile(
-    *, patch: str, duration: float = 5.0, width: int = 1920, height: int = 1080, audio: str = "test:groove"
+    *,
+    patch: str,
+    duration: float = 5.0,
+    width: int = 1920,
+    height: int = 1080,
+    audio: str = "test:groove",
+    set: dict[str, float] | None = None,
+    params: str | None = None,
 ) -> ProfileResult:
     """Render a patch off screen and report the GPU time of each pass, the CPU time of the tick, uniform
     preparation, audio analysis and present, frame time percentiles and texture memory. Frames step 1/60 s
@@ -61,7 +68,7 @@ def profile(
         raise ObliqueError("USAGE_ERROR", f"duration must be > 0, got {duration}.")
     frames = max(1, frame_count(duration, FPS))
     frame_ms: list[float] = []
-    with open_renderer(patch, width=width, height=height, audio=audio) as renderer:
+    with open_renderer(patch, width=width, height=height, audio=audio, set=set, params=params) as renderer:
         profiler = renderer.runner.profiler
         for index in range(_WARMUP_FRAMES + frames):
             if index == _WARMUP_FRAMES:

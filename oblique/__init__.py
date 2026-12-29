@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from oblique.core.live_api import controls, midi_map, slider
     from oblique.core.oblique_patch import ObliquePatch
+    from oblique.core.params import param
     from oblique.core.registry import oblique_module
     from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput
     from oblique.inputs.audio.core.audio_file_input import AudioFileInput
@@ -29,6 +30,7 @@ _EXPORTS = {
     "controls": "oblique.core.live_api",
     "midi_map": "oblique.core.live_api",
     "oblique_module": "oblique.core.registry",
+    "param": "oblique.core.params",
     "slider": "oblique.core.live_api",
 }
 
@@ -44,6 +46,7 @@ __all__ = [
     "controls",
     "midi_map",
     "oblique_module",
+    "param",
     "slider",
 ]
 
