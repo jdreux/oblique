@@ -343,3 +343,27 @@ def test_the_panel_key_fades_to_the_scene_of_that_number() -> None:
     ControlTUI.action_scene(panel, 3)
     assert sent[-1][0] == "WARNING"
     assert {binding.key for binding in ControlTUI.BINDINGS if hasattr(binding, "key")} >= set("123456789")
+
+
+def test_a_scene_with_echo_or_flow_comes_back_after_its_targets_went(gpu) -> None:
+    renderer.set_ctx(gpu)
+    store = ParamStore()
+    with store.rebuild():
+        patch = load_patch("projects.demo.demo_scenes", *SIZE).patch
+    runner = FrameRunner(patch, OfflineClock(0.0, FPS), store=store, mode="offline", ctx=gpu, size=SIZE)
+    pool = renderer.target_pool()
+    try:
+        runner.prewarm()  # keeps no history of any scene
+        assert not pool._persistent
+        draw(runner, 3)
+        held = len(pool._persistent)
+        runner.go("lattice", fade_s=0.0)
+        draw(runner, 31 * FPS)
+        assert not pool._persistent
+        for scene in ("drift", "rings"):
+            runner.go(scene, fade_s=0.0)
+            assert draw(runner, 3).max() > 0.1
+        assert held
+    finally:
+        runner.release()
+        renderer.cleanup_texture_cache()

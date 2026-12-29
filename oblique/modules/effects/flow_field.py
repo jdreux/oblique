@@ -101,6 +101,11 @@ class FlowFieldModule(BaseAVModule[FlowFieldParams, FlowFieldUniforms]):
         self._dye: moderngl.Texture | None = None  # of the frame being drawn
         self._nothing: moderngl.Texture | None = None
 
+    def release_history(self) -> None:
+        super().release_history()
+        self._dyes.clear()
+        self._dye = None
+
     def _render(self, ctx, width: int, height: int, t: float, filter: int) -> moderngl.Texture:
         self._dye = self._simulate(ctx, width, height, t)
         return super()._render(ctx, width, height, t, moderngl.LINEAR)
