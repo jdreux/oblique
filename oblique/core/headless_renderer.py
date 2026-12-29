@@ -50,7 +50,7 @@ from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, set_ctx
 from oblique.inputs.audio.sources import SUPPORTED_FORMATS, AudioDeviceError, override
 from oblique.inputs.audio.testsignals import ensure_test_audio
-from oblique.inputs.audio.timeline import ArrayTimeline, AudioTimeline, ChannelView, sample_index
+from oblique.inputs.audio.timeline import sample_index
 
 PatchFactory = Callable[[int, int], ObliquePatch]
 
@@ -362,10 +362,12 @@ class HeadlessRenderer:
         audio = self.patch.audio_output
         if audio is None:
             return None
+        if audio.is_live:
+            raise CliError("An offline render cannot use a live device.", _NO_CARD_HINT, ExitCode.DEVICE)
         timeline = audio.timeline
         first = sample_index(start_t, timeline.samplerate)
         stop = sample_index(start_t + count / fps, timeline.samplerate)
-        return _in_memory_samples(timeline, first, stop), timeline.samplerate
+        return timeline.slice(first, stop), timeline.samplerate  # wherever the head is
 
     def _write_ffmpeg(
         self,
@@ -549,15 +551,6 @@ def _encoder_error(log_path: str, code: int | None) -> CliError:
         "The video was not written.",
         ExitCode.INTERNAL,
     )
-
-
-def _in_memory_samples(timeline: AudioTimeline, start: int, stop: int) -> np.ndarray:
-    """Samples ``start:stop`` of a timeline that holds its audio, whatever its head is at."""
-    if isinstance(timeline, ChannelView):
-        return _in_memory_samples(timeline._timeline, start, stop)[:, timeline._columns]
-    if isinstance(timeline, ArrayTimeline):
-        return timeline.slice(start, stop)
-    raise CliError("An offline render cannot use a live device.", _NO_CARD_HINT, ExitCode.DEVICE)
 
 
 def _to_image(arr: np.ndarray) -> Image.Image:
