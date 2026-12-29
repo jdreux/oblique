@@ -210,7 +210,7 @@ class DeviceSource(_Source):
         except Exception as exc:
             if not devices.missing_ok():
                 raise AudioDeviceError(f"Cannot open an audio capture device: {exc}") from exc
-            warning(f"The audio input '{self._name}' is not there: {exc}. Starting without it.")
+            warning(f"The audio input '{self._name}' is not there ({str(exc).rstrip('.')}). Starting without it.")
             device = {"default_samplerate": samplerate, "max_input_channels": channels or 2}
             self._lost = True
         self.timeline = AudioTimeline(int(device.get("default_samplerate", 44100)), device.get("max_input_channels", 1))

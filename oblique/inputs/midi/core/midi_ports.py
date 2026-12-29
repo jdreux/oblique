@@ -103,7 +103,8 @@ class MidiPorts:
             return
 
         def look() -> None:
-            while not self._halt.wait(interval):
+            # Ten times less often while the system cannot even list: ALSA prints to stderr each time.
+            while not self._halt.wait(interval * (10 if "list" in self._complaints else 1)):
                 try:
                     self.open()
                 except Exception as exc:
