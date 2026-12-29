@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import moderngl
 import numpy as np
 
 from oblique.core.errors import CliError, ExitCode
@@ -56,8 +57,12 @@ def run_bench(
     frames: int = 300,
     warmup: int = 30,
     audio: str = "test:groove",
+    context: Callable[[], moderngl.Context] | None = None,
 ) -> dict[str, Any]:
-    """Render ``warmup + frames`` frames of the patch *factory* builds and measure the last *frames*."""
+    """Render ``warmup + frames`` frames of the patch *factory* builds and measure the last *frames*.
+
+    *context* is as in :class:`~oblique.core.headless_renderer.HeadlessRenderer`.
+    """
     if frames <= 0 or warmup < 0:
         raise CliError("--frames must be > 0 and --warmup >= 0.", "See 'oblique bench --help'.", ExitCode.USAGE)
     resolve_audio(audio)  # fail before touching the GL caches
@@ -72,7 +77,7 @@ def run_bench(
     render_ms = np.zeros(frames)
     created = 0
 
-    with HeadlessRenderer(factory, width, height, audio=audio) as renderer:
+    with HeadlessRenderer(factory, width, height, audio=audio, context=context) as renderer:
         ctx = renderer.ctx
         stats = target_pool().stats  # new with the renderer's context
         for index in range(warmup + frames):
@@ -143,8 +148,10 @@ def save_result(result: dict[str, Any], path: str) -> None:
 def load_result(path: str) -> dict[str, Any]:
     try:
         result = json.loads(Path(path).read_text(encoding="utf-8"))
-        _runs(result)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        if result.get("ok"):  # what 'oblique bench --json' printed
+            result = result["result"]
+        runs_by_patch(result)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise CliError(
             f"Cannot read a benchmark result from '{path}': {exc}",
             "Pass a file written by 'oblique bench --output' or '--suite'.",
@@ -153,7 +160,7 @@ def load_result(path: str) -> dict[str, Any]:
     return result
 
 
-def _runs(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def runs_by_patch(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The single runs of a result, by patch name. A patch file goes by its stem, as in the suite."""
     if "patches" in result:
         return dict(result["patches"].items())
@@ -175,7 +182,7 @@ def _numbers(run: dict[str, Any]) -> dict[str, float]:
 def format_result(result: dict[str, Any]) -> str:
     """Return a result, single or suite, as readable text."""
     lines: list[str] = []
-    for name, run in _runs(result).items():
+    for name, run in runs_by_patch(result).items():
         lines.append(f"{name}  {run['size']}, {run['frames']} frames after {run['warmup']}, audio {run['audio']}")
         lines.extend(f"  {key:<22} {value}" for key, value in _numbers(run).items())
         lines.append(f"  {'renderer':<22} {run['renderer']}")
@@ -187,7 +194,7 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> str:
 
     A single run compared with a suite reports that patch alone.
     """
-    before, after = _runs(old), _runs(new)
+    before, after = runs_by_patch(old), runs_by_patch(new)
     lines: list[str] = []
     for name in sorted(before.keys() | after.keys() if "patches" in new else after):
         if name not in before or name not in after:

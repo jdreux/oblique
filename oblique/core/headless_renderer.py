@@ -104,6 +104,12 @@ class HeadlessRenderer:
         or a file path. Needs a factory. ``patch`` (the default) leaves the patch's own.
     warmup:
         Seconds rendered before a single frame, never reaching back past time zero.
+    seed:
+        Seed of the patch's random numbers.
+    context:
+        Called for the GL context once the patch is built. Whoever made that context keeps it: closing
+        this renderer then leaves the context and its compiled shaders alone. By default the renderer
+        makes its own and releases both.
     """
 
     def __init__(
@@ -113,12 +119,15 @@ class HeadlessRenderer:
         height: int,
         audio: str = "patch",
         warmup: float = DEFAULT_WARMUP,
+        seed: int = 0,
+        context: Callable[[], moderngl.Context] | None = None,
     ) -> None:
         if not warmup >= 0:
             raise ValueError(f"warmup must be >= 0, got {warmup}.")
         self.width = width
         self.height = height
         self.warmup = warmup
+        self.seed = seed
         self._factory: PatchFactory | None = patch if callable(patch) else None
         self._audio_file = resolve_audio(audio)
         if self._audio_file is not None and self._factory is None:
@@ -127,11 +136,14 @@ class HeadlessRenderer:
         self._used = False  # the patch has rendered a frame
         self._started_audio: object = None
 
-        self.ctx: moderngl.Context = create_headless_context()
+        self._owns_context = context is None
+        self.ctx: moderngl.Context = create_headless_context() if context is None else context()
         set_ctx(self.ctx)
         self._clock = OfflineClock(0.0, _STEP_FPS)
         self._last_t: float | None = None  # time of the frame before, in this run
-        self.runner = FrameRunner(first_patch, self._clock, mode="offline", ctx=self.ctx, size=(width, height))
+        self.runner = FrameRunner(
+            first_patch, self._clock, seed=seed, mode="offline", ctx=self.ctx, size=(width, height)
+        )
 
     @property
     def patch(self) -> ObliquePatch:
@@ -209,13 +221,12 @@ class HeadlessRenderer:
         for t in times:
             yield self._pixels(self._step(t).texture)
 
-    def render_single(self, t: float) -> np.ndarray:
-        """Render the frame at *t*, after the warm-up that leads to it."""
-        self._new_run(SINGLE_FRAME_FPS)
+    def render_single(self, t: float, fps: float = SINGLE_FRAME_FPS) -> np.ndarray:
+        """Render the frame at *t*, after the warm-up at *fps* that leads to it."""
+        self._new_run(fps)
         span = max(0.0, min(t, self.warmup))
-        count = math.floor(span * SINGLE_FRAME_FPS + 1e-9) + 1
-        times = frame_times(t - (count - 1) / SINGLE_FRAME_FPS, count - 1, SINGLE_FRAME_FPS)
-        for earlier in times:
+        count = math.floor(span * fps + 1e-9) + 1
+        for earlier in frame_times(t - (count - 1) / fps, count - 1, fps):
             self._step(earlier)
         return self._pixels(self._step(t).texture)
 
@@ -475,11 +486,14 @@ class HeadlessRenderer:
             :func:`oblique.core.frame_analysis.analyze_frame`, and ``audio_rms`` and
             ``audio_peak`` of the 50 ms of audio before *t* (``None`` without audio).
         """
-        arr = self.render_single(t)
+        return self.measure(self.render_single(t), t)
+
+    def measure(self, frame: np.ndarray, t: float) -> dict:
+        """The statistics of :meth:`inspect` for *frame*, already rendered at *t*."""
         return {
             "width": self.width,
             "height": self.height,
-            **analyze_frame(arr),
+            **analyze_frame(frame),
             **self._audio_stats(t),
         }
 
@@ -492,13 +506,7 @@ class HeadlessRenderer:
             raise ValueError("inspect_sequence requires at least one time sample.")
 
         frames = list(self.iter_frames(times, fps))
-        return {
-            "width": self.width,
-            "height": self.height,
-            **analyze_frame(frames[-1]),
-            **analyze_temporal(frames),
-            **self._audio_stats(times[-1]),
-        }
+        return {**self.measure(frames[-1], times[-1]), **analyze_temporal(frames)}
 
     def _audio_stats(self, t: float) -> dict[str, float | None]:
         audio = self.patch.audio_output
@@ -514,12 +522,13 @@ class HeadlessRenderer:
     # ------------------------------------------------------------------
 
     def close(self) -> None:
-        """Release GPU resources."""
+        """Release GPU resources. A context that was handed in stays, with its compiled shaders."""
         self.runner.release()
-        cleanup_shader_cache()
-        cleanup_last_good_cache()
         cleanup_texture_cache()
-        self.ctx.release()
+        if self._owns_context:
+            cleanup_shader_cache()
+            cleanup_last_good_cache()
+            self.ctx.release()
 
     def __enter__(self) -> "HeadlessRenderer":
         return self

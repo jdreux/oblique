@@ -45,8 +45,10 @@ python -m pytest tests/test_headless_renderer.py -v
 python -m pytest --cov
 
 # The audio demos play a synthesised test track; OBLIQUE_DEMO_TRACK=<file> overrides it.
-# Headless render — single frame (for AI agent verification)
-oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png
+# Headless render — single frame (for AI agent verification). 480x270 unless --width/--height say otherwise.
+# Without --output the file goes into a new folder under .oblique/out/, and its path is printed
+oblique render projects.demo.demo_audio_file --t 1.0
+oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png --width 1280 --height 720
 
 # Headless render — print stats without saving
 oblique render projects.demo.demo_audio_file --t 1.0 --inspect
@@ -70,6 +72,10 @@ oblique bench tests/reference_patches/ref_chain.py --frames 60 --size 640x360 --
 # The reference patches and Umbra into one file (default bench.json); --compare prints changes
 oblique bench --suite --size 640x360 --output /tmp/new.json --compare docs/bench/baseline-llvmpipe.json
 
+# Profile — GPU time per pass, CPU time, frame time percentiles, texture bytes (5 s at 1920x1080)
+oblique profile projects.umbra.patch
+oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
+
 # List all registered modules
 oblique list-modules
 oblique list-modules --json --tag audio-reactive --category effects
@@ -83,6 +89,7 @@ oblique start projects.demo.demo_audio_file
 
 # Launch with options
 oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
+oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
 
 # Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
 oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
@@ -105,8 +112,13 @@ oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect
 # Custom factory function (module:function syntax)
 oblique start my_project.live:build_patch
 
-# A failure as one JSON object on standard output (any command); --debug adds the traceback
-oblique render projects.demo.demo_audio_file --t 1.0 --inspect --json
+# Any command: one JSON object on standard output, the result or the error; logs go to standard error.
+# --debug adds the traceback of a failure
+oblique render projects.demo.demo_audio_file --t 1.0 --json
+
+# The tools behind these commands, with the JSON Schema of their parameters
+oblique tools
+oblique tools --json
 ```
 
 ## Architecture
@@ -138,10 +150,14 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 
 `FrameRunner(patch, clock, source=None, store=None, seed=0, mode="live", *, ctx, size)` is the one place that ticks a patch (`tests/core/test_runner.py` checks this). A new way to run patches uses it and does not call `patch.tick()`.
 
-- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller.
-- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, or `LiveClock()`, which counts from the first frame.
+- `step()` returns a `StepResult`: `texture` (the picture to show, the same as `runner.present`), `frame`, `error` and `stats` (`frame_ms`, `tick_ms`, `render_ms` of CPU time). Showing the picture and pacing are up to the caller, which calls `presented()` once the picture is on screen; `stats` then also carries `interval_p50_ms`, `interval_p99_ms` (last 600 frames) and `dropped` (intervals over 1.5 frame periods, since the start).
+- The clock's `next()` returns `t` and `dt`: `OfflineClock(start, fps)`, `LiveClock()`, which counts from the first frame, or `AudioClock(playback.position)`. Live clocks limit `dt` to 0.1 s.
 - `patch`, `clock`, `source` and `size` may be replaced between steps.
 - **Live**, an exception in the tick or a render does not stop the loop. `present` keeps the last good picture (black before the first), `error` is an `ObliqueError` (`PATCH_TICK_FAILED`) with file and line, and it is logged once until a good frame has been drawn or the patch is replaced. **Offline** the `ObliqueError` is raised, with the original exception as its cause.
+
+### Frame Pacing
+
+`oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and the `live` panel shows them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
 
 ### Determinism
 
@@ -166,7 +182,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
 
-Live, `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. Offline, `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input.
+`audio_time` is `t`, except live on a device, where it is the head of the input's timeline (what has been captured). Offline the renderer advances the patch's `audio_output` to `t` before each frame, and a `HopOperator` advances its own input. Live, a file `audio_output` is advanced by playback, or by the runner once nothing plays it that far.
 
 ### Module Registry
 
@@ -224,13 +240,51 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
 Prefer `.to()` / `.mix()` over manually constructing nested params.
 
+### Toolkit
+
+Every capability is one typed function in `oblique/toolkit/`, and the command line is built from the table of those functions (`oblique/toolkit/registry.py`). `cli.py` only parses, calls and prints.
+
+```python
+from oblique.toolkit import render_frame, session
+
+with session():  # one GL context and its compiled shaders for every call inside
+    result = render_frame(patch="projects.umbra.patch", t=5.0, audio="test:groove")
+result.path, result.metrics, result.to_dict()
+```
+
+- A tool called outside `session()` opens its own. Between calls in a session, edits to the patch file, its shaders and their includes are picked up, and a broken shader is an error rather than the last good version.
+- `--json` prints `{"ok": true, "result": {...}, "warnings": [...]}`, where `result` is the function's `to_dict()`, or `{"ok": false, "error": {...}}`.
+- To add a tool, add one file to `oblique/toolkit/`:
+
+```python
+@dataclass
+class SheetResult(Result):
+    path: ImagePath  # an image the caller may want to see
+
+    def summary(self) -> str:  # printed without --json
+        return f"Wrote {self.path}"
+
+
+@tool("contact_sheet", "Render a patch over time into one image.", cli="sheet")
+def contact_sheet(*, patch: str, width: int = 480, height: int = 270, columns: int = 6) -> SheetResult:
+    """Longer explanation.
+
+    Args:
+        columns: Cells in a row.
+    """
+    with open_renderer(patch, width=width, height=height) as renderer:
+        ...
+```
+
+Parameters are keyword-only and hinted; `patch`, `width`, `height`, `fps`, `audio`, `seed` and `out_dir` have shared documentation, and every other one needs an `Args:` entry. Import graphics libraries inside the function, never at the top of the file. Add an example call to `EXAMPLES` in `tests/toolkit/test_toolkit_tools.py`.
+
 ### Headless Renderer
 
 `oblique/core/headless_renderer.py` provides GPU rendering without a window (EGL/osmesa context). Used by `oblique render` for single frames, PNG sequences, and video export. `--inspect` prints frame analysis stats without saving, plus `audio_rms` and `audio_peak` of the 50 ms before `t` (`null` without audio).
 
 `render_video(start_t, end_t, fps, output_path, sound=True, run_up=0.0)` writes `.mp4`/`.mov` with H.264 (`-crf 16`, yuv420p) and, unless `sound=False` (`--no-audio`), AAC sound: the patch's `audio_output` from `start_t` for the length of the video, zeros past the end of the audio, no audio track without an `audio_output`. Sound is read from the in-memory data, so it does not depend on the head. The file goes to `<output>.partial` and is renamed only on success; any failure, including one raised by the patch, deletes the partial and leaves an old file alone. Odd sizes round down to even with a warning (a factory is rebuilt at the even size; a patch instance is cropped). Missing ffmpeg exits 10 before anything is written. GIF is silent and needs no ffmpeg. `run_up` renders seconds before `start_t` without writing them.
 
-`HeadlessRenderer(patch, width, height, audio="patch", warmup=2.0)` takes a patch or its factory. The audio moves with the picture.
+`HeadlessRenderer(patch, width, height, audio="patch", warmup=2.0, seed=0)` takes a patch or its factory. Tools reach it through `open_renderer()` in `oblique/toolkit/session.py`. The audio moves with the picture.
 
 - **Sequence or video:** frame `i` is at `t = start + i / fps`, with no run-up. The frame count is `frame_count(duration, fps)` from `oblique.core.frame`.
 - **Single frame at `t`** (`--t`, `render_to_file`, `render_single`, `inspect`): the last frame of a run at 30 fps over the `warmup` seconds before `t` (`--warmup 0` turns it off), so it equals that frame of a sequence.
@@ -280,6 +334,14 @@ When a shader fails to compile or an include is missing (e.g. during hot-reload)
 - `create()` makes a target that its holder frees with `release()`, such as the runner's `present`.
 - Free targets unused for 600 frames are released. `cleanup_texture_cache()` releases everything except targets from `create()`.
 - **Format**: `rgba16f` by default. A module's class attribute `texture_format` (`rgba8`, `rgba16f` or `rgba32f`) applies to all its passes, and `TexturePass(format=...)` overrides it. A pass that stores state rather than colour, such as particle positions, needs `rgba32f`. Read a texture back with `read_pixels(texture)`, which returns float32 for any format.
+
+### Profiler
+
+`oblique profile <patch>` (tool `profile`) lists a patch's passes by GPU time, with the CPU time of `tick`, `uniforms`, `audio` and `present`. A `FrameRunner` has the same measurements in `runner.profiler`: `enable()`, step, then `snapshot()` (plain JSON data). It is off by default and then issues no queries.
+
+- A pass is named by its module (`bloom_grade`; class name in snake case without `Module`, `_2` for a second instance) and its pass name: `main` for a module's own shader unless it sets `self.texture_pass.name`, a `TexturePass`'s `name`, or else the uniform it is bound to (`u_outer/u_inner` when nested). Passes of one module that would share a name get `_2`. `engine` / `present` is the runner's copy of the picture.
+- CPU sections exclude what runs inside them, so audio analysis asked for by a tick or `prepare_uniforms` counts as `audio` only.
+- GPU time comes from timer queries read four frames later. On software renderers, whose queries do not count the drawing, and where queries are refused, each pass is timed between `ctx.finish()` calls.
 
 ### Debug Mode
 

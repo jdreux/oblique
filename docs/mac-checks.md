@@ -107,7 +107,7 @@ picture pulses with it.
 ## E1 · One frame loop that survives errors
 
 From the repository root, in the environment from F6. The test track ends after 47
-seconds, and what follows the music then stops; that is known, and package E4 changes it.
+seconds; what follows the music then comes to rest.
 
 ```bash
 oblique start projects.demo.demo_rotating_cube
@@ -170,3 +170,50 @@ Expected: watch each for 2 minutes. The dark gradients show no banding. The firs
 800x600 and the window scales it up smoothly; the second draws 1600x1200 on a Retina screen and
 is as sharp as before this change; the third draws 960x540. Resizing a window keeps the
 picture's proportions and fills the window, and no extra window flashes up at start.
+
+## E4 · Frame pacing
+
+From the repository root, in the environment from F6, on a 60 Hz display (or a ProMotion display set
+to 60 Hz), with other heavy applications closed. Keep the window visible.
+
+```bash
+oblique start projects.demo.demo_audio_file --width 1920 --height 1080
+```
+
+Expected: close the window after 60 seconds. The test track plays, the rings move with it, and the
+last lines include `Frame pacing: N intervals, p50 … ms, p99 … ms, 0 dropped` with N near 3600, p50
+near 16.7 and p99 under 18. Note a non-zero count and how it grows (run a second time for 120 s).
+
+```bash
+oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080
+oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080 --fps 30
+oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080 --no-vsync
+```
+
+Expected: in the first run the stripes glide sideways with no judder or tearing for a minute. With
+`--fps 30` they move in even, coarser steps, p50 is near 33.3 ms and nothing is dropped. With
+`--no-vsync` p50 is near 16.7 ms; tearing may show.
+
+```bash
+oblique live projects.demo.demo_audio_file
+```
+
+Expected: the panel shows p50, p99 and dropped. After the track ends (47 s) the picture keeps
+moving, with what follows the music at rest, and no error appears.
+
+## E5 · Profiler on Apple's timer queries
+
+The container's software renderer is timed with `ctx.finish()`, so the timer queries have not been
+checked on a real GPU. From the repository root:
+
+```bash
+oblique profile projects.umbra.patch
+oblique profile projects.umbra.patch --json > umbra-profile.json
+oblique bench projects.umbra.patch
+```
+
+Expected: rows for `umbra` `flow` and `main`, `bloom_grade` `bloom0` to `bloom4` and `grade`, and
+`engine` `present`, each with a `gpu ms` above 0 and below the frame time. Their sum is close to
+(within 20% of) the `frame ms` p50 less the `cpu ms` total. `frame ms` p50 is close to that of
+`oblique bench`. Attach the first output and `umbra-profile.json` to the pull request. If the passes
+read 0 or their sum is far off, note it: queries then cannot be trusted on this driver.

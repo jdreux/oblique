@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import resource
 import sys
 import threading
 from pathlib import Path
@@ -18,6 +19,12 @@ from oblique.core.logger import configure_logging, error, info, set_log_sink, wa
 from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
 from oblique.core.patch_loader import load_patch, unload_patch
 from oblique.core.runner import StepResult
+
+
+def _peak_memory() -> str:
+    """The most memory the process has held, in MB, as the control panel shows it."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss  # bytes on macOS, KB elsewhere
+    return f"{peak / (1024 * 1024 if sys.platform == 'darwin' else 1024):.1f}"
 
 
 def main() -> None:  # noqa: C901
@@ -33,6 +40,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--hot-reload-python", action="store_true", default=True)
     parser.add_argument("--no-hot-reload-python", dest="hot_reload_python", action="store_false")
     parser.add_argument("--monitor", type=int, default=None)
+    parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
 
@@ -126,6 +134,7 @@ def main() -> None:  # noqa: C901
         monitor=args.monitor,
         pixel_density=args.pixel_density,
         render_scale=args.render_scale,
+        vsync=args.vsync,
     )
 
     make_set_scene_fn([engine])
@@ -201,7 +210,12 @@ def main() -> None:  # noqa: C901
 
     def after_frame(result: StepResult) -> None:
         stats = engine.get_performance_stats()
-        stats["memory"] = engine.performance_monitor.get_memory_usage_mb()
+        stats["frame_count"] = result.frame.index + 1
+        stats["runtime"] = result.frame.t
+        stats["memory"] = _peak_memory()
+        stats["interval_p50_ms"] = result.stats.interval_p50_ms
+        stats["interval_p99_ms"] = result.stats.interval_p99_ms
+        stats["dropped"] = result.stats.dropped
         bridge.send_telemetry(stats)
 
     try:

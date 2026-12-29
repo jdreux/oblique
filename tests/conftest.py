@@ -122,6 +122,8 @@ def _fake_glfw(monkeypatch: pytest.MonkeyPatch) -> None:
             destroy_window=lambda win: None,
             get_window_size=lambda win: (1, 1),
             get_framebuffer_size=lambda win: (1, 1),
+            swap_interval=lambda interval: None,
+            get_primary_monitor=lambda: None,
         ),
     )
 

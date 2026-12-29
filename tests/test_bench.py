@@ -93,7 +93,7 @@ def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
     completed = oblique_bench(CHAIN, *SMALL, "--json", "--output", str(first))
     assert completed.returncode == 0, completed.stderr
 
-    result = json.loads(completed.stdout)
+    result = json.loads(completed.stdout)["result"]["patches"]["ref_chain"]
     assert RESULT_KEYS <= result.keys()
     assert result == json.loads(first.read_text())
     assert set(result["frame_ms"]) == {"p50", "p95", "p99", "max"}
@@ -102,10 +102,13 @@ def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
     assert result["gl_objects_per_frame"] == 0
     assert result["texture_bytes"] == 6 * 64 * 36 * 8
 
-    again = oblique_bench(CHAIN, *SMALL, "--json", "--compare", str(first))
-    assert again.returncode == 0, again.stderr
-    json.loads(again.stdout)
-    assert "frame_ms.p50" in again.stderr
+    # What --json prints can be compared with too.
+    printed = tmp_path / "printed.json"
+    printed.write_text(completed.stdout)
+    for old in (first, printed):
+        again = oblique_bench(CHAIN, *SMALL, "--json", "--compare", str(old))
+        assert again.returncode == 0, again.stderr
+        assert "frame_ms.p50" in json.loads(again.stdout)["result"]["comparison"]
 
 
 def test_suite_writes_one_file(require_gpu, tmp_path):
