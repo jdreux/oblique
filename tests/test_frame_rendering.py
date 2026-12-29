@@ -9,7 +9,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import moderngl
-import numpy as np
 import pytest
 
 from oblique import BaseAVModule, BaseAVParams, ObliquePatch
@@ -17,6 +16,7 @@ from oblique.core import frame, renderer
 from oblique.core.errors import ObliqueError
 from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.runner import FrameRunner, OfflineClock
+from oblique.core.targets import read_pixels
 from oblique.inputs.audio.core import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.modules.core import base_av_module
@@ -69,10 +69,10 @@ class Rig:
 
     def value(self, size: int = SIZE, filter: int = moderngl.NEAREST) -> float:
         texture = self.module.render_texture(self.renderer.ctx, size, size, 0.0, filter)
-        pixels = np.frombuffer(texture.read(), dtype=np.float32)
+        pixels = read_pixels(texture)
         # Alpha starts at 0 as well, so all channels count alike.
         assert pixels.min() == pixels.max()
-        return float(pixels[0])
+        return float(pixels.flat[0])
 
 
 @pytest.fixture
@@ -160,7 +160,7 @@ def test_a_second_runner_does_not_reuse_frames_of_the_first(rig) -> None:
     rig.renderer.render_frame(0.0)
     first = rig.renderer.runner  # the second has the same GL context, and frame index 0 again
     again = FrameRunner(first.patch, OfflineClock(0.0, 60), mode="offline", ctx=first.ctx, size=first.size)
-    assert np.frombuffer(again.step().texture.read(), dtype=np.float32).max() == 2.0
+    assert read_pixels(again.step().texture).max() == 2.0
     again.release()
 
 
@@ -170,7 +170,7 @@ def test_textures_survive_the_open_frame(rig) -> None:
         textures = [rig.module.render_texture(ctx, size, size, 0.0) for size in range(1, 6)]
         textures += [rig.module.render_texture(ctx, 5, 5, 0.0, moderngl.LINEAR)]
         assert len(set(map(id, textures))) == 6  # none is handed out twice
-        assert [len(texture.read()) for texture in textures] == [16 * size * size for size in (1, 2, 3, 4, 5, 5)]
+        assert [len(texture.read()) for texture in textures] == [8 * size * size for size in (1, 2, 3, 4, 5, 5)]
 
 
 def test_history_outlives_any_number_of_other_targets(rig) -> None:
@@ -192,7 +192,7 @@ def test_two_instances_keep_separate_histories(rig) -> None:
             assert rig.value() == expected
             if expected > 1.0:
                 texture = other.render_texture(rig.renderer.ctx, SIZE, SIZE, 0.0)
-                assert np.frombuffer(texture.read(), dtype=np.float32).max() == expected - 1.0
+                assert read_pixels(texture).max() == expected - 1.0
 
 
 def test_history_is_kept_while_a_module_is_not_rendered(rig) -> None:

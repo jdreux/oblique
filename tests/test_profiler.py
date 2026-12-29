@@ -17,6 +17,7 @@ from oblique.core import profiler, renderer
 from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.patch_loader import load_patch
 from oblique.core.runner import FrameRunner, OfflineClock
+from oblique.core.targets import read_pixels
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, TexturePass
 from tests.conftest import create_gpu_context
 
@@ -142,8 +143,8 @@ def test_passes_that_share_a_name_keep_their_own_history(tmp_path) -> None:
     assert set(rows) == {"count", "count_2", "main"}
     values = []
     for name in ("count", "count_2"):
-        kept = renderer.target_pool().acquire_persistent(module.uid, f"{name}:0", 4, 4, "rgba32f", 0x2600)
-        values.append(memoryview(kept.texture.read()).cast("f")[0])
+        kept = renderer.target_pool().acquire_persistent(module.uid, f"{name}:0", 4, 4, "rgba16f", 0x2600)
+        values.append(read_pixels(kept.texture)[0, 0, 0])
     assert values == [3 * 0.125, 3 * 0.25]
     renderer.cleanup_shader_cache()
     renderer.cleanup_last_good_cache()

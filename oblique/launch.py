@@ -31,15 +31,19 @@ class LaunchPlan(Result):
     log_file: str | None
     live: bool  # the control surface of 'oblique live'
     vsync: bool = True
+    pixel_density: int | str = 1
+    render_scale: float = 1.0
     values: dict[str, float] = field(default_factory=dict)  # from --set and --params
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
         vsync = "" if self.vsync else ", vsync off"
+        size = f"Pixel density: {self.pixel_density}, render scale: {self.render_scale}"
         if self.live:
             lines = [
                 f"Patch module: {self.patch}",
                 f"Resolution: {self.width}x{self.height}",
+                size,
                 f"FPS: {self.fps}{vsync}",
                 f"Shader hot reload: {shaders}",
                 f"Python hot reload: {'enabled' if self.hot_reload_python else 'disabled'}",
@@ -50,6 +54,7 @@ class LaunchPlan(Result):
             lines = [
                 f"Patch: {self.patch}",
                 f"Window: {self.width}x{self.height} @ {self.fps} fps{vsync}",
+                size,
                 f"Monitor: {self.monitor if self.monitor is not None else 'default'}",
                 f"Logging: level={self.log_level}{log_file}",
                 f"Shader hot reload: {shaders}",
@@ -116,15 +121,16 @@ def launch(plan: LaunchPlan) -> None:
 
 
 def _run_engine(plan: LaunchPlan) -> None:
-    from oblique.core.oblique_engine import ObliqueEngine
+    from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
     from oblique.core.param_store import ParamStore, use_store
     from oblique.core.patch_loader import load_patch
 
     configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
     info(plan.summary())
+    size = startup_render_size(plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale)
     store = ParamStore()
     with store.rebuild():
-        patch = load_patch(plan.patch, plan.width * 2, plan.height * 2).patch  # twice the window, for Retina displays
+        patch = load_patch(plan.patch, *size).patch
     store.apply(plan.values)
     engine = ObliqueEngine(
         patch=patch,
@@ -134,6 +140,8 @@ def _run_engine(plan: LaunchPlan) -> None:
         hot_reload_shaders=plan.hot_reload_shaders,
         monitor=plan.monitor,
         vsync=plan.vsync,
+        pixel_density=plan.pixel_density,
+        render_scale=plan.render_scale,
     )
     try:
         with use_store(store):
@@ -148,6 +156,7 @@ def _run_live(plan: LaunchPlan) -> None:
     module, _, function = plan.patch.rpartition(":")
     arguments = ["live", module, function]
     arguments += ["--width", str(plan.width), "--height", str(plan.height), "--fps", str(plan.fps)]
+    arguments += ["--pixel-density", str(plan.pixel_density), "--render-scale", str(plan.render_scale)]
     arguments += ["--log-level", plan.log_level]
     if plan.log_file:
         arguments += ["--log-file", plan.log_file]

@@ -144,6 +144,7 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         },
         ping_pong=True,
         previous_uniform_name="u_state_prev",
+        format="rgba32f",  # positions and velocities in pixels, which 16 bits would round to whole pixels
     )
 
     def __init__(self, params: MITParticlesParams):
