@@ -145,3 +145,15 @@ except Exception as e:
 ```
 
 Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
+
+## A6 · Values set from outside the patch
+
+From the repository root, in the environment from F6:
+
+```bash
+oblique live projects.umbra.patch --set umbra.palette=2
+```
+
+Expected: the picture is in the bone palette, and the panel lists `umbra` and `grade` with the
+`palette` slider at 2. Move `exposure`, then save `projects/umbra/patch.py` unchanged
+(`touch projects/umbra/patch.py`): after the reload both sliders and the picture stay as they were.

@@ -104,12 +104,12 @@ class PolkaDotsModule(BaseAVModule[PolkaDotsParams, PolkaDotsUniforms]):
         uniforms: PolkaDotsUniforms = {
             "u_time": t,
             "u_resolution": self._resolve_resolution(),
-            "u_grid_cols": self._resolve_param(self.params.grid_cols),
-            "u_grid_rows": self._resolve_param(self.params.grid_rows),
-            "u_dot_radius": self._resolve_param(self.params.dot_radius),
-            "u_hue_shift": self._resolve_param(self.params.hue_shift),
-            "u_saturation": self._resolve_param(self.params.saturation),
-            "u_brightness": self._resolve_param(self.params.brightness),
-            "u_edge_softness": self._resolve_param(self.params.edge_softness),
+            "u_grid_cols": self.value("grid_cols"),
+            "u_grid_rows": self.value("grid_rows"),
+            "u_dot_radius": self.value("dot_radius"),
+            "u_hue_shift": self.value("hue_shift"),
+            "u_saturation": self.value("saturation"),
+            "u_brightness": self.value("brightness"),
+            "u_edge_softness": self.value("edge_softness"),
         }
         return uniforms

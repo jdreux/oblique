@@ -41,6 +41,9 @@ SHARED_DOCS = {
     "audio": "Audio that replaces the patch's file and device inputs: test:groove, test:click120, "
     "test:silence, test:sweep, a WAV/FLAC/AIFF/OGG path, or patch for the patch's own.",
     "seed": "Seed of the patch's random numbers.",
+    "set": "Values to set for the run, by key. 'oblique params <patch>' lists the keys and ranges. A value the "
+    "patch computes for every frame is multiplied by the number instead of replaced.",
+    "params": "Path of a JSON file with values to set, an object of key and number. set wins over it.",
     "out_dir": "Folder for the files. A new one under .oblique/out/ in the working directory when not given.",
 }
 _RESERVED = {"json", "debug", "log_level", "command", "func"}  # the command line's own
@@ -116,11 +119,11 @@ class Param:
             choices = get_args(self.hint)
             return {"type": type(choices[0]), "choices": choices}
         if origin is dict:
-            return {"action": _KeyValue, "metavar": "KEY=VALUE"}
+            return {"action": KeyValue, "metavar": "KEY=VALUE"}
         return {} if origin is list else {"type": self.hint}
 
 
-class _KeyValue(argparse.Action):
+class KeyValue(argparse.Action):
     """Collect repeated ``key=value`` options into one dict of numbers."""
 
     def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[no-untyped-def]

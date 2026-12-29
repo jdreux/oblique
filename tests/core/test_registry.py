@@ -68,13 +68,6 @@ def test_module_spec_to_dict_contains_expected_keys() -> None:
     assert "tags" in payload
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Product bug: core.registry._infer_semantic reports BrokenCirclesModule.modulators "
-        "(list[BaseProcessingOperator[float]]) as numeric, so it has no min or max."
-    ),
-)
 def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
     _ensure_processing_package()
     registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
@@ -114,6 +107,17 @@ def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
             assert param.min is not None, f"{module_name}.{param.name} missing min"
             assert param.max is not None, f"{module_name}.{param.name} missing max"
             assert param.description.strip(), f"{module_name}.{param.name} missing description"
+
+
+def test_inputs_are_found_by_type_hint() -> None:
+    _ensure_processing_package()
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
+    specs = registry.discover_modules()
+
+    assert specs["LevelModule"].inputs == ["parent_module"]
+    assert specs["FeedbackModule"].inputs == ["input_texture"]
+    assert specs["CompositeModule"].inputs == ["top_texture", "bottom_texture"]
+    assert specs["CalabiYau"].inputs == []
 
 
 def test_enum_metadata_is_preserved_in_registry() -> None:

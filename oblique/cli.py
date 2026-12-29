@@ -33,7 +33,7 @@ from typing import NoReturn
 from oblique import launch, toolkit  # noqa: F401  (importing the toolkit fills its table)
 from oblique.core.errors import ExitCode, ObliqueError, as_oblique_error, format_error
 from oblique.core.logger import configure_logging
-from oblique.toolkit.registry import Command, all_commands, call
+from oblique.toolkit.registry import SHARED_DOCS, Command, KeyValue, all_commands, call
 
 
 def report_error(exc: Exception, args: argparse.Namespace) -> ExitCode:
@@ -144,6 +144,10 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
             default=hot_reload,
             help=f"Reload {what} when files change (default: {state})",
         )
+    parser.add_argument(
+        "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
+    )
+    parser.add_argument("--params", default=argparse.SUPPRESS, help=SHARED_DOCS["params"])
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
     parser.add_argument("--dry-run", action="store_true", help="Print the resolved configuration and stop")

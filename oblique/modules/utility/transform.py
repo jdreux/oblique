@@ -5,7 +5,7 @@ import moderngl
 import numpy as np
 
 from oblique.core.registry import oblique_module
-from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamTexture, Uniforms
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamTexture, Uniforms
 
 
 @dataclass
@@ -15,7 +15,7 @@ class TransformParams(BaseAVParams):
             "description": "Input texture to transform in UV space.",
         }
     )
-    scale: Tuple[float, float] = field(
+    scale: tuple[ParamFloat, ParamFloat] = field(
         default=(1.0, 1.0),
         metadata={
             "min": 0.0,
@@ -23,7 +23,7 @@ class TransformParams(BaseAVParams):
             "description": "X/Y scale multipliers applied in the transform matrix.",
         },
     )
-    angle: float = field(
+    angle: ParamFloat = field(
         default=0.0,
         metadata={
             "min": -360.0,
@@ -31,7 +31,7 @@ class TransformParams(BaseAVParams):
             "description": "Rotation angle in degrees.",
         },
     )
-    pivot: Tuple[float, float] = field(
+    pivot: tuple[ParamFloat, ParamFloat] = field(
         default=(0.5, 0.5),
         metadata={
             "min": 0.0,
@@ -39,7 +39,7 @@ class TransformParams(BaseAVParams):
             "description": "Normalized pivot point used for scaling and rotation.",
         },
     )
-    translate: Tuple[float, float] = field(
+    translate: tuple[ParamFloat, ParamFloat] = field(
         default=(0.0, 0.0),
         metadata={
             "min": -1.0,
@@ -112,56 +112,27 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
         # Parse transform order (default: Scale, Rotate, Translate)
         order = self.params.transform_order.upper()
 
+        scale_x, scale_y = self.value("scale")
+        pivot_x, pivot_y = self.value("pivot")
+        to_pivot = np.array([[1.0, 0.0, -pivot_x], [0.0, 1.0, -pivot_y], [0.0, 0.0, 1.0]])
+        from_pivot = np.array([[1.0, 0.0, pivot_x], [0.0, 1.0, pivot_y], [0.0, 0.0, 1.0]])
+
         for op in order:
-            if op == "S":  # Scale
-                sx, sy = self.params.scale
-                scale = np.array([[sx, 0.0, 0.0], [0.0, sy, 0.0], [0.0, 0.0, 1.0]])
+            if op == "S":  # Scale around the pivot
+                scale = np.array([[scale_x, 0.0, 0.0], [0.0, scale_y, 0.0], [0.0, 0.0, 1.0]])
+                matrix = from_pivot @ scale @ to_pivot @ matrix
 
-                # use pivot (same as rotation)
-                pivot = np.array([[1, 0, -self.params.pivot[0]], [0, 1, -self.params.pivot[1]], [0, 0, 1]])
-                pivot_inv = np.array([[1, 0, self.params.pivot[0]], [0, 1, self.params.pivot[1]], [0, 0, 1]])
-
-                matrix = pivot_inv @ scale @ pivot @ matrix
-
-            elif op == "R":  # Rotate
-                # Convert degrees to radians
-                angle_rad = np.radians(self.params.angle)
+            elif op == "R":  # Rotate around the pivot
+                angle_rad = np.radians(self.value("angle"))
                 cos_a = np.cos(angle_rad)
                 sin_a = np.sin(angle_rad)
-
-                # Move to pivot point
-                pivot_matrix = np.array(
-                    [
-                        [1.0, 0.0, -self.params.pivot[0]],
-                        [0.0, 1.0, -self.params.pivot[1]],
-                        [0.0, 0.0, 1.0],
-                    ]
-                )
-
-                # Rotate
-                rotate_matrix = np.array([[cos_a, -sin_a, 0.0], [sin_a, cos_a, 0.0], [0.0, 0.0, 1.0]])
-
-                # Move back from pivot point
-                pivot_inv_matrix = np.array(
-                    [
-                        [1.0, 0.0, self.params.pivot[0]],
-                        [0.0, 1.0, self.params.pivot[1]],
-                        [0.0, 0.0, 1.0],
-                    ]
-                )
-
-                rotation_transform = pivot_inv_matrix @ rotate_matrix @ pivot_matrix
-                matrix = rotation_transform @ matrix
+                rotate = np.array([[cos_a, -sin_a, 0.0], [sin_a, cos_a, 0.0], [0.0, 0.0, 1.0]])
+                matrix = from_pivot @ rotate @ to_pivot @ matrix
 
             elif op == "T":  # Translate
-                translate_matrix = np.array(
-                    [
-                        [1.0, 0.0, self.params.translate[0]],
-                        [0.0, 1.0, self.params.translate[1]],
-                        [0.0, 0.0, 1.0],
-                    ]
-                )
-                matrix = translate_matrix @ matrix
+                shift_x, shift_y = self.value("translate")
+                translate = np.array([[1.0, 0.0, shift_x], [0.0, 1.0, shift_y], [0.0, 0.0, 1.0]])
+                matrix = translate @ matrix
 
         return matrix
 

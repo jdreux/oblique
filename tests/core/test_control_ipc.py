@@ -49,6 +49,49 @@ def test_send_params_snapshot():
     child.close()
 
 
+def test_params_snapshot_has_only_what_is_shown():
+    from oblique.core.param_store import use_store
+    from oblique.modules.utility.debug import DebugModule, DebugParams
+
+    bridge, child, store = _make_bridge_and_conn()
+    with use_store(store):
+        module = DebugModule(DebugParams())
+    bridge.send_params_snapshot()
+    assert set(child.recv()[1]) == {"Cube.speed"}
+
+    store.show(module, "panel")
+    bridge.send_params_snapshot()
+    assert child.recv()[1]["debug.number"]["group"] == "panel"
+    bridge.close()
+    child.close()
+
+
+def test_the_panel_sets_the_key_it_was_given():
+    """Keys can have two dots, which a widget id cannot hold."""
+    import asyncio
+
+    from oblique.core.control_tui import ControlTUI, ParamBar
+
+    ours, theirs = multiprocessing.Pipe()
+    key = "feedback.direction.x"
+    info = {"name": "direction.x", "group": "feedback", "value": 0.0, "min": -1.0, "max": 1.0}
+
+    async def drag() -> None:
+        app = ControlTUI(theirs)
+        async with app.run_test() as pilot:
+            app._rebuild_sliders({key: info})
+            await pilot.pause()
+            bar = app.query_one(ParamBar)
+            bar.post_message(ParamBar.Changed(bar, 0.5))
+            await pilot.pause()
+
+    asyncio.run(drag())
+    sent = []
+    while ours.poll(0):
+        sent.append(ours.recv())
+    assert ("set_param", key, 0.5) in sent
+
+
 def test_send_param_update():
     bridge, child, _ = _make_bridge_and_conn()
     bridge.send_param_update("Cube.speed", 3.0)
