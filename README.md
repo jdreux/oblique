@@ -189,7 +189,9 @@ python -m pytest --cov  # with coverage
 ```
 oblique/                 # repository root
 ├── oblique/             # the Python package
-│   ├── cli.py           # CLI entry point (start, render, list-modules, describe)
+│   ├── cli.py           # Command line: parses, calls the toolkit, prints
+│   ├── toolkit/         # Every capability as one typed function; the commands are built from it
+│   ├── launch.py        # What `oblique start` and `oblique live` run
 │   ├── live.py          # Live mode entry point
 │   ├── core/            # Engine loop, renderer, registry, frame analysis, patch definitions
 │   ├── inputs/          # Audio, MIDI, and device input sources

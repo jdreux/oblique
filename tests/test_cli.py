@@ -1,238 +1,180 @@
-"""Tests for the top-level CLI helpers."""
+"""The command line: parsing, dispatch and printing."""
 
-import sys
-from argparse import Namespace
-from types import ModuleType
+import json
+from pathlib import Path
 
 import pytest
 
-from oblique import cli as cli_module
-from oblique.cli import CliError, ExitCode, resolve_start_configuration, run_render
+from oblique import cli, launch
+from oblique.core.errors import ExitCode, ObliqueError
+from oblique.toolkit.registry import all_commands
+from tests.conftest import create_gpu_context
+
+PATCH = "projects.demo.demo_audio_file"
+CHAIN = str(Path(__file__).parent / "reference_patches/ref_chain.py")
+SMALL = ("--width", "64", "--height", "36")
+OPTIONS = {
+    "width": 800,
+    "height": 600,
+    "fps": 60,
+    "monitor": None,
+    "hot_reload_shaders": False,
+    "log_level": "INFO",
+    "log_file": None,
+}
 
 
-def test_start_requires_patch_argument() -> None:
-    """``oblique start`` must refuse to run without an explicit patch target."""
+@pytest.fixture(scope="module")
+def require_gpu() -> None:
+    create_gpu_context().release()
 
-    args = Namespace(
-        target=None,
-        extra_target=None,
-        width=800,
-        height=600,
-        fps=60,
-        monitor=None,
-        hot_reload_shaders=False,
-        hot_reload_python=False,
-        log_level="INFO",
-        log_file=None,
-    )
 
-    with pytest.raises(CliError) as err:
-        resolve_start_configuration(args)
+@pytest.fixture
+def rendered(monkeypatch):
+    """Replace the two render tools and record their calls."""
+    render = next(command.func for command in all_commands() if command.name == "render")
+    calls: list[tuple[str, dict]] = []
 
+    class Rendered:
+        inspecting = False
+
+        def to_dict(self) -> dict:
+            return {}
+
+        def summary(self) -> str:
+            return "done"
+
+    for name in ("render_frame", "render_video"):
+
+        def record(name=name, **arguments):
+            calls.append((name, arguments))
+            return Rendered()
+
+        monkeypatch.setitem(render.__globals__, name, record)
+    return calls
+
+
+@pytest.mark.parametrize("arguments", [[], [PATCH, "extra"], [PATCH, "--hot-reload-python"]])
+def test_start_refuses(arguments, capsys) -> None:
+    assert cli.main(["start", *arguments, "--dry-run"]) == ExitCode.USAGE
+    assert "error[USAGE_ERROR]" in capsys.readouterr().err
+
+
+def test_plan_start_requires_a_patch() -> None:
+    with pytest.raises(ObliqueError) as err:
+        launch.plan_start(None, None, hot_reload_python=False, **OPTIONS)
     assert err.value.exit_code == ExitCode.USAGE
 
 
-def test_start_python_reload_only_allowed_for_repl() -> None:
-    """Requesting Python hot reload outside the REPL should fail fast."""
+def test_start_dry_run_prints_the_plan(capsys) -> None:
+    assert cli.main(["start", PATCH, "--width", "640", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert f"Patch: {PATCH}" in out and "Window: 640x600 @ 60 fps" in out
 
-    args = Namespace(
-        target="projects.demo.demo_audio_file",
-        extra_target=None,
-        width=800,
-        height=600,
-        fps=60,
-        monitor=None,
-        hot_reload_shaders=False,
-        hot_reload_python=True,
-        log_level="INFO",
-        log_file=None,
-    )
-
-    with pytest.raises(CliError) as err:
-        resolve_start_configuration(args)
-
-    assert err.value.exit_code == ExitCode.USAGE
+    assert cli.main(["start", PATCH, "--dry-run", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["patch"] == PATCH and result["live"] is False
 
 
 @pytest.mark.parametrize("command", ["start", "live"])
-def test_vsync_is_on_unless_turned_off(command: str) -> None:
-    parser = cli_module.build_parser()
-    assert parser.parse_args([command, "patch"]).vsync is True
-    assert parser.parse_args([command, "patch", "--no-vsync"]).vsync is False
+def test_vsync_is_on_unless_turned_off(command, capsys) -> None:
+    assert cli.build_parser().parse_args([command, PATCH]).vsync is True
+    assert cli.main([command, PATCH, "--no-vsync", "--dry-run"]) == 0
+    assert "vsync off" in capsys.readouterr().out
 
 
-def _render_args(**overrides: object) -> Namespace:
-    defaults = {
-        "target": "projects.demo.demo_audio_file",
-        "t": None,
-        "start": None,
-        "output": None,
-        "output_dir": None,
-        "duration": None,
-        "frames": None,
-        "fps": 30,
-        "width": 800,
-        "height": 600,
-        "audio": "patch",
-        "warmup": 2.0,
-        "inspect": False,
-        "no_audio": False,
-        "debug": False,
-        "log_level": "WARNING",
-    }
-    defaults.update(overrides)
-    return Namespace(**defaults)
+def test_live_without_a_patch_makes_the_sandbox(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("OBLIQUE_REPL_DIR", str(tmp_path / "sandbox"))
+    monkeypatch.setattr("sys.path", [])
+
+    for command in (["live"], ["start", "repl"]):
+        assert cli.main([*command, "--dry-run"]) == 0
+        assert "repl_patch:temp_patch" in capsys.readouterr().out
+
+    assert (tmp_path / "sandbox/repl_patch.py").is_file()
 
 
-def test_render_rejects_duration_and_frames_together() -> None:
-    args = _render_args(output_dir="/tmp/frames", duration=1.0, frames=10)
-    assert run_render(args) == ExitCode.USAGE
+def test_live_passes_its_options_on(monkeypatch) -> None:
+    import sys
+
+    from oblique import live
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
+
+    assert cli.main(["live", f"{CHAIN}:oblique_patch", "--no-hot-reload-python", "--monitor", "1", "--no-vsync"]) == 0
+
+    assert seen[0][1:3] == [CHAIN, "oblique_patch"]
+    assert "--no-hot-reload-python" in seen[0] and "--no-hot-reload-shaders" not in seen[0]
+    assert seen[0][seen[0].index("--monitor") + 1] == "1"
+    assert "--no-vsync" in seen[0]
 
 
-def test_render_rejects_non_positive_fps() -> None:
-    args = _render_args(output_dir="/tmp/frames", frames=2, fps=0)
-    assert run_render(args) == ExitCode.USAGE
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--duration", "1", "--frames", "10"],
+        ["--frames", "2", "--fps", "0"],
+        ["--frames", "0"],
+        ["--start", "1"],
+        ["--start", "1", "--t", "1", "--frames", "2"],
+        ["--duration", "-1"],
+        ["--warmup", "-1"],
+    ],
+)
+def test_render_refuses(arguments, capsys, tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["render", CHAIN, *arguments]) == ExitCode.USAGE
+    assert "error[USAGE_ERROR]" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
 
 
-def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: dict[str, object] = {}
+def test_render_video_length_from_frames(rendered) -> None:
+    assert cli.main(["render", PATCH, "--t", "1.5", "--output", "out.mp4", "--frames", "10", "--fps", "20"]) == 0
 
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
-
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def render_video(self, start_t: float, end_t: float, fps: int, output: str, sound: bool = True) -> None:
-            calls["render_video"] = (start_t, end_t, fps, output, sound)
-
-        def render_to_file(self, _: float, __: str) -> None:  # pragma: no cover - safety net
-            raise AssertionError("render_to_file should not be called")
-
-        def render_sequence(
-            self,
-            _: list[float],
-            __: str,
-        ) -> None:  # pragma: no cover - safety net
-            raise AssertionError("render_sequence should not be called")
-
-    fake_module = ModuleType("oblique.core.headless_renderer")
-    fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_module)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(
-        t=1.5,
-        output="/tmp/out.mp4",
-        frames=10,
-        fps=20,
-    )
-    assert run_render(args) == ExitCode.OK
-
-    start_t, end_t, fps, output, sound = calls["render_video"]  # type: ignore[misc]
-    assert start_t == pytest.approx(1.5)
-    assert end_t == pytest.approx(2.0)
-    assert fps == 20
-    assert output == "/tmp/out.mp4"
-    assert sound is True
+    ((name, arguments),) = rendered
+    assert name == "render_video"
+    assert (arguments["start"], arguments["duration"], arguments["fps"]) == (1.5, 0.5, 20)
+    assert (arguments["output"], arguments["sound"], arguments["save"]) == ("out.mp4", True, True)
 
 
-def test_render_inspect_prints_json_for_single_frame(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
+@pytest.mark.parametrize(
+    ("arguments", "tool", "expected"),
+    [
+        ([], "render_frame", {"t": 0.0, "save": True}),
+        (["--inspect"], "render_frame", {"save": False}),
+        (["--t", "2", "--output", "a.png", "--inspect"], "render_frame", {"t": 2.0, "output": "a.png", "save": True}),
+        (["--frames", "3", "--inspect"], "render_video", {"save": False, "metrics": True}),
+        (["--frames", "3", "--output", "a.gif", "--no-audio"], "render_video", {"sound": False, "save": True}),
+        (["--start", "4", "--frames", "3", "--output-dir", "d"], "render_video", {"start": 4.0, "format": "png"}),
+        (["--output-dir", "d"], "render_video", {"format": "png", "out_dir": "d"}),
+        (["--start", "4", "--frames", "3", "--output", "a.png"], "render_frame", {"t": 4.0}),
+        (["--duration", "3"], "render_video", {"format": "mp4", "duration": 3.0, "output": None}),
+    ],
+)
+def test_render_picks_the_tool(rendered, arguments, tool, expected) -> None:
+    assert cli.main(["render", PATCH, *arguments]) == 0
 
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def inspect(self, t: float) -> dict[str, object]:
-            return {"mode": "single", "t": t}
-
-        def inspect_sequence(self, times: list[float], fps: int) -> dict[str, object]:  # pragma: no cover
-            raise AssertionError("inspect_sequence should not be called")
-
-    fake_module = ModuleType("oblique.core.headless_renderer")
-    fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_module)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(inspect=True, t=1.25)
-    assert run_render(args) == ExitCode.OK
-
-    out = capsys.readouterr().out
-    assert '"mode": "single"' in out
-    assert '"t": 1.25' in out
+    ((name, given),) = rendered
+    assert name == tool
+    assert {key: given[key] for key in expected} == expected
 
 
-def test_render_inspect_uses_temporal_analysis_for_multi_frame(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    calls: dict[str, object] = {}
+def test_inspect_prints_only_the_metrics(require_gpu, tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
 
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
+    assert cli.main(["render", CHAIN, *SMALL, "--warmup", "0", "--inspect"]) == 0
+    single = json.loads(capsys.readouterr().out)
+    assert single["width"] == 64 and "mean_motion" not in single
+    assert not list(tmp_path.iterdir())
 
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def inspect(self, t: float) -> dict[str, object]:  # pragma: no cover - safety
-            raise AssertionError("inspect should not be called")
-
-        def inspect_sequence(self, times: list[float], fps: int) -> dict[str, object]:
-            calls["times"] = times
-            return {"mode": "temporal", "motion_profile": [0.1, 0.2]}
-
-    fake_module = ModuleType("oblique.core.headless_renderer")
-    fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_module)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(inspect=True, t=0.0, frames=3, fps=10)
-    assert run_render(args) == ExitCode.OK
-
-    out = capsys.readouterr().out
-    assert '"mode": "temporal"' in out
-    assert calls["times"] == pytest.approx([0.0, 0.1, 0.2])  # type: ignore[arg-type]
+    assert cli.main(["render", CHAIN, *SMALL, "--frames", "3", "--output-dir", "d", "--inspect"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["motion_profile"]) == 2
+    assert len(list((tmp_path / "d").iterdir())) == 3
 
 
 def test_parser_supports_module_registry_commands() -> None:
-    parser = cli_module.build_parser()
+    parser = cli.build_parser()
     args = parser.parse_args(["list-modules", "--json", "--tag", "feedback", "--category", "effects"])
     assert args.command == "list-modules"
     assert args.json is True
@@ -246,100 +188,64 @@ def test_parser_supports_module_registry_commands() -> None:
 
 
 def test_parser_supports_debug_flags() -> None:
-    parser = cli_module.build_parser()
-    start_args = parser.parse_args(["start", "projects.demo.demo_audio_file", "--debug"])
+    parser = cli.build_parser()
+    start_args = parser.parse_args(["start", PATCH, "--debug"])
     assert start_args.command == "start"
     assert start_args.debug is True
 
-    render_args = parser.parse_args(["render", "projects.demo.demo_audio_file", "--debug", "--inspect"])
+    render_args = parser.parse_args(["render", PATCH, "--debug", "--inspect"])
     assert render_args.command == "render"
     assert render_args.debug is True
 
 
-def test_list_modules_json_output(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    class DummySpec:
-        name = "FeedbackModule"
-        category = "effects"
-        description = "Feedback module"
-        tags = ["feedback"]
-        params = []
-        inputs = ["input_texture"]
-        outputs = ["texture"]
-        cost_hint = "low"
-        shader_path = "modules/effects/shaders/feedback.frag"
-        module_class = "oblique.modules.effects.feedback.FeedbackModule"
+def test_list_modules_text_and_json(capsys) -> None:
+    assert cli.main(["list-modules", "--tag", "feedback", "--json"]) == 0
+    modules = json.loads(capsys.readouterr().out)["result"]["modules"]
+    assert "FeedbackModule" in [module["name"] for module in modules]
 
-    fake_registry = ModuleType("oblique.core.registry")
-    fake_registry.discover_modules = lambda: {"FeedbackModule": DummySpec()}
-    fake_registry.search_modules = lambda query, tags, category: [DummySpec()]
-    fake_registry.module_spec_to_dict = lambda spec: {
-        "name": spec.name,
-        "category": spec.category,
-        "description": spec.description,
-        "tags": spec.tags,
-        "params": spec.params,
-        "inputs": spec.inputs,
-        "outputs": spec.outputs,
-        "cost_hint": spec.cost_hint,
-        "shader_path": spec.shader_path,
-        "module_class": spec.module_class,
-    }
-    monkeypatch.setitem(sys.modules, "oblique.core.registry", fake_registry)
+    assert cli.main(["list-modules", "--tag", "feedback"]) == 0
+    assert "FeedbackModule" in capsys.readouterr().out
 
-    args = Namespace(json=True, tag=[], category=None)
-    assert cli_module.run_list_modules(args) == ExitCode.OK
+    assert cli.main(["list-modules", "--tag", "no-such-tag"]) == 0
+    assert capsys.readouterr().out == "No modules found.\n"
+
+
+def test_describe(capsys) -> None:
+    assert cli.main(["describe", "FeedbackModule"]) == 0
+    assert "  - feedback_strength: " in capsys.readouterr().out
+
+    assert cli.main(["describe", "UnknownModule"]) == ExitCode.USAGE
+    assert "unknown module" in capsys.readouterr().err
+
+
+def test_debug_reports_uniform_mismatches_and_is_switched_off_again(require_gpu, tmp_path, capsys) -> None:
+    from oblique.core import renderer
+
+    command = ["render", PATCH, *SMALL, "--warmup", "0", "--inspect", "--json", "--audio", "test:groove"]
+
+    assert cli.main([*command, "--debug"]) == 0
+    warnings = json.loads(capsys.readouterr().out)["warnings"]
+    assert {warning["code"] for warning in warnings} == {"UNIFORM_EXTRA"}
+    assert renderer._debug_mode is False
+
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out)["warnings"] == []
+
+
+def test_device_lists(monkeypatch, capsys) -> None:
+    import mido
+    import sounddevice
+
+    card = {"name": "Card", "max_input_channels": 2, "max_output_channels": 0}
+    monkeypatch.setattr(sounddevice, "query_devices", lambda: [{"name": "Nothing"}, card])
+    monkeypatch.setattr(mido, "get_input_names", lambda: ["Keys"])
+    monkeypatch.setattr(mido, "get_output_names", lambda: [])
+
+    assert cli.main(["list-devices", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["audio"] == [{"id": 1, "name": "Card", "inputs": 2, "outputs": 0}]
+    assert result["midi"] == [{"name": "Keys", "input": True, "output": False}]
+
+    assert cli.main(["list-devices"]) == 0
     out = capsys.readouterr().out
-    assert '"name": "FeedbackModule"' in out
-
-
-def test_describe_unknown_module_returns_usage(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    fake_registry = ModuleType("oblique.core.registry")
-    fake_registry.discover_modules = lambda: {}
-    fake_registry.get_registry = lambda: {}
-    fake_registry.module_spec_to_dict = lambda spec: spec
-    monkeypatch.setitem(sys.modules, "oblique.core.registry", fake_registry)
-
-    args = Namespace(module_name="UnknownModule", json=False)
-    assert cli_module.run_describe(args) == ExitCode.USAGE
-    err = capsys.readouterr().err
-    assert "unknown module" in err
-
-
-def test_render_debug_calls_set_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    debug_calls: list[bool] = []
-
-    fake_renderer_mod = ModuleType("oblique.core.renderer")
-    fake_renderer_mod.set_debug_mode = lambda enabled: debug_calls.append(enabled)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "oblique.core.renderer", fake_renderer_mod)
-
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
-
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def inspect(self, t: float) -> dict[str, object]:
-            return {"ok": True}
-
-    fake_headless = ModuleType("oblique.core.headless_renderer")
-    fake_headless.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_headless)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(inspect=True, debug=True)
-    assert run_render(args) == ExitCode.OK
-    assert debug_calls == [True]
+    assert "ID  Name  In  Out" in out and "Keys  yes    -" in out

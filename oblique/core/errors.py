@@ -137,6 +137,19 @@ def media_not_found(kind: str, path: str, searched: Sequence[str | Path]) -> Not
     )
 
 
+def as_oblique_error(exc: Exception, debug: bool = False) -> ObliqueError:
+    """*exc* itself if it already is an :class:`ObliqueError`, else the one that reports it."""
+    if isinstance(exc, ObliqueError):
+        return exc
+    from oblique.inputs.audio.sources import AudioDeviceError
+
+    if isinstance(exc, AudioDeviceError):
+        hint = "Run 'oblique list-devices', or render with --audio test:groove."
+        return ObliqueError("AUDIO_DEVICE_NOT_FOUND", str(exc), hint)
+    hint = "" if debug else "Run again with --debug for the traceback."
+    return ObliqueError("INTERNAL", f"{type(exc).__name__}: {exc}", hint)
+
+
 def format_error(err: ObliqueError, label: str = "error") -> str:
     """Return ``label[CODE]: message``, then ``at file:line`` and ``hint:`` where known."""
     lines = [f"{label}[{err.code}]: {err.message}"]

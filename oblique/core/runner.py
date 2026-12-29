@@ -19,12 +19,13 @@ from typing import TYPE_CHECKING, Protocol
 
 import moderngl
 
-from oblique.core import renderer
+from oblique.core import profiler, renderer
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame
 from oblique.core.logger import debug, error
 from oblique.core.pacing import FrameIntervals
 from oblique.core.paths import package_root
+from oblique.core.profiler import Profiler
 from oblique.core.targets import DEFAULT_FORMAT, Target
 
 if TYPE_CHECKING:
@@ -156,7 +157,8 @@ class StepResult:
 class FrameRunner:
     """Draws the frames of one patch.
 
-    ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps.
+    ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps. ``profiler`` times
+    the steps once it is enabled.
 
     Parameters
     ----------
@@ -206,6 +208,7 @@ class FrameRunner:
         # A window's own framebuffer, or the empty one of a context without a window.
         self._default_fbo = ctx.screen or ctx.detect_framebuffer(0)
         self._pool = renderer.target_pool()
+        self.profiler = Profiler(ctx, self._pool)
         self._present = self._new_present()
         self._present.fbo.use()
         ctx.clear(0.0, 0.0, 0.0, 1.0)
@@ -261,13 +264,15 @@ class FrameRunner:
         begin_frame(frame)
         try:
             try:
-                began = time.perf_counter()
-                module = self.patch.tick(t)
-                ticked = time.perf_counter()
-                tick_ms = (ticked - began) * 1000.0
-                output = module.render_texture(self.ctx, *self.size, t)
-                render_ms = (time.perf_counter() - ticked) * 1000.0
-                self._copy_to_present(output)
+                with self.profiler.frame():
+                    began = time.perf_counter()
+                    with profiler.cpu("tick"):
+                        module = self.patch.tick(t)
+                    ticked = time.perf_counter()
+                    tick_ms = (ticked - began) * 1000.0
+                    output = module.render_texture(self.ctx, *self.size, t)
+                    render_ms = (time.perf_counter() - ticked) * 1000.0
+                    self._copy_to_present(output)
             finally:
                 end_frame()
         except Exception as exc:
@@ -317,7 +322,9 @@ class FrameRunner:
         target.fbo.use()
         self.ctx.viewport = (0, 0, *self.size)
         try:
-            renderer.render_fullscreen_quad(self.ctx, _PRESENT_SHADER, {"u_texture": output, "u_resolution": self.size})
+            uniforms = {"u_texture": output, "u_resolution": self.size}
+            with profiler.gpu("engine", 0, "present", *self.size), profiler.cpu("present"):
+                renderer.render_fullscreen_quad(self.ctx, _PRESENT_SHADER, uniforms)
         except BaseException:
             if resized:
                 self._pool.release(target)
