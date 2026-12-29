@@ -3,6 +3,7 @@ from typing import Tuple
 
 import moderngl
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, ParamTexture, Uniforms
 
@@ -14,38 +15,12 @@ class GridSwapModuleParams(BaseAVParams):
             "description": "Input texture whose grid cells are swapped.",
         }
     )
-    grid_size: ParamInt = field(
-        default=8,
-        metadata={
-            "min": 1,
-            "max": 64,
-            "description": "Number of cells per axis in the swap grid.",
-        },
+    grid_size: ParamInt = param(
+        8, min=0, max=64, doc="Number of cells per axis in the swap grid. 0 passes the input through."
     )
-    swap_frequency: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 20.0,
-            "description": "Swap cadence in Hz.",
-        },
-    )
-    swap_phase: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 6.2832,
-            "description": "Phase offset applied to swap timing.",
-        },
-    )
-    num_swaps: ParamInt = field(
-        default=8,
-        metadata={
-            "min": 1,
-            "max": 64,
-            "description": "Number of swap pairs applied each frame.",
-        },
-    )
+    swap_frequency: ParamFloat = param(1.0, min=0.0, max=20.0, doc="Swap cadence in Hz.")
+    swap_phase: ParamFloat = param(0.0, min=0.0, max=6.2832, doc="Phase offset applied to swap timing.")
+    num_swaps: ParamInt = param(8, min=1, max=64, doc="Number of swap pairs applied each frame.")
 
 
 class GridSwapModuleUniforms(Uniforms, total=True):
@@ -60,9 +35,11 @@ class GridSwapModuleUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Swaps grid cells between source textures with rhythmic timing controls.",
-    tags=["geometric", "glitch", "audio-reactive", "rhythmic"],
-    cost_hint="medium",
+    description="Cuts its input into a grid and swaps cells around on a timer.",
+    tags=["geometric", "glitch", "rhythmic"],
+    cost_hint="low",
+    output="linear",
+    example=("swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)"),
 )
 class GridSwapModule(BaseAVModule[GridSwapModuleParams, GridSwapModuleUniforms]):
     """
@@ -76,6 +53,7 @@ class GridSwapModule(BaseAVModule[GridSwapModuleParams, GridSwapModuleUniforms])
         "parameters": GridSwapModuleParams.__annotations__,
     }
     frag_shader_path: str = "modules/audio_reactive/shaders/grid-swap-module.frag"
+    passes_light = True
 
     def __init__(self, params: GridSwapModuleParams):
         """

@@ -406,7 +406,7 @@ file a few times, once with a syntax error, and press `d`, `m` and `l`.
 
 Expected: the sliders follow at once and the picture does not stutter. The status line shows `connected`,
 fps, p99, dropped, audio and reload, and names the file and line of the error until the next good save.
-The log stays readable. `q` ends the show and leaves the shell usable.
+The log stays readable. `q` twice ends the show and leaves the shell usable.
 
 Then run `oblique start projects.demo.demo_audio_file` in one terminal and `oblique panel` in a second.
 Close the window, then start it again.
@@ -456,3 +456,32 @@ In `oblique live projects.umbra.patch`, focus a slider, press `M` (shift+m) and 
 Expected: the status line shows `MIDI learn <key>: move a control`, then `MIDI CC <n> → <key>`, and the
 slider follows the knob once the knob has passed its value. Press `M` again and wait: it shows
 `MIDI learn <key> timed out`.
+
+## S7 · Blackout, freeze and panic
+
+```bash
+oblique start projects.demo.demo_audio_file
+```
+
+With the output window focused, press `b`, `b`, `f`, `f`, Escape, `ctrl+p`, then `b`. Then, from a
+second terminal:
+
+```bash
+oblique ctl params.set key=master.level value=0.5
+oblique ctl blackout
+oblique ctl blackout
+oblique ctl freeze
+oblique ctl freeze
+```
+
+Expected: `b` fades to black without a hitch and `b` again fades back; `f` holds the picture while
+the sound goes on and `f` again jumps to the present; Escape does nothing; `ctrl+p` cuts to black at
+once, and `b` brings the patch back with its trails starting over. `master.level` 0.5 halves the
+brightness, and the two blackouts return to that level. Repeat the keys on an AZERTY or other
+layout if one is used on stage.
+
+Then run `oblique live projects.demo.demo_audio_file` and, with the terminal focused, press `b`, `b`,
+`f`, `f`, `ctrl+p`, `b`, then `q` once, wait two seconds, and `q` twice.
+
+Expected: the picture does the same as with the window's keys, and the status line shows BLACKOUT and
+FROZEN while they last. The single `q` only logs a hint; the two in quick succession end the show.

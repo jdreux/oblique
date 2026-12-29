@@ -37,6 +37,7 @@ from oblique.core.control_tui_widgets import (
     GroupHeader,
     LogBuffer,
     LogPanel,
+    NameQuestion,
     ParamBar,
     number,
     widget_id,
@@ -44,8 +45,21 @@ from oblique.core.control_tui_widgets import (
 from oblique.core.errors import ObliqueError
 
 _TICK_SECONDS = 0.05
+_QUIT_AGAIN_SECONDS = 1.0  # the second q has to follow within this
 _LOG_FILE = ".oblique_tui.log"
 _LOG_FILE_BYTES = 2 * 1024 * 1024  # it starts again once it is larger
+# What Shift with 1 to 9 types on a US keyboard. A terminal sends that character, not the key.
+_SHIFTED_DIGITS = (
+    "exclamation_mark",
+    "at",
+    "number_sign",
+    "dollar_sign",
+    "percent_sign",
+    "circumflex_accent",
+    "ampersand",
+    "asterisk",
+    "left_parenthesis",
+)
 
 
 @dataclass
@@ -64,6 +78,11 @@ def _connection(state: PanelState) -> Text:
     if state.connected:
         return Text("connected", style="green")
     return Text("disconnected" if state.seen else "disconnected (waiting for a show)", style="bold red")
+
+
+def _output(state: PanelState) -> Text | None:
+    words = [word for entry, word in (("blackout", "BLACKOUT"), ("frozen", "FROZEN")) if state.status.get(entry)]
+    return Text(" ".join(words), style="bold reverse red") if words else None
 
 
 def _frames(state: PanelState) -> str | None:
@@ -128,6 +147,7 @@ def _error(state: PanelState) -> Text | None:
 # Each gives its part of the status line, or None. They are shown in this order.
 STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _connection,
+    _output,
     _frames,
     _audio,
     _reload,
@@ -135,6 +155,11 @@ STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _midi,
     _error,
 ]
+
+
+def _saved(result: dict[str, Any]) -> str:
+    slot = f" (slot {result['slot']})" if result.get("slot") else ""
+    return f"Saved preset '{result.get('name')}'{slot}"
 
 
 def status_line(state: PanelState) -> Text:
@@ -161,7 +186,11 @@ class ControlTUI(App):
     """
 
     BINDINGS: ClassVar = [
-        ("q", "quit_show", "Quit"),
+        ("q", "quit_show", "Quit (twice)"),
+        ("b", "call('blackout')", "Blackout"),
+        ("f", "call('freeze')", "Freeze"),
+        # Panic works wherever the focus is.
+        Binding("ctrl+p", "call('panic')", "Panic", priority=True),
         ("r", "reload", "Reload"),
         ("slash", "filter", "Filter"),
         Binding("escape", "close_filter", "Close filter", show=False),
@@ -169,6 +198,11 @@ class ControlTUI(App):
         ("m", "list('monitors')", "Monitors"),
         ("l", "list('modules')", "Modules"),
         ("M", "midi_learn", "MIDI learn"),
+        ("s", "save_preset", "Save preset"),
+        *(
+            Binding(f"{key},shift+{slot}", f"load_slot({slot})", f"Preset {slot}", show=False)
+            for slot, key in enumerate(_SHIFTED_DIGITS, start=1)
+        ),
     ]
 
     def __init__(self, session: int | None = None, owner: int | None = None, log_file: str | None = _LOG_FILE) -> None:
@@ -182,6 +216,7 @@ class ControlTUI(App):
         self._layout: list[tuple[Any, ...]] = []  # of the sliders that are mounted
         self._filter = ""
         self._quitting = False
+        self._q_pressed = float("-inf")  # when q was last pressed once
         self._listing = False  # params.list is on its way
         self._list_again = False  # the values changed while it was
         self._status_shown = ""
@@ -251,7 +286,17 @@ class ControlTUI(App):
             return
         self.send("midi.learn", key=key)
 
+    def action_call(self, method: str) -> None:
+        """Call a method of the show that needs no parameters."""
+        self.send(method)
+
     def action_quit_show(self) -> None:
+        """End the show at the second ``q`` within a second, so that a stray key does not."""
+        now = time.monotonic()
+        if now - self._q_pressed > _QUIT_AGAIN_SECONDS:
+            self._q_pressed = now
+            self.logs.add("WARNING", "Press q again within a second to quit")
+            return
         if not self.link.connected:
             self._leave_without_a_show()
             return
@@ -259,7 +304,7 @@ class ControlTUI(App):
         self.send("quit", on_result=lambda _: self.exit())
 
     def _leave_without_a_show(self) -> None:
-        """``q`` without a show. The one that started the panel may still be loading: interrupt it."""
+        """``q`` twice without a show. The one that started the panel may still be loading: interrupt it."""
         if self._owner is not None and os.getppid() == self._owner:
             os.kill(self._owner, signal.SIGINT)
         self.exit()
@@ -281,6 +326,30 @@ class ControlTUI(App):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input is self._filter_box:
             self._focus_a_slider()
+
+    def action_save_preset(self) -> None:
+        def save(name: str | None) -> None:
+            if name is not None:
+                self.send("preset.save", on_result=lambda saved: self.logs.add("INFO", _saved(saved)), name=name)
+            if self.focused_key is None:  # the sliders may have been made anew meanwhile
+                self._focus_a_slider()
+
+        self.push_screen(NameQuestion("Save the values as a preset named; escape cancels"), save)
+
+    def action_load_slot(self, slot: int) -> None:
+        def loaded(result: dict[str, Any]) -> None:
+            self.logs.add("INFO", f"Loaded preset '{result.get('name')}' (slot {slot})")
+            if result.get("unknown"):
+                self.logs.add("WARNING", f"The patch lacks {', '.join(result['unknown'])}: skipped")
+
+        def listed(presets: list[dict[str, Any]]) -> None:
+            name = next((preset["name"] for preset in presets if preset.get("slot") == slot), None)
+            if name is None:
+                self.logs.add("WARNING", f"No preset is in slot {slot}")
+            else:
+                self.send("preset.load", on_result=loaded, name=name)
+
+        self.send("preset.list", on_result=listed)
 
     def action_list(self, what: str) -> None:
         """Log the output of ``oblique list-<what>``."""
@@ -420,6 +489,8 @@ class ControlTUI(App):
         groups: dict[str, list[dict[str, Any]]] = {}
         for entry in self.params:
             groups.setdefault(str(entry.get("group")), []).append(entry)
+        if "master" in groups:  # last, so that it does not take the focus, where a stray arrow dims the show
+            groups["master"] = groups.pop("master")
         widgets: list[Static] = []
         for group, members in groups.items():
             widgets.append(GroupHeader(group))

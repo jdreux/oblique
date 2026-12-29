@@ -16,6 +16,7 @@ shell form and names the tool.
 | Start a patch | `oblique new patch my_patch --template audio` | `scaffold` (`kind="patch"`, `name`, `template`) |
 | Is it sound? | `oblique check projects.my_patch.patch` | `check_patch` |
 | See it over the music | `oblique sheet projects.my_patch.patch` | `contact_sheet` |
+| Does it look good? | `oblique critique projects.my_patch.patch` | `critique` |
 | See one moment, or a clip | `oblique render projects.my_patch.patch --t 12` | `render_frame`, `render_video` |
 | See what can be tweaked | `oblique params projects.my_patch.patch` | `list_params` |
 | Before and after | `oblique compare` (two patches) | `compare` (`a`, `b`) |
@@ -50,11 +51,16 @@ Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
 5. **Check** after every edit: `oblique check projects.my_patch.patch --duration 24`. Fix errors
    first. `check` judges only the first 4 seconds by default, which in `test:groove` is a quiet
    intro, so give it a duration that reaches the first drop.
-6. **Sheet:** `oblique sheet projects.my_patch.patch --bursts kicks`.
-7. **Look at the image.** Open the PNG and view it. A passing check does not mean the picture is
-   good or matches the brief; `check` can pass a washed-out, muddy or dull patch.
+6. **Critique:** `oblique critique projects.my_patch.patch`. It renders once and gives you a contact
+   sheet, two bursts on kicks, numeric checks and the [rubric](look/rubric.md). For a quicker look at a
+   passage while you work, use `oblique sheet projects.my_patch.patch --start 8 --duration 4`.
+7. **Look and score.** Open every image of the packet and view it. A passing check does not mean the
+   picture is good; `check` can pass a washed-out, muddy or dull patch. Score the six criteria by the
+   rubric, honestly, and write down the three fixes that would help most. Aim for a mean of 3.5 or more
+   with nothing under 3. A failed hard check is a question to answer, not always a fault. Store the
+   verdict: `oblique critique projects.my_patch.patch --record verdict.json`.
 8. **Adjust.** Try numbers without editing with `--set` (keys from `oblique params`), then write the
-   ones you like into `patch.py`. Change one thing per round.
+   ones you like into `patch.py`. Take the top fix first, and change one thing per round.
 9. **Compare** the new version with the old one on the same moments (see below). Keep it only if
    it is better against the brief. Go back to 5.
 10. **Hand over** (see the end).
@@ -137,7 +143,7 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 `test:groove` is 47 s at 126 BPM: an intro without kicks to 7.6 s, a drop to 22.4 s, a break to
 30.5 s, then a second drop. Judge all four. `--audio` takes `test:groove`,
 `test:click120`, `test:silence`, `test:sweep` or a WAV, FLAC, AIFF or OGG file (inside the working
-directory over MCP). `check` uses `test:groove` by default; `sheet`, `compare` and `render` use
+directory over MCP). `check` and `critique` use `test:groove` by default; `sheet`, `compare` and `render` use
 what the patch opens.
 
 ## Values and ranges
@@ -173,10 +179,8 @@ Most sources take only their params. These need more:
 `FFTBands` is in `oblique.processing.fft_bands`, `SpectralCentroid` in
 `oblique.processing.spectral_centroid`.
 
-Known limits today: `circle_echo.mod_depth`, `circle_echo.audio_level`, `visual_noise.intensity`,
-`mesh_shroud.amplitude` and `barrel_distortion.center` have no visible effect.
-`IkedaTestPatternModule` fails `check`. `FeedbackModule` builds up to near white with its default
-`feedback_strength` of 0.97 on bright lines; start around 0.6.
+`FeedbackModule` builds up to near white with its default `feedback_strength` of 0.97 on bright lines;
+start around 0.6.
 
 ## Reading a contact sheet
 
@@ -226,7 +230,7 @@ standard error.
 | `SHADER_COMPILE`, `SHADER_NOT_FOUND`, `SHADER_INCLUDE_MISSING` | Fix your shader at the file and line given. |
 | `MEDIA_NOT_FOUND` | Fix the path; relative paths are resolved from the working directory. |
 | `UNIFORM_MISSING` | The shader expects a value Python does not send. In your own module, make the names match. |
-| `UNIFORM_EXTRA` | Python sends a value the shader ignores. Harmless when the shader is a built-in module's (`FeedbackModule`, `BloomGradeModule`, `UmbraModule` and others report it); fix it only in your own. |
+| `UNIFORM_EXTRA` | Python sends a value the shader ignores. Harmless, but fix it in your own module. |
 | `FRAME_BLANK` | Check `exposure`, `opacity`, mix amounts, and that the tick returns the last module of the chain. |
 | `FRAME_NAN` | Guard divisions, `sqrt`, `log` and `pow` in your shader. |
 | `FRAME_SATURATED` | Lower `exposure`, `bloom`, `feedback_strength`; use `SCREEN` rather than `ADD`. |
@@ -234,6 +238,7 @@ standard error.
 | `NOT_AUDIO_REACTIVE` | Make a value a `lambda` that reads `AudioFeatures`, on a module that is on screen. |
 | `FLASH_RATE` | Make hits smaller or smoother: less change of overall brightness per kick. |
 | `TEXTURE_MEMORY` | Use fewer passes or modules. |
+| `VERDICT_INVALID` | From `critique --record`: the message lists what is missing or wrong in the JSON. |
 | `SLOW` | Use fewer passes, fewer particles or cheaper modules (`cost` in `describe`). Not measured on software GL. |
 
 A finished patch has no errors, and no warning that your own work caused. Say which warnings remain
@@ -241,10 +246,10 @@ and why.
 
 ## Hand over
 
-1. Run `check` with `--duration 24` or more, and a last `sheet`. Look at it.
+1. Run `check` with `--duration 24` or more, and a last `critique`. Look at it and record the verdict.
 2. Optionally add sliders for a performer: `controls(out, group="grade")` from
    `oblique.core.live_api`, before the `return`. `midi_map(20, "grade.exposure")` binds a knob.
 3. Put in the patch's `README.md` what it looks like, what reacts to what, and the keys worth riding.
 4. Give the person: the patch's path, how to run it (`oblique live projects.my_patch.patch`, which
-   needs a screen), the check report, the contact sheet, any warnings left, and what you did not
+   needs a screen), the check report, the contact sheet, your verdict, any warnings left, and what you did not
    manage from the brief.

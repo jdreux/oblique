@@ -167,7 +167,9 @@ void main() {
         4,12, 5,13, 6,14, 7,15
     );
 
-    float pw = (u_edge_width + u_amplitude * 2.5) / min(u_resolution.x, u_resolution.y);
+    // Widths are in pixels at 900 px. A line thinner than a pixel is drawn a pixel wide and fainter.
+    float pw = (u_edge_width + u_amplitude * 2.5) / 900.0;
+    float drawn = max(pw, 1.0 / min(u_resolution.x, u_resolution.y));
 
     // Accumulate edge brightness with depth-dependent intensity
     float brightness = 0.0;
@@ -182,7 +184,7 @@ void main() {
         float avg_w = (w_depth[a] + w_depth[b]) * 0.5;
         float depth_fade = smoothstep(-s * 2.0, s * 2.0, avg_w) * 0.5 + 0.5;
 
-        float edge = (1.0 - smoothstep(0.0, pw, d)) * depth_fade;
+        float edge = (1.0 - smoothstep(0.0, drawn, d)) * (pw / drawn) * depth_fade;
         brightness += edge;
 
         // Glow per edge
@@ -190,8 +192,7 @@ void main() {
         glow_acc += glow;
     }
 
-    brightness = clamp(brightness, 0.0, 1.0);
-    glow_acc = clamp(glow_acc * u_amplitude * 0.15, 0.0, 1.0);
+    glow_acc *= u_amplitude * 0.15;
 
     // Color: cool blue → warm white driven by spectral centroid
     vec3 cool = vec3(0.35, 0.55, 1.0);

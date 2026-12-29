@@ -48,6 +48,8 @@ _EXIT_CODES = {
     "AUDIO_DEVICE_NOT_FOUND": ExitCode.DEVICE,
     "GL_CONTEXT_UNAVAILABLE": ExitCode.GPU,
     "FFMPEG_MISSING": ExitCode.MISSING_DEPENDENCY,
+    "JUDGE_FAILED": ExitCode.IO,
+    "VERDICT_INVALID": ExitCode.USAGE,
     "MISSING_DEPENDENCY": ExitCode.MISSING_DEPENDENCY,
     "INTERNAL": ExitCode.INTERNAL,
 }
@@ -56,6 +58,7 @@ _EXIT_PREFIXES = {
     "SHADER_": ExitCode.PATCH,
     "UNIFORM_": ExitCode.PATCH,
     "PARAM_": ExitCode.USAGE,
+    "PRESET_": ExitCode.USAGE,
 }
 
 

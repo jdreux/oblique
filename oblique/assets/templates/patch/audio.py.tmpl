@@ -32,7 +32,8 @@ def build(width: int, height: int) -> ObliquePatch:
         )
     )
 
-    return ObliquePatch(audio_output=audio, tick_callback=lambda t: cube)
+    picture = cube.finish()  # the cube draws linear light; this makes it a finished picture
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: picture)
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:

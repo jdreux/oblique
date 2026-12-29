@@ -40,7 +40,6 @@ class MediaParams(BaseAVParams):
 
 class MediaUniforms(Uniforms, total=True):
     u_resolution: Tuple[int, int]
-    u_img_resolution: Tuple[int, int]
     u_aspect_mode: int
     u_transform: Tuple[float, float, float, float]  # scale_x, scale_y, offset_x, offset_y
     u_tex: moderngl.Texture
@@ -48,9 +47,11 @@ class MediaUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="core",
-    description="Loads image files into textures with configurable aspect handling.",
-    tags=["static", "clean", "muted", "composite"],
+    description="An image file as linear light, fitted to the frame. End the chain with finish().",
+    tags=["image", "static", "clean", "composite"],
     cost_hint="low",
+    output="linear",
+    example='MediaModule(MediaParams(width=width, height=height, file_path="logo.png")).finish()',
 )
 class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
     """
@@ -66,7 +67,6 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
 
     def __init__(self, params: MediaParams):
         super().__init__(params)
-        self.aspect_mode = params.aspect_mode
 
         source_path = Path(self.params.file_path)
         candidate_paths = [source_path]
@@ -103,35 +103,18 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
         img_aspect = iw / ih
         out_aspect = ow / oh
 
-        mode = self.aspect_mode
+        mode = self.params.aspect_mode
         if mode == AspectMode.STRETCH:
             return (1.0, 1.0, 0.0, 0.0)
-        elif mode == AspectMode.PRESERVE:
-            # Letterbox: fit inside, black bars
-            if img_aspect > out_aspect:
-                scale = out_aspect / img_aspect
-                return (1.0, scale, 0.0, (1.0 - scale) / 2)
-            else:
-                scale = img_aspect / out_aspect
-                return (scale, 1.0, (1.0 - scale) / 2, 0.0)
-        elif mode == AspectMode.COVER:
-            # Fill and crop (like CSS background-cover)
-            if img_aspect > out_aspect:
-                scale = img_aspect / out_aspect
-                return (scale, 1.0, (1.0 - scale) / 2, 0.0)
-            else:
-                scale = out_aspect / img_aspect
-                return (1.0, scale, 0.0, (1.0 - scale) / 2)
-        elif mode == AspectMode.FILL:
-            # Fill one dimension, leave leftover (no centering/cropping)
-            if img_aspect > out_aspect:
-                scale = out_aspect / img_aspect
-                return (1.0, scale, 0.0, 0.0)
-            else:
-                scale = img_aspect / out_aspect
-                return (scale, 1.0, 0.0, 0.0)
-        else:
-            return (1.0, 1.0, 0.0, 0.0)
+        # The transform takes frame UVs to image UVs: above 1 leaves bars, below 1 crops.
+        wider = img_aspect > out_aspect
+        if mode == AspectMode.COVER:
+            scale_x, scale_y = (out_aspect / img_aspect, 1.0) if wider else (1.0, img_aspect / out_aspect)
+        else:  # PRESERVE and FILL show the whole image
+            scale_x, scale_y = (1.0, img_aspect / out_aspect) if wider else (out_aspect / img_aspect, 1.0)
+        if mode == AspectMode.FILL:  # from the bottom left corner
+            return (scale_x, scale_y, 0.0, 0.0)
+        return (scale_x, scale_y, (1.0 - scale_x) / 2, (1.0 - scale_y) / 2)
 
     def prepare_uniforms(self, t: float) -> MediaUniforms:
         resolution = self._resolve_resolution()
@@ -140,8 +123,7 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
 
         uniforms: MediaUniforms = {
             "u_resolution": resolution,
-            "u_img_resolution": (self.img_width, self.img_height),
-            "u_aspect_mode": int(self.aspect_mode),
+            "u_aspect_mode": int(self.params.aspect_mode),
             "u_transform": transform,
             "u_tex": self.texture,
         }

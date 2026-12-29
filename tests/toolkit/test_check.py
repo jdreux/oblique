@@ -64,7 +64,7 @@ def test_a_broken_patch_gives_exactly_its_code(name, require_gpu, monkeypatch):
 
 
 def test_every_fixture_is_tested():
-    helpers = {"__init__", "common"}
+    helpers = {"__init__", "common", "ugly"}  # ugly is for test_critique.py
     assert {path.stem for path in FIXTURES.glob("*.py")} - helpers == ERRORS | WARNINGS
 
 
@@ -127,7 +127,7 @@ def test_bad_values_are_usage_errors():
     [([0.1] * 10, 0), ([0.1, 0.5, 0.1, 0.5], 3), ([0.1, 0.25, 0.4, 0.25, 0.1], 2), ([0.1, 0.25] * 5, 0)],
 )
 def test_swings_are_rises_and_falls_of_more_than_the_limit(values, swings):
-    assert check._most_swings(values, 30) == swings
+    assert check.most_swings(values, 30) == swings
 
 
 def test_the_command_exits_1_with_its_report(require_gpu, capsys):

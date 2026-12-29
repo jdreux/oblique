@@ -165,7 +165,38 @@ number of mappings dropped. A removed default of the patch stays removed, as `mi
 
 ### Presets
 
-Not available yet: `preset.list`, `preset.save`, `preset.load`.
+A preset is a set of values saved as `presets/<name>.json` beside the patch file:
+
+```json
+{"version": 1, "patch": "patch.py", "created": "2026-05-01T20:15:00+00:00", "slot": null,
+ "values": {"grade.exposure": 1.4}, "untouched": []}
+```
+
+`values` holds what a load sets. A saved preset has every value of the patch, and `untouched` lists the
+keys that nothing had set: a load leaves such a key to the patch as long as nothing has set it, so a
+value the patch animates is not frozen. A file written by hand needs `version` and `values` alone.
+
+Errors: `PRESET_NOT_FOUND`, and `PRESET_INVALID` for a name, slot or file that cannot be used.
+
+### `preset.list`
+
+No parameters. Returns the presets of this patch, by slot and then by name: `name`, `slot` (1 to 9 or
+`null`), `created` and `path`. Presets saved by another patch in the same folder are left out.
+
+### `preset.save`
+
+`name` (no slash, no leading dot, at most 100 characters) and optional `slot` (1 to 9). Saves the values
+as they are now, replacing a preset of that name. Returns `name`, `slot` and `path`. A slot moves to this
+preset from any other; without `slot`, a preset that is replaced keeps its own.
+
+### `preset.load`
+
+`name` and optional `morph_s` (seconds, default 0). Returns `name` and `unknown`, the keys of the preset
+that the patch lacks, which are skipped. Numbers are moved into their range. With `morph_s` every value
+moves there linearly in patch time, and an `int` or `bool` switches halfway; another load starts from
+where the values are then. The values that change come as [`param_changed`](#param_changed) events, also
+to the client that asked. The action `preset.load` does the same, for MIDI, with the same
+parameters: `run_action("preset.load", name="warm", morph_s=2)`.
 
 ### Scenes
 
@@ -173,7 +204,27 @@ Not available yet: `scene.list`, `scene.go`.
 
 ### Blackout, freeze and panic
 
-Not available yet: `blackout`, `freeze`, `panic`.
+Between the last good picture and the screen sits the output stage. It multiplies the picture by the
+value `master.level` (0 to 1, default 1; set it with `params.set`) and by the blackout. `frame.grab`
+takes the picture before this stage, so neither shows in it, and a freeze does.
+
+In the output window and in the panel `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
+
+#### `blackout`
+
+Optional `on` (`true` or `false`; toggles when absent) and `fade_s` (seconds of patch time, default
+0.15). Returns `blackout`, where it is heading. Releasing it returns to `master.level` as set.
+
+#### `freeze`
+
+Optional `on` (toggles when absent). Returns `frozen`. The picture stands still; the patch, the sound
+and its analysis go on.
+
+#### `panic`
+
+No parameters. Blacks out at once, clears every trail and feedback buffer, ends a freeze and returns
+to the initial scene. The sound goes on. The blackout stays until it is released. Returns `blackout`
+and `frozen`.
 
 ## Events
 
@@ -201,6 +252,8 @@ The entries of the show's state that changed. The first one after subscribing ho
 |---|---|
 | `audio` | `none`, `ok`, `lost` or `ended` |
 | `midi` | `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
+| `blackout` | `true` while blacked out or fading to it |
+| `frozen` | `true` while the picture is frozen |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |

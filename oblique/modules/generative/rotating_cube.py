@@ -1,67 +1,19 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, Uniforms
 
 
 @dataclass
 class RotatingCubeParams(BaseAVParams):
-    speed: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 5.0,
-            "description": "Rotation speed multiplier.",
-        },
-    )
-    edge_width: ParamFloat = field(
-        default=2.0,
-        metadata={
-            "min": 0.5,
-            "max": 8.0,
-            "description": "Width of cube edges in pixels.",
-        },
-    )
-    cube_size: ParamFloat = field(
-        default=0.2,
-        metadata={
-            "min": 0.1,
-            "max": 0.8,
-            "description": "Size of the cube relative to the viewport.",
-        },
-    )
-    amplitude: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Overall audio amplitude (RMS).",
-        },
-    )
-    bass: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Low-frequency energy for bass-driven effects.",
-        },
-    )
-    centroid: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Spectral centroid for color temperature.",
-        },
-    )
-    explode: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Vertex displacement strength on transients.",
-        },
-    )
+    speed: ParamFloat = param(1.0, min=0.0, max=5.0, doc="Rotation speed multiplier.")
+    edge_width: ParamFloat = param(2.0, min=0.5, max=8.0, doc="Width of the edges, in pixels of a 900 px high frame.")
+    cube_size: ParamFloat = param(0.2, min=0.1, max=0.8, doc="Size of the cube relative to the viewport.")
+    amplitude: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Overall audio amplitude (RMS).")
+    bass: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Low-frequency energy for bass-driven effects.")
+    centroid: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Spectral centroid for color temperature.")
+    explode: ParamFloat = param(0.0, min=0.0, max=1.0, doc="How far amplitude pushes the corners out.")
 
 
 class RotatingCubeUniforms(Uniforms, total=True):
@@ -77,9 +29,11 @@ class RotatingCubeUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="generative",
-    description="Wireframe rotating cube with audio-reactive size, glow, and color.",
+    description="Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centroid warms the glow.",
     tags=["geometric", "wireframe", "3d", "audio-reactive", "minimal"],
     cost_hint="low",
+    output="linear",
+    example="RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()",
 )
 class RotatingCube(BaseAVModule[RotatingCubeParams, RotatingCubeUniforms]):
     metadata = {

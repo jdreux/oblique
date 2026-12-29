@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 
 from .base_av_module import BaseAVModule, BaseAVParams, ParamFloat, Uniforms
@@ -24,26 +25,12 @@ class VisualNoiseParams(BaseAVParams):
             "enum_values": ["gray", "rgba"],
         },
     )
-    intensity: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Overall output intensity multiplier.",
-        },
-    )
-    speed: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 4.0,
-            "description": "Animation speed multiplier for time-based noise updates.",
-        },
-    )
+    intensity: ParamFloat = param(1.0, min=0.0, max=1.0, doc="Overall output intensity multiplier.")
+    speed: ParamFloat = param(1.0, min=0.0, max=4.0, doc="Animation speed multiplier for time-based noise updates.")
 
 
 class VisualNoiseUniforms(Uniforms, total=True):
-    u_noise_scale: float
+    u_grain_rows: float
     u_intensity: float
     u_color_mode: float
     u_speed: float
@@ -55,6 +42,8 @@ class VisualNoiseUniforms(Uniforms, total=True):
     description="Generates animated grayscale or RGBA procedural noise.",
     tags=["noisy", "evolving", "monochrome", "colorful"],
     cost_hint="low",
+    output="linear",
+    example='VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size="small", intensity=0.3))',
 )
 class VisualNoiseModule(BaseAVModule[VisualNoiseParams, VisualNoiseUniforms]):
     """
@@ -90,7 +79,7 @@ class VisualNoiseModule(BaseAVModule[VisualNoiseParams, VisualNoiseUniforms]):
             Uniforms: Uniform values to pass to the shader
         """
         # Map noise size to scale factor
-        size_scale = {"small": 1, "medium": 500, "large": 10000}
+        size_scale = {"small": 270, "medium": 135, "large": 45}  # grains in the frame height
 
         # Map color mode to shader flag
         color_mode_flag = 1.0 if self.params.color_mode == "rgba" else 0.0
@@ -98,7 +87,7 @@ class VisualNoiseModule(BaseAVModule[VisualNoiseParams, VisualNoiseUniforms]):
         return VisualNoiseUniforms(
             u_resolution=self._resolve_resolution(),
             u_time=t,
-            u_noise_scale=size_scale[self.params.noise_size],
+            u_grain_rows=size_scale[self.params.noise_size],
             u_intensity=self.value("intensity"),
             u_color_mode=color_mode_flag,
             u_speed=self.value("speed"),

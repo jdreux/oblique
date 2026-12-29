@@ -48,6 +48,7 @@ def contact_sheet(
     seed: int = 0,
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
     warmup: float = 2.0,
     out_dir: str | None = None,
 ) -> SheetResult:
@@ -87,6 +88,7 @@ def contact_sheet(
         warmup=warmup,
         set=set,
         params=params,
+        preset=preset,
     ) as renderer:
         size = sheet.fit_cell(columns, rows, cell_width, width / height)
         span = duration if duration is not None else sheet.default_duration(renderer, start)
@@ -101,30 +103,23 @@ def contact_sheet(
         )
         metrics = [{"time": t, **renderer.measure(frame, t)} for t, frame in zip(run.cell_times, run.cells)]
 
-        strips = []
-        for row in range(rows):
-            times = run.cell_times[row * columns : (row + 1) * columns]
-            frames = run.cells[row * columns : (row + 1) * columns]
-            left, right = times[0], start + (row + 1) * span / rows
-            strips.append(sheet.draw_row(frames, [sheet.time_label(t) for t in times], size, columns))
-            strips.append(sheet.draw_lane(columns * size[0], left, right, run.track, times))
-        image = sheet.stack(strips)
-
+        image = sheet.draw_sheet(run, size, columns, rows)
         folder = output_folder("contact_sheet", out_dir)
-        path = _save(image, folder / "sheet.png")
+        path = save_picture(image, folder / "sheet.png")
         burst_paths = []
         for number, (times, frames) in enumerate(run.bursts):
             # The same size whatever the sheet's own cells are.
             cell = sheet.fit_cell(sheet.BURST_FRAMES, 1, sheet.BURST_CELL_WIDTH, width / height)
             labels = [sheet.time_label(t, decimals=2) for t in times]
             strip = sheet.draw_row(frames, labels, cell, sheet.BURST_FRAMES)
-            burst_paths.append(_save(strip, folder / f"burst_{number}.png"))
+            burst_paths.append(save_picture(strip, folder / f"burst_{number}.png"))
         if "kicks" in (bursts or []) and not run.reactivity["kicks"]:
             add_warning(ObliqueError("USAGE_ERROR", "No kick was heard, so bursts=kicks made no strip."))
         return SheetResult(path, image.width, image.height, metrics, run.temporal, run.reactivity, burst_paths)
 
 
-def _save(image: Any, path: Any) -> ImagePath:
+def save_picture(image: Any, path: Any) -> ImagePath:
+    """Write a Pillow image."""
     try:
         image.save(path)
     except OSError as exc:

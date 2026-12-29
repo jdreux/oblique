@@ -1,60 +1,41 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
-from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, TexturePass, Uniforms
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
 
 
 @dataclass
 class BlueBackNGrayParams(BaseAVParams):
-    n_circles: ParamInt = field(
-        default=32,
-        metadata={
-            "min": 1,
-            "max": 64,
-            "description": "Number of concentric circles in the source pass.",
-        },
-    )
-    mod_depth: ParamFloat = field(
-        default=0.6,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Audio-driven radius modulation depth for circles.",
-        },
-    )
-    audio_level: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Global audio level multiplier for circle animation.",
-        },
-    )
-    strip_offset: ParamFloat = field(
-        default=3.0,
-        metadata={
-            "min": 0.0,
-            "max": 200.0,
-            "description": "Vertical strip displacement in pixels for the final pass.",
-        },
+    n_circles: ParamInt = param(32, min=1, max=64, doc="Number of concentric circles in the source pass.")
+    mod_depth: ParamFloat = param(0.6, min=0.0, max=1.0, doc="How far audio_level widens the rings.")
+    audio_level: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Loudness that widens the rings; drive it from audio.")
+    strip_offset: ParamFloat = param(
+        3.0, min=-200.0, max=200.0, doc="Vertical shift of the strips, in pixels of a frame 900 high."
     )
 
 
 class BlueBackNGrayUniforms(Uniforms, total=True):
-    u_time: float
+    u_n_circles: int
+    u_mod_depth: float
+    u_audio_level: float
     u_strip_offset: float
-    u_circles_texture: object  # The texture from the circles pass
 
 
 @oblique_module(
     category="audio_reactive",
-    description="Renders concentric circles with strip-offset post processing.",
+    description="Thin grey rings on white, cut into shifted vertical strips.",
     tags=["geometric", "audio-reactive", "minimal", "monochrome"],
-    cost_hint="medium",
+    cost_hint="low",
+    example=(
+        "rings = BlueBackNGrayModule(\n"
+        "    BlueBackNGrayParams(width=width, height=height, audio_level=NormalizedAmplitudeOperator(audio))\n"
+        ")"
+    ),
 )
 class BlueBackNGrayModule(BaseAVModule[BlueBackNGrayParams, BlueBackNGrayUniforms]):
     """
-    BlueBackNGray - Concentric circles with gray edges on white background and vertical strips offset effect.
+    Thin grey rings on white, cut into shifted vertical strips.
     """
 
     metadata = {
@@ -64,30 +45,11 @@ class BlueBackNGrayModule(BaseAVModule[BlueBackNGrayParams, BlueBackNGrayUniform
     }
     frag_shader_path: str = "modules/audio_reactive/shaders/blue-back-n-gray-final.frag"
 
-    circles_pass = TexturePass(
-        frag_shader_path="modules/audio_reactive/shaders/blue-back-n-gray-circles.frag",
-        uniforms={},  # Will be populated in prepare_uniforms
-        name="circles_background",
-    )
-
-    def __init__(self, params: BlueBackNGrayParams):
-        """
-        Initialize BlueBackNGray module with TexturePass architecture.
-        """
-        super().__init__(params)
-
     def prepare_uniforms(self, t: float) -> BlueBackNGrayUniforms:
-        # Update the circles pass uniforms with resolved values
-        self.circles_pass.uniforms = {
-            "u_n_circles": self.value("n_circles"),
-            "u_mod_depth": self.value("mod_depth"),
-            "u_audio_level": self.value("audio_level"),
-        }
-
-        uniforms: BlueBackNGrayUniforms = BlueBackNGrayUniforms(
+        return BlueBackNGrayUniforms(
             u_resolution=self._resolve_resolution(),
-            u_time=t,
+            u_n_circles=self.value("n_circles"),
+            u_mod_depth=self.value("mod_depth"),
+            u_audio_level=self.value("audio_level"),
             u_strip_offset=self.value("strip_offset"),
-            u_circles_texture=self.circles_pass,
         )
-        return uniforms

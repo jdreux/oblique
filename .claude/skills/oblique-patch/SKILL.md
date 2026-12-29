@@ -14,9 +14,10 @@ The short form, from the repository root:
 2. Pick modules from `docs/catalog/index.md`; `oblique describe <Name>`.
 3. `oblique new patch <name> --template audio`, then edit `projects/<name>/patch.py`.
 4. `oblique check projects.<name>.patch --duration 24`
-5. `oblique sheet projects.<name>.patch --bursts kicks`, then open the PNG and look at it.
+5. `oblique critique projects.<name>.patch`, then open its images, look, and score them by
+   `docs/look/rubric.md`.
 6. Adjust (`oblique params`, `--set`), and `oblique compare` with the version before.
-7. Hand over the patch, the check report, the sheet and what remains open.
+7. Hand over the patch, the check report, the sheet, your verdict and what remains open.
 
 Use the toolkit's commands or tools. Do not write your own render scripts, and do not edit modules,
 shaders or other projects for a patch.

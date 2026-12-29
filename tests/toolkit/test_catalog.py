@@ -41,7 +41,9 @@ def test_the_catalogue_shows_every_module(require_gpu, tmp_path):
     data = json.loads((tmp_path / "catalog.json").read_text(encoding="utf-8"))
     assert sorted(entry["name"] for entry in data["modules"] + data["failed"]) == names
     index = (tmp_path / "index.md").read_text(encoding="utf-8")
-    assert [line[3:] for line in index.splitlines() if line.startswith("## ")] == names
+    specs = discover_modules()
+    experimental_last = sorted(names, key=lambda name: ("experimental" in specs[name].tags, name))
+    assert [line[3:] for line in index.splitlines() if line.startswith("## ")] == experimental_last
     for entry in data["modules"]:
         picture = Image.open(tmp_path / entry["preview"])
         assert picture.width == 768, entry["name"]

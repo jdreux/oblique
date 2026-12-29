@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 MAX_EDGE = 1568  # vision models read an image up to this long without shrinking it
 LANE_HEIGHT = 24
 BURST_FRAMES = 8
+KICKS_OR_EVEN = "kicks-or-even"
 BURST_CELL_WIDTH = 192  # a strip of 8 is as wide as a default sheet
 MAX_LAG = 4  # frames by which the picture may trail the sound
 MOTION_SIZE = (64, 36)  # frames are compared at this size
@@ -67,6 +68,7 @@ class SheetRun:
     cell_times: list[float]
     cells: list[np.ndarray]  # the frame nearest each cell time, ``(H, W, 4)``
     bursts: list[tuple[list[float], list[np.ndarray]]]  # times and frames of each burst
+    small: list[np.ndarray]  # every frame of the span at MOTION_SIZE, ``(36, 64, 3)``
     motion: list[float]  # change of each frame of the span since the one before it
     temporal: dict[str, Any]  # analyze_temporal over the span at MOTION_SIZE, without the profile
     track: AudioTrack | None  # None for a patch without audio
@@ -141,12 +143,16 @@ def _mono(audio: BaseAudioInput, start: float, end: float) -> np.ndarray:
 
 
 def burst_starts(bursts: Sequence[str], start: float, duration: float, kicks: Sequence[float]) -> list[float]:
-    """The times that *bursts* asks for: seconds, or ``kicks`` for a kick after 25% and after 60%."""
+    """The times that *bursts* asks for: seconds, or ``kicks`` for a kick after 25% and after 60%.
+
+    ``kicks-or-even`` is the same, with those two moments themselves where no kick follows.
+    """
     times: list[float] = []
     for entry in bursts:
-        if entry == "kicks":
+        if entry in ("kicks", KICKS_OR_EVEN):
             for share in (0.25, 0.6):
-                found = next((kick for kick in kicks if kick > start + share * duration), None)
+                even = start + share * duration if entry == KICKS_OR_EVEN else None
+                found = next((kick for kick in kicks if kick > start + share * duration), even)
                 if found is not None and found not in times:
                     times.append(found)
             continue
@@ -172,10 +178,12 @@ def sample_run(
     count: int,
     bursts: Sequence[str] = (),
     warmup: float = 2.0,
+    observe: Callable[[float, np.ndarray], None] | None = None,
 ) -> SheetRun:
     """Render the span in order at *fps* and keep *count* cell frames, bursts and measurements.
 
-    Up to *warmup* seconds before *start* are rendered first, unmeasured.
+    Up to *warmup* seconds before *start* are rendered first, unmeasured. *observe* is called with the
+    time and pixels of every frame of the span.
     """
     length = max(1, frame_count(duration, fps))
     times = frame_times(start, length, fps)
@@ -202,6 +210,8 @@ def sample_run(
             kept[index] = frame
         if 0 <= index < length:
             small.append(_shrink(frame))
+            if observe is not None:
+                observe(times[index], frame)
 
     motion = [0.0, *(_change(a, b) for a, b in zip(small, small[1:]))]
     temporal = analyze_temporal(small)
@@ -218,6 +228,7 @@ def sample_run(
             )
             for first in firsts
         ],
+        small=small,
         motion=motion,
         temporal=temporal,
         track=track,
@@ -302,6 +313,18 @@ def draw_lane(width: int, start: float, end: float, track: AudioTrack | None, ma
             x = column(t)
             draw.rectangle((x, _KICK_TOP, x + 1, LANE_HEIGHT - 1), fill=KICK_COLOUR)
     return lane
+
+
+def draw_sheet(run: SheetRun, size: tuple[int, int], columns: int, rows: int) -> Image.Image:
+    """The cells of *run* in reading order, with the audio under each row."""
+    strips = []
+    for row in range(rows):
+        cells = slice(row * columns, (row + 1) * columns)
+        times = run.cell_times[cells]
+        end = run.start + (row + 1) * run.duration / rows
+        strips.append(draw_row(run.cells[cells], [time_label(t) for t in times], size, columns))
+        strips.append(draw_lane(columns * size[0], times[0], end, run.track, times))
+    return stack(strips)
 
 
 def stack(strips: Sequence[Image.Image]) -> Image.Image:

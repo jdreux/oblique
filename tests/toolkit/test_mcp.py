@@ -116,7 +116,13 @@ def test_every_tool_returns_what_its_command_prints(require_gpu, workdir, monkey
             assert cli.main([*command_line(spec, examples[spec.name]), "--json"]) == 0
         assert comparable(result.structured_content) == comparable(json.loads(printed.getvalue())["result"]), spec.name
 
-    for name, count in (("contact_sheet", 2), ("render_frame", 1), ("compare", 1), ("describe_module", 1)):
+    for name, count in (
+        ("contact_sheet", 2),
+        ("render_frame", 1),
+        ("compare", 1),
+        ("critique", 3),
+        ("describe_module", 1),
+    ):
         assert len(pictures(results[name])) == count, name  # the sheet's second one is its burst
     assert pictures(results["render_frame"])[0].size == (64, 36)
     assert pictures(results["list_params"]) == []
@@ -199,6 +205,7 @@ def test_resources(workdir):
         {"params": "link/look.json"},
         {"dest": "~"},
         {"compare": "../bench.json"},
+        {"record": "../verdict.json"},
     ],
     ids=str,
 )
@@ -225,7 +232,8 @@ def test_paths_inside_and_names_are_accepted(workdir):
 
 def test_every_text_argument_is_known_to_be_a_path_or_not():
     paths = {*mcp_server._PATCH_ARGUMENTS, *mcp_server._PATH_ARGUMENTS, mcp_server._AUDIO_ARGUMENT}
-    names = {"bursts", "category", "format", "key", "kind", "module_name", "name", "session", "size", "tag", "template"}
+    names = {"bursts", "category", "format", "key", "kind", "module_name", "name", "preset", "session", "size"}
+    names |= {"tag", "template"}
     text = {param.name for spec in all_tools() for param in spec.params if param.hint in (str, list[str])}
 
     assert not text - paths - names, "add a new path argument to mcp_server, or its name here"
