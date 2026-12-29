@@ -34,10 +34,10 @@ def umbra(width: int, height: int) -> Iterator[HeadlessRenderer]:
 
 def test_the_command_names_umbra_s_passes() -> None:
     command = [sys.executable, "-m", "oblique.cli", "profile", "projects.umbra.patch"]
-    command += ["--duration", "0.1", "--size", "160x90", "--json"]
+    command += ["--duration", "0.1", "--width", "160", "--height", "90", "--json"]
     done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=240)
     assert done.returncode == 0, done.stderr
-    result = json.loads(done.stdout)
+    result = json.loads(done.stdout)["result"]
 
     assert set(result) == {"passes", "cpu", "frame_ms", "texture_bytes", "renderer"}
     bloom = [("bloom_grade", f"bloom{level}") for level in range(5)]

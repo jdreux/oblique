@@ -33,6 +33,7 @@ class ShaderCacheEntry:
     vao: moderngl.VertexArray
     vbo: moderngl.Buffer
     mtime: float
+    source: str = ""  # with its includes expanded
 
 
 _shader_cache: dict[str, ShaderCacheEntry] = {}
@@ -117,6 +118,20 @@ def cleanup_shader_cache() -> None:
     _shader_cache.clear()
 
 
+def drop_changed_shaders() -> None:
+    """Release the cached shaders whose source, includes and all, differs from what was compiled.
+
+    Call it between runs that share a context, after :func:`cleanup_last_good_cache`.
+    """
+    for path, entry in list(_shader_cache.items()):
+        try:
+            unchanged = preprocess_shader(path).source == entry.source
+        except (OSError, ObliqueError):
+            unchanged = False  # compiling it again reports what is wrong
+        if not unchanged:
+            _release_shader_cache_entry(_shader_cache.pop(path))
+
+
 def cleanup_last_good_cache() -> None:
     """Release all cached last-known-good shader resources."""
     global _last_good_cache, _shader_cache
@@ -160,11 +175,14 @@ def _shader_mtime(path: str, name: str) -> float:
         raise NotFoundError("SHADER_NOT_FOUND", f"Shader file not found: {name}", details={"path": path}) from exc
 
 
-def _compile(ctx: moderngl.Context, path: str, vertex_shader: str) -> moderngl.Program:
-    """Compile the fragment shader at *path*; a failure names the file and line at fault."""
+def _compile(ctx: moderngl.Context, path: str, vertex_shader: str) -> tuple[moderngl.Program, str]:
+    """Compile the fragment shader at *path* and return it with its expanded source.
+
+    A failure names the file and line at fault.
+    """
     shader = preprocess_shader(path)
     try:
-        return ctx.program(vertex_shader=vertex_shader, fragment_shader=shader.source)
+        return ctx.program(vertex_shader=vertex_shader, fragment_shader=shader.source), shader.source
     except moderngl.Error as exc:
         raise compile_error(str(exc), shader) from exc
 
@@ -225,7 +243,7 @@ def render_fullscreen_quad(  # noqa: C901
             }
         """
         try:
-            program = _compile(ctx, resolved_path, vertex_shader)
+            program, source = _compile(ctx, resolved_path, vertex_shader)
         except ObliqueError as failure:
             fallback = _last_good_cache.get(resolved_path)
             if fallback is None:
@@ -257,7 +275,7 @@ def render_fullscreen_quad(  # noqa: C901
             )
             vbo = ctx.buffer(vertices.tobytes())
             vao = ctx.simple_vertex_array(program, vbo, "in_vert", "in_uv")
-            cache_entry = ShaderCacheEntry(program, vao, vbo, current_mtime)
+            cache_entry = ShaderCacheEntry(program, vao, vbo, current_mtime, source)
 
             previous_last_good = _last_good_cache.get(resolved_path)
             if previous_last_good is not None and previous_last_good is not cache_entry:
@@ -389,7 +407,7 @@ def blend_textures(
                     gl_Position = vec4(in_vert, 0.0, 1.0);
                 }
             """
-            program = _compile(ctx, blend_shader_path, vertex_shader)
+            program, source = _compile(ctx, blend_shader_path, vertex_shader)
             vertices = np.array(
                 [
                     -1.0,
@@ -413,7 +431,7 @@ def blend_textures(
             )
             vbo = ctx.buffer(vertices.tobytes())
             vao = ctx.simple_vertex_array(program, vbo, "in_vert", "in_uv")
-            _shader_cache[blend_shader_path] = ShaderCacheEntry(program, vao, vbo, current_mtime)
+            _shader_cache[blend_shader_path] = ShaderCacheEntry(program, vao, vbo, current_mtime, source)
         else:
             cached_entry = _shader_cache[blend_shader_path]
             program, vao, vbo = cached_entry.program, cached_entry.vao, cached_entry.vbo

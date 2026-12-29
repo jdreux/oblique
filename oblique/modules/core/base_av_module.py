@@ -361,13 +361,7 @@ class BaseAVModule(ABC, Generic[P, U]):
         if memo_key in processed:
             return processed[memo_key]
 
-        name = names.get(id(pass_obj))
-        if name is None:
-            base = name = pass_obj.name or path
-            number = 2
-            while name in names.values():
-                name, number = f"{base}_{number}", number + 1
-            names[id(pass_obj)] = name
+        name = _pass_name(pass_obj, path, names)
 
         pass_width = pass_obj.width if pass_obj.width is not None else parent_width
         pass_height = pass_obj.height if pass_obj.height is not None else parent_height
@@ -606,6 +600,18 @@ class BaseAVModule(ABC, Generic[P, U]):
                 mix=amount,
             )
         )
+
+
+def _pass_name(pass_obj: TexturePass, path: str, names: dict[int, str]) -> str:
+    """The name of *pass_obj* in this render: its own or *path*, numbered if another pass in *names* has it."""
+    name = names.get(id(pass_obj))
+    if name is None:
+        base = name = pass_obj.name or path
+        number = 2
+        while name in names.values():
+            name, number = f"{base}_{number}", number + 1
+        names[id(pass_obj)] = name
+    return name
 
 
 # ------------------------------------------------------------------

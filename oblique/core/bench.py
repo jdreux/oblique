@@ -5,9 +5,6 @@ that GPU time is counted. Patch time advances by 1/60 s per frame from 10 s, and
 stepped with it, as in ``oblique render``.
 
 There are no pass or fail thresholds: times on software rendering are too noisy for them.
-
-:func:`profile` renders the same way, with the runner's profiler on, and says which pass costs
-the time.
 """
 
 from __future__ import annotations
@@ -17,18 +14,15 @@ import json
 import re
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+import moderngl
 import numpy as np
 
 from oblique.core.errors import CliError, ExitCode
-from oblique.core.frame import frame_count
 from oblique.core.headless_renderer import HeadlessRenderer, resolve_audio
 from oblique.core.oblique_patch import ObliquePatch
-from oblique.core.patch_loader import load_patch
-from oblique.core.profiler import percentiles
 from oblique.core.renderer import (
     cleanup_last_good_cache,
     cleanup_shader_cache,
@@ -41,7 +35,6 @@ PatchFactory = Callable[[int, int], ObliquePatch]
 
 FPS = 60  # patch time step only; frames are not paced
 START_SECONDS = 10.0  # patch and audio time of the first frame: inside the groove of test:groove
-PROFILE_WARMUP = 30  # frames rendered before a profile starts
 SUITE_PROJECT = "projects.umbra.patch"
 SUITE_OUTPUT = "bench.json"
 _SECTIONS = ("frame_ms", "fps", "cpu_ms", "gl_objects_per_frame", "texture_bytes")
@@ -64,19 +57,27 @@ def run_bench(
     frames: int = 300,
     warmup: int = 30,
     audio: str = "test:groove",
+    context: Callable[[], moderngl.Context] | None = None,
 ) -> dict[str, Any]:
-    """Render ``warmup + frames`` frames of the patch *factory* builds and measure the last *frames*."""
+    """Render ``warmup + frames`` frames of the patch *factory* builds and measure the last *frames*.
+
+    *context* is as in :class:`~oblique.core.headless_renderer.HeadlessRenderer`.
+    """
     if frames <= 0 or warmup < 0:
         raise CliError("--frames must be > 0 and --warmup >= 0.", "See 'oblique bench --help'.", ExitCode.USAGE)
     resolve_audio(audio)  # fail before touching the GL caches
-    _clear_caches()
+
+    # Drop whatever an earlier render in this process left behind.
+    cleanup_shader_cache()
+    cleanup_last_good_cache()
+    cleanup_texture_cache()
 
     frame_ms = np.zeros(frames)
     tick_ms = np.zeros(frames)
     render_ms = np.zeros(frames)
     created = 0
 
-    with HeadlessRenderer(factory, width, height, audio=audio) as renderer:
+    with HeadlessRenderer(factory, width, height, audio=audio, context=context) as renderer:
         ctx = renderer.ctx
         stats = target_pool().stats  # new with the renderer's context
         for index in range(warmup + frames):
@@ -117,75 +118,6 @@ def run_bench(
     }
 
 
-@dataclass(frozen=True)
-class ProfileResult:
-    """What a patch's frames cost, as :meth:`oblique.core.profiler.Profiler.snapshot` describes.
-
-    ``frame_ms`` is here the time until the GPU had finished each frame.
-    """
-
-    passes: list[dict[str, Any]]
-    cpu: dict[str, float]
-    frame_ms: dict[str, float]
-    texture_bytes: int
-    renderer: str
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-def profile(
-    patch: str, duration: float = 5.0, width: int = 1920, height: int = 1080, audio: str = "test:groove"
-) -> ProfileResult:
-    """Render *duration* seconds of *patch* at 60 frames a second, after a warm-up, and time them.
-
-    *patch* is a patch reference: a module or file path, with an optional ``:function``.
-    """
-    if not duration > 0:
-        raise CliError("--duration must be > 0.", "See 'oblique profile --help'.", ExitCode.USAGE)
-    resolve_audio(audio)
-    _clear_caches()
-
-    frames = max(1, frame_count(duration, FPS))
-    frame_ms: list[float] = []
-    factory = lambda w, h: load_patch(patch, w, h).patch  # noqa: E731
-    with HeadlessRenderer(factory, width, height, audio=audio) as renderer:
-        profiler = renderer.runner.profiler
-        for index in range(PROFILE_WARMUP + frames):
-            if index == PROFILE_WARMUP:
-                profiler.enable(window=frames)
-            start = time.perf_counter()
-            renderer.step(START_SECONDS + index / FPS)
-            renderer.ctx.finish()
-            if index >= PROFILE_WARMUP:
-                frame_ms.append((time.perf_counter() - start) * 1000.0)
-        profiler.flush()
-        measured = profiler.snapshot()
-    return ProfileResult(**{**measured, "frame_ms": percentiles(frame_ms)})
-
-
-def format_profile(result: ProfileResult) -> str:
-    """Return a profile as readable text."""
-    lines = [f"{'module':<24} {'pass':<24} {'size':>11} {'calls':>6} {'gpu ms':>9}"]
-    lines.extend(
-        f"{row['module']:<24} {row['pass']:<24} {row['width']:>5}x{row['height']:<5} {row['calls']:>6g} "
-        f"{row['gpu_ms']:>9.3f}"
-        for row in result.passes
-    )
-    lines.append("cpu ms    " + "  ".join(f"{key} {value}" for key, value in result.cpu.items()))
-    lines.append("frame ms  " + "  ".join(f"{key} {value}" for key, value in result.frame_ms.items()))
-    lines.append(f"texture bytes  {result.texture_bytes}")
-    lines.append(f"renderer  {result.renderer}")
-    return "\n".join(lines)
-
-
-def _clear_caches() -> None:
-    """Drop whatever an earlier render in this process left behind."""
-    cleanup_shader_cache()
-    cleanup_last_good_cache()
-    cleanup_texture_cache()
-
-
 def suite_patches() -> dict[str, PatchFactory]:
     """The reference patches and Umbra, by name."""
     names = reference_names()
@@ -216,8 +148,10 @@ def save_result(result: dict[str, Any], path: str) -> None:
 def load_result(path: str) -> dict[str, Any]:
     try:
         result = json.loads(Path(path).read_text(encoding="utf-8"))
-        _runs(result)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+        if result.get("ok"):  # what 'oblique bench --json' printed
+            result = result["result"]
+        runs_by_patch(result)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise CliError(
             f"Cannot read a benchmark result from '{path}': {exc}",
             "Pass a file written by 'oblique bench --output' or '--suite'.",
@@ -226,7 +160,7 @@ def load_result(path: str) -> dict[str, Any]:
     return result
 
 
-def _runs(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def runs_by_patch(result: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The single runs of a result, by patch name. A patch file goes by its stem, as in the suite."""
     if "patches" in result:
         return dict(result["patches"].items())
@@ -248,7 +182,7 @@ def _numbers(run: dict[str, Any]) -> dict[str, float]:
 def format_result(result: dict[str, Any]) -> str:
     """Return a result, single or suite, as readable text."""
     lines: list[str] = []
-    for name, run in _runs(result).items():
+    for name, run in runs_by_patch(result).items():
         lines.append(f"{name}  {run['size']}, {run['frames']} frames after {run['warmup']}, audio {run['audio']}")
         lines.extend(f"  {key:<22} {value}" for key, value in _numbers(run).items())
         lines.append(f"  {'renderer':<22} {run['renderer']}")
@@ -260,7 +194,7 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> str:
 
     A single run compared with a suite reports that patch alone.
     """
-    before, after = _runs(old), _runs(new)
+    before, after = runs_by_patch(old), runs_by_patch(new)
     lines: list[str] = []
     for name in sorted(before.keys() | after.keys() if "patches" in new else after):
         if name not in before or name not in after:

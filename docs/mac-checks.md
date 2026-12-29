@@ -145,3 +145,20 @@ except Exception as e:
 ```
 
 Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
+
+## E5 · Profiler on Apple's timer queries
+
+The container's software renderer is timed with `ctx.finish()`, so the timer queries have not been
+checked on a real GPU. From the repository root:
+
+```bash
+oblique profile projects.umbra.patch
+oblique profile projects.umbra.patch --json > umbra-profile.json
+oblique bench projects.umbra.patch
+```
+
+Expected: rows for `umbra` `flow` and `main`, `bloom_grade` `bloom0` to `bloom4` and `grade`, and
+`engine` `present`, each with a `gpu ms` above 0 and below the frame time. Their sum is close to
+(within 20% of) the `frame ms` p50 less the `cpu ms` total. `frame ms` p50 is close to that of
+`oblique bench`. Attach the first output and `umbra-profile.json` to the pull request. If the passes
+read 0 or their sum is far off, note it: queries then cannot be trusted on this driver.
