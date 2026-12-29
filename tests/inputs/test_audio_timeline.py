@@ -12,7 +12,7 @@ import soundfile as sf
 
 from oblique.inputs.audio.sources import DeviceSource, FileSource, SilenceSource, open_source
 from oblique.inputs.audio.testsignals import ensure_test_audio
-from oblique.inputs.audio.timeline import AudioTimeline, sample_index
+from oblique.inputs.audio.timeline import ArrayTimeline, AudioTimeline, ChannelView, sample_index
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -215,3 +215,9 @@ with override("test:click120"):
         audio.stop()
 """
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
+
+
+def test_channel_view_slices_past_the_head() -> None:
+    data = np.arange(20, dtype=np.float32).reshape(10, 2)
+    view = ChannelView(ArrayTimeline(data, 10), [1])
+    np.testing.assert_array_equal(view.slice(8, 12)[:, 0], [17, 19, 0, 0])

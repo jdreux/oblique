@@ -142,3 +142,7 @@ class ChannelView(AudioTimeline):
 
     def read_samples(self, start: int, stop: int) -> np.ndarray:
         return np.ascontiguousarray(self._timeline.read_samples(start, stop)[:, self._columns])
+
+    def slice(self, start: int, stop: int) -> np.ndarray:
+        """These channels of :meth:`ArrayTimeline.slice`. Only for audio that is all in memory."""
+        return np.ascontiguousarray(self._timeline.slice(start, stop)[:, self._columns])
