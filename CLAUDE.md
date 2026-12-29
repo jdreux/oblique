@@ -106,7 +106,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 - **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – Main runtime loop: creates the GLFW/OpenGL window, drives the frame loop, manages audio playback on a background thread.
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering, LRU texture caching, and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.
-- **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value. Subclasses implement `compute(frame)`; readers call `process()`, which computes once per frame and shares the result, so do not modify it. Overriding `process()` raises `TypeError`. Used as live shader parameters.
+- **`BaseProcessingOperator`** (`oblique/processing/base_processing_operator.py`) – Generic operator that reads from an audio input and produces a typed value. Subclasses implement `compute(frame)`; readers call `process()`, which computes once per frame and shares the result, so do not modify it. Overriding `process()` raises `TypeError`. Used as live shader parameters. Operators that read audio extend `HopOperator`; see [Writing Operators](#writing-operators).
 - **`FrameContext`** (`oblique/core/frame.py`) – The frame being rendered. See [Frame Context](#frame-context).
 
 ### Frame Context
@@ -119,6 +119,20 @@ Every frame loop (`ObliqueEngine`, `oblique live`, `HeadlessRenderer`, `oblique 
 - Textures handed out stay valid until the frame ends.
 
 Outside a frame, for example in a unit test, `process()` computes and `render_texture()` renders on every call. A new frame loop calls `begin_frame(ctx)`, then `end_frame()` in a `finally`. Frames do not nest. Only frame loops call these two.
+
+### Writing Operators
+
+An operator that reads audio extends `HopOperator` (`oblique/processing/base_processing_operator.py`), so that its value is the same at 30, 60 and 120 fps.
+
+- Set `self.audio_input` in the constructor and implement `step(window, hop_time)`, `value()` and `reset()`. Do not implement `compute()`, and do not read `peek()` or `read()`.
+- Hop `k` ends at sample `k * hop` of `audio_input.timeline`. `step()` gets the `window` samples ending there, shaped `(window, channels)`, with zeros before time zero. `hop` is 256 and `window` 1024; both may be set per instance. Take the sample rate from the timeline.
+- Each frame steps every hop up to `frame.audio_time`, never past the audio that has arrived. Outside a frame it steps up to the timeline's head. `value()` is what readers get.
+- On the first call, a jump backwards or a gap over 2 seconds, `reset()` is called and the operator warms up on the last 2 seconds. State must live only in what `reset()` clears.
+- Give smoothing as a time, never as a factor per call. `retention(alpha, seconds)` converts a factor per step at 60 steps a second (time constant `-(1/60) / ln(1 - alpha)`).
+- `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
+- Use vectorised NumPy; no Python loop over samples.
+
+In the live loops `audio_time` is the head of the patch's `audio_output` (what has been played), or `t` without one. A `HeadlessRenderer` after `prime_audio()` keeps `audio_time` where priming left the audio.
 
 ### Module Registry
 
