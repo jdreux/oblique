@@ -2,6 +2,7 @@ from typing import Any, Dict
 
 import numpy as np
 
+from oblique.core.frame import FrameContext
 from oblique.core.paths import resolve_asset_path
 from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput
 from oblique.processing.base_processing_operator import BaseProcessingOperator
@@ -24,7 +25,7 @@ class SpectralFlux(BaseProcessingOperator[float]):
         self.audio_input = audio_input
         self.prev_spectrum = None
 
-    def process(self) -> float:
+    def compute(self, frame: FrameContext) -> float:
         data = self.audio_input.peek()
         if data is None or not isinstance(data, np.ndarray) or data.size == 0:
             return 0.0

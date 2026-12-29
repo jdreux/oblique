@@ -24,6 +24,7 @@ from typing import (
 
 import moderngl
 
+from oblique.core.frame import frame_serial
 from oblique.core.renderer import release_texture_reference, render_to_texture, stats
 from oblique.processing.base_processing_operator import BaseProcessingOperator
 
@@ -170,9 +171,19 @@ class BaseAVModule(ABC, Generic[P, U]):
             name=f"{self.__class__.__name__}:{id(self)}",
         )
 
-        # Internal frame counter and per-pass history for ping-pong
+        # Counts the frames this module has rendered. It stays put while one frame renders the
+        # module at several sizes, and after a failed render.
         self._frame_index: int = 0
+        self._has_rendered = False  # at the current _frame_index
+        self._rendered_serial: int | None = None  # frame of the last finished render
+
+        # Per-pass history for ping-pong, and the _frame_index that last used each pass and size
         self._texture_history: dict[str, moderngl.Texture] = {}
+        self._history_last_used: dict[str, int] = {}
+
+        # Textures already rendered in the frame _memo_serial, by (width, height, filter)
+        self._memo: dict[tuple[int, int, int], moderngl.Texture] = {}
+        self._memo_serial: int | None = None
 
     @abstractmethod
     def prepare_uniforms(self, t: float) -> U:
@@ -207,6 +218,9 @@ class BaseAVModule(ABC, Generic[P, U]):
         """
         Render this module and return a texture.
 
+        Within one frame, a repeated request for the same size and filter returns the same
+        texture without rendering. Outside a frame every call renders.
+
         The rendering pipeline traverses any TexturePass instances
         returned by ``prepare_uniforms`` (or attached to the module as nested
         dependencies) to build a dependency graph on-the-fly.
@@ -222,6 +236,25 @@ class BaseAVModule(ABC, Generic[P, U]):
         4. When ping_pong is enabled, two cached targets are alternated and the
            previous texture is injected under ``previous_uniform_name`` if available.
         """
+        serial = frame_serial()
+        if serial is None:
+            return self._render(ctx, width, height, t, filter)
+
+        if serial != self._memo_serial:
+            self._memo = {}
+            self._memo_serial = serial
+        key = (width, height, filter)
+        texture = self._memo.get(key)
+        if texture is None:
+            texture = self._memo[key] = self._render(ctx, width, height, t, filter)
+        return texture
+
+    def _render(self, ctx: moderngl.Context, width: int, height: int, t: float, filter: int) -> moderngl.Texture:
+        serial = frame_serial()
+        if self._has_rendered and (serial is None or serial != self._rendered_serial):
+            self._frame_index += 1
+            self._has_rendered = False
+
         # Ask the subclass for initial uniforms
         initial_uniforms = dict(self.prepare_uniforms(t))
 
@@ -277,8 +310,8 @@ class BaseAVModule(ABC, Generic[P, U]):
             owner_tag=owner_tag,
         )
 
-        # Advance frame index after completing the full render of this module
-        self._frame_index += 1
+        self._has_rendered = True
+        self._rendered_serial = serial
 
         return root_tex
 
@@ -384,8 +417,13 @@ class BaseAVModule(ABC, Generic[P, U]):
         width: int,
         height: int,
     ) -> None:
-        """Keep ping-pong history bounded for each pass tag/resolution pair."""
+        """Keep ping-pong history bounded for each pass tag/resolution pair.
+
+        Within a frame loop, a resolution lives as long as it is rendered in every frame, so that a
+        module shown at two sizes keeps a trail for each.
+        """
         prefix = f"{owner_tag}:{pass_tag}:pp:"
+        self._history_last_used[f"{prefix}{width}x{height}"] = self._frame_index
         current_resolution_suffix = f":{width}x{height}"
 
         matching_keys: list[str] = []
@@ -394,6 +432,10 @@ class BaseAVModule(ABC, Generic[P, U]):
                 continue
 
             if not key.endswith(current_resolution_suffix):
+                size_key = prefix + key.rpartition(":")[2]
+                if frame_serial() is not None and self._history_last_used.get(size_key, -1) >= self._frame_index - 1:
+                    continue
+                self._history_last_used.pop(size_key, None)
                 stale = self._texture_history.pop(key, None)
                 if stale is not None:
                     release_texture_reference(stale)

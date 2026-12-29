@@ -3,6 +3,7 @@ from typing import Any, List
 import numpy as np
 from typing_extensions import Dict
 
+from oblique.core.frame import FrameContext
 from oblique.core.logger import debug
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 from oblique.processing.base_processing_operator import BaseProcessingOperator
@@ -110,7 +111,7 @@ class FFTBands(BaseProcessingOperator[List[float]]):
         self._write_pos = (self._write_pos + n) % self.n_fft
         self._samples_accumulated = min(self._samples_accumulated + n, self.n_fft)
 
-    def process(self) -> List[float]:
+    def compute(self, frame: FrameContext) -> List[float]:
         """
         Feed a new audio chunk and get `n_bands` floats in [0..1].
 
