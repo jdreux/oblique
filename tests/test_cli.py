@@ -1,6 +1,7 @@
 """The command line: parsing, dispatch and printing."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -106,7 +107,7 @@ def test_vsync_is_on_unless_turned_off(command, capsys) -> None:
 
 def test_live_without_a_patch_makes_the_sandbox(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("OBLIQUE_REPL_DIR", str(tmp_path / "sandbox"))
-    monkeypatch.setattr("sys.path", [])
+    monkeypatch.setattr("sys.path", sys.path[:])  # the command adds the sandbox to it
 
     for command in (["live"], ["start", "repl"]):
         assert cli.main([*command, "--dry-run"]) == 0
