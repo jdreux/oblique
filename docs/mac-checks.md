@@ -357,3 +357,38 @@ Expected:
 
 Also on the Retina screen, `--fullscreen --pixel-density auto` (no `--monitor`) is sharp and fills
 the whole screen.
+
+## S2 · Control socket
+
+Tested on Linux only. While `oblique start projects.umbra.patch` runs, in another terminal:
+
+```bash
+python -m pytest tests/control
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.8 ramp_s=2
+oblique ctl frame.grab path=/tmp/now.png && open /tmp/now.png
+oblique ctl quit
+ls ~/.oblique/run
+```
+
+Expected: all tests pass. The list has one show. The picture brightens over 2 seconds without a hitch, the
+PNG looks like the window, `quit` closes the window, and the folder is empty.
+
+## A10 · Gate 2 with a native MCP client
+
+Gate 2's MCP trial was run with a stand-in client (see [gates/gate2.md](gates/gate2.md)). From a
+clean checkout, in the environment from F6 with `pip install -e '.[dev,mcp]'` done:
+
+```bash
+claude mcp add oblique -- "$(which oblique)" mcp
+claude
+```
+
+In that new session ask: "Read the resource oblique://guide, then build the patch that
+evals/gate2/brief.md asks for. Use only the oblique MCP tools for Oblique and your file editor for
+the patch. Use existing modules only: no new module or shader, and no scripts." Deny any shell
+command it asks for.
+
+Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
+the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
+`docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.

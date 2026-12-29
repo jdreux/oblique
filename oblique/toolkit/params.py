@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from oblique.toolkit.listing import table
 from oblique.toolkit.registry import tool
 from oblique.toolkit.results import Result
+
+if TYPE_CHECKING:
+    from oblique.core.param_store import ParamEntry
 
 
 @dataclass
@@ -24,6 +28,22 @@ class ParamInfo:
     unit: str
     doc: str
     bound: bool  # computed by the patch for every frame: the value multiplies it, and 1 leaves it alone
+
+    @classmethod
+    def of(cls, entry: ParamEntry) -> ParamInfo:
+        return cls(
+            entry.key,
+            entry.module or entry.group,
+            entry.name,
+            entry.kind,
+            entry.value,
+            entry.default,
+            entry.min,
+            entry.max,
+            entry.unit,
+            entry.doc,
+            entry.bound,
+        )
 
 
 @dataclass
@@ -62,21 +82,4 @@ def list_params(*, patch: str) -> ParamList:
     # Silence instead of the patch's audio, so that no sound card or track is needed.
     with store.rebuild(), override("test:silence"):
         load_patch(patch, 480, 270)
-    return ParamList(
-        [
-            ParamInfo(
-                entry.key,
-                entry.module or entry.group,
-                entry.name,
-                entry.kind,
-                entry.value,
-                entry.default,
-                entry.min,
-                entry.max,
-                entry.unit,
-                entry.doc,
-                entry.bound,
-            )
-            for entry in store.all_entries()
-        ]
-    )
+    return ParamList([ParamInfo.of(entry) for entry in store.all_entries()])

@@ -1,0 +1,193 @@
+# Control protocol
+
+Every `oblique start` and `oblique live` opens a socket that local programs of the same user can
+connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
+
+From a shell, `oblique ctl` speaks it. From Python, `oblique.control.client.ControlClient` does:
+
+```bash
+oblique ctl --list
+oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
+oblique ctl frame.grab path=now.png --session 4711
+oblique ctl subscribe events=status,error      # prints events until interrupted
+```
+
+```python
+from oblique.control.client import ControlClient
+
+with ControlClient.connect() as show:          # the show started last, or connect(4711)
+    show.call("params.set", key="grade.exposure", value=1.4)
+    show.call("subscribe", events=["status"])
+    for event in show.events():
+        print(event.name, event.data)
+```
+
+`oblique ctl` reads each `key=value` as JSON if the value is valid JSON, else as text. For the text `1`,
+give `name='"1"'`. With `--json` it prints `{"ok": true, "result": ..., "warnings": []}`, or the error.
+
+## Sessions
+
+The files are in `~/.oblique/run/` (mode 0700). `$OBLIQUE_RUN_DIR` replaces the folder.
+
+| File | Holds |
+|---|---|
+| `<pid>.sock` | The Unix domain socket (mode 0600) of the show with that process id |
+| `<pid>.json` | `pid`, `patch`, `started` (seconds since 1970), `socket` (path) and `protocol` (1) |
+
+The description appears once the socket accepts connections, and both go when the show ends. The files of
+a process that is gone are removed when the next show starts or the shows are listed.
+
+## Messages
+
+One JSON object per line, UTF-8, at most 1,000,000 bytes per line. NaN and infinity are not allowed;
+the show sends `null` for them.
+
+```json
+{"id": 7, "method": "params.set", "params": {"key": "umbra.intensity", "value": 0.8}}
+{"id": 7, "ok": true, "result": {"key": "umbra.intensity", "value": 0.8}}
+{"id": 8, "ok": false, "error": {"code": "PARAM_UNKNOWN", "message": "...", "hint": "...", "file": null, "line": null, "details": {}}}
+{"event": "telemetry", "data": {"fps": 60.0, "frame_ms_p99": 9.1}}
+```
+
+- `id` is anything the client chooses. The answer carries it. Answers to slow methods (`frame.grab`) may
+  come after those of later requests.
+- `params` may be left out. A result with nothing to say is `{}`.
+- Requests are applied between two frames, so an answer takes up to a frame, or longer while a patch
+  reloads.
+- The show never waits for a client. One that does not read loses the oldest telemetry and chart points
+  first, then the oldest other events; at most 256 messages wait for it. One with 64 unanswered requests is
+  not read from until some are answered.
+
+Error codes of the protocol itself; methods add those of the tools, such as `PARAM_UNKNOWN`:
+
+| Code | Meaning |
+|---|---|
+| `BAD_REQUEST` | The line is not a request. After one that is too long, the show closes the connection |
+| `METHOD_UNKNOWN` | No such method |
+| `METHOD_NOT_AVAILABLE` | The protocol has the method, and this show does not |
+| `USAGE_ERROR` | A parameter is missing, unknown or of the wrong kind |
+| `INTERNAL` | The method failed; the show's log says more |
+
+`ControlClient` raises these as `ObliqueError`, and `SESSION_NOT_FOUND` or `SESSION_LOST` when there is no
+show, the connection ends or no answer comes in time.
+
+## Methods
+
+### `hello`
+
+No parameters. Returns `protocol` (1), `version` (of Oblique), `patch`, `pid`, `size` (width and height
+drawn, in pixels) and `fps` (the target; telemetry has the measured rate).
+
+### `subscribe`
+
+`events`: list of [event](#events) names. From then on the client gets these events and no others; an
+empty list ends them all. Returns nothing.
+
+### `params.list`
+
+No parameters. Returns a list with one object per value:
+
+| Field | Meaning |
+|---|---|
+| `key` | What `params.set` takes |
+| `module`, `field` | The module, or the group of a slider, and the name in it |
+| `kind` | `float`, `int` or `bool` |
+| `value`, `default`, `min`, `max` | Numbers |
+| `step`, `unit`, `doc` | `step` may be `null`, the others empty |
+| `bound` | The patch computes it for every frame, and the value multiplies that; 1 leaves it alone |
+| `group`, `shown` | Heading in the panel, and whether the patch asked for it with `controls()` or `slider()` |
+
+### `params.set`
+
+`key`, `value` (a number) and optional `ramp_s` (seconds, default 0). Returns `key` and `value`, the
+value applied: moved into the range and, for an `int` or `bool`, rounded.
+
+With `ramp_s` the value moves there linearly in patch time, and the target is returned. An `int` or `bool`
+switches halfway. Setting the value again, by any means, ends the ramp.
+
+### `reload`
+
+No parameters. Loads the patch file, what it imports and changed shaders again, whether or not files are being watched.
+Returns nothing: the outcome is in the `reload` entry of the [`status`](#status) event and, for a failure, an
+[`error`](#error) event.
+
+### `frame.grab`
+
+Optional `path` (ends in `.png`; `oblique ctl` takes it from the shell's folder, the socket from the
+show's) and `max_width` in pixels. Writes the last good picture as a PNG and returns `path` (absolute),
+`width` and `height`. Without `path` it goes into a new folder under `.oblique/out/grab/` where the show
+was started. An existing file is replaced.
+
+### `stats.get`
+
+Optional `profile` (`true` or `false`) turns the profiler on or off; it is off at first. Returns:
+
+| Field | Holds |
+|---|---|
+| `telemetry` | The same as the [`telemetry`](#telemetry) event |
+| `frame` | `FrameStats` of the last frame: `frame_ms`, `tick_ms`, `render_ms`, `interval_p50_ms`, `interval_p99_ms`, `dropped`, `audio_lag_ms`. `null` before the first |
+| `profiler` | `enabled`, and what `oblique profile` measures over the last 600 frames: `passes`, `cpu`, `frame_ms`, `texture_bytes`, `renderer` |
+| `audio` | `state` (`none`, `ok`, `lost` or `ended`), `source` (name or `null`), `live` (a device), `playing`, `output_latency_ms`, `av_offset_ms` |
+
+### `quit`
+
+No parameters. Ends the show before the next frame. Returns nothing.
+
+### MIDI
+
+Not available yet: `midi.list`, `midi.learn`, `midi.unmap`.
+
+### Presets
+
+Not available yet: `preset.list`, `preset.save`, `preset.load`.
+
+### Scenes
+
+Not available yet: `scene.list`, `scene.go`.
+
+### Blackout, freeze and panic
+
+Not available yet: `blackout`, `freeze`, `panic`.
+
+## Events
+
+### `telemetry`
+
+Ten times a second: `frame` (number of the last one), `t` (its patch time), `fps` (measured over 60 frames),
+`frame_ms_p50` and `frame_ms_p99` (between presented frames, over the last 600), `dropped` (frames that
+stayed on screen too long, since the start), `draw_ms` (CPU time of the last frame), `audio_lag_ms` and
+`memory_peak_mb`.
+
+### `param_changed`
+
+`values`: object of key and new value, for everything that was set since the last one, at most 20 times a
+second. Changes by a client's own `params.set` are not sent back to it, except the steps of a ramp.
+
+### `params_list_changed`
+
+No data. Values came, went or have a new range, as after a reload: call `params.list` again.
+
+### `status`
+
+The entries of the show's state that changed. The first one after subscribing holds all there are:
+
+| Entry | Value |
+|---|---|
+| `audio` | `none`, `ok`, `lost` or `ended` |
+| `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
+| `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
+| `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |
+
+### `error`
+
+A failure of the patch to draw, once until a good frame, or of a reload: `code`, `message`, `hint`, `file`,
+`line` and `details`.
+
+### `log`
+
+`level` (`DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`) and `message`, at most 10,000 characters. Every
+message, whatever `--log-level` is.
+
+### `chart`
+
+`channel` and `value`, from `chart()` in a patch, at most 20 times a second per channel.
