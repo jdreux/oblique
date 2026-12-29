@@ -392,7 +392,7 @@ def test_a_list_key_logs_the_command() -> None:
 
     async def test(pilot) -> None:
         await pilot.press("l")
-        await until(pilot, lambda: "RotatingCube" in "\n".join(app.logs.unsaved()), seconds=30.0)
+        await until(pilot, lambda: "RotatingCube" in logged(app), seconds=30.0)  # the panel drains unsaved()
 
     drive(test, app)
 

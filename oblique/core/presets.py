@@ -38,6 +38,7 @@ _NAME = re.compile(r"(?!\.)[^/\\\x00-\x1f\x7f]{1,100}")
 
 _STAGE_LEVEL = "master.level"
 
+
 @dataclass
 class Preset:
     """What one preset file holds, and where it is."""
