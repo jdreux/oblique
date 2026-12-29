@@ -25,6 +25,7 @@ import argparse
 import contextlib
 import functools
 import json
+import math
 import sys
 import traceback
 from collections.abc import Sequence
@@ -123,6 +124,12 @@ def build_parser() -> argparse.ArgumentParser:
     live_parser.add_argument("target", nargs="?", help="Patch module path or file (defaults to .oblique/repl_patch.py)")
     _add_window_arguments(live_parser, hot_reload=True)
 
+    calibrate_help = "Line a flash up with a click and store the offset for the sound output"
+    calibrate_parser = add_parser("calibrate", help=calibrate_help, description=calibrate_help)
+    calibrate_parser.add_argument("--monitor", type=int, default=None, help="Monitor index to open window on (0-based)")
+    calibrate_parser.add_argument("--log-level", default="INFO")
+    calibrate_parser.set_defaults(func=run_calibrate)
+
     for command in all_commands():
         command_parser = add_parser(command.name, help=command.summary, description=command.summary)
         command.add_arguments(command_parser)
@@ -150,10 +157,35 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         action="store_false",
         help="Do not wait for the display's refresh; pace frames to --fps by a timer",
     )
+    parser.add_argument(
+        "--av-offset-ms",
+        type=_milliseconds,
+        metavar="N",
+        help="Make the picture react to the sound N ms earlier (negative: later). Default: what "
+        "'oblique calibrate' stored for the sound output, else 0. Not stored. A live input can only "
+        "be delayed: a positive N has no effect, as sound not yet captured cannot be analysed",
+    )
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
     parser.add_argument("--dry-run", action="store_true", help="Print the resolved configuration and stop")
     parser.set_defaults(func=run_window)
+
+
+def _milliseconds(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"not a finite number: {text}")
+    return value
+
+
+def run_calibrate(args: argparse.Namespace) -> None:
+    """Run ``calibrate``."""
+    with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
+        result = launch.calibrate(args.monitor, args.log_level)
+    if args.json:
+        print(json.dumps({"ok": True, "result": result.to_dict(), "warnings": []}, indent=2))
+    else:
+        print(result.summary())
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -112,6 +112,7 @@ class Card:
 
     rate = 1.0002
     opens_after = 0.3
+    latency = 0.0
 
     def __init__(self, time: list[float], chunks: int, stall_at: int = -1) -> None:
         self.time = time

@@ -16,11 +16,12 @@ from typing import Dict, Optional
 import glfw  # type: ignore
 import moderngl
 
+from oblique.core.av_config import stored_offset_ms
 from oblique.core.logger import debug, error, info, warning
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.pacing import FrameLimiter
 from oblique.core.performance_monitor import PerformanceMonitor
-from oblique.core.playback import AudioPlayback
+from oblique.core.playback import AudioPlayback, output_device_name
 from oblique.core.renderer import render_fullscreen_quad
 from oblique.core.runner import AudioClock, FrameRunner, LiveClock, StepResult
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
@@ -53,6 +54,7 @@ class ObliqueEngine:
         hot_reload_shaders: bool = False,
         monitor: Optional[int] = None,
         vsync: bool = True,
+        av_offset_ms: Optional[float] = None,
     ):
         """
         Initialize the Oblique engine with a patch and display settings.
@@ -66,6 +68,8 @@ class ObliqueEngine:
             hot_reload_shaders: Reload shaders from disk every frame
             monitor: Monitor index to open window on (None for default)
             vsync: Present frames in step with the display's refresh
+            av_offset_ms: How much earlier the picture reacts to the sound. None for the value
+                stored for the sound output by ``oblique calibrate``
         """
         self.patch = patch
         self.width = width
@@ -74,6 +78,7 @@ class ObliqueEngine:
         self.target_fps = target_fps
         self.vsync = vsync
         self.limiter = FrameLimiter(target_fps, vsync)
+        self.av_offset_ms = av_offset_ms
         self.hot_reload_shaders = hot_reload_shaders
         self.monitor = monitor
         # Set global shader hot reload mode
@@ -160,6 +165,14 @@ class ObliqueEngine:
         self.audio_output.start()
         self.playback = AudioPlayback(self.audio_output)
         self.playback.start()
+        offset_ms = self.av_offset_ms
+        if offset_ms is None:
+            device = output_device_name()
+            offset_ms = stored_offset_ms(device) if device else 0.0
+        if offset_ms:
+            info(f"Audio/video offset: {offset_ms:+g} ms")
+        self.runner.playback = self.playback
+        self.runner.av_offset = offset_ms / 1000.0
         if not self.audio_output.is_live:
             self.runner.clock = AudioClock(self.playback.position, self.target_fps)
 

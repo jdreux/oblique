@@ -39,6 +39,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--no-hot-reload-python", dest="hot_reload_python", action="store_false")
     parser.add_argument("--monitor", type=int, default=None)
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
+    parser.add_argument("--av-offset-ms", type=float, default=None)
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
 
@@ -130,6 +131,7 @@ def main() -> None:  # noqa: C901
         hot_reload_shaders=args.hot_reload_shaders,
         monitor=args.monitor,
         vsync=args.vsync,
+        av_offset_ms=args.av_offset_ms,
     )
 
     make_set_scene_fn([engine])
@@ -211,6 +213,7 @@ def main() -> None:  # noqa: C901
         stats["interval_p50_ms"] = result.stats.interval_p50_ms
         stats["interval_p99_ms"] = result.stats.interval_p99_ms
         stats["dropped"] = result.stats.dropped
+        stats["audio_lag_ms"] = result.stats.audio_lag_ms
         bridge.send_telemetry(stats)
 
     try:

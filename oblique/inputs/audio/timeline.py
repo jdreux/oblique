@@ -97,12 +97,18 @@ class ArrayTimeline(AudioTimeline):
         self.channels = data.shape[1]
         self.data = data
         self._head = 0
+        self._lock = threading.Lock()
 
     def reset(self) -> None:
         self._head = 0
 
     def seek(self, sample: int) -> None:
         self._head = max(0, sample)
+
+    def advance(self, sample: int) -> None:
+        """Move the head on to *sample*, never back. Safe while another thread advances it too."""
+        with self._lock:
+            self._head = max(self._head, sample)
 
     def write(self, frames: np.ndarray) -> None:
         raise TypeError("This timeline already holds its audio; move its head with seek().")

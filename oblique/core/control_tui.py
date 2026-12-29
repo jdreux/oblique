@@ -183,6 +183,7 @@ class TelemetryPanel(Static):
     interval_p50 = reactive(0.0)
     interval_p99 = reactive(0.0)
     dropped = reactive(0)
+    audio_lag = reactive(0.0)
 
     def render(self) -> str:
         return (
@@ -193,6 +194,7 @@ class TelemetryPanel(Static):
             f"  [dim]\u2502[/]  [bold]{self.memory}[/] MB"
             f"  [dim]\u2502[/]  p50 [bold]{self.interval_p50:.1f}[/] p99 [bold]{self.interval_p99:.1f}[/] ms"
             f"  [dim]\u2502[/]  [bold]{self.dropped}[/] dropped"
+            + (f"  [dim]\u2502[/]  input lag [bold]{self.audio_lag:.0f}[/] ms" if self.audio_lag else "")
         )
 
 
@@ -496,6 +498,7 @@ class ControlTUI(App):
         panel.interval_p50 = stats.get("interval_p50_ms", 0.0)
         panel.interval_p99 = stats.get("interval_p99_ms", 0.0)
         panel.dropped = stats.get("dropped", 0)
+        panel.audio_lag = stats.get("audio_lag_ms", 0.0)
         panel.memory = str(stats.get("memory", ""))
 
     def _rebuild_sliders(self, snapshot: dict[str, dict[str, Any]]) -> None:

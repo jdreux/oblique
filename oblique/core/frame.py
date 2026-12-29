@@ -25,6 +25,7 @@ class FrameContext:
     audio_time: float  # audio is analysed up to this time, in seconds
     seed: int  # stable per run; rng(frame) derives from seed and index
     mode: Mode
+    audio_delay: float = 0.0  # live: a device's audio is analysed this far behind its newest sample
 
 
 @dataclass
