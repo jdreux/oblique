@@ -59,6 +59,14 @@ oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir 
 # Gate 1: determinism, click sync, video sound, no wall clock (run in the virtual environment)
 tools/gate1.sh
 
+# Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the hour-long one
+tools/gate3.sh
+
+# Soak — run a patch for long, reloading it, and judge memory, render targets and errors
+# (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
+python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
+
 # Headless render — video with its sound (requires ffmpeg; --no-audio for picture only)
 oblique render projects.demo.demo_audio_file --duration 3 --fps 30 --output /tmp/preview.mp4
 
