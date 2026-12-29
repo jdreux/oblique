@@ -82,7 +82,8 @@ class HopOperator(BaseProcessingOperator[T]):
 
     Hop ``k`` ends at sample ``k * hop`` of the timeline. Each compute calls :meth:`step` once
     for every hop between the last one and ``frame.audio_time`` (never past the audio that has
-    arrived; outside a frame, up to the timeline's head), then returns :meth:`value`.
+    arrived; outside a frame, up to the timeline's head), then returns :meth:`value`. On a live
+    device in a live loop it steps up to the newest sample.
 
     On the first call, after a jump backwards or a gap over 2 seconds, it calls :meth:`reset`
     and warms up on the 2 seconds before the current time.
@@ -122,7 +123,10 @@ class HopOperator(BaseProcessingOperator[T]):
         rate = self._rate = timeline.samplerate
         end_time = timeline.head_time
         if frame_serial() is not None:  # outside a frame, *frame* is a stand-in without a time
-            end_time = min(frame.audio_time, end_time)
+            # A sound card runs on its own clock, so its newest sample is "now". Following
+            # audio_time, which another clock may drive, would drift behind it.
+            if not (frame.mode == "live" and getattr(self.audio_input, "is_live", False)):
+                end_time = min(frame.audio_time, end_time)
         hop, window = self.hop, self.window
         target = sample_index(end_time, rate) // hop
 

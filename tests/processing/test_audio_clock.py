@@ -217,3 +217,17 @@ def test_64_bands_cost_under_1_ms_a_frame() -> None:
                 bands.process()
         batches.append((time.process_time() - start) / 60)
     assert min(batches) < 1e-3, f"{min(batches) * 1e3:.2f} ms"
+
+
+def test_a_live_device_is_followed_to_its_newest_sample() -> None:
+    """A sound card's clock and the patch clock differ, so the head decides in a live loop."""
+    audio = FakeInput(np.zeros(44100))
+    audio.is_live = True
+    audio.write(np.ones(4410))  # the head is at 1.1 s, all of the last window is loud
+    operator = NormalizedAmplitudeOperator(audio)
+    for mode, expected in (("offline", 0.0), ("live", 1.0)):
+        begin_frame(FrameContext(index=0, t=1.0, dt=1 / 60, fps=60, audio_time=1.0, seed=0, mode=mode))
+        try:
+            assert operator.process() == pytest.approx(expected)
+        finally:
+            end_frame()
