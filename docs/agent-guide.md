@@ -21,6 +21,11 @@ shell form and names the tool.
 | See what can be tweaked | `oblique params projects.my_patch.patch` | `list_params` |
 | Before and after | `oblique compare` (two patches) | `compare` (`a`, `b`) |
 | Where the time goes | `oblique profile`, `oblique bench` | `profile`, `bench` |
+| Watch a running show | `oblique ctl` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_stats` |
+
+A running show may be a performance. Look as much as you like, but change one (`live_set_param` and
+the other write tools, which need the server's `--allow-live-control`) only when the person asked you
+to. See [mcp.md](mcp.md#running-shows).
 
 `--json` prints any result as one JSON object; MCP returns the same as `structuredContent`, plus the
 pictures. Options are tool arguments with `_` for `-`: `--cell-width` is `cell_width`,

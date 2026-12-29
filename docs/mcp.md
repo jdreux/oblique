@@ -1,7 +1,8 @@
 # MCP server
 
 `oblique mcp` serves the toolkit to any Model Context Protocol client over stdio. The tools are the
-ones `oblique tools` lists, with the same names, arguments and results.
+ones `oblique tools` lists, with the same names, arguments and results. The
+[`live_*` tools](#running-shows) have no command of their own.
 
 ## Setup
 
@@ -32,6 +33,41 @@ Any client that takes a JSON configuration:
 
 `oblique` must be on the client's `PATH`; inside a virtual environment give the full path,
 such as `/path/to/.venv/bin/oblique`.
+
+## Running shows
+
+These tools reach shows that `oblique start` or `oblique live` run on this machine, over their
+[control socket](control-protocol.md). A show is named by its `session` handle, its process id as
+text. There is no current show: take the handle from `live_sessions` or `live_start`.
+
+| Tool | Kind | Does | Arguments |
+| --- | --- | --- | --- |
+| `live_sessions` | read | Lists running shows | none |
+| `live_get_params` | read | `params.list` | `session` |
+| `live_grab_frame` | read | `frame.grab`, returned as an image | `session`, `max_width`, `out_dir` |
+| `live_stats` | read | `stats.get` | `session` |
+| `live_set_param` | write | `params.set` | `session`, `key`, `value`, `ramp_s` |
+| `live_reload` | write | `reload`, and reports `ok` or `failed` with the errors | `session` |
+| `live_scene_go` | write | `scene.go` | `session`, `name`, `fade_s` |
+| `live_preset_load` | write | `preset.load` | `session`, `name`, `morph_s` |
+| `live_start` | write | Runs `oblique start` as a process of its own | `patch`, `width`, `height`, `fps` |
+| `live_stop` | write | Stops a show this server started | `session` |
+
+The write tools answer `LIVE_CONTROL_DISABLED` unless the server was started with
+`--allow-live-control`. Give it only when the performer agrees, since the audience sees every change:
+
+```bash
+claude mcp add oblique -- oblique mcp --allow-live-control
+```
+
+Blackout, panic and quit are not offered. `live_stop` leaves every show alone that this server did
+not start (`SESSION_NOT_OWNED`). A show from `live_start` goes on when the server ends; stop it
+first, or with `oblique ctl quit --session PID`. It is then the show started last, which is the one
+`oblique ctl` picks unless told otherwise. What it prints goes to the `log` file
+in the result. A show that does not start is an error with the show's own code and the end of that log.
+
+Other errors are the control protocol's, such as `SESSION_NOT_FOUND`, `PARAM_UNKNOWN` and
+`METHOD_NOT_AVAILABLE` for a method this show does not have.
 
 ## What a call returns
 
