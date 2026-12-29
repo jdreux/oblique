@@ -19,7 +19,7 @@ pip install --editable .
 # Unit tests (stubs, no GPU)
 pytest
 
-# GPU/headless tests — run in isolation (stubs from unit tests pollute sys.modules)
+# GPU/headless tests
 pytest tests/test_headless_renderer.py -v
 
 # Run with coverage

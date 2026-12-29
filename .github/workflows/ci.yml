@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, rework]
+
+# Cancel a superseded run on the same branch or pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # Full history so the lint step can diff against the base commit.
+          fetch-depth: 0
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libportaudio2 libegl1 libgl1-mesa-dri xvfb ffmpeg
+
+      - name: Install Oblique with dev extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e '.[dev]'
+
+      - name: Lint changed Python files
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          pip install ruff==0.16.9
+
+          # Empty-tree hash: used as the base when there is no earlier commit to compare with.
+          EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE_SHA"
+          elif [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ] \
+              && git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null; then
+            BASE="$PUSH_BEFORE_SHA"
+          elif git rev-parse --verify --quiet HEAD^ >/dev/null; then
+            BASE="$(git rev-parse HEAD^)"
+          else
+            BASE="$EMPTY_TREE"
+          fi
+
+          # --diff-filter=d skips deleted files, which no longer exist to lint.
+          mapfile -t FILES < <(git diff --name-only --diff-filter=d "$BASE" HEAD -- '*.py')
+
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No Python files changed against $BASE; skipping ruff."
+            exit 0
+          fi
+
+          echo "Linting ${#FILES[@]} changed Python file(s) against $BASE:"
+          printf '  %s\n' "${FILES[@]}"
+          ruff check --force-exclude -- "${FILES[@]}"
+
+      - name: Run test suite
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          OBLIQUE_REQUIRE_GPU: "1"
+        run: xvfb-run -a python -m pytest --cov
+
+      - name: Upload failed golden frames
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failed
+          path: tests/golden/_failed/
+          if-no-files-found: ignore
