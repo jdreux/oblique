@@ -73,12 +73,19 @@ oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio tes
 oblique sheet projects.demo.demo_audio_file --audio test:groove
 oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
 
+# critique: Gather the images, checks and rubric to judge how a patch looks.
+# Contact sheet, two bursts, hard checks and docs/look/rubric.md; no model is called. --record checks
+# a verdict and stores it in .oblique/critiques/. See docs/look/README.md
+oblique critique projects.umbra.patch
+oblique critique projects.umbra.patch --record verdict.json --json
+
 # describe_module: Show everything about one module: parameters, inputs and shader.
 oblique describe CircleEcho
 oblique describe CircleEcho --json
 
 # list_modules: List the available visual modules.
 oblique list-modules
+oblique list-modules --all   # also the experimental modules, hidden otherwise
 oblique list-modules --json --tag audio-reactive --category effects
 
 # list_params: List the values of a patch that --set can change, with their ranges.
@@ -518,7 +525,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` closes only the panel; `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot: a terminal sends the shifted digit as a symbol, and these are the ones of a US keyboard. A slot is given with `oblique ctl preset.save name=warm slot=1`. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.
@@ -529,6 +536,16 @@ Key files:
 - **`oblique/core/param_store.py`** — `ParamStore`; see [Values Set from Outside](#values-set-from-outside).
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
+
+### Blackout, Freeze and Panic
+
+`runner.stage` (`oblique/core/output_stage.py`) sits between `runner.present` and the screen:
+`StepResult.texture` is `present` times `master.level` times the blackout, `present` itself (and so
+`frame.grab`) is not dimmed, and a freeze stops updates to it while the patch runs on.
+`runner.panic()` also clears every persistent target and calls `runner.to_initial_scene`. A running
+show has the methods and actions `blackout`, `freeze` and `panic`; in the output window
+(`oblique/core/window_keys.py`) and in the panel the keys are `b`, `f` and `ctrl+p`, and Escape does
+nothing to the output.
 
 ### AudioFeatures
 

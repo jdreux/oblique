@@ -1,36 +1,18 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Tuple
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
-from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
 from oblique.processing.fft_bands import FFTBands
 
 
 @dataclass
 class CircleEchoParams(BaseAVParams):
-    n_circles: int = field(
-        default=8,
-        metadata={
-            "min": 1,
-            "max": 16,
-            "description": "Number of concentric circles to render.",
-        },
-    )
-    mod_depth: float = field(
-        default=0.8,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Depth of radial modulation applied to each circle.",
-        },
-    )
-    audio_level: float = field(
-        default=0.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Global audio reactivity gain for circle deformation.",
-        },
+    n_circles: ParamInt = param(8, min=1, max=16, doc="Number of concentric circles to render.")
+    mod_depth: ParamFloat = param(0.8, min=0.0, max=1.0, doc="Depth of radial modulation applied to each circle.")
+    audio_level: ParamFloat = param(
+        0.0, min=0.0, max=1.0, doc="Extra deformation on top: 1 doubles it. Drive it from loudness."
     )
 
 
@@ -43,9 +25,13 @@ class CircleEchoUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Draws concentric circles whose modulation responds to audio bands.",
+    description="Thin concentric rings with echoes, deformed by FFT bands.",
     tags=["geometric", "audio-reactive", "pulsing", "rhythmic"],
-    cost_hint="medium",
+    cost_hint="low",
+    example=(
+        "rings = CircleEcho(CircleEchoParams(width=width, height=height, n_circles=12), FFTBands(audio, num_bands=16))"
+    ),
+    output="linear",
 )
 class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
     """

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import moderngl
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import (
     BaseAVModule,
@@ -26,16 +27,10 @@ class BloomGradeParams(BaseAVParams):
     """Parameters for the finishing pass."""
 
     input_texture: ParamTexture = field(metadata={"description": "Linear HDR source."})
-    exposure: ParamFloat = field(
-        default=1.0, metadata={"min": 0.0, "max": 4.0, "description": "Gain before tone mapping. 0 is blackout."}
-    )
-    bloom: ParamFloat = field(default=0.6, metadata={"min": 0.0, "max": 2.0, "description": "Strength of the glow."})
-    fringe: ParamFloat = field(
-        default=0.35, metadata={"min": 0.0, "max": 2.0, "description": "Colour fringing towards the edges."}
-    )
-    grain: ParamFloat = field(
-        default=0.5, metadata={"min": 0.0, "max": 2.0, "description": "Film grain. Also hides banding on projectors."}
-    )
+    exposure: ParamFloat = param(1.0, min=0.0, max=4.0, doc="Gain before tone mapping. 0 is blackout.")
+    bloom: ParamFloat = param(0.6, min=0.0, max=2.0, doc="Strength of the glow.")
+    fringe: ParamFloat = param(0.35, min=0.0, max=2.0, doc="Colour fringing towards the edges.")
+    grain: ParamFloat = param(0.5, min=0.0, max=2.0, doc="Film grain. Also hides banding on projectors.")
 
 
 class BloomGradeUniforms(Uniforms, total=True):
@@ -56,8 +51,9 @@ class BloomGradeUniforms(Uniforms, total=True):
     category="effects",
     description="Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.",
     tags=["bloom", "color-grade", "clean"],
-    cost_hint="low",
+    cost_hint="high",
     output="display",
+    example="source.to(BloomGradeModule, bloom=0.8, exposure=1.1)  # new patches: source.finish()",
 )
 class BloomGradeModule(BaseAVModule[BloomGradeParams, BloomGradeUniforms]):
     """Turns a linear HDR source into a finished frame. Use it last in a chain."""

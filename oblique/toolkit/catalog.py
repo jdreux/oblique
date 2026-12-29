@@ -173,8 +173,10 @@ def _markdown(entries: list[dict[str, Any]], failed: list[dict[str, Any]]) -> st
         "on a test card, the others at 1, 3 and 5 seconds of `test:groove`. Times are per frame at 480x270 on "
         "the machine that built this, so compare them with each other only.",
     ]
-    for entry in sorted(entries + failed, key=lambda entry: entry["name"]):
+    for entry in sorted(entries + failed, key=lambda entry: ("experimental" in entry["tags"], entry["name"])):
         lines += ["", f"## {entry['name']}", ""]
+        if "experimental" in entry["tags"]:
+            lines += ["**Experimental:** does not meet the module bar, and `list-modules` hides it.", ""]
         if "error" in entry:
             lines += [f"**Does not render:** `{entry['error']}`", ""]
         else:

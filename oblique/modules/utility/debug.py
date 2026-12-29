@@ -1,18 +1,14 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
 
 
 @dataclass
 class DebugParams(BaseAVParams):
-    number: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": -1000000.0,
-            "max": 1000000.0,
-            "description": "Numeric value exposed to the debug shader for inspection.",
-        },
+    number: ParamFloat = param(
+        0.0, min=-1000000.0, max=1000000.0, doc="Numeric value exposed to the debug shader for inspection."
     )
     width: ParamInt = 800
     height: ParamInt = 600
@@ -24,9 +20,10 @@ class DebugUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="utility",
-    description="Displays numeric debug values with minimal shader output.",
-    tags=["minimal", "clean", "static"],
+    description="Test pattern: a grid of coloured squares that moves with number.",
+    tags=["test-pattern", "colorful", "static"],
     cost_hint="low",
+    example="DebugModule(DebugParams(width=width, height=height, number=t))",
 )
 class DebugModule(BaseAVModule[DebugParams, DebugUniforms]):
     """

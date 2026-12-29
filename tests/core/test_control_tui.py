@@ -10,6 +10,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from textual.widgets import Footer, Input
@@ -17,6 +18,7 @@ from textual.widgets import Footer, Input
 from oblique import cli
 from oblique.control import sessions
 from oblique.control.client import ControlClient
+from oblique.core import control_tui
 from oblique.core.control_tui import ControlTUI, status_line
 from oblique.core.control_tui_widgets import ChartRow, GroupHeader, LogBuffer, LogPanel, ParamBar, widget_id
 
@@ -108,8 +110,9 @@ def test_any_key_renders_and_can_be_changed(start_show) -> None:
     app = panel()
 
     async def test(pilot) -> None:
-        await until(pilot, lambda: len(app.query(ParamBar)) == 3 and app.state.telemetry)
-        assert [header.group for header in app.query(GroupHeader)] == ["my group", "feedback", "test"]
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4 and app.state.telemetry)
+        assert [header.group for header in app.query(GroupHeader)] == ["my group", "feedback", "test", "master"]
+        assert app.focused_key == SPEED  # not master.level, though it is listed first
         assert SPEED in str(bar(app, SPEED).render())
         for key, expected in ((SPEED, 1.04), (DOTTED, 0.02)):
             bar(app, key).focus()
@@ -143,7 +146,7 @@ def test_filter(start_show) -> None:
     app = panel()
 
     async def test(pilot) -> None:
-        await until(pilot, lambda: len(app.query(ParamBar)) == 3)
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4)
         await pilot.press("slash", "d", "i", "r", "enter")
         assert [widget.key for widget in app.query(ParamBar) if widget.display] == [DOTTED]
         assert [header.group for header in app.query(GroupHeader) if header.display] == ["feedback"]
@@ -215,17 +218,56 @@ def test_disconnects_and_reconnects_to_a_new_show(start_show) -> None:
     drive(test, app)
 
 
-def test_q_ends_the_show(start_show) -> None:
+def test_a_single_q_does_not_quit_and_two_end_the_show(start_show, monkeypatch) -> None:
     process = start_show()
     app = panel()
+    now = [100.0]
+    clock = SimpleNamespace(monotonic=lambda: now[0])
 
     async def test(pilot) -> None:
         await until(pilot, lambda: app.state.connected)
+        monkeypatch.setattr(control_tui, "time", clock)
         await pilot.press("q")
+        now[0] += 1.1  # too late to count as the second
+        await pilot.press("q")
+        await pilot.pause(0.3)
+        assert app.is_running and process.poll() is None
+        now[0] += 0.9
+        await pilot.press("q")
+        monkeypatch.setattr(control_tui, "time", time)
         await until(pilot, lambda: process.poll() is not None)
 
     drive(test, app)
     assert process.returncode == 0
+
+
+def test_blackout_freeze_and_panic_keys(start_show) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    def shows(*words: str) -> bool:
+        line = str(status_line(app.state))
+        return all((word in line) is (word in words) for word in ("BLACKOUT", "FROZEN"))
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.state.connected and app.query(ParamBar) and "frozen" in app.state.status)
+        assert shows()
+        for key, words in (("b", ["BLACKOUT"]), ("f", ["BLACKOUT", "FROZEN"]), ("b", ["FROZEN"]), ("f", [])):
+            await pilot.press(key)
+            await until(pilot, lambda words=words: shows(*words))
+
+        await pilot.press("f")
+        await until(pilot, lambda: shows("FROZEN"))
+        await pilot.press("slash", "b", "f")  # typed into the filter, not commands
+        await pilot.pause(0.3)
+        assert app.query_one(Input).value == "bf" and shows("FROZEN")
+        await pilot.press("ctrl+p")  # panic works from there too
+        await until(pilot, lambda: shows("BLACKOUT"))
+        with ControlClient.connect(pid) as other:
+            other.call("blackout", on=False)
+        await until(pilot, lambda: shows())
+
+    drive(test, app)
 
 
 def test_a_flood_of_log_lines_leaves_the_panel_responsive(start_show) -> None:
@@ -277,7 +319,10 @@ def test_only_what_is_shown_has_a_slider_and_odd_values_do_not_break_it() -> Non
         assert "a.nan \u00d7" in str(bar(app, "a.nan").render())
         await app.show_params([entry("a.nan", value="text")])
         assert bar(app, "a.nan").value == 0.0
-        await pilot.press("right", "q")  # without a show, q leaves
+        await pilot.press("right", "q")
+        assert app.is_running
+        await pilot.press("q")  # without a show, the second q leaves
+        await until(pilot, lambda: not app.is_running, seconds=5.0)
 
     drive(test, app)
 

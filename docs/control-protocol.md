@@ -179,7 +179,27 @@ Not available yet: `scene.list`, `scene.go`.
 
 ### Blackout, freeze and panic
 
-Not available yet: `blackout`, `freeze`, `panic`.
+Between the last good picture and the screen sits the output stage. It multiplies the picture by the
+value `master.level` (0 to 1, default 1; set it with `params.set`) and by the blackout. `frame.grab`
+takes the picture before this stage, so neither shows in it, and a freeze does.
+
+In the output window and in the panel `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
+
+#### `blackout`
+
+Optional `on` (`true` or `false`; toggles when absent) and `fade_s` (seconds of patch time, default
+0.15). Returns `blackout`, where it is heading. Releasing it returns to `master.level` as set.
+
+#### `freeze`
+
+Optional `on` (toggles when absent). Returns `frozen`. The picture stands still; the patch, the sound
+and its analysis go on.
+
+#### `panic`
+
+No parameters. Blacks out at once, clears every trail and feedback buffer, ends a freeze and returns
+to the initial scene. The sound goes on. The blackout stays until it is released. Returns `blackout`
+and `frozen`.
 
 ## Events
 
@@ -206,6 +226,8 @@ The entries of the show's state that changed. The first one after subscribing ho
 | Entry | Value |
 |---|---|
 | `audio` | `none`, `ok`, `lost` or `ended` |
+| `blackout` | `true` while blacked out or fading to it |
+| `frozen` | `true` while the picture is frozen |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |

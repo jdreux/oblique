@@ -1,8 +1,9 @@
 """The frame loop's one step, shared by ``oblique start``, ``oblique live`` and offline rendering.
 
 :class:`FrameRunner` draws one frame per :meth:`~FrameRunner.step`: it reads the clock, opens the
-frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. Showing
-or saving that picture is up to the caller, and so is the pace (see :mod:`oblique.core.pacing`).
+frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. The
+output stage (:mod:`oblique.core.output_stage`) then dims that for ``master.level`` and blackout.
+Showing or saving the outcome is up to the caller, and so is the pace (see :mod:`oblique.core.pacing`).
 
 In live mode an error in the patch leaves the last good picture in ``present``. Offline it is raised.
 """
@@ -23,7 +24,9 @@ from oblique.core import profiler, renderer
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame, unframed_context
 from oblique.core.logger import debug, error
+from oblique.core.output_stage import OutputStage
 from oblique.core.pacing import FrameIntervals
+from oblique.core.param_store import active_store
 from oblique.core.paths import package_root
 from oblique.core.profiler import Profiler
 from oblique.core.targets import DEFAULT_FORMAT, Target
@@ -151,7 +154,9 @@ class FrameStats:
 
 @dataclass(frozen=True)
 class StepResult:
-    texture: moderngl.Texture  # the picture to show: this frame, or the last good one after an error
+    # The picture to show: present (this frame, or the last good one after an error or while frozen),
+    # after the output stage
+    texture: moderngl.Texture
     frame: FrameContext
     error: ObliqueError | None
     stats: FrameStats
@@ -163,7 +168,8 @@ class FrameRunner:
     ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps. ``profiler`` times
     the steps once it is enabled. Live, ``playback`` is what plays the source, if anything, and
     ``av_offset`` (seconds) shifts what frames hear: positive makes the picture react earlier.
-    ``last`` is the result of the last step, ``None`` before the first.
+    ``last`` is the result of the last step, ``None`` before the first. ``stage`` holds blackout and
+    freeze; ``to_initial_scene``, if set, is called by :meth:`panic`.
 
     Parameters
     ----------
@@ -222,6 +228,8 @@ class FrameRunner:
         self._present.fbo.use()
         ctx.clear(0.0, 0.0, 0.0, 1.0)
         self._default_fbo.use()
+        self.stage = OutputStage(ctx, self._pool)
+        self.to_initial_scene: Callable[[], None] | None = None
 
     @property
     def patch(self) -> ObliquePatch:
@@ -244,7 +252,10 @@ class FrameRunner:
 
     @property
     def present(self) -> moderngl.Texture:
-        """The last good picture, black before the first. Belongs to the runner, until the next step."""
+        """The last good picture, black before the first. Belongs to the runner, until the next step.
+
+        It is the picture before the output stage: neither ``master.level`` nor a blackout shows in it.
+        """
         return self._present.texture
 
     def restart(self, clock: Clock) -> None:
@@ -292,7 +303,8 @@ class FrameRunner:
                     tick_ms = (ticked - began) * 1000.0
                     output = module.render_texture(self.ctx, *self.size, t)
                     render_ms = (time.perf_counter() - ticked) * 1000.0
-                    self._copy_to_present(output)
+                    if not self.stage.frozen:
+                        self._copy_to_present(output)
             finally:
                 end_frame()
         except Exception as exc:
@@ -305,11 +317,29 @@ class FrameRunner:
         else:
             self._reported.clear()
 
+        # Also after an error: a blackout has to work when the patch does not. Its fade goes on by a
+        # nominal frame while patch time stands still, as it does when the sound stalls.
+        store = self.store if self.store is not None else active_store()
+        picture = self.stage.apply(self.present, store, dt if dt > 0 else 1.0 / self.clock.fps)
+        self._default_fbo.use()
+
         p50, p99 = self.intervals.percentiles_ms()
         frame_ms = (time.perf_counter() - started) * 1000.0
         stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped, self._audio_lag() * 1000.0)
-        self.last = StepResult(self.present, frame, failure, stats)
+        self.last = StepResult(picture, frame, failure, stats)
         return self.last
+
+    def panic(self) -> None:
+        """Black out at once, forget what the persistent targets hold, and go to the initial scene.
+
+        It also ends a freeze. The blackout stays until it is released. Call it between two frames.
+        """
+        self.stage.blackout(True, 0.0)
+        self.stage.frozen = False
+        self._pool.clear_persistent()
+        self._present.fbo.clear(0.0, 0.0, 0.0, 1.0)
+        if self.to_initial_scene is not None:
+            self.to_initial_scene()
 
     def try_out(self, patch: ObliquePatch) -> None:
         """Draw two frames of *patch* at a quarter of the width and height and keep nothing of them.
@@ -343,8 +373,9 @@ class FrameRunner:
         self.intervals.presented(time.perf_counter())
 
     def release(self) -> None:
-        """Free the runner's target."""
-        self._pool.release(self._present)
+        """Free the runner's targets."""
+        self.stage.release()
+        self._release_present()
 
     @staticmethod
     def _tick(patch: ObliquePatch, t: float) -> BaseAVModule:
@@ -399,8 +430,11 @@ class FrameRunner:
         finally:
             self._default_fbo.use()  # leave none of the runner's own framebuffers bound, as one may be released
         if resized:
-            self.release()
+            self._release_present()
             self._present = target
+
+    def _release_present(self) -> None:
+        self._pool.release(self._present)
 
     def _report(self, failure: ObliqueError, cause: Exception) -> None:
         """Log an error once, until a good frame has been drawn."""

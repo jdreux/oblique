@@ -45,6 +45,7 @@ from oblique.core.control_tui_widgets import (
 from oblique.core.errors import ObliqueError
 
 _TICK_SECONDS = 0.05
+_QUIT_AGAIN_SECONDS = 1.0  # the second q has to follow within this
 _LOG_FILE = ".oblique_tui.log"
 _LOG_FILE_BYTES = 2 * 1024 * 1024  # it starts again once it is larger
 # What Shift with 1 to 9 types on a US keyboard. A terminal sends that character, not the key.
@@ -77,6 +78,11 @@ def _connection(state: PanelState) -> Text:
     if state.connected:
         return Text("connected", style="green")
     return Text("disconnected" if state.seen else "disconnected (waiting for a show)", style="bold red")
+
+
+def _output(state: PanelState) -> Text | None:
+    words = [word for entry, word in (("blackout", "BLACKOUT"), ("frozen", "FROZEN")) if state.status.get(entry)]
+    return Text(" ".join(words), style="bold reverse red") if words else None
 
 
 def _frames(state: PanelState) -> str | None:
@@ -121,6 +127,7 @@ def _error(state: PanelState) -> Text | None:
 # Each gives its part of the status line, or None. They are shown in this order.
 STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _connection,
+    _output,
     _frames,
     _audio,
     _reload,
@@ -158,7 +165,11 @@ class ControlTUI(App):
     """
 
     BINDINGS: ClassVar = [
-        ("q", "quit_show", "Quit"),
+        ("q", "quit_show", "Quit (twice)"),
+        ("b", "call('blackout')", "Blackout"),
+        ("f", "call('freeze')", "Freeze"),
+        # Panic works wherever the focus is.
+        Binding("ctrl+p", "call('panic')", "Panic", priority=True),
         ("r", "reload", "Reload"),
         ("slash", "filter", "Filter"),
         Binding("escape", "close_filter", "Close filter", show=False),
@@ -183,6 +194,7 @@ class ControlTUI(App):
         self._layout: list[tuple[Any, ...]] = []  # of the sliders that are mounted
         self._filter = ""
         self._quitting = False
+        self._q_pressed = float("-inf")  # when q was last pressed once
         self._listing = False  # params.list is on its way
         self._list_again = False  # the values changed while it was
         self._status_shown = ""
@@ -244,7 +256,17 @@ class ControlTUI(App):
         self.logs.add("INFO", "Reload requested")
         self.send("reload")
 
+    def action_call(self, method: str) -> None:
+        """Call a method of the show that needs no parameters."""
+        self.send(method)
+
     def action_quit_show(self) -> None:
+        """End the show at the second ``q`` within a second, so that a stray key does not."""
+        now = time.monotonic()
+        if now - self._q_pressed > _QUIT_AGAIN_SECONDS:
+            self._q_pressed = now
+            self.logs.add("WARNING", "Press q again within a second to quit")
+            return
         if not self.link.connected:
             self._leave_without_a_show()
             return
@@ -252,7 +274,7 @@ class ControlTUI(App):
         self.send("quit", on_result=lambda _: self.exit())
 
     def _leave_without_a_show(self) -> None:
-        """``q`` without a show. The one that started the panel may still be loading: interrupt it."""
+        """``q`` twice without a show. The one that started the panel may still be loading: interrupt it."""
         if self._owner is not None and os.getppid() == self._owner:
             os.kill(self._owner, signal.SIGINT)
         self.exit()
@@ -437,6 +459,8 @@ class ControlTUI(App):
         groups: dict[str, list[dict[str, Any]]] = {}
         for entry in self.params:
             groups.setdefault(str(entry.get("group")), []).append(entry)
+        if "master" in groups:  # last, so that it does not take the focus, where a stray arrow dims the show
+            groups["master"] = groups.pop("master")
         widgets: list[Static] = []
         for group, members in groups.items():
             widgets.append(GroupHeader(group))

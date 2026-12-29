@@ -192,9 +192,21 @@ def _colour_findings(feeds: list) -> list[Finding]:
     """Whether the picture is finished once: see docs/colour.md."""
     from oblique.core.registry import output_of
 
+    inputs: dict[int, list] = {}
+    for parent, module in feeds:
+        if parent is not None:
+            inputs.setdefault(id(parent), []).append(module)
+
+    def light(module) -> str | None:
+        """What *module* draws; for one that passes light through, what its inputs draw."""
+        if not module.passes_light:
+            return output_of(type(module))
+        seen = {light(source) for source in inputs.get(id(module), [])}
+        return "display" if "display" in seen else "linear" if "linear" in seen else None
+
     findings: dict[str, Finding] = {}
     roots = [module for parent, module in feeds if parent is None]
-    if roots and output_of(type(roots[-1])) == "linear":
+    if roots and light(roots[-1]) == "linear":
         name = type(roots[-1]).__name__
         findings[name] = Finding(
             "NOT_FINISHED",
@@ -203,7 +215,7 @@ def _colour_findings(feeds: list) -> list[Finding]:
             "Return module.finish(), or end the chain with GradeModule.",
         )
     for parent, module in feeds:
-        if parent is None or not parent.expects_linear or output_of(type(module)) != "display":
+        if parent is None or not parent.expects_linear or light(module) != "display":
             continue
         source, target = type(module).__name__, type(parent).__name__
         findings[f"{source}>{target}"] = Finding(
@@ -301,7 +313,7 @@ class _Frames:
         if still and not self.blank and not self.nan:
             hint = "Animate something with t or with the audio."
             found.append(Finding("STATIC", "warn", "The picture barely changes.", hint))
-        swings = _most_swings(self.luminance, fps)
+        swings = most_swings(self.luminance, fps)
         if swings > FLASHES_PER_SECOND:
             message = f"Mean brightness swings by over {FLASH_SWING} {swings} times within one second."
             hint = "Smooth the flashes or make them smaller: they can trigger seizures."
@@ -309,7 +321,7 @@ class _Frames:
         return found
 
 
-def _most_swings(values: Sequence[float], window: int) -> int:
+def most_swings(values: Sequence[float], window: int) -> int:
     """The most rises and falls of more than ``FLASH_SWING`` within any *window* values."""
     swings: list[int] = []
     low = high = values[0]

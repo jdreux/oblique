@@ -73,9 +73,13 @@ Other errors are the control protocol's, such as `SESSION_NOT_FOUND`, `PARAM_UNK
 
 - `structuredContent`: what the command prints under `--json` as `result`.
 - One line of text, then one image for each picture in the result (a contact sheet, a frame, a module
-  preview). Images are PNG with the long edge at most 1568 pixels, or JPEG when the PNG is over 1 MB.
+  preview, or the sheet and bursts of `critique`). Images are PNG with the long edge at most 1568 pixels, or JPEG when the PNG is over 1 MB.
 - A failure is a result with `isError: true`, the text `CODE: message. hint` and the error object as
   `structuredContent`.
+
+`critique` returns the rubric as `rubric` and the shape of a verdict as `verdict_schema`. Look at its
+images, score them, write the verdict to a file in the working directory and call `critique` again with
+`record` set to that path. See [look/README.md](look/README.md).
 
 ## Resources
 
@@ -88,7 +92,7 @@ Each is read from the working directory, or else from the Oblique repository.
 
 Relative paths are resolved against `--workdir` (the current directory by default). A call that names
 a path outside it is refused: patch files, `git:<rev>:<file>`, audio files, `out_dir`, `output`,
-`params`, `dest` and the `compare` file of `bench`. Module references such as `projects.umbra.patch`
+`params`, `record`, `dest` and the `compare` file of `bench`. Module references such as `projects.umbra.patch`
 are looked up by Python and are not restricted.
 
 This keeps a client's arguments inside the folder. It is not a sandbox: a patch is Python code and
