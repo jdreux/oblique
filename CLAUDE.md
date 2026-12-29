@@ -96,6 +96,11 @@ oblique params projects.umbra.patch
 oblique profile projects.umbra.patch
 oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
 
+# Scenes: patches with several looks (keys 1-3 in the panel; :auto_patch fades every 10 s)
+oblique live projects.demo.demo_scenes
+oblique render projects.demo.demo_scenes --scene drift --t 4 --output /tmp/drift.png
+oblique sheet projects.demo.demo_scenes --scenes all   # one row per scene; check takes --scene too
+
 # render_frame: Render one frame of a patch to an image and measure it.
 # 480x270 unless --width/--height say otherwise. Without --output the file goes into a new folder under
 # .oblique/out/, and its path is printed. The audio demos play a synthesised test track;
@@ -220,7 +225,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 
 ### Core Components
 
-- **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
+- **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame, or named scenes.
 - **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it. With `fullscreen` it covers one monitor (`pick_monitor` in `oblique/core/monitors.py`); if that one is disconnected it goes on in a window and calls `on_status({"display": "lost", "monitor": name, "fullscreen": False})`. On macOS it runs `caffeinate` so the display stays on.
 - **`FrameRunner`** (`oblique/core/runner.py`) – Draws one frame per `step()`, live and offline. See [Frame Runner](#frame-runner).
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering and calling `oblique.core.renderer.render_to_texture`.
@@ -282,6 +287,16 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - Use vectorised NumPy; no Python loop over samples.
 
 Offline `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input. Live, see [Audio Latency](#audio-latency).
+
+### Scenes
+
+A patch gives either a `tick_callback` or `scenes={"name": module_or_Scene}` with an optional
+`initial=`. `Scene(module, preset=None, fade_s=None)` loads a preset on entry, morphed over the fade.
+`oblique.go("name")` from patch code (a param function, say), `scene.go` over the control socket and
+the `scene.go` action fade to another one; they call `runner.go(name, fade_s=1.0, curve="smooth")`.
+A scene left for 30 s frees its history; a module that keeps pool targets between frames must forget
+them in `release_history()`. `render`, `sheet` and `check` take `--scene NAME`.
+See `projects/demo/demo_scenes.py`.
 
 ### Module Registry
 

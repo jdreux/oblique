@@ -518,3 +518,16 @@ def patch(width, height):
    Expected: sound moves to the built-in output within about 3 s and the picture never stops.
    Note whether it did: CoreAudio may move a stream by itself or keep writing to nothing.
 
+## S6 · Scenes and crossfades
+
+```bash
+oblique start projects.demo.demo_scenes:auto_patch --width 1920 --height 1080
+```
+
+Let it run for 5 minutes; it fades to the next scene every 10 seconds. Close the window.
+
+Expected: every fade is smooth, also the first into each scene, and the frame summary logged on exit
+reports 0 dropped frames.
+
+Then `oblique live projects.demo.demo_scenes`: keys `1`, `2`, `3` in the panel fade between the
+scenes, the status line names the scene, and `ctrl+p` returns to the first one.

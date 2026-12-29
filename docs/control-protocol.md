@@ -200,7 +200,25 @@ parameters: `run_action("preset.load", name="warm", morph_s=2)`.
 
 ### Scenes
 
-Not available yet: `scene.list`, `scene.go`.
+A patch with scenes has several looks, and shows one of them or fades from one to another. In the
+panel the keys `1` to `9` fade to the scenes in the order of `scene.list`.
+
+#### `scene.list`
+
+No parameters. Returns the scenes in the patch's order, each with `name`, `preset` and `fade_s` (both
+`null` if the scene has none) and `current`, which is true for the one shown or on its way. A patch
+without scenes gives an empty list.
+
+#### `scene.go`
+
+`name`, optional `fade_s` (seconds of patch time; default the scene's own, else 1; 0 switches at once)
+and `curve` (`smooth`, the default, or `linear`). Returns `name`. The fade starts with the next frame,
+and the scene's preset morphs over it. Asking for the scene shown or on its way does nothing. A fade
+that is interrupted turns back, or for a third scene goes on from the picture as it was. The action
+`scene.go` does the same, for MIDI: `run_action("scene.go", name="drop")`.
+
+Errors: `SCENE_NOT_FOUND`, which lists the scenes; `PRESET_NOT_FOUND` or `PRESET_INVALID` for the
+scene's preset, and then the scene does not change; `USAGE_ERROR`.
 
 ### Blackout, freeze and panic
 
@@ -254,6 +272,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
 | `blackout` | `true` while blacked out or fading to it |
 | `frozen` | `true` while the picture is frozen |
+| `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |

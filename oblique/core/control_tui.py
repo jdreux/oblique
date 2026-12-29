@@ -117,6 +117,15 @@ def _reload(state: PanelState) -> Text | None:
     return Text(text, style="red" if reload.get("state") == "failed" else "")
 
 
+def _scene(state: PanelState) -> Text | None:
+    scene = state.status.get("scene")
+    if not scene:
+        return None
+    if scene.get("fading_from"):
+        return Text(f"scene {scene['fading_from']} \u2192 {scene.get('name')}")
+    return Text(f"scene {scene.get('name')}")
+
+
 def _display(state: PanelState) -> Text | None:
     return Text("display lost", style="bold yellow") if state.status.get("display") else None
 
@@ -156,6 +165,7 @@ def _error(state: PanelState) -> Text | None:
 STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _connection,
     _output,
+    _scene,
     _frames,
     _audio,
     _reload,
@@ -208,6 +218,7 @@ class ControlTUI(App):
         ("l", "list('modules')", "Modules"),
         ("M", "midi_learn", "MIDI learn"),
         ("s", "save_preset", "Save preset"),
+        *(Binding(str(number), f"scene({number})", f"Scene {number}", show=False) for number in range(1, 10)),
         *(
             Binding(f"{key},shift+{slot}", f"load_slot({slot})", f"Preset {slot}", show=False)
             for slot, key in enumerate(_SHIFTED_DIGITS, start=1)
@@ -344,6 +355,17 @@ class ControlTUI(App):
                 self._focus_a_slider()
 
         self.push_screen(NameQuestion("Save the values as a preset named; escape cancels"), save)
+
+    def action_scene(self, number: int) -> None:
+        """Fade to the *number*-th scene of the patch."""
+
+        def listed(scenes: list[dict[str, Any]]) -> None:
+            if number > len(scenes):
+                self.logs.add("WARNING", f"The patch has no scene {number}")
+            else:
+                self.send("scene.go", name=scenes[number - 1]["name"])
+
+        self.send("scene.list", on_result=listed)
 
     def action_load_slot(self, slot: int) -> None:
         def loaded(result: dict[str, Any]) -> None:

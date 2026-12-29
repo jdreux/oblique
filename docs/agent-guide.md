@@ -136,6 +136,10 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 - Keep a floor under slow values (`0.2 + 0.8 * f.energy`), so quiet parts are not black or frozen.
 - To change scene at once, return another module from the tick:
   `tick_callback=lambda t: drop if f.groove > 0.5 else calm`.
+- For looks a performer switches between, give the patch `scenes` in place of `tick_callback`:
+  `ObliquePatch(audio_output=audio, scenes={"calm": calm, "drop": Scene(drop, fade_s=2.0)})`. Call
+  `oblique.go("drop")` from a param function to follow the music. Look at them all with
+  `oblique sheet <patch> --scenes all`, and check each with `check --scene`.
 - Modules get the time `t` themselves, so they move without audio.
 - Use nothing but the features and `t`: no wall clock, no unseeded random numbers. For randomness
   call `oblique.core.frame.rng()` inside the tick.

@@ -516,6 +516,19 @@ class BaseAVModule(ABC, Generic[P, U]):
             for parity in (0, 1):
                 target_pool().release_persistent(self.uid, f"{tag}:{parity}", old_width, old_height)
 
+    def rendered_since(self, serial: int) -> bool:
+        """Whether this module has been drawn in the frame numbered *serial* (see ``frame_serial``) or later."""
+        return self._rendered_serial is not None and self._rendered_serial >= serial
+
+    def release_history(self) -> None:
+        """Free the targets kept from frame to frame. They are made anew, empty, at the next render.
+
+        A module that holds on to such targets must forget them here. Call it between two frames.
+        """
+        target_pool().release_persistent_of(self.uid)
+        self._history.clear()
+        self._memo = {}
+
     def take_over_from(self, old: "BaseAVModule") -> None:
         """Go on where *old* stopped: read and draw into its ping-pong targets from the next frame on.
 
