@@ -180,6 +180,11 @@ class DeviceSource(_Source):
             return f"Device {self.device_id}"
 
     @property
+    def latency(self) -> float:
+        """The open stream's input latency in seconds, 0 while closed."""
+        return float(self._stream.latency) if self._stream is not None else 0.0
+
+    @property
     def is_open(self) -> bool:
         return self._stream is not None
 

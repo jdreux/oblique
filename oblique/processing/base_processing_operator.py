@@ -85,7 +85,7 @@ class HopOperator(BaseProcessingOperator[T]):
     Hop ``k`` ends at sample ``k * hop`` of the timeline. Each compute calls :meth:`step` once
     for every hop between the last one and ``frame.audio_time`` (never past the audio that has
     arrived; outside a frame, up to the timeline's head), then returns :meth:`value`. On a live
-    device in a live loop it steps up to the newest sample.
+    device in a live loop it steps up to the newest sample, less ``frame.audio_delay``.
 
     In an offline frame it first moves its input's audio to ``frame.audio_time``, as an input
     other than the patch's ``audio_output`` has nobody else to do that.
@@ -135,10 +135,12 @@ class HopOperator(BaseProcessingOperator[T]):
         if frame_serial() is not None:  # outside a frame, *frame* is a stand-in without a time
             # A sound card runs on its own clock, so its newest sample is "now". Following
             # audio_time, which another clock may drive, would drift behind it.
-            if not (frame.mode == "live" and getattr(self.audio_input, "is_live", False)):
+            if frame.mode == "live" and getattr(self.audio_input, "is_live", False):
+                end_time -= frame.audio_delay
+            else:
                 end_time = min(frame.audio_time, end_time)
         hop, window = self.hop, self.window
-        target = sample_index(end_time, rate) // hop
+        target = max(0, sample_index(end_time, rate)) // hop  # before time zero nothing is heard
 
         cursor = self._cursor
         if cursor is None or target < cursor or (target - cursor) * hop > WARMUP_SECONDS * rate:

@@ -31,6 +31,7 @@ from oblique.core.targets import DEFAULT_FORMAT, Target
 if TYPE_CHECKING:
     from oblique.core.oblique_patch import ObliquePatch
     from oblique.core.param_store import ParamStore
+    from oblique.core.playback import AudioPlayback
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 _PRESENT_SHADER = "shaders/present.frag"
@@ -144,6 +145,7 @@ class FrameStats:
     interval_p50_ms: float = 0.0
     interval_p99_ms: float = 0.0
     dropped: int = 0  # frames since the start that stayed on screen too long
+    audio_lag_ms: float = 0.0  # live device: estimated input plus output latency, 0 if unknown
 
 
 @dataclass(frozen=True)
@@ -158,7 +160,8 @@ class FrameRunner:
     """Draws the frames of one patch.
 
     ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps. ``profiler`` times
-    the steps once it is enabled.
+    the steps once it is enabled. Live, ``playback`` is what plays the source, if anything, and
+    ``av_offset`` (seconds) shifts what frames hear: positive makes the picture react earlier.
 
     Parameters
     ----------
@@ -167,9 +170,9 @@ class FrameRunner:
     clock:
         Gives each frame its time.
     source:
-        The audio the picture follows. Offline it is advanced to each frame's time. Live, playback
-        or capture advances it; a file that nothing plays that far is advanced to the frame's
-        time, silent past its end. ``None`` for a patch without sound. The caller starts and stops it.
+        The audio the picture follows. Offline it is advanced to each frame's time. Live, capture
+        advances a device; a file is made readable as far as each frame hears, silent past its
+        end. ``None`` for a patch without sound. The caller starts and stops it.
     store:
         The live parameter values, for code that holds only the runner.
     seed:
@@ -197,6 +200,9 @@ class FrameRunner:
         self.patch = patch
         self.clock = clock
         self.source = source
+        self.playback: AudioPlayback | None = None
+        self.av_offset = 0.0
+        self._file_audio_time = float("-inf")  # never goes back
         self.store = store
         self.seed = seed
         self.mode: Mode = mode
@@ -233,6 +239,7 @@ class FrameRunner:
         """Begin another run: the next frame is number 0, on *clock*."""
         self.clock = clock
         self._index = 0
+        self._file_audio_time = float("-inf")
 
     def step(self) -> StepResult:
         """Draw the next frame.
@@ -252,6 +259,7 @@ class FrameRunner:
             audio_time=self._audio_time(t),
             seed=self.seed,
             mode=self.mode,
+            audio_delay=max(0.0, -self.av_offset) if self._hears_a_device() else 0.0,
         )
         self._index += 1
 
@@ -287,7 +295,7 @@ class FrameRunner:
 
         p50, p99 = self.intervals.percentiles_ms()
         frame_ms = (time.perf_counter() - started) * 1000.0
-        stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped)
+        stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped, self._audio_lag() * 1000.0)
         return StepResult(self.present, frame, failure, stats)
 
     def presented(self) -> None:
@@ -298,19 +306,32 @@ class FrameRunner:
         """Free the runner's target."""
         self._pool.release(self._present)
 
+    def _hears_a_device(self) -> bool:
+        return self.mode == "live" and self.source is not None and self.source.is_live
+
     def _audio_time(self, t: float) -> float:
         """
-        How far a frame at *t* may hear: for a file, up to *t*; live from a device, up to what
-        has been captured.
+        How far a frame at *t* may hear.
+
+        Offline that is *t*. Live from a device it is what has been captured, less the delay a
+        negative ``av_offset`` asks for. Live from a file it is what is coming out of the speakers,
+        or *t* when nothing plays, plus ``av_offset``, and it never goes back.
         """
         if self.mode != "live" or self.source is None:
             return t
         if self.source.is_live:
-            return self.source.timeline.head_time
-        # Playback is always past t. Without it (file ended, no sound card) the file runs on here.
-        if self.source.timeline.head_time < t:
-            self.source.advance_to(t)
-        return t
+            return self.source.timeline.head_time + min(0.0, self.av_offset)
+        heard = self.playback.heard() if self.playback is not None else None
+        self._file_audio_time = max(self._file_audio_time, (t if heard is None else heard) + self.av_offset)
+        self.source.hear_up_to(self._file_audio_time)
+        return self._file_audio_time
+
+    def _audio_lag(self) -> float:
+        """Seconds the picture of a live device trails the sound by, as far as is known."""
+        if not self._hears_a_device():
+            return 0.0
+        output = self.playback.latency if self.playback is not None else 0.0
+        return getattr(self.source, "input_latency", 0.0) + output
 
     def _new_present(self) -> Target:
         # Linear, for a window that shows it at another size. A copy at the same size is exact either way.
