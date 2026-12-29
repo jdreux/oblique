@@ -69,12 +69,16 @@ class ShadertoyParams(BaseAVParams):
 
 @oblique_module(
     category="utility",
-    description="Runs Shadertoy-style fragment shaders with mapped compatibility uniforms.",
-    tags=["evolving", "colorful", "frequency-split", "audio-reactive"],
-    cost_hint="medium",
+    description="Runs your Shadertoy-style fragment shader file with iTime, iResolution and iChannel0..3.",
+    tags=["custom-shader", "evolving"],
+    cost_hint="low",
+    example='ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path="my.frag"))',
 )
 class ShadertoyModule(BaseAVModule[ShadertoyParams, ShadertoyUniforms]):
     """Render a Shadertoy fragment shader with minimal edits."""
+
+    # A shader takes the ones it wants; the others are not a mistake.
+    optional_uniforms = frozenset({"iResolution", "iTime", "audioTex", *(f"iChannel{i}" for i in range(4))})
 
     metadata = {
         "name": "ShadertoyModule",

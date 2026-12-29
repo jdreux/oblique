@@ -1,39 +1,19 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, Uniforms
 
 
 @dataclass
 class CalabiYauParams(BaseAVParams):
-    speed: ParamFloat = field(
-        default=0.6,
-        metadata={"min": 0.0, "max": 3.0, "description": "Rotation speed."},
-    )
-    n_folds: ParamFloat = field(
-        default=5.0,
-        metadata={"min": 3.0, "max": 8.0, "description": "Number of CY lobes."},
-    )
-    scale: ParamFloat = field(
-        default=0.4,
-        metadata={"min": 0.1, "max": 1.0, "description": "Surface radius."},
-    )
-    fold_depth: ParamFloat = field(
-        default=0.22,
-        metadata={"min": 0.0, "max": 0.4, "description": "Depth of surface folds."},
-    )
-    amplitude: ParamFloat = field(
-        default=0.0,
-        metadata={"min": 0.0, "max": 1.0, "description": "Audio amplitude."},
-    )
-    bass: ParamFloat = field(
-        default=0.0,
-        metadata={"min": 0.0, "max": 1.0, "description": "Low-frequency energy."},
-    )
-    centroid: ParamFloat = field(
-        default=0.0,
-        metadata={"min": 0.0, "max": 1.0, "description": "Spectral centroid."},
-    )
+    speed: ParamFloat = param(0.6, min=0.0, max=3.0, doc="Rotation speed.")
+    n_folds: ParamFloat = param(5.0, min=3.0, max=8.0, doc="Number of CY lobes.")
+    scale: ParamFloat = param(0.4, min=0.1, max=1.0, doc="Surface radius.")
+    fold_depth: ParamFloat = param(0.22, min=0.0, max=0.4, doc="Depth of surface folds.")
+    amplitude: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Audio amplitude.")
+    bass: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Low-frequency energy.")
+    centroid: ParamFloat = param(0.0, min=0.0, max=1.0, doc="Spectral centroid.")
 
 
 class CalabiYauUniforms(Uniforms, total=True):
@@ -49,9 +29,11 @@ class CalabiYauUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="generative",
-    description="Raymarched Calabi-Yau manifold cross-section with audio-reactive folds.",
-    tags=["geometric", "3d", "raymarching", "audio-reactive", "organic"],
-    cost_hint="medium",
+    description="Turning wireframe of a lobed Calabi-Yau-like surface; amplitude, bass and centroid drive it.",
+    tags=["geometric", "3d", "raymarching", "wireframe", "audio-reactive", "organic"],
+    cost_hint="low",
+    output="linear",
+    example="CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()",
 )
 class CalabiYau(BaseAVModule[CalabiYauParams, CalabiYauUniforms]):
     metadata = {

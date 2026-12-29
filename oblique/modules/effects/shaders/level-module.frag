@@ -5,7 +5,6 @@ Description: Applies level adjustments (brightness, contrast, gamma, invert, bla
 Inputs:
   uniform sampler2D u_texture; // Input texture from parent module
   uniform vec2 u_resolution; // Viewport resolution
-  uniform float u_time; // Current time
   uniform float u_invert; // 1.0 if invert enabled, 0.0 otherwise
   uniform float u_black_level; // Black level threshold
   uniform float u_brightness; // Brightness offset (-1 to 1)
@@ -20,7 +19,6 @@ precision mediump float;
 
 uniform sampler2D u_texture;
 uniform vec2 u_resolution;
-uniform float u_time;
 uniform float u_invert;
 uniform float u_black_level;
 uniform float u_brightness;
@@ -57,12 +55,12 @@ void main() {
     
     // Apply gamma correction
     if (u_gamma != 1.0) {
-        color.rgb = pow(color.rgb, vec3(1.0 / u_gamma));
+        color.rgb = pow(max(color.rgb, 0.0), vec3(1.0 / u_gamma));
     }
     
     // Apply color inversion
     if (u_invert > 0.5) {
-        color.rgb = 1.0 - color.rgb;
+        color.rgb = 1.0 - color.rgb;  // light above 1 inverts to black
     }
     
     // Apply opacity adjustment
@@ -70,8 +68,8 @@ void main() {
         color.a *= u_opacity;
     }
     
-    // Clamp final values to valid range
-    color = clamp(color, 0.0, 1.0);
+    // No light is negative. Light above 1 stays for the finishing step.
+    color = vec4(max(color.rgb, 0.0), clamp(color.a, 0.0, 1.0));
     
     fragColor = color;
 } 

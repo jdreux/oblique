@@ -12,4 +12,5 @@ from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeP
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     """Build the patch: the cube turns with the time of the patch."""
     cube = RotatingCube(RotatingCubeParams(width=width, height=height))
-    return ObliquePatch(tick_callback=lambda t: cube)
+    picture = cube.finish()  # the cube draws linear light; this makes it a finished picture
+    return ObliquePatch(tick_callback=lambda t: picture)

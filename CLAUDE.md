@@ -79,6 +79,7 @@ oblique describe CircleEcho --json
 
 # list_modules: List the available visual modules.
 oblique list-modules
+oblique list-modules --all   # also the experimental modules, hidden otherwise
 oblique list-modules --json --tag audio-reactive --category effects
 
 # list_params: List the values of a patch that --set can change, with their ranges.

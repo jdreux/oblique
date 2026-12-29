@@ -7,7 +7,6 @@ Inputs:
   uniform float u_strength; // Distortion strength (positive = barrel, negative = pincushion)
   uniform vec2 u_center; // Center point for distortion (0-1 UV space)
   uniform vec2 u_resolution; // Viewport resolution
-  uniform float u_time; // Current time
   uniform sampler2D u_texture; // Input texture
 */
 
@@ -18,16 +17,15 @@ precision mediump float;
 uniform float u_strength;
 uniform vec2 u_center;
 uniform vec2 u_resolution;
-uniform float u_time;
 uniform sampler2D u_texture;
 
 out vec4 fragColor;
 in vec2 v_uv;
 
 vec2 barrelPincushion(vec2 uv, float strength) {
-    vec2 st = uv - 0.5;
+    vec2 st = uv - u_center;
     float radius = 1.0 + strength * dot(st, st);
-    return 0.5 + radius * st;
+    return u_center + radius * st;
 }
 
 void main() {

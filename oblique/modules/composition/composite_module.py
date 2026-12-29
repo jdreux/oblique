@@ -3,6 +3,7 @@ from enum import Enum
 
 import moderngl
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamTexture, Uniforms
 
@@ -64,14 +65,7 @@ class CompositeParams(BaseAVParams):
             "enum_values": [op.name.lower() for op in CompositeOp],
         },
     )
-    mix: ParamFloat = field(
-        default=1.0,
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Blend amount. 0.0=bottom only, 1.0=full blend",
-        },
-    )
+    mix: ParamFloat = param(1.0, min=0.0, max=1.0, doc="Blend amount. 0.0=bottom only, 1.0=full blend")
 
 
 class CompositeUniforms(Uniforms, total=True):
@@ -83,9 +77,11 @@ class CompositeUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="composition",
-    description="Composites two texture sources using blend and passthrough operations.",
+    description="Blends two pictures: add, screen, multiply, alpha-over and more. Light above 1 is kept.",
     tags=["composite", "clean", "transform"],
-    cost_hint="medium",
+    cost_hint="low",
+    output="linear",
+    example="top.mix(bottom, amount=0.5, op=CompositeOp.SCREEN)",
 )
 class CompositeModule(BaseAVModule[CompositeParams, CompositeUniforms]):
     """
@@ -99,6 +95,7 @@ class CompositeModule(BaseAVModule[CompositeParams, CompositeUniforms]):
         "parameters": CompositeParams.__annotations__,
     }
     frag_shader_path: str = "modules/composition/shaders/composite.frag"
+    passes_light = True
 
     def __init__(self, params: CompositeParams):
         super().__init__(params)

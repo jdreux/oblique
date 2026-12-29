@@ -4,6 +4,7 @@ from typing import Tuple
 import moderngl
 import numpy as np
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamTexture, Uniforms
 
@@ -15,37 +16,15 @@ class TransformParams(BaseAVParams):
             "description": "Input texture to transform in UV space.",
         }
     )
-    scale: tuple[ParamFloat, ParamFloat] = field(
-        default=(1.0, 1.0),
-        metadata={
-            "min": 0.0,
-            "max": 8.0,
-            "description": "X/Y scale multipliers applied in the transform matrix.",
-        },
+    scale: tuple[ParamFloat, ParamFloat] = param(
+        (1.0, 1.0), min=0.0, max=8.0, doc="X/Y scale multipliers applied in the transform matrix."
     )
-    angle: ParamFloat = field(
-        default=0.0,
-        metadata={
-            "min": -360.0,
-            "max": 360.0,
-            "description": "Rotation angle in degrees.",
-        },
+    angle: ParamFloat = param(0.0, min=-360.0, max=360.0, doc="Rotation angle in degrees.")
+    pivot: tuple[ParamFloat, ParamFloat] = param(
+        (0.5, 0.5), min=0.0, max=1.0, doc="Normalized pivot point used for scaling and rotation."
     )
-    pivot: tuple[ParamFloat, ParamFloat] = field(
-        default=(0.5, 0.5),
-        metadata={
-            "min": 0.0,
-            "max": 1.0,
-            "description": "Normalized pivot point used for scaling and rotation.",
-        },
-    )
-    translate: tuple[ParamFloat, ParamFloat] = field(
-        default=(0.0, 0.0),
-        metadata={
-            "min": -1.0,
-            "max": 1.0,
-            "description": "Normalized UV translation offset (x, y).",
-        },
+    translate: tuple[ParamFloat, ParamFloat] = param(
+        (0.0, 0.0), min=-1.0, max=1.0, doc="Normalized UV translation offset (x, y)."
     )
     transform_order: str = field(
         default="SRT",
@@ -65,9 +44,11 @@ class TransformUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="utility",
-    description="Applies affine UV transformations using a configurable mat3 pipeline.",
+    description="Scales, rotates and moves where the input is sampled, so scale above 1 shows it smaller.",
     tags=["transform", "clean", "static"],
     cost_hint="low",
+    output="linear",
+    example="source.to(TransformModule, angle=20.0, scale=(1.3, 1.3))",
 )
 class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
     """
@@ -89,6 +70,7 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
         },
     }
     frag_shader_path: str = "modules/utility/shaders/transform.frag"
+    passes_light = True
 
     def __init__(self, params: TransformParams):
         """
@@ -159,29 +141,3 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
         }
 
         return uniforms
-
-
-if __name__ == "__main__":
-    # Test the transform module
-    from oblique.modules.utility.debug import DebugModule, DebugParams
-
-    # Create a debug module as parent
-    debug_params = DebugParams(width=800, height=600)
-    debug_module = DebugModule(debug_params)
-
-    params = TransformParams(
-        width=800,
-        height=600,
-        input_texture=debug_module,
-        scale=(1.5, 0.8),
-        angle=17.0,  # 17 degrees (was 0.3 radians)
-        pivot=(0.5, 0.5),
-        translate=(0.1, -0.1),
-        transform_order="SRT",
-    )
-
-    transform_module = TransformModule(params)
-
-    print("Transform Module created successfully!")
-    print(f"Parameters: {params}")
-    print(f"Metadata: {transform_module.metadata}")

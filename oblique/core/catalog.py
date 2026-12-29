@@ -27,11 +27,14 @@ from oblique.processing.spectral_centroid import SpectralCentroid
 # Values that differ from the default, where the default would show nothing or take too long.
 PREVIEW_VALUES: dict[str, dict[str, Any]] = {
     "BarrelDistortionModule": {"strength": 0.5},
+    "BlurModule": {"blur_amount": 20.0},
     "LevelModule": {"contrast": 1.8, "gamma": 0.6},
     "ShapesModule": {"shape": "polygon", "count": 12, "spread": 0.028, "rotation": 5.0, "thickness_px": 3.5},
     "TransformModule": {"angle": 20.0, "scale": (0.75, 0.75)},
     "UmbraModule": {"sim_height": 270},
 }
+# Sources that draw linear light decoded from sRGB, which is shown encoded again.
+_ENCODED_SOURCES = {"MediaModule"}
 # Sizes of the band arrays in the shaders that do not have a num_bands value.
 _BANDS = {"IkedaTinyBarcodeModule": 512, "MeshShroudModule": 64}
 
@@ -116,6 +119,6 @@ def preview_patch(name: str, width: int, height: int) -> Any:
 
     extra = _constructor_arguments(module_cls, audio, bands)
     module: BaseAVModule = module_cls(params_cls(**kwargs), **extra)
-    if linear and spec.output == "linear":
+    if (linear and spec.output == "linear") or name in _ENCODED_SOURCES:
         module = CatalogEncode(size, module)
     return ObliquePatch(audio_output=audio, tick_callback=lambda t: module)
