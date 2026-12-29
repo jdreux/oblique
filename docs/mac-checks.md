@@ -107,7 +107,7 @@ picture pulses with it.
 ## E1 · One frame loop that survives errors
 
 From the repository root, in the environment from F6. The test track ends after 47
-seconds, and what follows the music then stops; that is known, and package E4 changes it.
+seconds; what follows the music then comes to rest.
 
 ```bash
 oblique start projects.demo.demo_rotating_cube
@@ -145,3 +145,34 @@ except Exception as e:
 ```
 
 Expected: `SHADER_COMPILE /tmp/a1_common.glsl 2` (or `/private/tmp/...`), with a non-empty list.
+
+## E4 · Frame pacing
+
+From the repository root, in the environment from F6, on a 60 Hz display (or a ProMotion display set
+to 60 Hz), with other heavy applications closed. Keep the window visible.
+
+```bash
+oblique start projects.demo.demo_audio_file --width 1920 --height 1080
+```
+
+Expected: close the window after 60 seconds. The test track plays, the rings move with it, and the
+last lines include `Frame pacing: N intervals, p50 … ms, p99 … ms, 0 dropped` with N near 3600, p50
+near 16.7 and p99 under 18. Note a non-zero count and how it grows (run a second time for 120 s).
+
+```bash
+oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080
+oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080 --fps 30
+oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080 --no-vsync
+```
+
+Expected: in the first run the stripes glide sideways with no judder or tearing for a minute. With
+`--fps 30` they move in even, coarser steps, p50 is near 33.3 ms and nothing is dropped. With
+`--no-vsync` p50 is near 16.7 ms; tearing may show.
+
+```bash
+oblique live projects.demo.demo_audio_file
+```
+
+Expected: the panel shows p50, p99 and dropped. After the track ends (47 s) the picture keeps
+moving, with what follows the music at rest, and no error appears.
+

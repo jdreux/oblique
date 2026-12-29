@@ -2,7 +2,7 @@
 
 :class:`FrameRunner` draws one frame per :meth:`~FrameRunner.step`: it reads the clock, opens the
 frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. Showing
-or saving that picture is up to the caller, and so is the pace.
+or saving that picture is up to the caller, and so is the pace (see :mod:`oblique.core.pacing`).
 
 In live mode an error in the patch leaves the last good picture in ``present``. Offline it is raised.
 """
@@ -23,6 +23,7 @@ from oblique.core import renderer
 from oblique.core.errors import ObliqueError, format_error
 from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame
 from oblique.core.logger import debug, error
+from oblique.core.pacing import FrameIntervals
 from oblique.core.paths import package_root
 from oblique.core.targets import DEFAULT_FORMAT, Target
 
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 _PRESENT_SHADER = "shaders/present.frag"
+_MAX_LIVE_DT = 0.1  # seconds; a stall is not one long step for what moves with dt
 _STDLIB = Path(sysconfig.get_path("stdlib"))
 # Engine code that calls into patches, modules and operators. An error is seldom its fault.
 _ENGINE_PATHS = tuple(
@@ -69,7 +71,11 @@ class OfflineClock:
 
 
 class LiveClock:
-    """Real time since the first frame. *now* returns the time in seconds and never goes back."""
+    """
+    Real time since the first frame. *now* returns the time in seconds and never goes back.
+
+    ``dt`` is at most 0.1 s, also after a stall.
+    """
 
     def __init__(self, fps: float = 60.0, now: Callable[[], float] = time.perf_counter) -> None:
         self.fps = float(fps)
@@ -83,18 +89,60 @@ class LiveClock:
             self._start = now
             return 0.0, 1.0 / self.fps
         t = now - self._start
-        dt = t - self._last_t
+        dt = min(t - self._last_t, _MAX_LIVE_DT)
         self._last_t = t
+        return t, dt
+
+
+class AudioClock:
+    """
+    Time taken from the sound that is playing, so that the picture does not drift from it.
+
+    *position* gives where playback is in seconds, or ``None`` once it is over (see
+    :meth:`oblique.core.playback.AudioPlayback.position`). While it plays, ``t`` is that position,
+    and stands still with it, without ever going back. From then on ``t`` moves on from where it
+    was in real time, by *now*. ``dt`` is at most 0.1 s.
+    """
+
+    def __init__(
+        self,
+        position: Callable[[], float | None],
+        fps: float = 60.0,
+        now: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self.fps = float(fps)
+        self._position = position
+        self._now = now
+        self._previous: tuple[float, float] | None = None  # t and now of the last frame
+
+    def next(self) -> tuple[float, float]:
+        now = self._now()
+        position = self._position()
+        if self._previous is None:
+            t, dt = position or 0.0, 1.0 / self.fps
+        else:
+            last_t, last_now = self._previous
+            t = last_t + (now - last_now) if position is None else max(last_t, position)
+            dt = min(t - last_t, _MAX_LIVE_DT)
+        self._previous = (t, now)
         return t, dt
 
 
 @dataclass(frozen=True)
 class FrameStats:
-    """CPU time spent in one step, in milliseconds."""
+    """
+    CPU time spent in one step, and how evenly frames have reached the screen, in milliseconds.
+
+    The interval figures cover the frames presented before this step and are zero offline
+    (see :class:`~oblique.core.pacing.FrameIntervals`).
+    """
 
     frame_ms: float  # the whole step
     tick_ms: float  # the patch's tick; 0 if it raised
     render_ms: float  # the root module's render; 0 if it raised
+    interval_p50_ms: float = 0.0
+    interval_p99_ms: float = 0.0
+    dropped: int = 0  # frames since the start that stayed on screen too long
 
 
 @dataclass(frozen=True)
@@ -117,8 +165,9 @@ class FrameRunner:
     clock:
         Gives each frame its time.
     source:
-        The audio the picture follows. Offline it is advanced to each frame's time, live it
-        advances on its own. ``None`` for a patch without sound. The caller starts and stops it.
+        The audio the picture follows. Offline it is advanced to each frame's time. Live, playback
+        or capture advances it; a file that nothing plays that far is advanced to the frame's
+        time, silent past its end. ``None`` for a patch without sound. The caller starts and stops it.
     store:
         The live parameter values, for code that holds only the runner.
     seed:
@@ -152,6 +201,8 @@ class FrameRunner:
         self.ctx = ctx
         self.size = size
         self._index = 0
+        # Filled by presented(). Whoever shows the frames may set the display's period.
+        self.intervals = FrameIntervals(1.0 / clock.fps)
         # A window's own framebuffer, or the empty one of a context without a window.
         self._default_fbo = ctx.screen or ctx.detect_framebuffer(0)
         self._pool = renderer.target_pool()
@@ -229,17 +280,31 @@ class FrameRunner:
         else:
             self._reported.clear()
 
-        stats = FrameStats((time.perf_counter() - started) * 1000.0, tick_ms, render_ms)
+        p50, p99 = self.intervals.percentiles_ms()
+        frame_ms = (time.perf_counter() - started) * 1000.0
+        stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped)
         return StepResult(self.present, frame, failure, stats)
+
+    def presented(self) -> None:
+        """Say that the last step's picture has just reached the screen."""
+        self.intervals.presented(time.perf_counter())
 
     def release(self) -> None:
         """Free the runner's target."""
         self._pool.release(self._present)
 
     def _audio_time(self, t: float) -> float:
-        """How far a frame at *t* may hear: live, up to what has been played or captured."""
-        if self.mode == "live" and self.source is not None:
+        """
+        How far a frame at *t* may hear: for a file, up to *t*; live from a device, up to what
+        has been captured.
+        """
+        if self.mode != "live" or self.source is None:
+            return t
+        if self.source.is_live:
             return self.source.timeline.head_time
+        # Playback is always past t. Without it (file ended, no sound card) the file runs on here.
+        if self.source.timeline.head_time < t:
+            self.source.advance_to(t)
         return t
 
     def _new_present(self) -> Target:

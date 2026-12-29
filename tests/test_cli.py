@@ -54,6 +54,13 @@ def test_start_python_reload_only_allowed_for_repl() -> None:
     assert err.value.exit_code == ExitCode.USAGE
 
 
+@pytest.mark.parametrize("command", ["start", "live"])
+def test_vsync_is_on_unless_turned_off(command: str) -> None:
+    parser = cli_module.build_parser()
+    assert parser.parse_args([command, "patch"]).vsync is True
+    assert parser.parse_args([command, "patch", "--no-vsync"]).vsync is False
+
+
 def _render_args(**overrides: object) -> Namespace:
     defaults = {
         "target": "projects.demo.demo_audio_file",

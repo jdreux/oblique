@@ -9,11 +9,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import soundfile as sf
 
 from oblique import BaseAVModule, BaseAVParams, ObliquePatch
 from oblique.core import frame, renderer, runner
 from oblique.core.errors import ObliqueError
 from oblique.core.runner import FrameRunner, LiveClock, OfflineClock
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.testing import golden
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -92,7 +94,7 @@ def test_offline_clock_steps_by_the_frame_rate() -> None:
 def test_live_clock_measures_from_the_first_frame() -> None:
     times = iter([100.0, 100.5, 102.0])
     clock = LiveClock(fps=50, now=lambda: next(times))
-    assert [clock.next() for _ in range(3)] == [(0.0, 0.02), (0.5, 0.5), (2.0, 1.5)]
+    assert [clock.next() for _ in range(3)] == [(0.0, 0.02), (0.5, 0.1), (2.0, 0.1)]  # dt is clamped
 
 
 # -- one step ------------------------------------------------------------------
@@ -119,9 +121,9 @@ def test_step_opens_one_frame_around_tick_and_render_and_shows_the_result(make, 
     assert (run.step().frame.index, value(run.present)) == (0, 7.0)
 
 
-def test_live_audio_time_is_what_was_played_and_offline_audio_is_advanced(make, flat) -> None:
+def test_a_device_is_heard_up_to_its_head_and_offline_audio_is_advanced(make, flat) -> None:
     calls = []
-    source = SimpleNamespace(timeline=SimpleNamespace(head_time=0.25), advance_to=calls.append)
+    source = SimpleNamespace(is_live=True, timeline=SimpleNamespace(head_time=0.25), advance_to=calls.append)
 
     assert make(lambda t: flat, source=source).step().frame.audio_time == 0.25
     assert calls == []
@@ -330,6 +332,25 @@ def test_after_an_error_in_a_nested_pass_the_next_frame_matches_its_golden(make,
     expected = golden.load_frame(golden.golden_path(golden.current_platform(), "ref_nested", 15))
     assert golden.diff(expected, actual).matches
     assert len(errors) == 1
+
+
+def test_a_live_file_is_heard_up_to_the_frame_and_runs_on_without_playback(make, flat, tmp_path) -> None:
+    path = tmp_path / "one_second.wav"
+    sf.write(path, np.full((1000, 1), 0.5), 1000, subtype="FLOAT")
+    audio = AudioFileInput(str(path))
+    audio.start()
+    times = iter([10.0, 10.5, 10.6, 12.0])
+    run = make(lambda t: flat, LiveClock(now=lambda: next(times)), source=audio)
+
+    run.step()
+    audio.timeline.seek(800)  # playback is ahead of the picture: left alone
+    assert (run.step().frame.audio_time, audio.timeline.head_time) == (0.5, 0.8)
+    audio.timeline.seek(0)  # nothing plays it: the file follows the frames
+    assert (run.step().frame.audio_time, audio.timeline.head_time) == pytest.approx((0.6, 0.6))
+    assert audio.peek().mean() == 0.5
+    # Past the end it goes on, in silence.
+    assert (run.step().frame.audio_time, audio.timeline.head_time) == (2.0, 2.0)
+    assert not audio.timeline.read_between(1.0, 2.0).any()
 
 
 def test_the_faulty_reference_patch_fails_from_5_to_8_seconds(make, errors) -> None:

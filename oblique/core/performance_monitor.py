@@ -33,7 +33,7 @@ class PerformanceMonitor:
         self.frame_times = deque(maxlen=window_size)
         self.last_frame_time = None
         self.frame_count = 0
-        self.start_time = time.time()
+        self.start_time = time.perf_counter()
 
         # Performance metrics
         self.min_fps = float("inf")
@@ -42,12 +42,12 @@ class PerformanceMonitor:
 
     def begin_frame(self) -> None:
         """Mark the beginning of a frame."""
-        self.last_frame_time = time.time()
+        self.last_frame_time = time.perf_counter()
 
     def end_frame(self) -> None:
         """Mark the end of a frame and update metrics."""
         if self.last_frame_time is not None:
-            frame_time = time.time() - self.last_frame_time
+            frame_time = time.perf_counter() - self.last_frame_time
             self.frame_times.append(frame_time)
             self.frame_count += 1
 
@@ -74,7 +74,7 @@ class PerformanceMonitor:
                 "min_fps": 0.0,
                 "max_fps": 0.0,
                 "frame_count": self.frame_count,
-                "runtime": time.time() - self.start_time,
+                "runtime": time.perf_counter() - self.start_time,
             }
 
         return {
@@ -82,7 +82,7 @@ class PerformanceMonitor:
             "min_fps": self.min_fps,
             "max_fps": self.max_fps,
             "frame_count": self.frame_count,
-            "runtime": time.time() - self.start_time,
+            "runtime": time.perf_counter() - self.start_time,
             "frame_time_ms": (sum(self.frame_times) / len(self.frame_times)) * 1000,
         }
 
@@ -133,7 +133,7 @@ class PerformanceMonitor:
         self.frame_times.clear()
         self.last_frame_time = None
         self.frame_count = 0
-        self.start_time = time.time()
+        self.start_time = time.perf_counter()
         self.min_fps = float("inf")
         self.max_fps = 0.0
         self.avg_fps = 0.0

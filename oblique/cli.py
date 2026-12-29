@@ -64,6 +64,7 @@ class StartConfiguration:
     hot_reload_shaders: bool
     log_level: str
     log_file: Optional[str]
+    vsync: bool = True
 
 
 _result_stream: Optional[TextIO] = None  # set while --json keeps everything else off stdout
@@ -157,6 +158,7 @@ def resolve_start_configuration(args: argparse.Namespace) -> StartConfiguration:
         hot_reload_shaders=args.hot_reload_shaders,
         log_level=args.log_level,
         log_file=args.log_file,
+        vsync=args.vsync,
     )
 
 
@@ -166,7 +168,7 @@ def format_start_plan(config: StartConfiguration) -> str:
     plan = textwrap.dedent(
         f"""
         Patch: {config.patch.module_name}:{config.patch.function_name}
-        Window: {config.width}x{config.height} @ {config.fps} fps
+        Window: {config.width}x{config.height} @ {config.fps} fps{"" if config.vsync else ", vsync off"}
         Monitor: {config.monitor if config.monitor is not None else "default"}
         Logging: level={config.log_level}{" file=" + config.log_file if config.log_file else ""}
         Shader hot reload: {"enabled" if config.hot_reload_shaders else "disabled"}
@@ -197,6 +199,7 @@ def run_start(args: argparse.Namespace) -> ExitCode:
             hot_reload_python=args.hot_reload_python,
             monitor=args.monitor,
             debug=args.debug,
+            vsync=args.vsync,
         )
         return run_live(live_args)
 
@@ -224,6 +227,7 @@ def run_start(args: argparse.Namespace) -> ExitCode:
         target_fps=config.fps,
         hot_reload_shaders=config.hot_reload_shaders,
         monitor=config.monitor,
+        vsync=config.vsync,
     )
 
     try:
@@ -323,6 +327,8 @@ def run_live(args: argparse.Namespace) -> ExitCode:
         live_args.append("--no-hot-reload-shaders")
     if not args.hot_reload_python:
         live_args.append("--no-hot-reload-python")
+    if not args.vsync:
+        live_args.append("--no-vsync")
 
     original_argv = sys.argv
     try:
@@ -703,6 +709,12 @@ def build_parser() -> argparse.ArgumentParser:
     start_parser.add_argument("--log-level", default="INFO")
     start_parser.add_argument("--log-file")
     start_parser.add_argument("--dry-run", action="store_true")
+    start_parser.add_argument(
+        "--no-vsync",
+        dest="vsync",
+        action="store_false",
+        help="Do not wait for the display's refresh; pace frames to --fps by a timer",
+    )
     start_parser.set_defaults(func=run_start)
 
     render_parser = add_parser(
@@ -886,6 +898,12 @@ def build_parser() -> argparse.ArgumentParser:
     live_parser.add_argument("--log-level", default="INFO")
     live_parser.add_argument("--log-file", default=None)
     live_parser.add_argument("--dry-run", action="store_true")
+    live_parser.add_argument(
+        "--no-vsync",
+        dest="vsync",
+        action="store_false",
+        help="Do not wait for the display's refresh; pace frames to --fps by a timer",
+    )
     live_parser.set_defaults(func=run_live)
 
     return parser

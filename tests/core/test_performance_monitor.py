@@ -9,7 +9,7 @@ def test_performance_monitor_stats(monkeypatch):
     pm = PerformanceMonitor(window_size=2)
 
     times = iter([0.0, 0.01, 0.02, 0.03, 0.04, 0.05])
-    monkeypatch.setattr(time, "time", lambda: next(times))
+    monkeypatch.setattr(time, "perf_counter", lambda: next(times))
 
     pm.begin_frame()
     pm.end_frame()
