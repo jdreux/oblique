@@ -245,3 +245,6 @@ renders/
 .oblique/
 # Frames that did not match their golden image
 tests/golden/_failed/
+
+# Eval suite results
+evals/results/
