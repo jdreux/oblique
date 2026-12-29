@@ -2,8 +2,8 @@
 
 import multiprocessing
 
-from core.control_ipc import ControlBridge
-from core.param_store import ParamStore
+from oblique.core.control_ipc import ControlBridge
+from oblique.core.param_store import ParamStore
 
 
 def _make_bridge_and_conn():

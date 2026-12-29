@@ -11,7 +11,7 @@ import pytest
 from tests.utils.stubs import load_module
 
 _ROOT = Path(__file__).resolve().parents[1]
-_PROJECT_PACKAGES = {"cli", "core", "inputs", "live", "modules", "processing", "projects"}
+_PROJECT_PACKAGES = {"oblique", "projects"}
 
 
 def _project_modules() -> list[str]:
@@ -151,23 +151,23 @@ def _fake_sounddevice(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _fake_core(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bare ``core`` package with a silent logger and a fresh renderer."""
-    core_pkg = types.ModuleType("core")
-    core_pkg.__path__ = [str(_ROOT / "core")]
-    monkeypatch.setitem(sys.modules, "core", core_pkg)
-    logger_stub = types.ModuleType("core.logger")
+    """Bare ``oblique.core`` package with a silent logger and a fresh renderer."""
+    core_pkg = types.ModuleType("oblique.core")
+    core_pkg.__path__ = [str(_ROOT / "oblique/core")]
+    monkeypatch.setitem(sys.modules, "oblique.core", core_pkg)
+    logger_stub = types.ModuleType("oblique.core.logger")
     logger_stub.error = lambda *a, **k: None
     logger_stub.warning = lambda *a, **k: None
     logger_stub.info = lambda *a, **k: None
     logger_stub.debug = lambda *a, **k: None
-    monkeypatch.setitem(sys.modules, "core.logger", logger_stub)
+    monkeypatch.setitem(sys.modules, "oblique.core.logger", logger_stub)
 
-    load_module("core.renderer", _ROOT / "core" / "renderer.py")
+    load_module("oblique.core.renderer", _ROOT / "oblique/core" / "renderer.py")
 
 
 def _fake_audio_input(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bare ``inputs`` packages with a fake audio input base class."""
-    base_mod = types.ModuleType("inputs.audio.core.base_audio_input")
+    """Bare ``oblique.inputs`` packages with a fake audio input base class."""
+    base_mod = types.ModuleType("oblique.inputs.audio.core.base_audio_input")
 
     class DummyBaseAudioInput:
         sample_rate = 48000
@@ -191,27 +191,27 @@ def _fake_audio_input(monkeypatch: pytest.MonkeyPatch) -> None:
 
     base_mod.BaseAudioInput = DummyBaseAudioInput
 
-    inputs_pkg = types.ModuleType("inputs")
+    inputs_pkg = types.ModuleType("oblique.inputs")
     inputs_pkg.__path__ = []
-    monkeypatch.setitem(sys.modules, "inputs", inputs_pkg)
-    audio_pkg = types.ModuleType("inputs.audio")
+    monkeypatch.setitem(sys.modules, "oblique.inputs", inputs_pkg)
+    audio_pkg = types.ModuleType("oblique.inputs.audio")
     audio_pkg.__path__ = []
-    monkeypatch.setitem(sys.modules, "inputs.audio", audio_pkg)
-    audio_core_pkg = types.ModuleType("inputs.audio.core")
+    monkeypatch.setitem(sys.modules, "oblique.inputs.audio", audio_pkg)
+    audio_core_pkg = types.ModuleType("oblique.inputs.audio.core")
     audio_core_pkg.__path__ = []
-    monkeypatch.setitem(sys.modules, "inputs.audio.core", audio_core_pkg)
-    monkeypatch.setitem(sys.modules, "inputs.audio.core.base_audio_input", base_mod)
+    monkeypatch.setitem(sys.modules, "oblique.inputs.audio.core", audio_core_pkg)
+    monkeypatch.setitem(sys.modules, "oblique.inputs.audio.core.base_audio_input", base_mod)
 
 
 def _fake_modules(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bare ``modules`` packages, to avoid their heavy imports."""
-    modules_pkg = types.ModuleType("modules")
-    modules_pkg.__path__ = [str(_ROOT / "modules")]
-    monkeypatch.setitem(sys.modules, "modules", modules_pkg)
-    modules_core_pkg = types.ModuleType("modules.core")
-    modules_core_pkg.__path__ = [str(_ROOT / "modules" / "core")]
-    monkeypatch.setitem(sys.modules, "modules.core", modules_core_pkg)
-    load_module("modules.core.base_av_module", _ROOT / "modules" / "core" / "base_av_module.py")
+    """Bare ``oblique.modules`` packages, to avoid their heavy imports."""
+    modules_pkg = types.ModuleType("oblique.modules")
+    modules_pkg.__path__ = [str(_ROOT / "oblique/modules")]
+    monkeypatch.setitem(sys.modules, "oblique.modules", modules_pkg)
+    modules_core_pkg = types.ModuleType("oblique.modules.core")
+    modules_core_pkg.__path__ = [str(_ROOT / "oblique/modules" / "core")]
+    monkeypatch.setitem(sys.modules, "oblique.modules.core", modules_core_pkg)
+    load_module("oblique.modules.core.base_av_module", _ROOT / "oblique/modules" / "core" / "base_av_module.py")
 
 
 # Order matters: the renderer and base module bind to the fakes installed before them.
@@ -247,7 +247,7 @@ def create_gpu_context():
 
     ``OBLIQUE_REQUIRE_GPU=1`` turns an unavailable GPU into a failure.
     """
-    from core import gl_context
+    from oblique.core import gl_context
 
     try:
         return gl_context.create_headless_context()

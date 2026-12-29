@@ -48,8 +48,8 @@ def test_example_runs(source: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
         assert "ObliquePatch(" not in source, "a patch example must define oblique_patch"
         return
 
-    from core.frame_analysis import analyze_frame
-    from core.headless_renderer import HeadlessRenderer
+    from oblique.core.frame_analysis import analyze_frame
+    from oblique.core.headless_renderer import HeadlessRenderer
 
     create_gpu_context().release()
     with HeadlessRenderer(factory(_WIDTH, _HEIGHT), _WIDTH, _HEIGHT) as renderer:

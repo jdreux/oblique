@@ -21,10 +21,10 @@ from typing import Any
 import moderngl
 import pytest
 
-from core.paths import resolve_asset_path
-from core.registry import _extract_params_class, discover_modules
-from core.shader_preprocessor import preprocess_shader
-from modules.core.base_av_module import BaseAVModule
+from oblique.core.paths import resolve_asset_path
+from oblique.core.registry import _extract_params_class, discover_modules
+from oblique.core.shader_preprocessor import preprocess_shader
+from oblique.modules.core.base_av_module import BaseAVModule
 
 # ---------------------------------------------------------------------------
 # Helpers

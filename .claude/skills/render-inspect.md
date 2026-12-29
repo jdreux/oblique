@@ -23,9 +23,9 @@ import sys, json, importlib, os
 sys.path.insert(0, os.getcwd())  # the repository root
 
 import numpy as np
-from core import renderer as oblique_renderer
-from core.gl_context import create_headless_context
-from core.frame_analysis import analyze_frame
+from oblique.core import renderer as oblique_renderer
+from oblique.core.gl_context import create_headless_context
+from oblique.core.frame_analysis import analyze_frame
 
 # --- Setup ---
 WIDTH, HEIGHT = <width>, <height>
@@ -39,8 +39,8 @@ oblique_renderer.set_ctx(ctx)
 # If it's a patch path: import the module, call the factory function
 # If it's a module class name: discover from registry, create with default params
 
-# For patch: use the same logic as cli.py PatchRef
-# For module: from core.registry import discover_modules; find the class; instantiate with minimal params
+# For patch: use the same logic as oblique/cli.py PatchRef
+# For module: from oblique.core.registry import discover_modules; find the class; instantiate with minimal params
 
 module_or_patch = ...  # resolve from args
 # If it's an ObliquePatch, call .tick(T) to get the module
@@ -101,14 +101,14 @@ module = patch.tick(T)
 
 **Module class name** (no dots):
 ```python
-from core.registry import discover_modules, get_registry
+from oblique.core.registry import discover_modules, get_registry
 discover_modules()
 registry = get_registry()
 module_path, _, attr = registry[class_name].module_class.rpartition(".")
 cls = getattr(importlib.import_module(module_path), attr)
 # Build minimal params — just width + height, defaults for everything else
 import dataclasses
-from modules.core.base_av_module import _get_params_class
+from oblique.modules.core.base_av_module import _get_params_class
 params_cls = _get_params_class(cls)
 kwargs = {"width": WIDTH, "height": HEIGHT}
 module = cls(params_cls(**kwargs))

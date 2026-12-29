@@ -1,8 +1,8 @@
-from core.errors import CliError, ExitCode
-from core.oblique_patch import ObliquePatch
-from inputs.midi.core.midi_input import MidiInput
-from modules.core.base_av_module import BaseAVModule
-from modules.utility.debug import DebugModule, DebugParams
+from oblique.core.errors import CliError, ExitCode
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.midi.core.midi_input import MidiInput
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.utility.debug import DebugModule, DebugParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:

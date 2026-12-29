@@ -2,7 +2,7 @@
 
 import os
 
-from inputs.audio.testsignals import ensure_test_audio
+from oblique.inputs.audio.testsignals import ensure_test_audio
 
 
 def demo_track() -> str:

@@ -6,8 +6,8 @@ from types import ModuleType
 
 import pytest
 
-import cli as cli_module
-from cli import CliError, ExitCode, resolve_start_configuration, run_render
+from oblique import cli as cli_module
+from oblique.cli import CliError, ExitCode, resolve_start_configuration, run_render
 
 
 def test_start_requires_patch_argument() -> None:
@@ -115,9 +115,9 @@ def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.Monk
         ) -> None:  # pragma: no cover - safety net
             raise AssertionError("render_sequence should not be called")
 
-    fake_module = ModuleType("core.headless_renderer")
+    fake_module = ModuleType("oblique.core.headless_renderer")
     fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_module)
+    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_module)
     monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
     monkeypatch.setattr(
         cli_module,
@@ -165,9 +165,9 @@ def test_render_inspect_prints_json_for_single_frame(
         def inspect_sequence(self, times: list[float]) -> dict[str, object]:  # pragma: no cover - safety
             raise AssertionError("inspect_sequence should not be called")
 
-    fake_module = ModuleType("core.headless_renderer")
+    fake_module = ModuleType("oblique.core.headless_renderer")
     fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_module)
+    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_module)
     monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
     monkeypatch.setattr(
         cli_module,
@@ -211,9 +211,9 @@ def test_render_inspect_uses_temporal_analysis_for_multi_frame(
             calls["times"] = times
             return {"mode": "temporal", "motion_profile": [0.1, 0.2]}
 
-    fake_module = ModuleType("core.headless_renderer")
+    fake_module = ModuleType("oblique.core.headless_renderer")
     fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_module)
+    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_module)
     monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
     monkeypatch.setattr(
         cli_module,
@@ -265,9 +265,9 @@ def test_list_modules_json_output(monkeypatch: pytest.MonkeyPatch, capsys: pytes
         outputs = ["texture"]
         cost_hint = "low"
         shader_path = "modules/effects/shaders/feedback.frag"
-        module_class = "modules.effects.feedback.FeedbackModule"
+        module_class = "oblique.modules.effects.feedback.FeedbackModule"
 
-    fake_registry = ModuleType("core.registry")
+    fake_registry = ModuleType("oblique.core.registry")
     fake_registry.discover_modules = lambda: {"FeedbackModule": DummySpec()}
     fake_registry.search_modules = lambda query, tags, category: [DummySpec()]
     fake_registry.module_spec_to_dict = lambda spec: {
@@ -282,7 +282,7 @@ def test_list_modules_json_output(monkeypatch: pytest.MonkeyPatch, capsys: pytes
         "shader_path": spec.shader_path,
         "module_class": spec.module_class,
     }
-    monkeypatch.setitem(sys.modules, "core.registry", fake_registry)
+    monkeypatch.setitem(sys.modules, "oblique.core.registry", fake_registry)
 
     args = Namespace(json=True, tag=[], category=None)
     assert cli_module.run_list_modules(args) == ExitCode.OK
@@ -294,11 +294,11 @@ def test_describe_unknown_module_returns_usage(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fake_registry = ModuleType("core.registry")
+    fake_registry = ModuleType("oblique.core.registry")
     fake_registry.discover_modules = lambda: {}
     fake_registry.get_registry = lambda: {}
     fake_registry.module_spec_to_dict = lambda spec: spec
-    monkeypatch.setitem(sys.modules, "core.registry", fake_registry)
+    monkeypatch.setitem(sys.modules, "oblique.core.registry", fake_registry)
 
     args = Namespace(module_name="UnknownModule", json=False)
     assert cli_module.run_describe(args) == ExitCode.USAGE
@@ -309,9 +309,9 @@ def test_describe_unknown_module_returns_usage(
 def test_render_debug_calls_set_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     debug_calls: list[bool] = []
 
-    fake_renderer_mod = ModuleType("core.renderer")
+    fake_renderer_mod = ModuleType("oblique.core.renderer")
     fake_renderer_mod.set_debug_mode = lambda enabled: debug_calls.append(enabled)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "core.renderer", fake_renderer_mod)
+    monkeypatch.setitem(sys.modules, "oblique.core.renderer", fake_renderer_mod)
 
     class FakeHeadlessRenderer:
         def __init__(self, patch: object, width: int, height: int) -> None:
@@ -331,9 +331,9 @@ def test_render_debug_calls_set_debug_mode(monkeypatch: pytest.MonkeyPatch) -> N
         def inspect(self, t: float) -> dict[str, object]:
             return {"ok": True}
 
-    fake_headless = ModuleType("core.headless_renderer")
+    fake_headless = ModuleType("oblique.core.headless_renderer")
     fake_headless.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_headless)
+    monkeypatch.setitem(sys.modules, "oblique.core.headless_renderer", fake_headless)
     monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
     monkeypatch.setattr(
         cli_module,

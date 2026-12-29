@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from core.headless_renderer import HeadlessRenderer
-from inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from projects.umbra.patch import oblique_patch
 
 

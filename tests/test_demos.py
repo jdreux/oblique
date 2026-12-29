@@ -52,8 +52,8 @@ def no_hardware(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("name", [n for n in _demo_names() if n not in _HARDWARE])
 def test_demo_renders_a_frame(name: str) -> None:
-    from core.frame_analysis import analyze_frame
-    from core.headless_renderer import HeadlessRenderer
+    from oblique.core.frame_analysis import analyze_frame
+    from oblique.core.headless_renderer import HeadlessRenderer
 
     create_gpu_context().release()
     patch = importlib.import_module(f"projects.demo.{name}").oblique_patch(_WIDTH, _HEIGHT)
@@ -67,7 +67,7 @@ def test_demo_renders_a_frame(name: str) -> None:
 
 @pytest.mark.parametrize("name", _HARDWARE)
 def test_hardware_demo_reports_missing_device(name: str, no_hardware: None) -> None:
-    from core.errors import CliError, ExitCode
+    from oblique.core.errors import CliError, ExitCode
 
     module = importlib.import_module(f"projects.demo.{name}")
     with pytest.raises(CliError) as excinfo:

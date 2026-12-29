@@ -1,22 +1,22 @@
-from core.oblique_patch import ObliquePatch
-from inputs.audio.core.audio_file_input import AudioFileInput
-from modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
-from modules.audio_reactive.grid_swap_module import GridSwapModule
-from modules.audio_reactive.ikeda_tiny_barcode import IkedaTinyBarcodeModule, IkedaTinyBarcodeParams
-from modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
-from modules.audio_reactive.pauric_squares_module import PauricSquaresModule
-from modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
-from modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
-from modules.composition.composite_module import CompositeOp
-from modules.core.base_av_module import BaseAVModule
-from modules.core.media_module import AspectMode, MediaModule, MediaParams
-from modules.effects.barrel_distortion import BarrelDistortionModule
-from modules.effects.feedback import FeedbackModule
-from modules.effects.level_module import LevelModule
-from modules.utility.transform import TransformModule
-from processing.fft_bands import FFTBands
-from processing.normalized_amplitude import NormalizedAmplitudeOperator
-from processing.spectral_centroid import SpectralCentroid
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.modules.audio_reactive.grid_swap_module import GridSwapModule
+from oblique.modules.audio_reactive.ikeda_tiny_barcode import IkedaTinyBarcodeModule, IkedaTinyBarcodeParams
+from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
+from oblique.modules.audio_reactive.pauric_squares_module import PauricSquaresModule
+from oblique.modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
+from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
+from oblique.modules.composition.composite_module import CompositeOp
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.core.media_module import AspectMode, MediaModule, MediaParams
+from oblique.modules.effects.barrel_distortion import BarrelDistortionModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.effects.level_module import LevelModule
+from oblique.modules.utility.transform import TransformModule
+from oblique.processing.fft_bands import FFTBands
+from oblique.processing.normalized_amplitude import NormalizedAmplitudeOperator
+from oblique.processing.spectral_centroid import SpectralCentroid
 from projects.demo import demo_track
 
 

@@ -1,0 +1,613 @@
+"""Foundations for Oblique's shader‑driven AV modules.
+
+Modules follow a Shadertoy‑like model: a fixed vertex shader draws a fullscreen
+quad while fragment shaders implement the visuals.  The framework provides
+helpers for optional ping‑pong buffering and additional off‑screen passes,
+allowing complex compositions while keeping Python orchestration minimal.  The
+code is optimised for Apple Silicon and GLSL 330.
+"""
+
+import dataclasses
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import (
+    Any,
+    Callable,
+    Generic,
+    TypedDict,
+    TypeVar,
+    Union,
+    cast,
+    get_type_hints,
+    overload,
+)
+
+import moderngl
+
+from oblique.core.renderer import release_texture_reference, render_to_texture
+from oblique.processing.base_processing_operator import BaseProcessingOperator
+
+# Dynamic parameter types - can be static values or computed at runtime
+ParamInt = Union[int, Callable[[], int], BaseProcessingOperator[int]]
+ParamFloat = Union[float, Callable[[], float], BaseProcessingOperator[float]]
+ParamBool = Union[bool, Callable[[], bool], BaseProcessingOperator[bool]]
+ParamStr = Union[str, Callable[[], str], BaseProcessingOperator[str]]
+
+# List versions for array parameters
+ParamIntList = Union[list[int], Callable[[], list[int]], BaseProcessingOperator[list[int]]]
+ParamFloatList = Union[list[float], Callable[[], list[float]], BaseProcessingOperator[list[float]]]
+ParamBoolList = Union[list[bool], Callable[[], list[bool]], BaseProcessingOperator[list[bool]]]
+ParamStrList = Union[list[str], Callable[[], list[str]], BaseProcessingOperator[list[str]]]
+
+# Texture params
+ParamTexture = Union[moderngl.Texture, Callable[[], moderngl.Texture], "BaseAVModule"]
+ParamTextureList = Union[
+    list[moderngl.Texture],
+    Callable[[], list[moderngl.Texture]],
+    list["BaseAVModule"],
+]
+
+
+# --- Base params dataclass ---
+@dataclass
+class BaseAVParams:
+    width: ParamInt
+    height: ParamInt
+
+
+# --- Unified texture pass dataclass ---
+@dataclass
+class TexturePass:
+    """A Shadertoy‑style pass for on‑screen or off‑screen rendering.
+
+    Each pass runs a fragment shader and outputs a texture; it never draws to
+    the screen directly.  Optional ping‑pong feedback lets a pass read its
+    previous result, and passes can be chained to form more complex
+    compositions or used as intermediate buffers.
+
+    Attributes
+    ----------
+    name:
+        Optional stable name for caching and debugging. If omitted, an internal id() is used.
+    frag_shader_path:
+        Path to the fragment shader for this pass.
+    uniforms:
+        Mapping ``uniform_name → source`` where source can be:
+            • A ``TexturePass`` instance – its rendered texture will be injected.
+            • A ``BaseAVModule`` instance – its rendered texture will be injected.
+            • A ``moderngl.Texture`` instance.
+            • Any primitive value (int, float, bool, str, tuple, list, etc.)
+        Keys are passed through verbatim at runtime. Use explicit ``u_`` prefixes.
+    width / height:
+        Optional fixed resolution for this pass. If omitted, the caller's resolution is used.
+    ping_pong:
+        Enable double‑buffered rendering. When true, the pass alternates cached targets per frame.
+    previous_uniform_name:
+        If ping‑pong is enabled and a previous texture exists, it will be injected under this
+        uniform name (default: ``u_previous``).
+    filter:
+        Optional texture filtering override for this pass's render target and
+        nested pass traversal. When ``None``, the caller-provided default filter
+        is used.
+    inherit_parent_uniforms:
+        Controls whether this pass receives uniforms inherited from its parent pass/module.
+        When ``False``, only this pass's explicit ``uniforms`` values and ``u_resolution``
+        are provided.
+    """
+
+    frag_shader_path: str
+    uniforms: dict[
+        str,
+        Union["TexturePass", "BaseAVModule", moderngl.Texture, int, float, bool, str, tuple, list],
+    ] = field(default_factory=dict)
+    width: int | None = None
+    height: int | None = None
+    ping_pong: bool = False
+    name: str | None = None
+    previous_uniform_name: str = "u_previous"
+    filter: int | None = None
+    inherit_parent_uniforms: bool = True
+
+
+class Uniforms(TypedDict, total=True):
+    # Extend this in each module for specific uniforms
+    u_resolution: tuple[int, int]
+
+
+P = TypeVar("P", bound="BaseAVParams")
+U = TypeVar("U", bound="Uniforms")
+
+
+class BaseAVModule(ABC, Generic[P, U]):
+    """Abstract base for all shader‑driven AV modules.
+
+    Subclasses provide a GLSL fragment shader and implement :meth:`prepare_uniforms`
+    to supply typed uniforms.  At render time the framework pairs that fragment
+    shader with the stock fullscreen vertex shader, optionally managing
+    ping‑pong or additional off‑screen passes defined via :class:`TexturePass`.
+
+    Required attributes and methods
+    --------------------------------
+    - ``metadata`` – ``dict`` with keys ``name``, ``description``, ``parameters``
+    - ``frag_shader_path`` – path to the fragment shader
+    - ``__init__(params: BaseAVParams)`` – initialise with module‑specific parameters
+    - ``prepare_uniforms(t: float) -> RenderData`` – return fragment shader path and uniforms
+
+    Optional methods
+    ----------------
+    - ``render_texture(ctx, width, height, t)`` – override to customise rendering
+      beyond the default :func:`oblique.core.renderer.render_to_texture`
+    """
+
+    metadata: dict[str, Any] = {
+        "name": "BaseAVModule",
+        "description": (
+            "Abstract base class for AV modules. Subclasses must define metadata, update, and render methods."
+        ),
+        "parameters": {},
+    }
+    frag_shader_path: str  # Must be set by subclass
+    ping_pong: bool = False
+    previous_uniform_name: str = "u_previous_frame"
+
+    def __init__(self, params: P):
+        """
+        Initialize the module with parameters.
+
+        Args:
+            params (BaseAVParams): Initial parameters for the module.
+        """
+        if not hasattr(self, "frag_shader_path") or not isinstance(self.frag_shader_path, str):
+            raise TypeError(f"{self.__class__.__name__} must define a class attribute 'frag_shader_path' (str)!")
+        self.params = params
+
+        # Sane defaults for development: a single main pass with the module's shader
+        self.texture_pass: TexturePass = TexturePass(
+            frag_shader_path=self.frag_shader_path,
+            uniforms={},
+            ping_pong=self.ping_pong,
+            previous_uniform_name=self.previous_uniform_name,
+            name=f"{self.__class__.__name__}:{id(self)}",
+        )
+
+        # Internal frame counter and per-pass history for ping-pong
+        self._frame_index: int = 0
+        self._texture_history: dict[str, moderngl.Texture] = {}
+
+    @abstractmethod
+    def prepare_uniforms(self, t: float) -> U:
+        """
+        Prepare the uniform data and shader information needed for rendering.
+
+        This method is called by render_texture() to compute the current state
+        of uniforms (shader parameters) and return the shader path. The returned
+        data is used by the renderer to draw the module.
+
+        Args:
+            t (float): Current time in seconds, used for animation and time-based effects.
+
+        Returns:
+            RenderData: Dictionary containing:
+                - 'frag_shader_path': str - Path to the fragment shader file
+                - 'uniforms': Uniforms - TypedDict of uniform values to pass to the shader
+
+        Note:
+            This method should be stateless and deterministic for the same input time.
+            All time-varying effects should be computed here based on the time parameter.
+        """
+
+    def render_texture(
+        self,
+        ctx: moderngl.Context,
+        width: int,
+        height: int,
+        t: float,
+        filter=moderngl.NEAREST,
+    ) -> moderngl.Texture:
+        """
+        Render this module and return a texture.
+
+        The rendering pipeline traverses any TexturePass instances
+        returned by ``prepare_uniforms`` (or attached to the module as nested
+        dependencies) to build a dependency graph on-the-fly.
+        Each pass can inherit the non-pass uniforms defined for the parent
+        module/pass (default) and can in turn declare additional texture inputs
+        via its own ``uniforms`` mapping.
+
+        The traversal guarantees that:
+        1. Each TexturePass is rendered exactly once per frame.
+        2. Dependencies are rendered first (depth-first).
+        3. The resulting textures are substituted back into the final uniforms
+           before the main shader is rendered.
+        4. When ping_pong is enabled, two cached targets are alternated and the
+           previous texture is injected under ``previous_uniform_name`` if available.
+        """
+        # Ask the subclass for initial uniforms
+        initial_uniforms = dict(self.prepare_uniforms(t))
+
+        # Resolve BaseAVModule (or list thereof) to textures and separate base uniforms in a single loop
+        base_uniforms: dict[str, Any] = {}
+        for key, value in list(initial_uniforms.items()):
+            # Resolve BaseAVModule or list[BaseAVModule] to texture(s)
+            if isinstance(value, BaseAVModule) or (
+                isinstance(value, list) and all(isinstance(v, BaseAVModule) for v in value)
+            ):
+                value = self._resolve_texture_param(value, ctx, width, height, t, filter)
+                initial_uniforms[key] = value  # update in-place for later use
+
+            # Only include non-TexturePass in base_uniforms
+            if not isinstance(value, TexturePass):
+                base_uniforms[key] = value
+
+        # Per-call caches/state
+        processed: dict[str, moderngl.Texture] = {}
+        owner_tag = f"{self.__class__.__name__}:{id(self)}"
+
+        # Render every TexturePass referenced in the initial uniforms to get final uniforms
+        final_uniforms = dict(base_uniforms)
+        for uniform_name, value in initial_uniforms.items():
+            if isinstance(value, TexturePass):
+                final_uniforms[uniform_name] = self._render_texture_pass(
+                    pass_obj=value,
+                    ctx=ctx,
+                    parent_width=width,
+                    parent_height=height,
+                    t=t,
+                    texture_filter=filter,
+                    inherited_uniforms=final_uniforms,
+                    processed=processed,
+                    owner_tag=owner_tag,
+                )
+            else:
+                final_uniforms[uniform_name] = value
+
+        # Ensure the main/root pass gets its own resolution
+        final_uniforms.setdefault("u_resolution", (width, height))
+
+        # Render the root/main pass (self.texture_pass) with inherited uniforms
+        root_tex = self._render_texture_pass(
+            pass_obj=self.texture_pass,
+            ctx=ctx,
+            parent_width=width,
+            parent_height=height,
+            t=t,
+            texture_filter=filter,
+            inherited_uniforms=final_uniforms,
+            processed=processed,
+            owner_tag=owner_tag,
+        )
+
+        # Advance frame index after completing the full render of this module
+        self._frame_index += 1
+
+        return root_tex
+
+    def _render_texture_pass(
+        self,
+        pass_obj: TexturePass,
+        ctx: moderngl.Context,
+        parent_width: int,
+        parent_height: int,
+        t: float,
+        texture_filter: int,
+        inherited_uniforms: dict[str, Any],
+        processed: dict[str, moderngl.Texture],
+        owner_tag: str,
+    ) -> moderngl.Texture:
+        """Render a single TexturePass, resolving dependencies depth-first.
+
+        This method is side-effect free except for updating the provided `processed`
+        cache and the module's internal ping-pong history.
+        """
+        # Memoisation within a frame
+        memo_key = f"{id(pass_obj)}:{parent_width}x{parent_height}"
+        if memo_key in processed:
+            return processed[memo_key]
+
+        pass_width = pass_obj.width if pass_obj.width is not None else parent_width
+        pass_height = pass_obj.height if pass_obj.height is not None else parent_height
+        pass_filter = pass_obj.filter if pass_obj.filter is not None else texture_filter
+
+        # Build uniforms for this pass from inherited values (opt-in per pass).
+        uniforms: dict[str, Any] = {}
+        if pass_obj.inherit_parent_uniforms:
+            uniforms.update(inherited_uniforms)
+        uniforms["u_resolution"] = (pass_width, pass_height)
+
+        # Resolve explicit texture inputs / dependencies declared on the pass
+        for key, source in (pass_obj.uniforms or {}).items():
+            if isinstance(source, TexturePass):
+                tex = self._render_texture_pass(
+                    pass_obj=source,
+                    ctx=ctx,
+                    parent_width=pass_width,
+                    parent_height=pass_height,
+                    t=t,
+                    texture_filter=pass_filter,
+                    inherited_uniforms=uniforms,
+                    processed=processed,
+                    owner_tag=owner_tag,
+                )
+            elif isinstance(source, BaseAVModule):
+                tex = source.render_texture(ctx, pass_width, pass_height, t, pass_filter)
+            elif isinstance(source, moderngl.Texture):
+                tex = source
+            else:
+                # Primitive uniforms are passed as-is
+                tex = source
+
+            uniforms[key] = tex
+
+        # If ping-pong is enabled, inject previous texture if available (or create a zero texture on first frame)
+        pass_tag = pass_obj.name or str(id(pass_obj))
+        cache_tag = pass_tag
+        if pass_obj.ping_pong:
+            parity = self._frame_index % 2
+            prev_parity = 1 - parity
+            cache_tag = f"{pass_tag}:pp:{parity}"
+            prev_key = f"{owner_tag}:{pass_tag}:pp:{prev_parity}:{pass_width}x{pass_height}"
+            prev_tex = self._texture_history.get(prev_key)
+            if prev_tex is None:
+                # Sane default: provide a zero-initialized texture as previous
+                prev_tex = ctx.texture((pass_width, pass_height), 4, dtype="f4", alignment=1)
+                prev_tex.filter = (pass_filter, pass_filter)
+                prev_tex.repeat_x = False
+                prev_tex.repeat_y = False
+            prev_uniform = pass_obj.previous_uniform_name or "u_previous"
+            uniforms[prev_uniform] = prev_tex
+
+        # Render the pass itself
+        tex = render_to_texture(
+            self,
+            pass_width,
+            pass_height,
+            pass_obj.frag_shader_path,
+            cast(Uniforms, uniforms),
+            pass_filter,
+            cache_tag=cache_tag,
+        )
+
+        # Update memo and ping-pong history
+        processed[memo_key] = tex
+        if pass_obj.ping_pong:
+            current_key = f"{owner_tag}:{pass_tag}:pp:{self._frame_index % 2}:{pass_width}x{pass_height}"
+            self._texture_history[current_key] = tex
+            self._evict_ping_pong_history(owner_tag, pass_tag, pass_width, pass_height)
+
+        return tex
+
+    def _evict_ping_pong_history(
+        self,
+        owner_tag: str,
+        pass_tag: str,
+        width: int,
+        height: int,
+    ) -> None:
+        """Keep ping-pong history bounded for each pass tag/resolution pair."""
+        prefix = f"{owner_tag}:{pass_tag}:pp:"
+        current_resolution_suffix = f":{width}x{height}"
+
+        matching_keys: list[str] = []
+        for key in list(self._texture_history.keys()):
+            if not key.startswith(prefix):
+                continue
+
+            if not key.endswith(current_resolution_suffix):
+                stale = self._texture_history.pop(key, None)
+                if stale is not None:
+                    release_texture_reference(stale)
+                continue
+
+            matching_keys.append(key)
+
+        # Safety guard: retain at most 4 entries per pass tag and current resolution.
+        if len(matching_keys) <= 4:
+            return
+
+        for key in matching_keys[:-4]:
+            stale = self._texture_history.pop(key, None)
+            if stale is not None:
+                release_texture_reference(stale)
+
+    @overload
+    def _resolve_param(self, param: ParamInt) -> int: ...
+
+    @overload
+    def _resolve_param(self, param: ParamFloat) -> float: ...
+
+    @overload
+    def _resolve_param(self, param: ParamBool) -> bool: ...
+
+    @overload
+    def _resolve_param(self, param: ParamStr) -> str: ...
+
+    @overload
+    def _resolve_param(self, param: ParamIntList) -> list[int]: ...
+
+    @overload
+    def _resolve_param(self, param: ParamFloatList) -> list[float]: ...
+
+    @overload
+    def _resolve_param(self, param: ParamBoolList) -> list[bool]: ...
+
+    @overload
+    def _resolve_param(self, param: ParamStrList) -> list[str]: ...
+
+    def _resolve_param(
+        self,
+        param: ParamInt
+        | ParamFloat
+        | ParamBool
+        | ParamStr
+        | ParamIntList
+        | ParamFloatList
+        | ParamBoolList
+        | ParamStrList,
+    ) -> int | float | bool | str | list[int] | list[float] | list[bool] | list[str]:
+        if isinstance(param, BaseProcessingOperator):
+            return param.process()
+        elif isinstance(param, Callable):
+            return param()
+        else:
+            return param
+
+    @overload
+    def _resolve_texture_param(
+        self, param: ParamTexture, ctx: moderngl.Context, width: int, height: int, t: float, filter: int
+    ) -> moderngl.Texture: ...
+
+    @overload
+    def _resolve_texture_param(
+        self, param: ParamTextureList, ctx: moderngl.Context, width: int, height: int, t: float, filter: int
+    ) -> list[moderngl.Texture]: ...
+
+    def _resolve_texture_param(
+        self,
+        param: ParamTexture | ParamTextureList,
+        ctx: moderngl.Context,
+        width: int,
+        height: int,
+        t: float,
+        filter: int,
+    ) -> moderngl.Texture | list[moderngl.Texture]:
+        if isinstance(param, Callable):
+            return param()
+        elif isinstance(param, BaseAVModule):
+            return param.render_texture(ctx, width, height, t, filter)
+        elif isinstance(param, list):
+            return [self._resolve_texture_param(p, ctx, width, height, t, filter) for p in param]
+        else:
+            return param
+
+    def _resolve_resolution(self) -> tuple[int, int]:
+        """Helper method to resolve the resolution of the module."""
+        return (self._resolve_param(self.params.width), self._resolve_param(self.params.height))
+
+    # ------------------------------------------------------------------
+    # Chainable composition API: .to() and .mix()
+    # ------------------------------------------------------------------
+
+    def to(self, module_cls: type["BaseAVModule"], **kwargs: Any) -> "BaseAVModule":
+        """Chain this module's output as the primary texture input of *module_cls*.
+
+        Introspects the target module's ``Params`` dataclass, finds the first
+        ``ParamTexture`` / ``BaseAVModule`` field, and wires ``self`` into it.
+        ``width`` and ``height`` are inherited from the source unless overridden.
+
+        Example::
+
+            result = (
+                noise_module
+                .to(FeedbackModule, feedback_strength=0.9)
+                .to(BarrelDistortionModule, strength=0.5)
+                .to(LevelModule, invert=True)
+            )
+        """
+        params_cls = _get_params_class(module_cls)
+        input_field = _find_texture_input_field(params_cls)
+
+        if input_field is None:
+            raise TypeError(
+                f"{module_cls.__name__} has no ParamTexture / BaseAVModule field "
+                "to auto-wire. Pass the texture input explicitly."
+            )
+
+        params_dict: dict[str, Any] = {
+            "width": self.params.width,
+            "height": self.params.height,
+        }
+
+        # Auto-wire only if the caller didn't supply the field explicitly.
+        if input_field not in kwargs:
+            params_dict[input_field] = self
+
+        params_dict.update(kwargs)
+        return module_cls(params_cls(**params_dict))
+
+    def mix(
+        self,
+        other: "BaseAVModule",
+        amount: "ParamFloat" = 0.5,
+        op: Any = None,
+    ) -> "BaseAVModule":
+        """Blend this module with *other* via :class:`CompositeModule`.
+
+        Returns a ``CompositeModule`` (which is itself a ``BaseAVModule``,
+        so the chain can continue).
+
+        Example::
+
+            result = module_a.mix(module_b, amount=0.7, op=CompositeOp.SCREEN)
+        """
+        from oblique.modules.composition.composite_module import (
+            CompositeModule,
+            CompositeOp,
+            CompositeParams,
+        )
+
+        if op is None:
+            op = CompositeOp.SCREEN
+
+        return CompositeModule(
+            CompositeParams(
+                width=self.params.width,
+                height=self.params.height,
+                top_texture=self,
+                bottom_texture=other,
+                operation=op,
+                mix=amount,
+            )
+        )
+
+
+# ------------------------------------------------------------------
+# Helpers for the chainable API
+# ------------------------------------------------------------------
+
+
+def _get_params_class(module_cls: type[BaseAVModule]) -> type[BaseAVParams]:
+    """Extract the ``Params`` dataclass from a module class's generic base."""
+    for base in getattr(module_cls, "__orig_bases__", ()):
+        args = getattr(base, "__args__", None)
+        if args:
+            candidate = args[0]
+            if isinstance(candidate, type) and issubclass(candidate, BaseAVParams):
+                return candidate
+    raise TypeError(
+        f"Cannot determine Params class for {module_cls.__name__}. "
+        "Ensure it inherits BaseAVModule[SomeParams, SomeUniforms]."
+    )
+
+
+def _find_texture_input_field(params_cls: type[BaseAVParams]) -> str | None:
+    """Return the name of the first ``ParamTexture`` / ``BaseAVModule`` field."""
+    try:
+        hints = get_type_hints(params_cls)
+    except Exception:
+        hints = {}
+
+    for f in dataclasses.fields(params_cls):
+        if f.name in ("width", "height"):
+            continue
+        hint = hints.get(f.name, f.type)
+        if _hint_contains_base_av_module(hint):
+            return f.name
+
+    return None
+
+
+def _hint_contains_base_av_module(hint: Any) -> bool:
+    """Check whether a type hint is or contains ``BaseAVModule``."""
+    # Bare class
+    if hint is BaseAVModule or (isinstance(hint, type) and issubclass(hint, BaseAVModule)):
+        return True
+
+    # Union containing BaseAVModule (e.g. ParamTexture)
+    if getattr(hint, "__origin__", None) is Union:
+        return any(_hint_contains_base_av_module(a) for a in hint.__args__)
+
+    # ForwardRef("BaseAVModule") — happens when get_type_hints can't resolve
+    if hasattr(hint, "__forward_arg__") and hint.__forward_arg__ == "BaseAVModule":
+        return True
+
+    return False

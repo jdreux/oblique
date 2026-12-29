@@ -14,18 +14,18 @@ pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _ensure_processing_package() -> None:
-    processing = sys.modules.get("processing")
+    processing = sys.modules.get("oblique.processing")
     if processing is not None and hasattr(processing, "__path__"):
         return
 
-    processing_pkg = types.ModuleType("processing")
-    processing_pkg.__path__ = [str(ROOT / "processing")]
-    sys.modules["processing"] = processing_pkg
+    processing_pkg = types.ModuleType("oblique.processing")
+    processing_pkg.__path__ = [str(ROOT / "oblique/processing")]
+    sys.modules["oblique.processing"] = processing_pkg
 
 
 def test_discover_modules_registers_decorated_classes() -> None:
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
 
     specs = registry.discover_modules()
     assert len(specs) >= 22
@@ -41,7 +41,7 @@ def test_discover_modules_registers_decorated_classes() -> None:
 
 def test_search_modules_filters_query_tag_and_category() -> None:
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     registry.discover_modules()
 
     feedback_matches = registry.search_modules(query="feedback", tags=None, category=None)
@@ -58,7 +58,7 @@ def test_search_modules_filters_query_tag_and_category() -> None:
 
 def test_module_spec_to_dict_contains_expected_keys() -> None:
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     specs = registry.discover_modules()
 
     payload = registry.module_spec_to_dict(specs["CompositeModule"])
@@ -77,7 +77,7 @@ def test_module_spec_to_dict_contains_expected_keys() -> None:
 )
 def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     specs = registry.discover_modules()
 
     annotated_modules = {
@@ -118,7 +118,7 @@ def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
 
 def test_enum_metadata_is_preserved_in_registry() -> None:
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     specs = registry.discover_modules()
 
     visual_noise = specs["VisualNoiseModule"]

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from processing import normalized_amplitude as mod
+from oblique.processing import normalized_amplitude as mod
 
 
 class DummyInput:

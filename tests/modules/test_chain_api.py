@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core.paths import resolve_asset_path
+from oblique.core.paths import resolve_asset_path
 from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,11 +15,11 @@ pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _get_base_mod():
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
-            "modules.core.base_av_module",
-            ROOT / "modules/core/base_av_module.py",
+            "oblique.modules.core.base_av_module",
+            ROOT / "oblique/modules/core/base_av_module.py",
         )
     return base_mod
 
@@ -225,8 +225,8 @@ class TestMix:
         base_mod = _get_base_mod()
         # Need CompositeModule loaded
         comp_mod = load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         CompositeModule = comp_mod.CompositeModule
         CompositeOp = comp_mod.CompositeOp
@@ -245,8 +245,8 @@ class TestMix:
     def test_mix_defaults(self):
         base_mod = _get_base_mod()
         comp_mod = load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         CompositeModule = comp_mod.CompositeModule
         CompositeOp = comp_mod.CompositeOp
@@ -263,8 +263,8 @@ class TestMix:
     def test_mix_inherits_resolution(self):
         base_mod = _get_base_mod()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
 
         a = _make_source(base_mod, w=1920, h=1080)
@@ -278,8 +278,8 @@ class TestMix:
     def test_mix_is_chainable(self):
         base_mod = _get_base_mod()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         EffectModule, _ = _make_effect_cls(base_mod)
 
@@ -301,8 +301,8 @@ class TestChainedComposition:
     def test_to_then_mix(self):
         base_mod = _get_base_mod()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         EffectModule, _ = _make_effect_cls(base_mod)
 
@@ -312,7 +312,7 @@ class TestChainedComposition:
         result = source.to(EffectModule, strength=0.5).to(EffectModule, strength=0.9).mix(background, amount=0.8)
 
         # result is a CompositeModule
-        from modules.composition.composite_module import CompositeModule
+        from oblique.modules.composition.composite_module import CompositeModule
 
         assert isinstance(result, CompositeModule)
         assert result.params.mix == 0.8
@@ -325,8 +325,8 @@ class TestChainedComposition:
         """End-to-end: source → effect → effect → mix → effect."""
         base_mod = _get_base_mod()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         EffectModule, _ = _make_effect_cls(base_mod)
 

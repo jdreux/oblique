@@ -9,11 +9,11 @@ Follows a stateless, unidirectional data flow fully in code.
 
 ## Repository Structure
 
-- `/core`: engine, renderer and patch definitions
-- `/inputs`: audio and other data sources
-- `/processing`: signal processing operators
-- `/modules`: AV modules pairing Python with GLSL shaders
-- `/shaders`: fragment shaders and shared GLSL snippets
+- `/oblique/core`: engine, renderer and patch definitions
+- `/oblique/inputs`: audio and other data sources
+- `/oblique/processing`: signal processing operators
+- `/oblique/modules`: AV modules pairing Python with GLSL shaders
+- `/oblique/shaders`: fragment shaders and shared GLSL snippets
 - `/projects`: example patches and experiments
 - `/external`: third‑party resources
 

@@ -12,27 +12,27 @@ pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _ensure_fft_bands_stub() -> None:
-    processing_pkg = sys.modules.get("processing")
+    processing_pkg = sys.modules.get("oblique.processing")
     if processing_pkg is None or not hasattr(processing_pkg, "__path__"):
-        processing_pkg = types.ModuleType("processing")
-        processing_pkg.__path__ = [str(ROOT / "processing")]
-        sys.modules["processing"] = processing_pkg
+        processing_pkg = types.ModuleType("oblique.processing")
+        processing_pkg.__path__ = [str(ROOT / "oblique/processing")]
+        sys.modules["oblique.processing"] = processing_pkg
 
-    if "processing.fft_bands" not in sys.modules:
-        fft_bands_mod = types.ModuleType("processing.fft_bands")
+    if "oblique.processing.fft_bands" not in sys.modules:
+        fft_bands_mod = types.ModuleType("oblique.processing.fft_bands")
 
         class FFTBands:
             pass
 
         fft_bands_mod.FFTBands = FFTBands
-        sys.modules["processing.fft_bands"] = fft_bands_mod
+        sys.modules["oblique.processing.fft_bands"] = fft_bands_mod
 
 
 def test_circle_echo_resolves_callable_params():
     _ensure_fft_bands_stub()
     module = load_module(
-        "modules.audio_reactive.circle_echo",
-        ROOT / "modules/audio_reactive/circle_echo.py",
+        "oblique.modules.audio_reactive.circle_echo",
+        ROOT / "oblique/modules/audio_reactive/circle_echo.py",
     )
 
     calls: dict[str, int] = {"width": 0, "height": 0, "n_circles": 0, "mod_depth": 0, "audio_level": 0}
@@ -70,8 +70,8 @@ def test_circle_echo_resolves_callable_params():
 def test_spectral_visualizer_resolves_callable_params():
     _ensure_fft_bands_stub()
     module = load_module(
-        "modules.audio_reactive.spectral_visualizer",
-        ROOT / "modules/audio_reactive/spectral_visualizer.py",
+        "oblique.modules.audio_reactive.spectral_visualizer",
+        ROOT / "oblique/modules/audio_reactive/spectral_visualizer.py",
     )
 
     calls: dict[str, int] = {"width": 0, "height": 0, "num_bands": 0}

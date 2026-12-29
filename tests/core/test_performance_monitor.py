@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from core.performance_monitor import PerformanceMonitor
+from oblique.core.performance_monitor import PerformanceMonitor
 
 
 def test_performance_monitor_stats(monkeypatch):

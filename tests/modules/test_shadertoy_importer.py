@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from core.paths import resolve_asset_path
+from oblique.core.paths import resolve_asset_path
 from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,8 +12,8 @@ pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 def test_shadertoy_uniform_mapping():
     mod = load_module(
-        "modules.utility.shadertoy_importer",
-        ROOT / "modules" / "utility" / "shadertoy_importer.py",
+        "oblique.modules.utility.shadertoy_importer",
+        ROOT / "oblique/modules" / "utility" / "shadertoy_importer.py",
     )
     ShadertoyParams = mod.ShadertoyParams
     ShadertoyModule = mod.ShadertoyModule

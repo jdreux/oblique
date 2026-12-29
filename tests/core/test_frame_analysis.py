@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from core.frame_analysis import analyze_frame, analyze_temporal, hash_distance, perceptual_hash
+from oblique.core.frame_analysis import analyze_frame, analyze_temporal, hash_distance, perceptual_hash
 
 
 def _solid_frame(value: float, size: int = 16) -> np.ndarray:

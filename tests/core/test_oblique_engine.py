@@ -16,8 +16,8 @@ pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _create_engine():
-    patch_mod = load_module("core.oblique_patch", ROOT / "core" / "oblique_patch.py")
-    engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
+    patch_mod = load_module("oblique.core.oblique_patch", ROOT / "oblique/core" / "oblique_patch.py")
+    engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")
     patch = patch_mod.ObliquePatch(lambda t: None)
     return engine_mod.ObliqueEngine(patch, hot_reload_shaders=True)
 
@@ -33,8 +33,8 @@ def test_get_performance_stats():
 
 
 def test_render_patch_requires_context():
-    patch_mod = load_module("core.oblique_patch", ROOT / "core" / "oblique_patch.py")
-    engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
+    patch_mod = load_module("oblique.core.oblique_patch", ROOT / "oblique/core" / "oblique_patch.py")
+    engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")
     patch = patch_mod.ObliquePatch(lambda t: None)
     engine = engine_mod.ObliqueEngine(patch)
     with pytest.raises(RuntimeError):
@@ -48,8 +48,8 @@ def test_display_frame_requires_resources():
 
 
 def test_audio_stream_playback(monkeypatch):
-    patch_mod = load_module("core.oblique_patch", ROOT / "core" / "oblique_patch.py")
-    engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
+    patch_mod = load_module("oblique.core.oblique_patch", ROOT / "oblique/core" / "oblique_patch.py")
+    engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")
     import sounddevice as sd
 
     writes = []
@@ -96,7 +96,7 @@ def test_list_monitors():
 
     import glfw
 
-    engine_mod = load_module("core.oblique_engine", ROOT / "core" / "oblique_engine.py")
+    engine_mod = load_module("oblique.core.oblique_engine", ROOT / "oblique/core" / "oblique_engine.py")
 
     monitors = [object()]
     glfw.get_monitors = lambda: monitors

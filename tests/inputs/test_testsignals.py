@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from inputs.audio.testsignals import ensure_test_audio
+from oblique.inputs.audio.testsignals import ensure_test_audio
 
 _DURATIONS = {"click120": 10.0, "silence": 10.0, "sweep": 10.0, "groove": 24 * 4 * 60 / 126 + 1.5}
 

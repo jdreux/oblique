@@ -10,7 +10,10 @@ def load_module(name: str, path: Path):
     for i in range(1, len(parts)):
         pkg_name = ".".join(parts[:i])
         pkg_path = path.parents[len(parts) - i - 1]
-        if pkg_name not in sys.modules:
+        if pkg_name == "oblique":
+            # The real package imports nothing up front, so it needs no stand-in.
+            importlib.import_module(pkg_name)
+        elif pkg_name not in sys.modules:
             pkg = types.ModuleType(pkg_name)
             pkg.__path__ = [str(pkg_path)]
             sys.modules[pkg_name] = pkg

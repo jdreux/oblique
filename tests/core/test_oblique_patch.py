@@ -1,4 +1,4 @@
-from core.oblique_patch import ObliquePatch
+from oblique.core.oblique_patch import ObliquePatch
 
 
 def test_tick_returns_callback_result():

@@ -1,6 +1,6 @@
 import numpy as np
 
-from processing import spectral_flux as mod
+from oblique.processing import spectral_flux as mod
 
 
 class DummyAudio:

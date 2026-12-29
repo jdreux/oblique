@@ -6,7 +6,7 @@ import types
 
 import pytest
 
-from inputs.audio.core import audio_device_input
+from oblique.inputs.audio.core import audio_device_input
 
 
 @pytest.fixture

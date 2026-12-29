@@ -1,6 +1,6 @@
 from mido import Message
 
-from inputs.midi.core.midi_input import MidiInput
+from oblique.inputs.midi.core.midi_input import MidiInput
 
 
 def test_midi_input_handles_messages() -> None:

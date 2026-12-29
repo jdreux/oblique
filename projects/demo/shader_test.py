@@ -1,15 +1,15 @@
 from math import sin
 
-from core.oblique_patch import ObliquePatch
-from modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
-from modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
-from modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
-from modules.audio_reactive.protoplasm import ProtoplasmModule, ProtoplasmParams
-from modules.core.base_av_module import BaseAVModule
-from modules.effects.barrel_distortion import BarrelDistortionModule
-from modules.effects.blur_module import BlurModule
-from modules.effects.feedback import FeedbackModule
-from modules.utility.debug import DebugModule, DebugParams
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
+from oblique.modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
+from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
+from oblique.modules.audio_reactive.protoplasm import ProtoplasmModule, ProtoplasmParams
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.effects.barrel_distortion import BarrelDistortionModule
+from oblique.modules.effects.blur_module import BlurModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.utility.debug import DebugModule, DebugParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:

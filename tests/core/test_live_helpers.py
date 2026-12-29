@@ -1,9 +1,9 @@
 from dataclasses import dataclass, field
 from unittest.mock import MagicMock
 
-from core.live_helpers import register_module_params
-from core.param_store import ParamStore
-from modules.core.base_av_module import BaseAVParams
+from oblique.core.live_helpers import register_module_params
+from oblique.core.param_store import ParamStore
+from oblique.modules.core.base_av_module import BaseAVParams
 
 
 @dataclass
