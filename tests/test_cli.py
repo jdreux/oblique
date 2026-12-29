@@ -57,7 +57,8 @@ def test_start_python_reload_only_allowed_for_repl() -> None:
 def _render_args(**overrides: object) -> Namespace:
     defaults = {
         "target": "projects.demo.demo_audio_file",
-        "t": 0.0,
+        "t": None,
+        "start": None,
         "output": None,
         "output_dir": None,
         "duration": None,
@@ -65,7 +66,8 @@ def _render_args(**overrides: object) -> Namespace:
         "fps": 30,
         "width": 800,
         "height": 600,
-        "prime_audio": 0.5,
+        "audio": "patch",
+        "warmup": 2.0,
         "inspect": False,
         "debug": False,
         "log_level": "WARNING",
@@ -88,7 +90,7 @@ def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.Monk
     calls: dict[str, object] = {}
 
     class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
+        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
             self.patch = patch
             self.width = width
             self.height = height
@@ -98,9 +100,6 @@ def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.Monk
 
         def __exit__(self, *_: object) -> None:
             return None
-
-        def prime_audio(self, t: float) -> None:
-            calls["prime_audio"] = t
 
         def render_video(self, start_t: float, end_t: float, fps: int, output: str) -> None:
             calls["render_video"] = (start_t, end_t, fps, output)
@@ -145,7 +144,7 @@ def test_render_inspect_prints_json_for_single_frame(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
+        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
             self.patch = patch
             self.width = width
             self.height = height
@@ -156,13 +155,10 @@ def test_render_inspect_prints_json_for_single_frame(
         def __exit__(self, *_: object) -> None:
             return None
 
-        def prime_audio(self, t: float) -> None:
-            return None
-
         def inspect(self, t: float) -> dict[str, object]:
             return {"mode": "single", "t": t}
 
-        def inspect_sequence(self, times: list[float]) -> dict[str, object]:  # pragma: no cover - safety
+        def inspect_sequence(self, times: list[float], fps: int) -> dict[str, object]:  # pragma: no cover
             raise AssertionError("inspect_sequence should not be called")
 
     fake_module = ModuleType("oblique.core.headless_renderer")
@@ -190,7 +186,7 @@ def test_render_inspect_uses_temporal_analysis_for_multi_frame(
     calls: dict[str, object] = {}
 
     class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
+        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
             self.patch = patch
             self.width = width
             self.height = height
@@ -201,13 +197,10 @@ def test_render_inspect_uses_temporal_analysis_for_multi_frame(
         def __exit__(self, *_: object) -> None:
             return None
 
-        def prime_audio(self, t: float) -> None:
-            return None
-
         def inspect(self, t: float) -> dict[str, object]:  # pragma: no cover - safety
             raise AssertionError("inspect should not be called")
 
-        def inspect_sequence(self, times: list[float]) -> dict[str, object]:
+        def inspect_sequence(self, times: list[float], fps: int) -> dict[str, object]:
             calls["times"] = times
             return {"mode": "temporal", "motion_profile": [0.1, 0.2]}
 
@@ -314,7 +307,7 @@ def test_render_debug_calls_set_debug_mode(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setitem(sys.modules, "oblique.core.renderer", fake_renderer_mod)
 
     class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
+        def __init__(self, patch: object, width: int, height: int, **_: object) -> None:
             self.patch = patch
             self.width = width
             self.height = height
@@ -323,9 +316,6 @@ def test_render_debug_calls_set_debug_mode(monkeypatch: pytest.MonkeyPatch) -> N
             return self
 
         def __exit__(self, *_: object) -> None:
-            return None
-
-        def prime_audio(self, t: float) -> None:
             return None
 
         def inspect(self, t: float) -> dict[str, object]:

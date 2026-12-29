@@ -53,7 +53,6 @@ def test_example_runs(source: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 
     create_gpu_context().release()
     with HeadlessRenderer(factory(_WIDTH, _HEIGHT), _WIDTH, _HEIGHT) as renderer:
-        renderer.prime_audio(t=1.0)
         frame = renderer.render_frame(1.0)
 
     assert not analyze_frame(frame)["is_blank"]

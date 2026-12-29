@@ -181,19 +181,18 @@ def test_render_frame_describes_the_frame(rig) -> None:
     ]
 
 
-def test_primed_audio_is_what_every_frame_analyses(gpu) -> None:
-    """Until renders step audio with time, frames hear the audio where priming left it."""
-    seen: list[float] = []
+def test_every_frame_hears_the_audio_at_its_own_time(gpu) -> None:
+    seen: list[tuple[float, float]] = []
 
     def tick(t: float):
-        seen.append(frame.current_frame().audio_time)
+        seen.append((frame.current_frame().audio_time, audio.timeline.head_time))
         return solid
 
     solid = VisualNoiseModule(VisualNoiseParams(width=16, height=16))
     audio = AudioFileInput(str(ensure_test_audio("click120")))
     with HeadlessRenderer(ObliquePatch(audio_output=audio, tick_callback=tick), 16, 16) as renderer:
-        renderer.prime_audio(t=1.0)
-        renderer.render_frame(0.0)
         renderer.render_frame(0.5)
+        renderer.render_frame(1.0)
+        renderer.render_frame(0.25)  # and back again
 
-    assert seen == [43 * 1024 / 44100] * 2
+    assert seen == [(0.5, 0.5), (1.0, 1.0), (0.25, 0.25)]

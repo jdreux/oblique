@@ -31,6 +31,10 @@ SPEC_FORMS = (
 Status = Literal["ok", "lost", "ended"]
 
 
+class AudioDeviceError(RuntimeError):
+    """No sound card to capture from: none matches, or PortAudio cannot open one."""
+
+
 class AudioSource(Protocol):
     timeline: AudioTimeline
 
@@ -151,11 +155,14 @@ class DeviceSource(_Source):
 
     def __init__(self, device_id: int | None = None) -> None:
         super().__init__()
-        import sounddevice
+        try:
+            import sounddevice
 
-        self._sd = sounddevice
-        self.device_id = device_id
-        device = self.device_info()
+            self._sd = sounddevice
+            self.device_id = device_id
+            device = self.device_info()
+        except Exception as exc:
+            raise AudioDeviceError(f"Cannot open an audio capture device: {exc}") from exc
         self.timeline = AudioTimeline(int(device.get("default_samplerate", 44100)), device.get("max_input_channels", 1))
         self.blocksize = 0  # 0 lets PortAudio choose
         self._stream: Any = None
@@ -247,7 +254,7 @@ def open_source(spec: str) -> AudioSource:
 
         descriptor = find_audio_device_like(name)
         if descriptor is None:
-            raise RuntimeError(f"No audio capture device matches pattern '{name}'.")
+            raise AudioDeviceError(f"No audio capture device matches pattern '{name}'.")
         return DeviceSource(descriptor.id)
     if kind == "test":
         return SilenceSource() if name == "silence" else FileSource(str(ensure_test_audio(name)))

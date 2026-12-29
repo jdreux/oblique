@@ -1,8 +1,8 @@
 """Benchmark a patch: frame time, CPU time, GL allocations and texture memory.
 
 Frames are rendered off screen as fast as possible, with ``ctx.finish()`` after each one so
-that GPU time is counted. Patch time advances by 1/60 s per frame. Audio is primed once and
-then stays put, as in ``oblique render``.
+that GPU time is counted. Patch time advances by 1/60 s per frame from 10 s, and the audio is
+stepped with it, as in ``oblique render``.
 
 There are no pass or fail thresholds: times on software rendering are too noisy for them.
 """
@@ -20,17 +20,15 @@ from typing import Any
 import numpy as np
 
 from oblique.core.errors import CliError, ExitCode
-from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.core.headless_renderer import HeadlessRenderer, resolve_audio
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, stats
-from oblique.inputs.audio.sources import SUPPORTED_FORMATS, override
-from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.testing.golden import load_reference, reference_names
 
 PatchFactory = Callable[[int, int], ObliquePatch]
 
 FPS = 60  # patch time step only; frames are not paced
-AUDIO_PRIME_SECONDS = 10.0  # inside the groove of test:groove
+START_SECONDS = 10.0  # patch and audio time of the first frame: inside the groove of test:groove
 SUITE_PROJECT = "projects.umbra.patch"
 SUITE_OUTPUT = "bench.json"
 _SECTIONS = ("frame_ms", "fps", "cpu_ms", "gl_objects_per_frame", "texture_bytes")
@@ -42,24 +40,6 @@ def parse_size(text: str) -> tuple[int, int]:
     if match is None:
         raise CliError(f"Invalid size '{text}'.", "Use WIDTHxHEIGHT, for example 1920x1080.", ExitCode.USAGE)
     return int(match[1]), int(match[2])
-
-
-def resolve_audio(source: str) -> str | None:
-    """Return the file that *source* names, or ``None`` for the patch's own audio."""
-    if source == "patch":
-        return None
-    hint = "Use test:<groove|click120|silence|sweep>, an audio file path, or 'patch'."
-    if source.startswith("device:"):
-        raise CliError("A benchmark cannot use a live device.", hint, ExitCode.USAGE)
-    if source.startswith("test:"):
-        try:
-            return str(ensure_test_audio(source.removeprefix("test:")))
-        except ValueError as exc:
-            raise CliError(str(exc), hint, ExitCode.USAGE) from exc
-    path = Path(source).expanduser()
-    if not path.is_file() or path.suffix.lower() not in SUPPORTED_FORMATS:
-        raise CliError(f"No audio file at '{source}'.", hint, ExitCode.IO)
-    return str(path.resolve())
 
 
 def run_bench(
@@ -75,7 +55,7 @@ def run_bench(
     """Render ``warmup + frames`` frames of the patch *factory* builds and measure the last *frames*."""
     if frames <= 0 or warmup < 0:
         raise CliError("--frames must be > 0 and --warmup >= 0.", "See 'oblique bench --help'.", ExitCode.USAGE)
-    audio_file = resolve_audio(audio)
+    resolve_audio(audio)  # fail before touching the GL caches
 
     # Drop whatever an earlier render in this process left behind.
     cleanup_shader_cache()
@@ -88,30 +68,28 @@ def run_bench(
     render_ms = np.zeros(frames)
     created = 0
 
-    with override(audio_file):
-        with HeadlessRenderer(factory(width, height), width, height) as renderer:
-            renderer.prime_audio(t=AUDIO_PRIME_SECONDS)
-            ctx = renderer.ctx
-            for index in range(warmup + frames):
-                if index == warmup:
-                    created = stats.textures_created + stats.framebuffers_created
-                t = index / FPS
-                start = time.perf_counter()
-                with renderer.open_frame(t):
-                    module = renderer.patch.tick(t)
-                    ticked = time.perf_counter()
-                    module.render_texture(ctx, width, height, t)
-                    rendered = time.perf_counter()
-                    ctx.finish()
-                done = time.perf_counter()
-                if index >= warmup:
-                    i = index - warmup
-                    tick_ms[i] = (ticked - start) * 1000.0
-                    render_ms[i] = (rendered - ticked) * 1000.0
-                    frame_ms[i] = (done - start) * 1000.0
-            created = stats.textures_created + stats.framebuffers_created - created
-            texture_bytes = stats.texture_bytes
-            renderer_name = ctx.info["GL_RENDERER"]
+    with HeadlessRenderer(factory, width, height, audio=audio) as renderer:
+        ctx = renderer.ctx
+        for index in range(warmup + frames):
+            if index == warmup:
+                created = stats.textures_created + stats.framebuffers_created
+            t = START_SECONDS + index / FPS
+            start = time.perf_counter()
+            with renderer.open_frame(t):
+                module = renderer.patch.tick(t)
+                ticked = time.perf_counter()
+                module.render_texture(ctx, width, height, t)
+                rendered = time.perf_counter()
+                ctx.finish()
+            done = time.perf_counter()
+            if index >= warmup:
+                i = index - warmup
+                tick_ms[i] = (ticked - start) * 1000.0
+                render_ms[i] = (rendered - ticked) * 1000.0
+                frame_ms[i] = (done - start) * 1000.0
+        created = stats.textures_created + stats.framebuffers_created - created
+        texture_bytes = stats.texture_bytes
+        renderer_name = ctx.info["GL_RENDERER"]
 
     p50, p95, p99 = np.percentile(frame_ms, (50, 95, 99))
     return {
