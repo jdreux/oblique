@@ -113,7 +113,7 @@ def run_bench(
 
 
 def suite_patches() -> dict[str, PatchFactory]:
-    """The six reference patches and Umbra, by name."""
+    """The reference patches and Umbra, by name."""
     names = reference_names()
     if not names:
         raise CliError("The reference patches were not found.", "Run --suite from a source checkout.", ExitCode.IO)

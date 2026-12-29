@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+from oblique.core.frame import current_frame, frame_serial, unframed_context
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import (
     BaseAVModule,
@@ -9,6 +10,8 @@ from oblique.modules.core.base_av_module import (
     TexturePass,
     Uniforms,
 )
+
+_MAX_STEP = 0.05  # longest simulation step, in seconds
 
 
 @dataclass
@@ -181,6 +184,11 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         self.particle_state_texture.width = tex_w
         self.particle_state_texture.height = tex_h
 
+        # One simulation step covers the time since the previous frame, so that the cloud moves
+        # as fast at any frame rate. The cap keeps a stalled live frame from flinging it apart.
+        frame = current_frame() if frame_serial() is not None else unframed_context()
+        dt = min(frame.dt, _MAX_STEP)
+
         # Update per-frame uniforms for the state pass (these override static defaults)
         self.particle_state_texture.uniforms.update(
             {
@@ -189,7 +197,7 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
                 "u_resolution": (tex_w, tex_h),
                 "u_center": center,
                 "u_radius": radius,
-                "u_dt": 1.0 / 60.0,
+                "u_dt": dt,
                 "u_time": t,
                 "u_audio": radius,
                 "u_gravity_strength": gravity,

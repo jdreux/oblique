@@ -897,7 +897,7 @@ def build_parser() -> argparse.ArgumentParser:
     bench_parser.add_argument(
         "--suite",
         action="store_true",
-        help="Run the six reference patches and projects.umbra.patch (needs a source checkout)",
+        help="Run the reference patches and projects.umbra.patch (needs a source checkout)",
     )
     bench_parser.add_argument(
         "--output", default=None, metavar="PATH", help="Write the JSON result to PATH (--suite default: bench.json)"
