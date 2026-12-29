@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from oblique.core import bench, renderer
+from oblique.core import bench
 from oblique.core.errors import CliError, ExitCode
 from oblique.inputs.audio import override
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
@@ -28,21 +28,6 @@ def require_gpu() -> None:
 def oblique_bench(*args: str) -> subprocess.CompletedProcess:
     command = [sys.executable, "-m", "oblique.cli", "bench", *args]
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=240)
-
-
-class Texture:
-    extra = None
-
-
-def test_stats_count_a_released_texture_once():
-    stats = renderer.RenderStats()
-    texture = Texture()
-    stats.count_texture(texture, (10, 4), 4, "f4")
-    assert (stats.textures_created, stats.texture_bytes) == (1, 640)
-
-    stats.release_texture(texture)
-    stats.release_texture(texture)
-    assert (stats.textures_created, stats.texture_bytes) == (1, 0)
 
 
 def test_override_replaces_the_file_an_input_reads():
@@ -113,8 +98,7 @@ def test_json_output_is_one_object_and_compares(require_gpu, tmp_path):
     assert result == json.loads(first.read_text())
     assert set(result["frame_ms"]) == {"p50", "p95", "p99", "max"}
     assert set(result["cpu_ms"]) == {"tick", "render"}
-    # Each frame makes new framebuffers, while the cached textures are reused after warm-up.
-    assert result["gl_objects_per_frame"] == 5
+    assert result["gl_objects_per_frame"] == 0  # the pool's targets are reused after warm-up
     assert result["texture_bytes"] == 5 * 64 * 36 * 16
 
     again = oblique_bench(CHAIN, *SMALL, "--json", "--compare", str(first))

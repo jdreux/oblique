@@ -112,12 +112,12 @@ def test_each_size_keeps_its_own_trail(rig, renders) -> None:
             assert [rig.value(8), rig.value(4), rig.value(8), rig.value(4)] == [expected] * 4
     assert renders["CountingModule"] == 8
 
-    # A size that is no longer rendered is dropped.
+    # A size that is no longer rendered is dropped, and starts again from zero.
     for _ in range(3):
         with rig.renderer.open_frame(0.0):
             rig.value(8)
-    assert {key.rpartition(":")[2] for key in rig.module._texture_history} == {"8x8"}
-    assert len(rig.module._history_last_used) == 1
+    with rig.renderer.open_frame(0.0):
+        assert [rig.value(8), rig.value(4)] == [8.0, 1.0]
 
 
 def test_each_filter_renders_but_history_advances_once(rig, renders) -> None:
@@ -150,23 +150,43 @@ def test_a_second_renderer_does_not_reuse_frames_of_the_first(rig) -> None:
     assert again.render_frame(0.0).max() == 2.0
 
 
-def test_textures_survive_the_open_frame(rig, monkeypatch) -> None:
-    monkeypatch.setattr(renderer, "_TEXTURE_CACHE_MAX_SIZE", 2)
+def test_textures_survive_the_open_frame(rig) -> None:
     ctx = rig.renderer.ctx
     with rig.renderer.open_frame(0.0):
         textures = [rig.module.render_texture(ctx, size, size, 0.0) for size in range(1, 6)]
-        renderer.release_texture_reference(textures[-1])
-        assert [len(texture.read()) for texture in textures] == [16 * size * size for size in range(1, 6)]
-        alive = renderer.stats.texture_bytes
-        assert len(renderer._texture_cache) == 4
-    assert list(renderer._texture_cache.values()) == textures[2:4]
-    assert renderer.stats.texture_bytes == alive - 16 * (1 + 4 + 25)
+        textures += [rig.module.render_texture(ctx, 5, 5, 0.0, moderngl.LINEAR)]
+        assert len(set(map(id, textures))) == 6  # none is handed out twice
+        assert [len(texture.read()) for texture in textures] == [16 * size * size for size in (1, 2, 3, 4, 5, 5)]
 
-    # Outside a frame the limit applies at once.
-    rig.module._texture_history.clear()  # it still names textures evicted above
-    for size in range(1, 6):
-        rig.module.render_texture(ctx, size, size, 0.0)
-        assert len(renderer._texture_cache) <= 2
+
+def test_history_outlives_any_number_of_other_targets(rig) -> None:
+    """The old cache of 64 textures evicted, and released, the history that the next frame read."""
+    other = CountingModule(Path(rig.module.frag_shader_path))
+    for expected in (1.0, 2.0, 3.0):
+        with rig.renderer.open_frame(0.0):
+            assert rig.value() == expected
+            for size in range(1, 71):
+                other.render_texture(rig.renderer.ctx, size, 1, 0.0)
+        assert renderer.target_pool().stats.alive > 64
+
+
+def test_two_instances_keep_separate_histories(rig) -> None:
+    other = CountingModule(Path(rig.module.frag_shader_path))
+    assert other.uid != rig.module.uid
+    for expected in (1.0, 2.0, 3.0):
+        with rig.renderer.open_frame(0.0):
+            assert rig.value() == expected
+            if expected > 1.0:
+                texture = other.render_texture(rig.renderer.ctx, SIZE, SIZE, 0.0)
+                assert np.frombuffer(texture.read(), dtype=np.float32).max() == expected - 1.0
+
+
+def test_history_is_kept_while_a_module_is_not_rendered(rig) -> None:
+    assert rig.renderer.render_frame(0.0).max() == 1.0
+    for _ in range(3):
+        with rig.renderer.open_frame(0.0):
+            pass
+    assert rig.renderer.render_frame(0.1).max() == 2.0
 
 
 def test_render_frame_describes_the_frame(rig) -> None:

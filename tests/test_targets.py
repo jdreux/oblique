@@ -1,0 +1,166 @@
+"""The render target pool, on a real GL context."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import moderngl
+import numpy as np
+import pytest
+
+from oblique.core import bench, frame, renderer
+from oblique.core.targets import TargetPool
+from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
+from oblique.modules.effects.feedback import FeedbackModule
+from tests.conftest import create_gpu_context
+
+RGBA32F = "rgba32f"
+
+
+@pytest.fixture
+def pool() -> Iterator[TargetPool]:
+    ctx = create_gpu_context()  # a new one, so that the stats start at zero
+    renderer.set_ctx(ctx)
+    yield renderer.target_pool()
+    renderer.cleanup_shader_cache()
+    renderer.cleanup_last_good_cache()
+    renderer.cleanup_texture_cache()
+    ctx.release()
+
+
+@contextmanager
+def one_frame() -> Iterator[None]:
+    frame.begin_frame(frame.unframed_context())
+    try:
+        yield
+    finally:
+        frame.end_frame()
+
+
+def run_frames(count: int) -> None:
+    for _ in range(count):
+        with one_frame():
+            pass
+
+
+def feedback(size: int) -> FeedbackModule:
+    source = VisualNoiseModule(VisualNoiseParams(width=size, height=size))
+    return source.to(FeedbackModule)
+
+
+def test_a_transient_target_is_reused_only_after_a_frame_ends(pool) -> None:
+    outside = pool.acquire(4, 4, RGBA32F, moderngl.NEAREST)
+    with one_frame():
+        inside = pool.acquire(4, 4, RGBA32F, moderngl.NEAREST)
+        assert inside is not outside
+
+    again = [pool.acquire(4, 4, RGBA32F, moderngl.NEAREST) for _ in range(2)]
+    assert set(again) == {inside, outside}
+    assert (pool.stats.created, pool.stats.alive, pool.stats.bytes) == (4, 2, 2 * 4 * 4 * 16)
+    assert pool.acquire(4, 4, RGBA32F, moderngl.LINEAR) not in again
+
+
+def test_a_failed_frame_returns_its_leases(pool) -> None:
+    with pytest.raises(ValueError), one_frame():
+        first = pool.acquire(4, 4, RGBA32F, moderngl.NEAREST)
+        raise ValueError
+    assert pool.acquire(4, 4, RGBA32F, moderngl.NEAREST) is first
+
+
+def test_a_persistent_target_starts_as_zeros_even_when_reused(pool) -> None:
+    used = pool.acquire(4, 4, RGBA32F, moderngl.NEAREST)
+    used.fbo.clear(1.0, 1.0, 1.0, 1.0)
+    run_frames(1)
+
+    kept = pool.acquire_persistent(1, "a", 4, 4, RGBA32F, moderngl.NEAREST)
+    assert kept is used
+    assert not np.frombuffer(kept.texture.read(), dtype=np.float32).any()
+    kept.fbo.clear(1.0, 1.0, 1.0, 1.0)
+    run_frames(1)
+    assert pool.acquire_persistent(1, "a", 4, 4, RGBA32F, moderngl.NEAREST) is kept
+    assert np.frombuffer(kept.texture.read(), dtype=np.float32).all()
+    pool.release_owner(1)
+    run_frames(1)
+    assert pool.stats.alive == 0
+
+
+def test_idle_targets_are_released_after_the_trim_window(pool) -> None:
+    pool.acquire(4, 4, RGBA32F, moderngl.NEAREST)
+    run_frames(600)
+    assert pool.stats.alive == 1
+    run_frames(1)
+    assert (pool.stats.alive, pool.stats.bytes) == (0, 0)
+
+
+def test_after_a_size_change_the_alive_count_returns(pool) -> None:
+    module = feedback(8)
+
+    def render(size: int) -> None:
+        with one_frame():
+            module.render_texture(pool.ctx, size, size, 0.0)
+
+    for _ in range(3):
+        render(8)
+    before = pool.stats.alive
+    for _ in range(3):
+        render(16)
+    assert pool.stats.alive > before
+    run_frames(600)
+    render(16)
+    assert pool.stats.alive == before
+
+
+def test_deleting_a_module_frees_its_persistent_targets(pool) -> None:
+    module = feedback(8)
+    for _ in range(3):
+        with one_frame():
+            module.render_texture(pool.ctx, 8, 8, 0.0)
+    alive = pool.stats.alive
+
+    del module
+    run_frames(2)
+    # Both ping-pong targets are gone; the free list still holds the source's.
+    assert pool.stats.alive == alive - 2
+
+
+def test_passes_bind_the_previous_framebuffer_again(pool) -> None:
+    """The window draws the result into whatever was bound before the patch rendered."""
+    window = pool.acquire(8, 8, RGBA32F, moderngl.NEAREST).fbo
+    window.use()
+    feedback(8).render_texture(pool.ctx, 8, 8, 0.0)
+    assert pool.ctx.fbo is window
+
+
+@pytest.mark.parametrize("name", sorted(bench.suite_patches()))
+def test_no_gl_objects_are_made_after_warmup(name, monkeypatch) -> None:
+    made: list[str] = []
+    for method in ("texture", "framebuffer", "buffer", "program", "vertex_array", "simple_vertex_array"):
+        real = getattr(moderngl.Context, method)
+
+        def spy(ctx, *args, _real=real, _method=method, **kwargs):
+            made.append(_method)
+            return _real(ctx, *args, **kwargs)
+
+        monkeypatch.setattr(moderngl.Context, method, spy)
+
+    counted_from_warmup: list[int] = []
+    factory = bench.suite_patches()[name]
+
+    def watched(width: int, height: int):
+        patch = factory(width, height)
+        tick = patch.tick_callback
+
+        def counting_tick(t: float):
+            if len(counted_from_warmup) == 30:
+                made.clear()
+            counted_from_warmup.append(0)
+            return tick(t)
+
+        patch.tick_callback = counting_tick
+        return patch
+
+    result = bench.run_bench(watched, name=name, width=160, height=90, frames=10, warmup=30)
+
+    assert result["gl_objects_per_frame"] == 0
+    assert made == []

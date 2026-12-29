@@ -47,6 +47,9 @@ class DummyVAO:
 
 
 class DummyFramebuffer:
+    def clear(self, *args) -> None:
+        pass
+
     def use(self) -> None:
         pass
 

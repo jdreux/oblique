@@ -8,6 +8,8 @@ code is optimised for Apple Silicon and GLSL 330.
 """
 
 import dataclasses
+import itertools
+import weakref
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import (
@@ -25,7 +27,8 @@ from typing import (
 import moderngl
 
 from oblique.core.frame import frame_serial
-from oblique.core.renderer import release_texture_reference, render_to_texture, stats
+from oblique.core.renderer import render_to_texture, target_pool
+from oblique.core.targets import DEFAULT_FORMAT, released_owners
 from oblique.processing.base_processing_operator import BaseProcessingOperator
 
 # Dynamic parameter types - can be static values or computed at runtime
@@ -47,6 +50,17 @@ ParamTextureList = Union[
     Callable[[], list[moderngl.Texture]],
     list["BaseAVModule"],
 ]
+
+
+_uids = itertools.count(1)
+
+
+@dataclass
+class _History:
+    """What a module remembers about one ping-pong pass at one size."""
+
+    last_used: int = 0  # frame index
+    filters: dict[int, int] = field(default_factory=dict)  # parity → filter of the target last drawn
 
 
 # --- Base params dataclass ---
@@ -162,6 +176,10 @@ class BaseAVModule(ABC, Generic[P, U]):
             raise TypeError(f"{self.__class__.__name__} must define a class attribute 'frag_shader_path' (str)!")
         self.params = params
 
+        # Names this module's persistent targets in the pool. Unlike id(), it is never reused.
+        self.uid: int = next(_uids)
+        weakref.finalize(self, released_owners.append, self.uid)
+
         # Sane defaults for development: a single main pass with the module's shader
         self.texture_pass: TexturePass = TexturePass(
             frag_shader_path=self.frag_shader_path,
@@ -177,9 +195,8 @@ class BaseAVModule(ABC, Generic[P, U]):
         self._has_rendered = False  # at the current _frame_index
         self._rendered_serial: int | None = None  # frame of the last finished render
 
-        # Per-pass history for ping-pong, and the _frame_index that last used each pass and size
-        self._texture_history: dict[str, moderngl.Texture] = {}
-        self._history_last_used: dict[str, int] = {}
+        # Ping-pong history by (pass tag, width, height). The textures themselves are in the target pool.
+        self._history: dict[tuple[str, int, int], _History] = {}
 
         # Textures already rendered in the frame _memo_serial, by (width, height, filter)
         self._memo: dict[tuple[int, int, int], moderngl.Texture] = {}
@@ -216,7 +233,7 @@ class BaseAVModule(ABC, Generic[P, U]):
         filter=moderngl.NEAREST,
     ) -> moderngl.Texture:
         """
-        Render this module and return a texture.
+        Render this module and return a texture, which is valid until the frame ends.
 
         Within one frame, a repeated request for the same size and filter returns the same
         texture without rendering. Outside a frame every call renders.
@@ -274,7 +291,6 @@ class BaseAVModule(ABC, Generic[P, U]):
 
         # Per-call caches/state
         processed: dict[str, moderngl.Texture] = {}
-        owner_tag = f"{self.__class__.__name__}:{id(self)}"
 
         # Render every TexturePass referenced in the initial uniforms to get final uniforms
         final_uniforms = dict(base_uniforms)
@@ -289,7 +305,6 @@ class BaseAVModule(ABC, Generic[P, U]):
                     texture_filter=filter,
                     inherited_uniforms=final_uniforms,
                     processed=processed,
-                    owner_tag=owner_tag,
                 )
             else:
                 final_uniforms[uniform_name] = value
@@ -307,7 +322,6 @@ class BaseAVModule(ABC, Generic[P, U]):
             texture_filter=filter,
             inherited_uniforms=final_uniforms,
             processed=processed,
-            owner_tag=owner_tag,
         )
 
         self._has_rendered = True
@@ -325,7 +339,6 @@ class BaseAVModule(ABC, Generic[P, U]):
         texture_filter: int,
         inherited_uniforms: dict[str, Any],
         processed: dict[str, moderngl.Texture],
-        owner_tag: str,
     ) -> moderngl.Texture:
         """Render a single TexturePass, resolving dependencies depth-first.
 
@@ -359,7 +372,6 @@ class BaseAVModule(ABC, Generic[P, U]):
                     texture_filter=pass_filter,
                     inherited_uniforms=uniforms,
                     processed=processed,
-                    owner_tag=owner_tag,
                 )
             elif isinstance(source, BaseAVModule):
                 tex = source.render_texture(ctx, pass_width, pass_height, t, pass_filter)
@@ -371,24 +383,22 @@ class BaseAVModule(ABC, Generic[P, U]):
 
             uniforms[key] = tex
 
-        # If ping-pong is enabled, inject previous texture if available (or create a zero texture on first frame)
-        pass_tag = pass_obj.name or str(id(pass_obj))
-        cache_tag = pass_tag
+        # A ping-pong pass draws into one of two persistent targets and reads the other (zeros at first).
+        slot = None
         if pass_obj.ping_pong:
+            pass_tag = pass_obj.name or str(id(pass_obj))
             parity = self._frame_index % 2
-            prev_parity = 1 - parity
-            cache_tag = f"{pass_tag}:pp:{parity}"
-            prev_key = f"{owner_tag}:{pass_tag}:pp:{prev_parity}:{pass_width}x{pass_height}"
-            prev_tex = self._texture_history.get(prev_key)
-            if prev_tex is None:
-                # Sane default: provide a zero-initialized texture as previous
-                prev_tex = ctx.texture((pass_width, pass_height), 4, dtype="f4", alignment=1)
-                stats.count_texture(prev_tex, (pass_width, pass_height), 4, "f4")
-                prev_tex.filter = (pass_filter, pass_filter)
-                prev_tex.repeat_x = False
-                prev_tex.repeat_y = False
-            prev_uniform = pass_obj.previous_uniform_name or "u_previous"
-            uniforms[prev_uniform] = prev_tex
+            history = self._history.setdefault((pass_tag, pass_width, pass_height), _History())
+            previous = target_pool().acquire_persistent(
+                self.uid,
+                f"{pass_tag}:{1 - parity}",
+                pass_width,
+                pass_height,
+                DEFAULT_FORMAT,
+                history.filters.get(1 - parity, pass_filter),
+            )
+            uniforms[pass_obj.previous_uniform_name or "u_previous"] = previous.texture
+            slot = f"{pass_tag}:{parity}"
 
         # Render the pass itself
         tex = render_to_texture(
@@ -398,59 +408,33 @@ class BaseAVModule(ABC, Generic[P, U]):
             pass_obj.frag_shader_path,
             cast(Uniforms, uniforms),
             pass_filter,
-            cache_tag=cache_tag,
+            slot=slot,
         )
 
         # Update memo and ping-pong history
         processed[memo_key] = tex
         if pass_obj.ping_pong:
-            current_key = f"{owner_tag}:{pass_tag}:pp:{self._frame_index % 2}:{pass_width}x{pass_height}"
-            self._texture_history[current_key] = tex
-            self._evict_ping_pong_history(owner_tag, pass_tag, pass_width, pass_height)
+            history.filters[parity] = pass_filter
+            history.last_used = self._frame_index
+            self._evict_ping_pong_history(pass_tag, pass_width, pass_height)
 
         return tex
 
-    def _evict_ping_pong_history(
-        self,
-        owner_tag: str,
-        pass_tag: str,
-        width: int,
-        height: int,
-    ) -> None:
-        """Keep ping-pong history bounded for each pass tag/resolution pair.
+    def _evict_ping_pong_history(self, pass_tag: str, width: int, height: int) -> None:
+        """Give up the history of a pass at sizes it is no longer rendered at.
 
         Within a frame loop, a resolution lives as long as it is rendered in every frame, so that a
         module shown at two sizes keeps a trail for each.
         """
-        prefix = f"{owner_tag}:{pass_tag}:pp:"
-        self._history_last_used[f"{prefix}{width}x{height}"] = self._frame_index
-        current_resolution_suffix = f":{width}x{height}"
-
-        matching_keys: list[str] = []
-        for key in list(self._texture_history.keys()):
-            if not key.startswith(prefix):
+        for key, history in list(self._history.items()):
+            tag, old_width, old_height = key
+            if tag != pass_tag or (old_width, old_height) == (width, height):
                 continue
-
-            if not key.endswith(current_resolution_suffix):
-                size_key = prefix + key.rpartition(":")[2]
-                if frame_serial() is not None and self._history_last_used.get(size_key, -1) >= self._frame_index - 1:
-                    continue
-                self._history_last_used.pop(size_key, None)
-                stale = self._texture_history.pop(key, None)
-                if stale is not None:
-                    release_texture_reference(stale)
+            if frame_serial() is not None and history.last_used >= self._frame_index - 1:
                 continue
-
-            matching_keys.append(key)
-
-        # Safety guard: retain at most 4 entries per pass tag and current resolution.
-        if len(matching_keys) <= 4:
-            return
-
-        for key in matching_keys[:-4]:
-            stale = self._texture_history.pop(key, None)
-            if stale is not None:
-                release_texture_reference(stale)
+            del self._history[key]
+            for parity in (0, 1):
+                target_pool().release_persistent(self.uid, f"{tag}:{parity}", old_width, old_height)
 
     @overload
     def _resolve_param(self, param: ParamInt) -> int: ...

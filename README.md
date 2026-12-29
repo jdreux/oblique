@@ -66,7 +66,7 @@ Save it as `my_patch.py` and run `oblique render my_patch.py --t 2 --output /tmp
 - **Hardware integration** with external devices (e.g. Elektron gear)
 - **Hot reload** – Live shader editing with automatic error recovery (falls back to last good shader)
 - **Debug mode** – `--debug` reports extra/missing uniforms at runtime
-- **GPU-native** GLSL rendering with LRU texture caching
+- **GPU-native** GLSL rendering with pooled, reused render targets
 - **Performance** – 60 FPS @ 1080p on Apple Silicon
 
 ## Quick Start

@@ -452,8 +452,10 @@ class ObliqueEngine:
             except Exception:
                 pass
 
-        # Clean up shader cache
-        from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache
+        # Clean up targets and the shader cache
+        from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache
+
+        cleanup_texture_cache()
 
         cleanup_shader_cache()
         cleanup_last_good_cache()

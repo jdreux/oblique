@@ -22,7 +22,12 @@ import numpy as np
 from oblique.core.errors import CliError, ExitCode
 from oblique.core.headless_renderer import HeadlessRenderer, resolve_audio
 from oblique.core.oblique_patch import ObliquePatch
-from oblique.core.renderer import cleanup_last_good_cache, cleanup_shader_cache, cleanup_texture_cache, stats
+from oblique.core.renderer import (
+    cleanup_last_good_cache,
+    cleanup_shader_cache,
+    cleanup_texture_cache,
+    target_pool,
+)
 from oblique.testing.golden import load_reference, reference_names
 
 PatchFactory = Callable[[int, int], ObliquePatch]
@@ -61,7 +66,6 @@ def run_bench(
     cleanup_shader_cache()
     cleanup_last_good_cache()
     cleanup_texture_cache()
-    stats.reset()
 
     frame_ms = np.zeros(frames)
     tick_ms = np.zeros(frames)
@@ -70,9 +74,10 @@ def run_bench(
 
     with HeadlessRenderer(factory, width, height, audio=audio) as renderer:
         ctx = renderer.ctx
+        stats = target_pool().stats  # new with the renderer's context
         for index in range(warmup + frames):
             if index == warmup:
-                created = stats.textures_created + stats.framebuffers_created
+                created = stats.created
             t = START_SECONDS + index / FPS
             start = time.perf_counter()
             with renderer.open_frame(t):
@@ -87,8 +92,8 @@ def run_bench(
                 tick_ms[i] = (ticked - start) * 1000.0
                 render_ms[i] = (rendered - ticked) * 1000.0
                 frame_ms[i] = (done - start) * 1000.0
-        created = stats.textures_created + stats.framebuffers_created - created
-        texture_bytes = stats.texture_bytes
+        created = stats.created - created
+        texture_bytes = stats.bytes
         renderer_name = ctx.info["GL_RENDERER"]
 
     p50, p95, p99 = np.percentile(frame_ms, (50, 95, 99))

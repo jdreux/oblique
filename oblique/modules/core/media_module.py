@@ -10,7 +10,7 @@ from PIL import Image
 
 from oblique.core.paths import resolve_asset_path
 from oblique.core.registry import oblique_module
-from oblique.core.renderer import stats
+from oblique.core.renderer import target_pool
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
 
 
@@ -95,7 +95,7 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
                 4,
                 self.image.tobytes(),
             )
-            stats.count_texture(self.texture, (self.img_width, self.img_height), 4, "f1")
+            target_pool().count_image(self.img_width * self.img_height * 4)
             self.texture.build_mipmaps()
             self.texture.repeat_x = False
             self.texture.repeat_y = False

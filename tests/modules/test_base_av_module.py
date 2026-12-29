@@ -90,7 +90,7 @@ def test_render_texture_invokes_renderer(monkeypatch):
 
     called = {}
 
-    def fake_render_to_texture(module_arg, width, height, frag_shader_path, uniforms, filter, cache_tag):
+    def fake_render_to_texture(module_arg, width, height, frag_shader_path, uniforms, filter, slot=None):
         called["args"] = (module_arg, width, height, frag_shader_path, uniforms)
         return dummy_tex
 
@@ -108,12 +108,7 @@ def test_render_texture_invokes_renderer(monkeypatch):
 def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
     import moderngl
 
-    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
-    if base_mod is None:
-        base_mod = load_module(
-            "oblique.modules.core.base_av_module",
-            ROOT / "oblique/modules/core/base_av_module.py",
-        )
+    base_mod = sys.modules["oblique.modules.core.base_av_module"]
 
     BaseAVModule = base_mod.BaseAVModule
     BaseAVParams = base_mod.BaseAVParams
@@ -134,17 +129,6 @@ def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
 
     module = PingPongModule(Params())
 
-    class DummyTexture:
-        def __init__(self, label: str):
-            self.label = label
-            self.released = False
-
-        def release(self):
-            self.released = True
-
-    created: list[DummyTexture] = []
-    released: list[DummyTexture] = []
-
     def fake_render_to_texture(
         module_arg,
         width,
@@ -152,29 +136,30 @@ def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
         frag_shader_path,
         uniforms,
         filter,
-        cache_tag,
+        slot=None,
     ):
-        tex = DummyTexture(f"{cache_tag}:{width}x{height}")
-        created.append(tex)
-        return tex
-
-    def fake_release_texture_reference(texture):
-        released.append(texture)
-        texture.release()
+        return pool.acquire_persistent(module_arg.uid, slot, width, height, "rgba32f", filter).texture
 
     monkeypatch.setattr(base_mod, "render_to_texture", fake_render_to_texture)
-    monkeypatch.setattr(base_mod, "release_texture_reference", fake_release_texture_reference)
 
     ctx = moderngl.create_context()
+    renderer = sys.modules["oblique.core.renderer"]
+    renderer.set_ctx(ctx)
+    pool = renderer.target_pool()
+
     module.render_texture(ctx, 800, 600, 0.0)
     module.render_texture(ctx, 800, 600, 0.1)
-    assert any(key.endswith("800x600") for key in module._texture_history)
+    assert {key[1:] for key in module._history} == {(800, 600)}
+    assert pool.stats.alive == 2
 
     module.render_texture(ctx, 1920, 1080, 0.2)
-    assert module._texture_history
-    assert all(key.endswith("1920x1080") for key in module._texture_history)
-    assert released
-    assert all(tex.released for tex in released)
+    assert {key[1:] for key in module._history} == {(1920, 1080)}
+    # The 800x600 pair went back to the pool: asking for that size again makes nothing.
+    pool.end_frame()
+    created = pool.stats.created
+    pool.acquire(800, 600, "rgba32f", moderngl.NEAREST)
+    pool.acquire(800, 600, "rgba32f", moderngl.NEAREST)
+    assert pool.stats.created == created
 
 
 def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
@@ -219,7 +204,7 @@ def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
         frag_shader_path,
         uniforms,
         filter,
-        cache_tag,
+        slot=None,
     ):
         recorded_uniforms.append(dict(uniforms))
         return moderngl.Texture()
@@ -270,7 +255,7 @@ def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
                 "u_isolated": self.isolated_pass,
             }
 
-    captured_by_tag: dict[str, dict] = {}
+    captured: list[dict] = []
 
     def fake_render_to_texture(
         module_arg,
@@ -279,9 +264,9 @@ def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
         frag_shader_path,
         uniforms,
         filter,
-        cache_tag,
+        slot=None,
     ):
-        captured_by_tag[cache_tag] = dict(uniforms)
+        captured.append(dict(uniforms))
         return moderngl.Texture()
 
     monkeypatch.setattr(base_mod, "render_to_texture", fake_render_to_texture)
@@ -289,8 +274,7 @@ def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
     module = DummyModule(Params())
     module.render_texture(moderngl.create_context(), 4, 4, 1.5)
 
-    assert "isolated" in captured_by_tag
-    isolated_uniforms = captured_by_tag["isolated"]
+    (isolated_uniforms,) = [uniforms for uniforms in captured if "u_local_only" in uniforms]
     assert isolated_uniforms["u_resolution"] == (4, 4)
     assert isolated_uniforms["u_local_only"] == pytest.approx(123.0)
     assert "u_parent_value" not in isolated_uniforms
@@ -331,7 +315,7 @@ def test_texture_pass_filter_override_is_opt_in(monkeypatch):
         frag_shader_path,
         uniforms,
         filter,
-        cache_tag,
+        slot=None,
     ):
         recorded_filters.append(filter)
         return moderngl.Texture()
