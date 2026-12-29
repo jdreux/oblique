@@ -53,7 +53,7 @@ void main() {
     vec2 p = v_uv * 2.0 - 1.0;
     float angle = u_time * 0.78539816339; // 45 degrees / second
     vec2 q = rot(-angle) * p;
-    vec2 half_size = vec2(0.45, 0.18);
+    vec2 half_size = vec2(0.9, 0.25);
     float inside = step(abs(q.x), half_size.x) * step(abs(q.y), half_size.y);
     fragColor = vec4(vec3(inside), 1.0);
 }

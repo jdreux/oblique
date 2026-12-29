@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from core.registry import oblique_module
-from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, ParamFloat, Uniforms
+from modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
 from processing.fft_bands import FFTBands
 from processing.spectral_centroid import SpectralCentroid
 
@@ -49,6 +49,9 @@ class RyojiLinesUniforms(Uniforms, total=True):
     u_num_bands: int
     u_spectral_brightness: float
     u_time: float
+    u_line_thickness: float
+    u_animation_speed: float
+    u_fade_rate: float
 
 
 @oblique_module(
@@ -108,5 +111,10 @@ class RyojiLines(BaseAVModule[RyojiLinesParams, RyojiLinesUniforms]):
                 self._resolve_param(self.params.num_bands), SHADER_BANDS_SIZE
             ),  # Use actual number of bands (up to 512)
             "u_spectral_brightness": spectral_brightness,
+            # Same values as the shader's defaults. ``params.fade_rate`` is not
+            # wired up: its default differs, so using it would change the picture.
+            "u_line_thickness": 0.01,
+            "u_animation_speed": 0.05,
+            "u_fade_rate": 0.3,
         }
         return uniforms
