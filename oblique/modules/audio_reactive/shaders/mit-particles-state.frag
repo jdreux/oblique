@@ -5,8 +5,7 @@ uniform sampler2D u_state_prev;   // RGBA32F: pos.xy, vel.xy
 uniform ivec2     u_tex_size;     // state texture size
 uniform int       u_num_particles;
 
-uniform vec2  u_resolution;       // render size (px)
-uniform vec2  u_center;           // circle centre in px
+uniform vec2  u_center;           // circle centre; px are those of a frame 900 high
 uniform float u_radius;           // circle radius (px)
 uniform float u_dt;               // seconds
 uniform float u_time;             // seconds
@@ -28,9 +27,8 @@ void main() {
     int   idx = uv.x + uv.y * u_tex_size.x;
     if (idx >= u_num_particles) { FragColor = vec4(0); return; }
 
-    // First-frame initialization: seed positions on/around the circle with noisy velocities
-    bool do_init = (u_time < 0.0005);
-    if (do_init) {
+    // A particle with no state yet (first frame, or one just added) starts on the circle
+    if (texelFetch(u_state_prev, uv, 0) == vec4(0.0)) {
         float t = float(idx) / float(max(1, u_num_particles));
         float ang = t * 6.2831853;
         float rj = u_radius + hash1(uv) * 6.0 - 3.0;     // small radial jitter
@@ -54,7 +52,7 @@ void main() {
 
     // Spring toward the target radius
     float k     = u_gravity_strength;                    // radial spring strength
-    float damp  = 0.92;                                  // velocity damping
+    float keep  = pow(0.92, u_dt * 60.0);                // velocity damping: 0.92 per 1/60 s
     float target= u_radius;
     float radialErr = (target - r);                      // >0 pulls outward, <0 inward
     vec2  F_rad = dir * (k * radialErr);
@@ -69,7 +67,8 @@ void main() {
 
     // Integrate (semi-implicit Euler)
     vec2 a = F_rad + F_tan + n;
-    v = (v + a * u_dt) * damp;
+    // Written so that the speed a force leads to does not depend on the frame rate
+    v = v * keep + a * (0.92 / 0.08 / 60.0) * (1.0 - keep);
 
     // Keep speeds bounded
     float vmax = 800.0;

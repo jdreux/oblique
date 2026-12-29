@@ -25,11 +25,11 @@ float vnoise(in vec2 uv){
     return mix( mix(v00, v10, s.x), mix(v01, v11, s.x), s.y );
 }
 
-/* Signed distance to an antialiased line in y-direction */
+/* The part of this pixel that a horizontal line of half width `thickness` covers */
 float line(in vec2 p, float y, float thickness){
-    float d = abs(p.y-y);
-    float aa = fwidth(p.y)*.5;
-    return smoothstep(thickness+aa, thickness-aa, d);
+    float d = p.y - y;
+    float px = 2.0 / u_resolution.y;
+    return max(min(d + 0.5*px, thickness) - max(d - 0.5*px, -thickness), 0.0) / px;
 }
 
 /* --------------------------------------------------------------*/
@@ -59,13 +59,11 @@ void main(){
             0.25*vnoise(vec2(p.x*2. + t, 0.0))  +
             u_fft_bands[i];
 
-        y *= amp;
+        y *= amp * u_amp;
         y += mix(0.075,-0.075,z);                  // taper to centre
 
         col += line(p, y, width);
     }
 
-    /* --- tone mapping ---------------------------------------- */
-    col = pow(col, 0.6);             // pseudo-gamma
     fragColor = vec4(vec3(col), 1.0);
 }

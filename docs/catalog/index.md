@@ -28,7 +28,7 @@ source.to(BarrelDistortionModule, strength=0.2)
 
 Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.
 
-- effects; cost low, 20.3 ms per frame
+- effects; cost high, 20.3 ms per frame
 - Tags: bloom, color-grade, clean
 - Inputs: input_texture; output display
 
@@ -38,6 +38,10 @@ Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and gra
 | bloom | 0.6 | 0 to 2 | Strength of the glow. |
 | fringe | 0.35 | 0 to 2 | Colour fringing towards the edges. |
 | grain | 0.5 | 0 to 2 | Film grain. Also hides banding on projectors. |
+
+```python
+source.to(BloomGradeModule, bloom=0.8, exposure=1.1)  # new patches: source.finish()
+```
 
 ## BloomModule
 
@@ -64,17 +68,23 @@ source.to(BloomModule, threshold=1.0, intensity=0.8).to(GradeModule)  # or sourc
 
 ![BlueBackNGrayModule](BlueBackNGrayModule.png)
 
-Renders concentric circles with strip-offset post processing.
+Thin grey rings on white, cut into shifted vertical strips.
 
-- audio_reactive; cost medium, 8.6 ms per frame
+- audio_reactive; cost low, 12.2 ms per frame
 - Tags: geometric, audio-reactive, minimal, monochrome
 - Inputs: audio_level; output display
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | n_circles | 32 | 1 to 64 | Number of concentric circles in the source pass. |
-| mod_depth | 0.6 | 0 to 1 | Audio-driven radius modulation depth for circles. |
-| strip_offset | 3.0 | 0 to 200 | Vertical strip displacement in pixels for the final pass. |
+| mod_depth | 0.6 | 0 to 1 | How far audio_level widens the rings. |
+| strip_offset | 3.0 | -200 to 200 | Vertical shift of the strips, in pixels of a frame 900 high. |
+
+```python
+rings = BlueBackNGrayModule(
+    BlueBackNGrayParams(width=width, height=height, audio_level=NormalizedAmplitudeOperator(audio))
+)
+```
 
 ## BlurModule
 
@@ -100,15 +110,21 @@ source.to(BlurModule, blur_amount=12.0)
 
 ![BrokenCirclesModule](BrokenCirclesModule.png)
 
-Draws concentric circles driven by independent modulation operators.
+Five thick noise-shaded rings, each lit and sized by its own modulation operator.
 
-- audio_reactive; cost medium, 6.7 ms per frame
-- Tags: geometric, audio-reactive, pulsing, monochrome
-- Inputs: none; output display
+- audio_reactive; cost low, 9.9 ms per frame
+- Tags: geometric, audio-reactive, pulsing, minimal
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | modulators |  |  | List of five modulation operators, one per circle ring. |
+
+```python
+rings = BrokenCirclesModule(
+    BrokenCirclesParams(width=width, height=height, modulators=[kick, bass, mid, hat, energy])
+)
+```
 
 ## CalabiYau
 
@@ -138,16 +154,20 @@ CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()
 
 ![CircleEcho](CircleEcho.png)
 
-Draws concentric circles whose modulation responds to audio bands.
+Thin concentric rings with echoes, deformed by FFT bands.
 
-- audio_reactive; cost medium, 9.2 ms per frame
+- audio_reactive; cost low, 38.8 ms per frame
 - Tags: geometric, audio-reactive, pulsing, rhythmic
-- Inputs: audio_level; output display
+- Inputs: audio_level; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | n_circles | 8 | 1 to 16 | Number of concentric circles to render. |
 | mod_depth | 0.8 | 0 to 1 | Depth of radial modulation applied to each circle. |
+
+```python
+rings = CircleEcho(CircleEchoParams(width=width, height=height, n_circles=12), FFTBands(audio, num_bands=16))
+```
 
 ## CompositeModule
 
@@ -301,38 +321,46 @@ source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap="rein
 
 ![GridSwapModule](GridSwapModule.png)
 
-Swaps grid cells between source textures with rhythmic timing controls.
+Cuts its input into a grid and swaps cells around on a timer.
 
-- audio_reactive; cost medium, 6.4 ms per frame
-- Tags: geometric, glitch, audio-reactive, rhythmic
-- Inputs: swapped_texture; output display
+- audio_reactive; cost low, 19.1 ms per frame
+- Tags: geometric, glitch, rhythmic
+- Inputs: swapped_texture; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| grid_size | 8 | 1 to 64 | Number of cells per axis in the swap grid. |
+| grid_size | 8 | 0 to 64 | Number of cells per axis in the swap grid. 0 passes the input through. |
 | swap_frequency | 1.0 | 0 to 20 | Swap cadence in Hz. |
 | swap_phase | 0.0 | 0 to 6.2832 | Phase offset applied to swap timing. |
 | num_swaps | 8 | 1 to 64 | Number of swap pairs applied each frame. |
+
+```python
+swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)
+```
 
 ## IkedaTestPatternModule
 
 ![IkedaTestPatternModule](IkedaTestPatternModule.png)
 
-Generates high-contrast geometric test patterns inspired by Ryoji Ikeda.
+Flickering rows of black and white bars, in the manner of a data test pattern.
 
-- audio_reactive; cost medium, 4.0 ms per frame
+- audio_reactive; cost low, 46.2 ms per frame
 - Tags: geometric, minimal, glitch, monochrome
-- Inputs: none; output display
+- Inputs: none; output linear
+
+```python
+pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))
+```
 
 ## IkedaTinyBarcodeModule
 
 ![IkedaTinyBarcodeModule](IkedaTinyBarcodeModule.png)
 
-Produces glitchy barcode patterns modulated by FFT band activity.
+Fine-grained flickering barcode whose density follows 512 FFT bands.
 
-- audio_reactive; cost medium, 5.7 ms per frame
-- Tags: glitch, geometric, audio-reactive, rhythmic, monochrome
-- Inputs: fft_bands; output display
+- audio_reactive; cost low, 32.8 ms per frame
+- Tags: glitch, geometric, audio-reactive, rhythmic, monochrome, dense
+- Inputs: fft_bands; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -341,6 +369,12 @@ Produces glitchy barcode patterns modulated by FFT band activity.
 | barcode_width | 32.0 | 1 to 512 | Horizontal scaling factor for barcode element width. |
 | noise_scale | 512.0 | 8 to 2048 | Vertical quantization scale used by the hash noise function. |
 | threshold | 0.1 | 0 to 1 | Threshold subtracted from FFT values before pattern gating. |
+
+```python
+barcode = IkedaTinyBarcodeModule(
+    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))
+)
+```
 
 ## LevelModule
 
@@ -370,20 +404,24 @@ source.to(LevelModule, contrast=1.4, black_level=0.02)
 
 ![MITParticlesModule](MITParticlesModule.png)
 
-Simulates and renders an audio-reactive particle field with ping-pong state.
+A ring of orbiting white particles, simulated on the GPU. Drive its values from audio.
 
-- audio_reactive; cost high, 25.0 ms per frame
-- Tags: particle, audio-reactive, chaotic, evolving, dense
-- Inputs: none; output display
+- audio_reactive; cost high, 123.0 ms per frame
+- Tags: particle, geometric, minimal, flowing, monochrome
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | num_particles | 200 | 1 to 2000 | Number of simulated particles (higher values increase GPU cost). |
-| circle_radius | 200.0 | 1 to 4000 | Target radius of the particle orbit in pixels. |
+| circle_radius | 200.0 | 1 to 4000 | Radius of the orbit, in pixels of a frame 900 high. |
 | gravity_strength | 6.0 | 0 to 50 | Radial spring force pulling particles toward the orbit. |
 | swirl_strength | 140.0 | 0 to 800 | Tangential swirl acceleration applied to particles. |
 | noise_strength | 20.0 | 0 to 400 | Random acceleration noise injected into particle motion. |
-| particle_size | 3.0 | 0.1 to 24 | Base rendered size of each particle in pixels. |
+| particle_size | 3.0 | 0.1 to 24 | Size of a particle, in pixels of a frame 900 high. |
+
+```python
+ring = MITParticlesModule(MITParticlesParams(width=width, height=height, circle_radius=250.0))
+```
 
 ## MediaModule
 
@@ -408,15 +446,22 @@ MediaModule(MediaParams(width=width, height=height, file_path="logo.png")).finis
 
 ![MeshShroudModule](MeshShroudModule.png)
 
-Renders a mesh-like spectrum shroud driven by FFT amplitudes.
+Sixty-four fine white lines stacked into a rippling ribbon that follows FFT bands.
 
-- audio_reactive; cost high, 15.3 ms per frame
-- Tags: audio-reactive, flowing, dense, evolving
-- Inputs: fft_bands; output display
+- audio_reactive; cost low, 45.0 ms per frame
+- Tags: audio-reactive, flowing, dense, evolving, monochrome
+- Inputs: fft_bands; output linear
+- Shown with: amplitude=1.0
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| amplitude |  | 0 to 4 | Global amplitude scaling applied to mesh motion. |
+| amplitude |  | 0 to 4 | How far the lines move. 1 is normal, 0 lays them flat. |
+
+```python
+shroud = MeshShroudModule(
+    MeshShroudParams(width=width, height=height, amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64))
+)
+```
 
 ## PaletteModule
 
@@ -443,15 +488,19 @@ source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3
 
 ![PauricSquaresModule](PauricSquaresModule.png)
 
-Tiles a motif texture into animated, audio-reactive square patterns.
+Repeats its input in a grid of small squares.
 
-- audio_reactive; cost medium, 3.4 ms per frame
-- Tags: geometric, audio-reactive, minimal, rhythmic
-- Inputs: motif_texture; output display
+- audio_reactive; cost low, 25.2 ms per frame
+- Tags: geometric, minimal, dense
+- Inputs: motif_texture; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| tile_size | 8 | 1 to 128 | Tile grid density (cells per axis). |
+| tile_size | 8 | 1 to 128 | Copies of the input per axis. |
+
+```python
+tiled = source.to(PauricSquaresModule, tile_size=8)
+```
 
 ## PolkaDotsModule
 
@@ -476,16 +525,6 @@ A grid of polka dots in 55 colours, on a transparent background or over the inpu
 ```python
 PolkaDotsModule(PolkaDotsParams(width=width, height=height, grid_cols=16, grid_rows=9))
 ```
-
-## ProtoplasmModule
-
-![ProtoplasmModule](ProtoplasmModule.png)
-
-Generates organic ray-marched forms modulated by procedural noise.
-
-- audio_reactive; cost high, 39.4 ms per frame
-- Tags: organic, audio-reactive, flowing, chaotic, evolving
-- Inputs: none; output display
 
 ## RotatingCube
 
@@ -515,18 +554,26 @@ RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).fini
 
 ![RyojiLines](RyojiLines.png)
 
-Renders FFT-driven line fields with spectral brightness modulation.
+Soft vertical columns of light, one per FFT band, with waves running down them.
 
-- audio_reactive; cost medium, 59.1 ms per frame
-- Tags: geometric, minimal, audio-reactive, frequency-split, rhythmic
-- Inputs: none; output display
+- audio_reactive; cost low, 238.1 ms per frame
+- Tags: minimal, audio-reactive, frequency-split, rhythmic, monochrome
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| num_bands | 512 | 1 to 512 | Number of FFT bands consumed by the shader. |
-| fade_rate | 0.95 | 0 to 1 | Trail fade factor used by the line animation. |
-| band_levels_processor |  |  | Optional FFT processor supplying band amplitudes. |
-| spectral_centroid_processor |  |  | Optional spectral centroid processor for brightness modulation. |
+| num_bands | 512 | 1 to 512 | Number of FFT bands drawn. |
+| fade_rate | 0.3 | 0 to 0.99 | Height, from the bottom of its cycle, at which a line starts to fade. |
+| band_levels_processor |  |  | FFT processor supplying band amplitudes, if not given to the module. |
+| spectral_centroid_processor |  |  | Spectral centroid that sets the speed, if not given to the module. |
+
+```python
+lines = RyojiLines(
+    RyojiLinesParams(width=width, height=height, num_bands=128),
+    FFTBands(audio, num_bands=512),
+    SpectralCentroid(audio),
+)
+```
 
 ## ShadertoyModule
 
@@ -577,15 +624,21 @@ ShapesModule(ShapesParams(width=width, height=height, shape="polygon", count=12,
 
 ![SpectralVisualizerModule](SpectralVisualizerModule.png)
 
-Displays FFT spectrum bars with dynamic color mapping.
+Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.
 
-- audio_reactive; cost medium, 5.0 ms per frame
+- audio_reactive; cost low, 30.5 ms per frame
 - Tags: audio-reactive, frequency-split, colorful, rhythmic
-- Inputs: none; output display
+- Inputs: none; output linear
 
 | Value | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | num_bands | 512 | 1 to 512 | Number of FFT bins to visualize as vertical bars. |
+
+```python
+spectrum = SpectralVisualizerModule(
+    SpectralVisualizerParams(width=width, height=height), FFTBands(audio, num_bands=512)
+)
+```
 
 ## SymmetryModule
 
@@ -637,7 +690,7 @@ source.to(TransformModule, angle=20.0, scale=(1.3, 1.3))
 
 Luminous dye advected through a flow field, with three morphing emitter scenes.
 
-- audio_reactive; cost medium, 14.1 ms per frame
+- audio_reactive; cost medium, 27.7 ms per frame
 - Tags: audio-reactive, feedback, fluid, evolving
 - Inputs: audio; output linear
 - Shown with: sim_height=270
@@ -651,6 +704,10 @@ Luminous dye advected through a flow field, with three morphing emitter scenes.
 | trail | 1.0 | 0.2 to 3 | How long dye hangs in the air. |
 | palette | -1.0 | -1 to 2 | 0 ember, 1 ultraviolet, 2 bone, fractions blend. Below 0 each scene uses its own. |
 | sim_height | 1080 | 90 to 4320 | Maximum height of the flow simulation in pixels. |
+
+```python
+umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(audio))).finish()
+```
 
 ## VisualNoiseModule
 
@@ -671,4 +728,20 @@ Generates animated grayscale or RGBA procedural noise.
 
 ```python
 VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size="small", intensity=0.3))
+```
+
+## ProtoplasmModule
+
+**Experimental:** does not meet the module bar, and `list-modules` hides it.
+
+![ProtoplasmModule](ProtoplasmModule.png)
+
+Slow ray-marched organic forms. Fine detail changes with the frame size, and it is slow to draw.
+
+- experimental; cost medium, 39.4 ms per frame
+- Tags: experimental, organic, flowing, chaotic, evolving
+- Inputs: none; output display
+
+```python
+ProtoplasmModule(ProtoplasmParams(width=width, height=height))
 ```

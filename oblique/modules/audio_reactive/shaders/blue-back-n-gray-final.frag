@@ -1,72 +1,45 @@
 #version 330 core
 /*
-BlueBackNGray Final Shader – Oblique
-Applies vertical strips offset effect to circles texture.
-Creates a staggered effect by shifting fragments up/down in vertical strips.
-
-Author: AI Agent
-Inputs: Circles texture, strip offset parameter
-
-Uniforms
---------
-  u_time            Seconds since start.
-  u_resolution      Viewport in pixels.
-  u_strip_offset    Pixel offset for vertical strips.
-  u_circles_texture Texture containing the circles from background pass.
+BlueBackNGray: thin grey rings on white, cut into vertical strips that are shifted up or down.
+Sizes in pixels are for a frame 900 pixels high.
 */
-
-#ifdef GL_ES
-precision mediump float;
-#endif
-
-uniform float u_time;
 uniform vec2 u_resolution;
+uniform int u_n_circles;
+uniform float u_mod_depth;
+uniform float u_audio_level;
 uniform float u_strip_offset;
-uniform sampler2D u_circles_texture;
 
-out vec4 fragColor;
 in vec2 v_uv;
+out vec4 fragColor;
 
-// Use built-in GLSL functions for simplicity
+const vec3 BORDER_COLOR = vec3(0.3);
+const float RING_WIDTH = 0.005;        // in units of circle diameter
+const float STRIP_WIDTH = 40.0;        // pixels
+const float BREAKS = 6.0;              // horizontal breaks per strip
+const float BREAK_OFFSET_SCALE = 10.0;
 
-/* ─── Visual Constants ──────────────────────────────────────────────────── */
-const float STRIP_WIDTH = 40.0;          // Width of each vertical strip in pixels
-const int HORIZONTAL_BREAKS = 6;         // Number of horizontal breaks per strip
-const float BREAK_OFFSET_SCALE = 10;    // Scale factor for break offsets
+void main() {
+    float scale = u_resolution.y / 900.0;
+    float strip = floor(v_uv.x * u_resolution.x / (STRIP_WIDTH * scale) + 1e-4);
+    float part = floor(v_uv.y * BREAKS);
+    float direction = mod(strip, 2.0) * 2.0 - 1.0;
+    float factor = fract(sin(strip * 17.0 + part * 31.0) * 43758.5453) * 2.0 - 1.0;
+    float offset = u_strip_offset * (direction + factor * BREAK_OFFSET_SCALE) / 900.0;
 
-/* ─── Main Shader ───────────────────────────────────────────────────────── */
-void main()
-{
-    vec2 uv = v_uv;
-    
-    // Calculate which vertical strip we're in
-    float x_pixel = uv.x * u_resolution.x;
-    float strip_index = floor(x_pixel / STRIP_WIDTH);
-    
-    // Create alternating offset pattern for vertical strips
-    float strip_offset_direction = mod(strip_index, 2.0) * 2.0 - 1.0;  // -1 or +1
-    
-    // Calculate which horizontal break we're in within this strip
-    float y_pixel = uv.y * u_resolution.y;
-    float break_height = u_resolution.y / float(HORIZONTAL_BREAKS);
-    float break_index = floor(y_pixel / break_height);
-    
-    // Create pseudo-random offset for each break based on strip and break indices
-    // Use a simple hash function to get different offsets for each break
-    float hash_input = strip_index * 17.0 + break_index * 31.0;
-    float break_offset_factor = fract(sin(hash_input) * 43758.5453) * 2.0 - 1.0;  // -1 to +1
-    
-    // Combine strip offset with break-specific offset
-    float total_pixel_offset = strip_offset_direction * u_strip_offset + 
-                               break_offset_factor * u_strip_offset * BREAK_OFFSET_SCALE;
-    float total_uv_offset = total_pixel_offset / u_resolution.y;
-    
-    // Apply the combined offset to the UV coordinates
-    vec2 offset_uv = uv;
-    offset_uv.y += total_uv_offset;
-    
-    // Sample the circles texture with the offset
-    vec4 circles_color = texture(u_circles_texture, offset_uv);
-    
-    fragColor = circles_color;
-} 
+    // Distance to the centre, as a diameter. Its change over one pixel sizes the antialiasing.
+    vec2 st = vec2(v_uv.x, fract(v_uv.y + offset)) - 0.5;
+    float d = 2.0 * length(st);
+    float px = max(2.0 * length(st / max(length(st), 1e-5) / u_resolution), 1e-6);
+
+    vec3 color = vec3(1.0);
+    int count = max(u_n_circles, 1);
+    for (int i = 0; i < count; ++i) {
+        float radius = mix(0.9, 0.1, float(i) / float(max(count - 1, 1)))
+                     + u_mod_depth * u_audio_level * 0.08;
+        // The part of this pixel that the ring covers
+        float away = d - radius;
+        float cover = max(min(away + 0.5 * px, 0.5 * RING_WIDTH) - max(away - 0.5 * px, -0.5 * RING_WIDTH), 0.0) / px;
+        color = mix(color, BORDER_COLOR, cover);
+    }
+    fragColor = vec4(color, 1.0);
+}

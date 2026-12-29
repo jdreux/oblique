@@ -38,9 +38,15 @@ class BrokenCirclesUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Draws concentric circles driven by independent modulation operators.",
-    tags=["geometric", "audio-reactive", "pulsing", "monochrome"],
-    cost_hint="medium",
+    description="Five thick noise-shaded rings, each lit and sized by its own modulation operator.",
+    tags=["geometric", "audio-reactive", "pulsing", "minimal"],
+    cost_hint="low",
+    example=(
+        "rings = BrokenCirclesModule(\n"
+        "    BrokenCirclesParams(width=width, height=height, modulators=[kick, bass, mid, hat, energy])\n"
+        ")"
+    ),
+    output="linear",
 )
 class BrokenCirclesModule(BaseAVModule[BrokenCirclesParams, BrokenCirclesUniforms]):
     """

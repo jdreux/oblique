@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import (
     BaseAVModule,
@@ -33,52 +34,28 @@ class UmbraParams(BaseAVParams):
     audio: AudioFeatures | None = field(
         default=None, metadata={"description": "Shared audio features. None renders a quiet idle state."}
     )
-    scene: ParamFloat = field(
-        default=-1.0,
-        metadata={
-            "min": -1.0,
-            "max": 2.0,
-            "description": "0 corona, 1 strata, 2 lattice, fractions blend. Below 0 follows the music.",
-        },
+    scene: ParamFloat = param(
+        -1.0, min=-1.0, max=2.0, doc="0 corona, 1 strata, 2 lattice, fractions blend. Below 0 follows the music."
     )
-    shot: ParamFloat = field(
-        default=-1.0,
-        metadata={
-            "min": -1.0,
-            "max": 1.0,
-            "description": "0 wide, 1 close (horizon, twin vortex). Below 0 alternates every 16 kicks.",
-        },
+    shot: ParamFloat = param(
+        -1.0, min=-1.0, max=1.0, doc="0 wide, 1 close (horizon, twin vortex). Below 0 alternates every 16 kicks."
     )
-    intensity: ParamFloat = field(
-        default=1.0, metadata={"min": 0.0, "max": 2.0, "description": "How much dye the music emits."}
+    intensity: ParamFloat = param(1.0, min=0.0, max=2.0, doc="How much dye the music emits.")
+    flow: ParamFloat = param(1.0, min=0.0, max=3.0, doc="Speed of the flow field.")
+    trail: ParamFloat = param(1.0, min=0.2, max=3.0, doc="How long dye hangs in the air.")
+    palette: ParamFloat = param(
+        -1.0, min=-1.0, max=2.0, doc="0 ember, 1 ultraviolet, 2 bone, fractions blend. Below 0 each scene uses its own."
     )
-    flow: ParamFloat = field(default=1.0, metadata={"min": 0.0, "max": 3.0, "description": "Speed of the flow field."})
-    trail: ParamFloat = field(
-        default=1.0, metadata={"min": 0.2, "max": 3.0, "description": "How long dye hangs in the air."}
-    )
-    palette: ParamFloat = field(
-        default=-1.0,
-        metadata={
-            "min": -1.0,
-            "max": 2.0,
-            "description": "0 ember, 1 ultraviolet, 2 bone, fractions blend. Below 0 each scene uses its own.",
-        },
-    )
-    sim_height: ParamInt = field(
-        default=1080,
-        metadata={"min": 90, "max": 4320, "description": "Maximum height of the flow simulation in pixels."},
-    )
+    sim_height: ParamInt = param(1080, min=90, max=4320, doc="Maximum height of the flow simulation in pixels.")
 
 
 class UmbraUniforms(Uniforms, total=True):
-    u_time: float
     u_flow_tex: TexturePass
     u_scene: tuple[float, float, float]
     u_palette: tuple[float, float, float]
     u_kick: float
     u_bass: float
     u_hat: float
-    u_energy: float
     u_ring: float
     u_shot: float
     u_spectrum: list[float]
@@ -89,6 +66,7 @@ class UmbraUniforms(Uniforms, total=True):
     description="Luminous dye advected through a flow field, with three morphing emitter scenes.",
     tags=["audio-reactive", "feedback", "fluid", "evolving"],
     cost_hint="medium",
+    example="umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(audio))).finish()",
     output="linear",
 )
 class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
@@ -186,14 +164,12 @@ class UmbraModule(BaseAVModule[UmbraParams, UmbraUniforms]):
         }
         return {
             "u_resolution": (width, height),
-            "u_time": t,
             "u_flow_tex": self._flow_pass,
             "u_scene": scene,
             "u_palette": colours,
             "u_kick": kick,
             "u_bass": bass,
             "u_hat": hat,
-            "u_energy": energy,
             "u_ring": ring,
             "u_shot": self._shot,
             "u_spectrum": spectrum,

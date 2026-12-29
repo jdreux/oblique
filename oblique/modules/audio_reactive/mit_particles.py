@@ -1,6 +1,7 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from oblique.core.frame import current_frame, frame_serial, unframed_context
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import (
     BaseAVModule,
@@ -18,67 +19,28 @@ _MAX_STEP = 0.05  # longest simulation step, in seconds
 class MITParticlesParams(BaseAVParams):
     """Parameters for the MIT Particles module.
 
-    Performance note: This fragment shader approach has O(pixels × particles) complexity.
-    For 800x600 resolution, each additional 100 particles adds ~48M operations per frame.
-    Recommended ranges:
-    - For 60fps: 50-200 particles
-    - For 30fps: 200-500 particles
-    - For 15fps: 500-1000 particles
+    The render pass visits every particle for every pixel, so its cost grows with both.
     """
 
-    num_particles: ParamInt = field(
-        default=200,
-        metadata={
-            "min": 1,
-            "max": 2000,
-            "description": "Number of simulated particles (higher values increase GPU cost).",
-        },
+    num_particles: ParamInt = param(
+        200, min=1, max=2000, doc="Number of simulated particles (higher values increase GPU cost)."
     )
-    circle_radius: ParamFloat = field(
-        default=200.0,
-        metadata={
-            "min": 1.0,
-            "max": 4000.0,
-            "description": "Target radius of the particle orbit in pixels.",
-        },
+    circle_radius: ParamFloat = param(
+        200.0, min=1.0, max=4000.0, doc="Radius of the orbit, in pixels of a frame 900 high."
     )
-    gravity_strength: ParamFloat = field(
-        default=6.0,
-        metadata={
-            "min": 0.0,
-            "max": 50.0,
-            "description": "Radial spring force pulling particles toward the orbit.",
-        },
+    gravity_strength: ParamFloat = param(
+        6.0, min=0.0, max=50.0, doc="Radial spring force pulling particles toward the orbit."
     )
-    swirl_strength: ParamFloat = field(
-        default=140.0,
-        metadata={
-            "min": 0.0,
-            "max": 800.0,
-            "description": "Tangential swirl acceleration applied to particles.",
-        },
+    swirl_strength: ParamFloat = param(
+        140.0, min=0.0, max=800.0, doc="Tangential swirl acceleration applied to particles."
     )
-    noise_strength: ParamFloat = field(
-        default=20.0,
-        metadata={
-            "min": 0.0,
-            "max": 400.0,
-            "description": "Random acceleration noise injected into particle motion.",
-        },
+    noise_strength: ParamFloat = param(
+        20.0, min=0.0, max=400.0, doc="Random acceleration noise injected into particle motion."
     )
-    particle_size: ParamFloat = field(
-        default=3.0,
-        metadata={
-            "min": 0.1,
-            "max": 24.0,
-            "description": "Base rendered size of each particle in pixels.",
-        },
-    )
+    particle_size: ParamFloat = param(3.0, min=0.1, max=24.0, doc="Size of a particle, in pixels of a frame 900 high.")
 
 
 class MITParticlesUniforms(Uniforms, total=True):
-    u_time: float
-    u_audio: float
     u_state: TexturePass
     u_num_particles: int
     u_tex_size: tuple[int, int]
@@ -90,32 +52,20 @@ class MITParticlesUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Simulates and renders an audio-reactive particle field with ping-pong state.",
-    tags=["particle", "audio-reactive", "chaotic", "evolving", "dense"],
+    description="A ring of orbiting white particles, simulated on the GPU. Drive its values from audio.",
+    tags=["particle", "geometric", "minimal", "flowing", "monochrome"],
     cost_hint="high",
+    example=("ring = MITParticlesModule(MITParticlesParams(width=width, height=height, circle_radius=250.0))"),
+    output="linear",
 )
 class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms]):
-    """
-    MIT Particles module that renders a cloud of white particles that gravitate toward
-    and circulate along a circle. State is stored in a floating-point texture and updated
-    each frame via a ping-pong pass. Final pass renders point sprites.
-
-    PERFORMANCE WARNING: This implementation has O(pixels × particles) complexity.
-    Use fewer particles for higher frame rates. Consider switching to point sprite
-    rendering or instanced geometry for better performance with large particle counts.
-
-    Features:
-    - Particle physics simulation with gravity and circulation
-    - Ping-pong texture updates for state management
-    - Audio-reactive swirl and noise intensity
-    - GPU-accelerated particle rendering
-    - Configurable particle count and behavior parameters
+    """White particles that circle a ring. Their positions and velocities live in a float texture
+    that a ping-pong pass advances by the time between frames; the second pass draws them.
     """
 
     metadata = {
         "name": "MITParticlesModule",
-        "description": "Renders a cloud of white particles that gravitate toward and circulate along a circle "
-        "with audio-reactive behavior.",
+        "description": "Renders a cloud of white particles that gravitate toward and circulate along a circle.",
         "parameters": {
             "num_particles": "int",
             "circle_radius": "float",
@@ -127,28 +77,15 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
     }
     frag_shader_path = "modules/audio_reactive/shaders/mit-particles.frag"
 
-    # State update pass - updates particle positions and velocities
-    particle_state_texture: TexturePass = TexturePass(
-        frag_shader_path="modules/audio_reactive/shaders/mit-particles-state.frag",
-        uniforms={
-            "u_tex_size": (100, 100),
-            "u_num_particles": 200,
-            "u_resolution": (100, 100),
-            "u_center": (50, 50),
-            "u_radius": 50,
-            "u_dt": 1.0 / 60.0,  # Assuming 60 FPS
-            # dynamics (overridden per-frame)
-            "u_gravity_strength": 6.0,
-            "u_swirl_strength": 140.0,
-            "u_noise_strength": 20.0,
-        },
-        ping_pong=True,
-        previous_uniform_name="u_state_prev",
-        format="rgba32f",  # positions and velocities in pixels, which 16 bits would round to whole pixels
-    )
-
     def __init__(self, params: MITParticlesParams):
         super().__init__(params)
+        # Positions and velocities, in pixels of a frame 900 high. 16 bits would round them to whole pixels.
+        self.particle_state_texture = TexturePass(
+            frag_shader_path="modules/audio_reactive/shaders/mit-particles-state.frag",
+            ping_pong=True,
+            previous_uniform_name="u_state_prev",
+            format="rgba32f",
+        )
 
     def _compute_state_grid(self, num_particles: int) -> tuple[int, int]:
         """Compute a near-square grid size that can contain num_particles texels."""
@@ -170,12 +107,13 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         Returns:
             Uniforms: Uniform values to pass to the shader
         """
-        resolution = self._resolve_resolution()
+        width, height = self._resolve_resolution()
 
         # Resolve dynamic parameters
         num_particles = self.value("num_particles")
         tex_w, tex_h = self._compute_state_grid(num_particles)
-        center = (resolution[0] / 2, resolution[1] / 2)
+        # The simulation runs on a frame 900 high, so that the cloud is the same at any size
+        center = (450.0 * width / height, 450.0)
         radius = self.value("circle_radius")
         gravity = self.value("gravity_strength")
         swirl = self.value("swirl_strength")
@@ -195,7 +133,6 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
             {
                 "u_tex_size": (tex_w, tex_h),
                 "u_num_particles": num_particles,
-                "u_resolution": (tex_w, tex_h),
                 "u_center": center,
                 "u_radius": radius,
                 "u_dt": dt,
@@ -208,9 +145,7 @@ class MITParticlesModule(BaseAVModule[MITParticlesParams, MITParticlesUniforms])
         )
 
         return MITParticlesUniforms(
-            u_resolution=resolution,
-            u_time=t,
-            u_audio=1.0,
+            u_resolution=(width, height),
             u_num_particles=num_particles,
             u_state=self.particle_state_texture,
             u_tex_size=(tex_w, tex_h),

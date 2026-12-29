@@ -173,9 +173,8 @@ Most sources take only their params. These need more:
 `FFTBands` is in `oblique.processing.fft_bands`, `SpectralCentroid` in
 `oblique.processing.spectral_centroid`.
 
-Known limits today: `circle_echo.mod_depth`, `circle_echo.audio_level` and `mesh_shroud.amplitude`
-have no visible effect. `IkedaTestPatternModule` fails `check`. `FeedbackModule` builds up to near white with its default
-`feedback_strength` of 0.97 on bright lines; start around 0.6.
+`FeedbackModule` builds up to near white with its default `feedback_strength` of 0.97 on bright lines;
+start around 0.6.
 
 ## Reading a contact sheet
 

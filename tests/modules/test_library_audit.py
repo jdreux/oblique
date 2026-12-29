@@ -118,7 +118,13 @@ def test_every_audited_module_is_covered() -> None:
         "BloomModule",
         "GradeModule",
         "BloomGradeModule",
-    }  # tested by test_finish.py and the goldens
+        "DisplaceModule",
+        "EchoModule",
+        "FlowFieldModule",
+        "PaletteModule",
+        "ShapesModule",
+        "SymmetryModule",
+    }  # built to the bar, each with a test file and golden frames of its own
     assert audited == set(MODULES)
 
 
@@ -356,4 +362,4 @@ def test_experimental_modules_are_listed_only_with_all(monkeypatch) -> None:
 
     assert "Odd" not in [m.name for m in list_modules().modules]
     assert "Odd" in [m.name for m in list_modules(all=True).modules]
-    assert [m.name for m in search_modules(tags=["experimental"])] == ["Odd"]
+    assert [m.name for m in search_modules(tags=["experimental"])] == ["Odd", "ProtoplasmModule"]

@@ -95,7 +95,5 @@ void main() {
         color += lineColor * lineMask * intensity;
     }
     
-    // Clamp and output
-    color = clamp(color, 0.0, 1.0);
     fragColor = vec4(color, 1.0);
 } 

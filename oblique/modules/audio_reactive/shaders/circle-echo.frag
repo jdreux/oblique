@@ -10,7 +10,7 @@ Uniforms
   u_n_circles   Number of primary rings (≤16).
   u_band_amps   16-element array in [0,1] (already log-scaled).
 
-Visual constants match the Python prototype exactly.
+Output is linear light.
 */
 
 #ifdef GL_ES
@@ -21,18 +21,20 @@ uniform float      u_time;
 uniform vec2       u_resolution;
 uniform int        u_n_circles;
 uniform float      u_band_amps[16];
+uniform float      u_mod_depth;
+uniform float      u_audio_level;
 
 out vec4 fragColor;
 in  vec2 v_uv;
 
 /* ─── Constants lifted from visual_render_vispy.py ─────────────────────── */
-const float MOD_DEPTH      = 0.08;   // radial modulation depth
-const float LINE_WIDTH     = 0.0025; // visual thickness of each ring edge
+const float MOD_SCALE      = 0.1;    // radial modulation at mod_depth 1
+const float LINE_WIDTH     = 0.0025; // half width of each ring, in half frame heights
 const int   MAX_ECHOES     = 8;      // history depth in Python
 const float ECHO_DECAY     = 0.95;   // per-echo amplitude & alpha decay
 /* Gradient white → cyan (same as Python) */
 const vec3  C_START = vec3(1.0);
-const vec3  C_END   = vec3(0.0, 0.94, 1.0);
+const vec3  C_END   = vec3(0.0, 0.87, 1.0);   // cyan, in linear light
 
 /* ----------------------------------------------------------------------- */
 /* Linear gradient colour helper                                           */
@@ -42,11 +44,17 @@ vec3 bandColour(int i, int n)
     return mix(C_START, C_END, t);
 }
 
-/* Smooth thin-line mask centred on radius `R`. Returns 0 … 1.             */
-float ringMask(float radius, float r)
+/* Light of a soft line at distance d, averaged over a pixel of size px, so that a ring
+   thinner than a pixel keeps its brightness instead of breaking up.                  */
+float lineIntegral(float d)
 {
-    float d = abs(r - radius);
-    return smoothstep(LINE_WIDTH, 0.0, d);
+    float x = 1.0 - min(abs(d), LINE_WIDTH) / LINE_WIDTH;
+    return sign(d) * LINE_WIDTH * (0.5 - x * x * x + 0.5 * x * x * x * x);
+}
+
+float ringMask(float d, float px)
+{
+    return (lineIntegral(d + 0.5 * px) - lineIntegral(d - 0.5 * px)) / px;
 }
 
 /* ----------------------------------------------------------------------- */
@@ -57,6 +65,7 @@ void main()
     uv.x *= u_resolution.x / u_resolution.y;          // square viewport
     float r     = length(uv);                         // radial distance
     float theta = atan(uv.y, uv.x);                   // −π … +π
+    float px    = 2.0 / u_resolution.y;
 
     /* 2. Accumulators for colour & alpha -------------------------------- */
     vec3  colSum = vec3(0.0);
@@ -68,7 +77,7 @@ void main()
     for (int band = 0; band < nBands; ++band)
     {
         /* Base radius 0.05 → 0.95 (inclusive) -------------------------- */
-        float baseR = mix(0.05, 0.95, float(band) / float(nBands - 1));
+        float baseR = mix(0.05, 0.95, float(band) / float(max(nBands - 1, 1)));
 
         /* Pre-computed colour & amplitude ------------------------------ */
         vec3  baseColour = bandColour(band, nBands);
@@ -93,17 +102,19 @@ void main()
             if (echo > 0) ringAlpha *= 0.5;
 
             /* Radius with reduced modulation for distant echoes ---------- */
-            float modR = baseR + MOD_DEPTH * ampEcho * wave;
+            float depth = MOD_SCALE * u_mod_depth * (1.0 + u_audio_level) * ampEcho;
+            float modR = baseR + depth * wave;
 
-            /* Thin-ring mask & final per-pixel alpha --------------------- */
-            float lineMask = ringMask(modR, r);
+            /* Distance across the wavy ring, and its mask ---------------- */
+            float slope = depth * 8.0 * cos(theta * 8.0) / max(r, 1e-3);
+            float lineMask = ringMask((r - modR) / sqrt(1.0 + slope * slope), px);
             float finalAlpha = ringAlpha * lineMask;
 
-            /* Additive-over blend (clamp at the end) --------------------- */
+            /* Additive blend: overlaps exceed 1 -------------------------- */
             colSum   += baseColour * finalAlpha;
             alphaMax  = max(alphaMax, finalAlpha);
         }
     }
 
-    fragColor = vec4(clamp(colSum, 0.0, 1.0), clamp(alphaMax, 0.0, 1.0));
+    fragColor = vec4(colSum, clamp(alphaMax, 0.0, 1.0));
 }

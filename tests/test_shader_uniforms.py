@@ -161,7 +161,13 @@ _BUILDERS = {
 
 @pytest.fixture(scope="module")
 def ctx(gpu):
-    return gpu
+    from oblique.core import renderer
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(renderer, "_ctx", renderer._ctx)  # put back at the end
+        patch.setattr(renderer, "_pool", renderer._pool)
+        renderer.set_ctx(gpu)  # some modules upload an image when they prepare their uniforms
+        yield gpu
 
 
 @pytest.fixture(scope="module")

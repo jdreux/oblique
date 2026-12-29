@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 
 import moderngl
 
+from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamInt, ParamTexture, Uniforms
 
@@ -15,40 +16,35 @@ class PauricSquaresParams(BaseAVParams):
             "description": "Input motif texture sampled inside each tile cell.",
         }
     )
-    tile_size: ParamInt = field(
-        default=8,
-        metadata={
-            "min": 1,
-            "max": 128,
-            "description": "Tile grid density (cells per axis).",
-        },
-    )
+    tile_size: ParamInt = param(8, min=1, max=128, doc="Copies of the input per axis.")
 
 
 class PauricSquaresUniforms(Uniforms, total=True):
     u_resolution: tuple[int, int]
-    u_time: float
     u_tile_size: int
     u_texture: moderngl.Texture
 
 
 @oblique_module(
     category="audio_reactive",
-    description="Tiles a motif texture into animated, audio-reactive square patterns.",
-    tags=["geometric", "audio-reactive", "minimal", "rhythmic"],
-    cost_hint="medium",
+    description="Repeats its input in a grid of small squares.",
+    tags=["geometric", "minimal", "dense"],
+    cost_hint="low",
+    output="linear",
+    example=("tiled = source.to(PauricSquaresModule, tile_size=8)"),
 )
 class PauricSquaresModule(BaseAVModule[PauricSquaresParams, PauricSquaresUniforms]):
     """
-    Pauric Squares module that generates animated square patterns in the style of Pauric Freeman.
+    Repeats the input in a grid of squares, after Pauric Freeman.
     """
 
     metadata = {
         "name": "PauricSquaresModule",
-        "description": "Generates animated square patterns with configurable size and color modes.",
+        "description": "Repeats the input in a grid of squares.",
         "parameters": PauricSquaresParams.__annotations__,
     }
     frag_shader_path = "modules/audio_reactive/shaders/pauric-squares.frag"
+    passes_light = True
 
     def __init__(self, params: PauricSquaresParams):
         super().__init__(params)
@@ -65,7 +61,6 @@ class PauricSquaresModule(BaseAVModule[PauricSquaresParams, PauricSquaresUniform
         """
         return PauricSquaresUniforms(
             u_resolution=self._resolve_resolution(),
-            u_time=t,
             u_tile_size=self.value("tile_size"),
             u_texture=self.params.motif_texture,
         )
