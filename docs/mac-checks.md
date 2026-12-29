@@ -324,7 +324,7 @@ then 60 minutes of Umbra in a window, its test track repeating (`UMBRA_TRACK=<fi
 reloading once a minute. Keep the window visible.
 
 Expected: five `PASS` lines and exit status 0. The music never stops. In the soak's
-`summary.json` (its folder is printed last) `size` is `1920x1080`, `errors` is empty and `frames` is
+`summary.json` (in `soak/` under the folder printed last) `size` is `1920x1080`, `errors` is empty and `frames` is
 about 216,000 at 60 fps. Record the lines and the numbers in [gates/gate3.md](gates/gate3.md) and
 attach `samples.csv`.
 
