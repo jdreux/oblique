@@ -188,6 +188,69 @@
       "gl_objects_per_frame": 0.0,
       "texture_bytes": 9829600,
       "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_palette": {
+      "patch": "ref_palette",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 121.131,
+        "p95": 200.385,
+        "p99": 219.379,
+        "max": 232.501
+      },
+      "fps": 7.42,
+      "cpu_ms": {
+        "tick": 0.007,
+        "render": 120.369
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 17501760,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_shapes": {
+      "patch": "ref_shapes",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 102.376,
+        "p95": 147.945,
+        "p99": 192.282,
+        "max": 210.021
+      },
+      "fps": 9.25,
+      "cpu_ms": {
+        "tick": 0.006,
+        "render": 96.679
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 24874560,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_symmetry": {
+      "patch": "ref_symmetry",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 73.659,
+        "p95": 91.557,
+        "p99": 101.353,
+        "max": 108.466
+      },
+      "fps": 13.16,
+      "cpu_ms": {
+        "tick": 0.006,
+        "render": 64.635
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 11972160,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
     }
   }
 }

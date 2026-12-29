@@ -1070,6 +1070,73 @@
       "preview": "MeshShroudModule.png"
     },
     {
+      "name": "PaletteModule",
+      "category": "effects",
+      "tags": [
+        "color-grade",
+        "palette",
+        "clean"
+      ],
+      "description": "Colours the input by its brightness through a palette (ember, ultraviolet, bone, ice, mono or your colours), keeping how bright each pixel is.",
+      "values": [
+        {
+          "name": "palette",
+          "type": "choice",
+          "default": "ember",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "ember",
+            "ultraviolet",
+            "bone",
+            "ice",
+            "mono"
+          ],
+          "description": "A name, or a list of 2 to 5 colours from shadows to highlights, each \"#rrggbb\" or (r, g, b) from 0 to 1, as seen on screen."
+        },
+        {
+          "name": "shift",
+          "type": "number",
+          "default": 0.0,
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Moves along the palette, turning back at its ends; 2 is a full round trip."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far apart in the palette dark and bright are. Brightness itself does not change."
+        },
+        {
+          "name": "mix",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 is the input, 1 the coloured picture."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(PaletteModule, palette=\"ice\").finish()  # or palette=[\"#140022\", \"#ff3d00\", \"#fff1dd\"]",
+      "preview_values": {},
+      "ms_per_frame": 9.5,
+      "preview": "PaletteModule.png"
+    },
+    {
       "name": "PauricSquaresModule",
       "category": "audio_reactive",
       "tags": [
@@ -1402,6 +1469,128 @@
       "preview": "ShadertoyModule.png"
     },
     {
+      "name": "ShapesModule",
+      "category": "generative",
+      "tags": [
+        "geometric",
+        "minimal",
+        "generator",
+        "clean"
+      ],
+      "description": "Thin, precise rings, lines, grids, dot lattices and nested polygons on true black, in linear white light. Colour it with PaletteModule.",
+      "values": [
+        {
+          "name": "shape",
+          "type": "choice",
+          "default": "ring",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "ring",
+            "line",
+            "grid",
+            "dot",
+            "polygon"
+          ],
+          "description": "ring: concentric circles. line: parallel lines. grid: square cells. dot: a count by count lattice. polygon: nested regular polygons."
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Copies: rings, lines or polygons; grid cells or dots along each side."
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Radius of the outermost ring or polygon, or half the length of a line. Not used by grid and dot."
+        },
+        {
+          "name": "spread",
+          "type": "number",
+          "default": 0.06,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Step between copies: inward for ring and polygon, else the spacing of lines, cells or dots."
+        },
+        {
+          "name": "thickness_px",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 100.0,
+          "unit": "px",
+          "choices": null,
+          "description": "Stroke width on a frame 900 pixels high; it scales with the frame. A dot is four strokes wide."
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "degrees",
+          "choices": null,
+          "description": "line, grid, dot: turns the whole figure. polygon: each one in turns this much further than the one outside it, a twist. ring: no effect."
+        },
+        {
+          "name": "glow",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Reach of a tight halo, which ends in true black."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness in linear light. Above 1 blooms."
+        },
+        {
+          "name": "sides",
+          "type": "number",
+          "default": 6,
+          "min": 3,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "Sides of a polygon."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "ShapesModule(ShapesParams(width=width, height=height, shape=\"polygon\", count=12, spread=0.03, rotation=lambda: 4 * features.energy)).finish()",
+      "preview_values": {
+        "shape": "polygon",
+        "count": 12,
+        "spread": 0.028,
+        "rotation": 5.0,
+        "thickness_px": 3.5
+      },
+      "ms_per_frame": 22.6,
+      "preview": "ShapesModule.png"
+    },
+    {
       "name": "SpectralVisualizerModule",
       "category": "audio_reactive",
       "tags": [
@@ -1430,6 +1619,76 @@
       "preview_values": {},
       "ms_per_frame": 5.0,
       "preview": "SpectralVisualizerModule.png"
+    },
+    {
+      "name": "SymmetryModule",
+      "category": "effects",
+      "tags": [
+        "transform",
+        "geometric",
+        "kaleidoscope",
+        "clean"
+      ],
+      "description": "Mirrors the input left to right, top to bottom, in quarters, or as a kaleidoscope.",
+      "values": [
+        {
+          "name": "mode",
+          "type": "choice",
+          "default": "kaleido",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "mirror_x",
+            "mirror_y",
+            "quad",
+            "kaleido"
+          ],
+          "description": "mirror_x: the left side mirrored onto the right. mirror_y: the top onto the bottom. quad: the top left quarter in all four. kaleido: mirrored wedges around the center."
+        },
+        {
+          "name": "segments",
+          "type": "number",
+          "default": 6,
+          "min": 1,
+          "max": 32,
+          "unit": "",
+          "choices": null,
+          "description": "Kaleido only: how often the pattern repeats around."
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "degrees",
+          "choices": null,
+          "description": "Turns the picture behind the mirrors, which stay where they are."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.5,
+            0.5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the mirrors meet, as fractions of the frame from the bottom left."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(SymmetryModule, mode=\"kaleido\", segments=8, rotation=lambda: 10 * features.energy)",
+      "preview_values": {},
+      "ms_per_frame": 12.2,
+      "preview": "SymmetryModule.png"
     },
     {
       "name": "TransformModule",
