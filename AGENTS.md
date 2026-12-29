@@ -2,6 +2,9 @@
 
 See [CLAUDE.md](CLAUDE.md) for setup, commands, architecture, conventions, and module creation guide.
 
+To build a patch from a brief, follow [docs/agent-guide.md](docs/agent-guide.md): the loop of
+scaffold, edit, check, sheet, look, compare and hand over, with a shell or over MCP.
+
 ## Rules for implementing agents
 
 These apply to every work package of the rework.

@@ -1,0 +1,240 @@
+# Building an Oblique patch: a guide for agents
+
+A patch is a Python file that wires visual modules to music. You build one by editing that file
+and looking at what it renders. This guide is the loop and the things that are easy to get wrong.
+
+## Two ways to use the tools
+
+With a shell, run the commands from the repository root. Over MCP (see [mcp.md](mcp.md)), call the
+tool of the same job; you edit the patch with your client's own file editor. The guide shows the
+shell form and names the tool.
+
+| Job | Command | MCP tool |
+| --- | --- | --- |
+| Find a module | `oblique list-modules` | `list_modules` |
+| Read a module's inputs and ranges | `oblique describe FeedbackModule` | `describe_module` (`module_name`) |
+| Start a patch | `oblique new patch my_patch --template audio` | `scaffold` (`kind="patch"`, `name`, `template`) |
+| Is it sound? | `oblique check projects.my_patch.patch` | `check_patch` |
+| See it over the music | `oblique sheet projects.my_patch.patch` | `contact_sheet` |
+| See one moment, or a clip | `oblique render projects.my_patch.patch --t 12` | `render_frame`, `render_video` |
+| See what can be tweaked | `oblique params projects.my_patch.patch` | `list_params` |
+| Before and after | `oblique compare` (two patches) | `compare` (`a`, `b`) |
+| Where the time goes | `oblique profile`, `oblique bench` | `profile`, `bench` |
+
+`--json` prints any result as one JSON object; MCP returns the same as `structuredContent`, plus the
+pictures. Options are tool arguments with `_` for `-`: `--cell-width` is `cell_width`,
+`--set k=v` is `set: {"k": v}`, a repeated `--bursts` is a list.
+
+A patch is named `projects.my_patch.patch` (run from the repository root) or by the path of its
+`.py` file. Add `:function` if the factory is not called `oblique_patch`.
+Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
+
+## The loop
+
+1. **Read the brief.** Write down, in a few lines, the mood, the colours, what must move on a hit,
+   what changes slowly, and what changes between sections. Every later choice is checked against it.
+2. **Browse the catalogue.** [catalog/index.md](catalog/index.md) has a picture of every module
+   (MCP: resource `oblique://catalog`, and `describe_module` returns the picture). Pick one or two
+   sources and a few effects. `oblique describe CalabiYau` gives inputs and ranges.
+   Do not run `oblique catalog` to browse: it rewrites `docs/catalog/`.
+3. **Scaffold.** `oblique new patch my_patch --template audio` (templates: `basic`, `audio`,
+   `feedback`). It writes `projects/my_patch/patch.py`. Existing files are never overwritten.
+4. **Edit** `patch.py`. Start small: one source, then add one thing at a time.
+5. **Check** after every edit: `oblique check projects.my_patch.patch --duration 24`. Fix errors
+   first. `check` judges only the first 4 seconds by default, which in `test:groove` is a quiet
+   intro, so give it a duration that reaches the first drop.
+6. **Sheet:** `oblique sheet projects.my_patch.patch --bursts kicks`.
+7. **Look at the image.** Open the PNG and view it. A passing check does not mean the picture is
+   good or matches the brief; `check` can pass a washed-out, muddy or dull patch.
+8. **Adjust.** Try numbers without editing with `--set` (keys from `oblique params`), then write the
+   ones you like into `patch.py`. Change one thing per round.
+9. **Compare** the new version with the old one on the same moments (see below). Keep it only if
+   it is better against the brief. Go back to 5.
+10. **Hand over** (see the end).
+
+## A patch
+
+This one has a quiet scene, a drop scene, a crossfade between them and a finishing pass.
+
+<!-- runnable -->
+```python
+from oblique import AudioFeatures, AudioFileInput, CompositeOp, ObliquePatch
+from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.effects.bloom_grade import BloomGradeModule
+from oblique.modules.effects.feedback import FeedbackModule
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
+from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    audio = AudioFileInput(str(ensure_test_audio("groove")))
+    f = AudioFeatures(audio)
+
+    # No beat: a slow surface that swells with the music.
+    calm = CalabiYau(
+        CalabiYauParams(width=width, height=height, speed=lambda: 0.1 + 0.4 * f.energy, amplitude=lambda: f.mid)
+    )
+    # Beat: a cube that bursts on each kick and leaves trails.
+    cube = RotatingCube(
+        RotatingCubeParams(
+            width=width,
+            height=height,
+            speed=0.6,
+            explode=lambda: 0.6 * f.kick,
+            amplitude=lambda: f.kick,
+            bass=lambda: f.bass,
+        )
+    )
+    drop = cube.to(FeedbackModule, feedback_strength=0.6, name="trails")
+
+    # groove is near 1 while kicks are steady and near 0 otherwise.
+    scenes = drop.mix(calm, amount=lambda: f.groove, op=CompositeOp.PASSTHROUGH_TOP, name="scenes")
+    out = scenes.to(BloomGradeModule, exposure=0.9, bloom=0.8, name="grade")
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: out)
+```
+
+The parts:
+
+- `oblique_patch(width, height)` returns an `ObliquePatch`. `tick_callback(t)` returns the module to
+  draw each frame.
+- `audio_output=audio` is what gets played and what `--audio` replaces.
+- `a.to(Module, ...)` feeds `a` into an effect. `a.mix(b, amount=..., op=...)` blends two pictures;
+  with `CompositeOp.PASSTHROUGH_TOP`, amount 1 shows `a` and 0 shows `b`. Both take `name=`.
+- `name=` sets the start of the keys of a module's values (`grade.exposure`). Without it the key
+  comes from the class (`rotating_cube.speed`), and a second one gets `_2`.
+- Finish with `BloomGradeModule`, last in the chain: bloom, tone mapping, grain.
+
+## Music to picture
+
+A value follows the music only if it is a function: `explode=lambda: f.kick`. Writing
+`explode=f.kick` reads it once, at build time, and it never changes again.
+
+Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
+
+| Music | Feature | Use it for |
+| --- | --- | --- |
+| Hits | `kick`, `hat` (1 at the hit, fading in about 0.1 s) | Short impulses: a burst, a flash, a size jump |
+| Weight and loudness | `energy`, `bass`, `mid`, `high` (smoothed) | Slow change: speed, size, brightness, trail length |
+| Sections | `groove` (near 1 while kicks are steady), `section` (a count that goes up at each change) | Scene changes: swap or crossfade modules, palettes |
+| Detail | `spectrum` (64 values), `tempo_bpm`, `beat_phase`, `kick_count` | Shapes, and things that step every N beats |
+
+- Give hits a small share of the picture. A big brightness jump on every kick is tiring and can
+  trigger `FLASH_RATE`.
+- Keep a floor under slow values (`0.2 + 0.8 * f.energy`), so quiet parts are not black or frozen.
+- To change scene at once, return another module from the tick:
+  `tick_callback=lambda t: drop if f.groove > 0.5 else calm`.
+- Modules get the time `t` themselves, so they move without audio.
+- Use nothing but the features and `t`: no wall clock, no unseeded random numbers. For randomness
+  call `oblique.core.frame.rng()` inside the tick.
+
+`test:groove` is 47 s at 126 BPM: an intro without kicks to 7.6 s, a drop to 22.4 s, a break to
+30.5 s, then a second drop. Judge all four. `--audio` takes `test:groove`,
+`test:click120`, `test:silence`, `test:sweep` or a WAV, FLAC, AIFF or OGG file (inside the working
+directory over MCP). `check` uses `test:groove` by default; `sheet`, `compare` and `render` use
+what the patch opens.
+
+## Values and ranges
+
+- `oblique params projects.my_patch.patch` lists every key with its value and range.
+  `oblique describe FeedbackModule` lists a module's ranges and defaults.
+- A fixed value is **replaced** by `--set`. A value that is a function has `Kind` `scales`
+  (`bound` in JSON): `--set` **multiplies** it, from 0 to 2, and 1 changes nothing.
+- `--set` outside the range fails with `PARAM_OUT_OF_RANGE`, an unknown key with `PARAM_UNKNOWN`.
+  `--params look.json` reads an object of key and number.
+- What a function returns is not clamped to the range. Keep it inside yourself.
+- A function for a whole-number value must return one: wrap it in `round()`, or the tick fails with
+  `required argument is not an integer`.
+- Choices such as `operation` or `transform_order` are not numbers: edit them in the file.
+- `width` and `height` come from the factory's arguments. Never hard-code them.
+
+`--set` is for trying. A value you keep belongs in `patch.py`.
+
+## Modules that need more than values
+
+Most sources take only their params. These need more:
+
+| Module | What to pass |
+| --- | --- |
+| `UmbraModule` | `UmbraParams(audio=AudioFeatures(audio))`; see `projects/umbra/patch.py` |
+| `CircleEcho` | `CircleEcho(params, FFTBands(audio, num_bands=16))` |
+| `SpectralVisualizerModule` | `SpectralVisualizerModule(params, FFTBands(audio, num_bands=512))` |
+| `RyojiLines` | `RyojiLines(params, FFTBands(audio, num_bands=512), SpectralCentroid(audio))` |
+| `IkedaTinyBarcodeModule` | `fft_bands=FFTBands(audio, num_bands=512)` in its params |
+| `MeshShroudModule` | `amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64)` in its params |
+| `MediaModule` | `file_path=` an image |
+
+`FFTBands` is in `oblique.processing.fft_bands`, `SpectralCentroid` in
+`oblique.processing.spectral_centroid`.
+
+Known limits today: `circle_echo.mod_depth`, `circle_echo.audio_level`, `visual_noise.intensity`,
+`mesh_shroud.amplitude` and `barrel_distortion.center` have no visible effect.
+`IkedaTestPatternModule` fails `check`. `FeedbackModule` builds up to near white with its default
+`feedback_strength` of 0.97 on bright lines; start around 0.6.
+
+## Reading a contact sheet
+
+- Cells read left to right, then top to bottom, evenly spaced over the span. Each has its time as
+  `m:ss.s`. By default: 24 cells over the whole track (at most 60 s; 8 s for a patch without audio).
+- Under each row is that row's audio: the grey shape is loudness, an orange tick is a kick, a white
+  triangle is the time of a cell. Find a quiet stretch and a loud one and compare the cells above.
+- Ask: Does the brief's mood come through? Are the drop and the break different? Is anything
+  black, clipped to white or a flat mush? Is there dark space to rest the eye, or is every pixel
+  busy? Do cells from different times look different?
+- Cells are far apart, so motion does not show. `--bursts kicks` adds strips of 8 consecutive
+  frames at two kicks; `--bursts 9.5` at a time. The first frames of a strip should react to the hit.
+- For detail, look at one frame large: `oblique render projects.my_patch.patch --t 12 --width 1280 --height 720`.
+  For movement, make a clip: add `--start 8 --duration 4 --output clip.mp4`.
+- Zoom a sheet on a passage with `--start 8 --duration 4`.
+- The numbers: `temporal` has the motion over all frames; `audio_reactivity.correlation` is how
+  closely motion follows onsets in the sound. Use them to compare two versions, not as a score.
+
+## Comparing
+
+`compare` renders two patches on the same moments: row A above row B. `deltas` is B minus A.
+
+```bash
+oblique compare projects.umbra.patch projects.umbra.patch --set-b grade.exposure=0.8
+oblique compare git:HEAD:projects.my_patch.patch projects.my_patch.patch --start 8 --duration 16
+```
+
+`git:<rev>:<patch>` is the patch as committed at that revision, so it needs a commit. Without one,
+copy `patch.py` to `before.py` beside it before editing and compare the two files.
+
+## Findings and their usual fixes
+
+`check` returns `status` `pass`, `warn` or `fail`; the command exits 1 on `fail`. Each finding has a
+code, file, line and hint. `--strict` makes warnings fail. Log lines on standard error can name more
+than the report does; go by the report.
+
+| Code | Usual fix |
+| --- | --- |
+| `PATCH_NOT_FOUND` | Run from the repository root, or give the path of the file. |
+| `PATCH_IMPORT_FAILED` | Fix the syntax error or wrong import at the line given. |
+| `PATCH_FACTORY_MISSING` | Define `oblique_patch(width, height)`, or name the function after `:`. |
+| `PATCH_FACTORY_FAILED` | The factory raised: often a missing or misspelt argument. See the module table above. |
+| `PATCH_TICK_FAILED` | A lambda or the tick raised during a frame. Fix the line given. |
+| `SHADER_COMPILE`, `SHADER_NOT_FOUND`, `SHADER_INCLUDE_MISSING` | Fix your shader at the file and line given. |
+| `MEDIA_NOT_FOUND` | Fix the path; relative paths are resolved from the working directory. |
+| `UNIFORM_MISSING` | The shader expects a value Python does not send. In your own module, make the names match. |
+| `UNIFORM_EXTRA` | Python sends a value the shader ignores. Harmless when the shader is a built-in module's (`FeedbackModule`, `BloomGradeModule`, `UmbraModule` and others report it); fix it only in your own. |
+| `FRAME_BLANK` | Check `exposure`, `opacity`, mix amounts, and that the tick returns the last module of the chain. |
+| `FRAME_NAN` | Guard divisions, `sqrt`, `log` and `pow` in your shader. |
+| `FRAME_SATURATED` | Lower `exposure`, `bloom`, `feedback_strength`; use `SCREEN` rather than `ADD`. |
+| `STATIC` | Drive something with time or a feature. |
+| `NOT_AUDIO_REACTIVE` | Make a value a `lambda` that reads `AudioFeatures`, on a module that is on screen. |
+| `FLASH_RATE` | Make hits smaller or smoother: less change of overall brightness per kick. |
+| `TEXTURE_MEMORY` | Use fewer passes or modules. |
+| `SLOW` | Use fewer passes, fewer particles or cheaper modules (`cost` in `describe`). Not measured on software GL. |
+
+A finished patch has no errors, and no warning that your own work caused. Say which warnings remain
+and why.
+
+## Hand over
+
+1. Run `check` with `--duration 24` or more, and a last `sheet`. Look at it.
+2. Optionally add sliders for a performer: `controls(out, group="grade")` from
+   `oblique.core.live_api`, before the `return`. `midi_map(20, "grade.exposure")` binds a knob.
+3. Put in the patch's `README.md` what it looks like, what reacts to what, and the keys worth riding.
+4. Give the person: the patch's path, how to run it (`oblique live projects.my_patch.patch`, which
+   needs a screen), the check report, the contact sheet, any warnings left, and what you did not
+   manage from the brief.
