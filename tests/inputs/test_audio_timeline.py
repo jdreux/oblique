@@ -50,9 +50,10 @@ def test_reads_stay_correct_after_the_buffer_wraps(block):
 
 def test_a_reader_never_sees_torn_data():
     timeline = AudioTimeline(1000, 2, seconds=0.5)  # 500 samples, so the writer wraps constantly
-    done = threading.Event()
+    reading, done = threading.Event(), threading.Event()
 
     def writer() -> None:
+        reading.wait(timeout=10)  # or a busy machine may write everything before the first read
         for i in range(4000):
             timeline.write(ramp(i * 64, 64))
         done.set()
@@ -61,6 +62,7 @@ def test_a_reader_never_sees_torn_data():
     thread.start()
     reads = 0
     while not done.is_set():
+        reading.set()
         head = timeline.head_sample
         got = timeline.read_samples(head - 400, head)
         held = got[got[:, 0] > 0]
