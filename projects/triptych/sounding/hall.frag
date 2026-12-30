@@ -56,6 +56,18 @@ float body(vec3 p) {
     return (a.x + a.y + a.z - u_body.z) * 0.57735;
 }
 
+const float RIB = 0.56;    // from the edge of a bay to the side of its rib
+const float DEEP = 0.13;   // how far a rib stands in
+const float LEDGE = 0.10;  // the same for the ledge where the arches start
+
+// A narrower tunnel at the edges of every bay
+float ribs(float air, vec2 c) {
+    float rim = u_hall.z - max(abs(c.x), abs(c.y));
+    return min(air + DEEP, max(air, RIB - rim));
+}
+
+float ledge(float air, float y) { return max(air, min(0.14 - abs(y - u_hall.y), air + LEDGE)); }
+
 // Distance to the stone. kind: 0 stone, 1 the body
 float map(vec3 p, out float kind) {
     vec3 w = p;
@@ -63,12 +75,7 @@ float map(vec3 p, out float kind) {
     float bay = u_hall.z * 2.0;
     vec2 c = p.xz - bay * floor(p.xz / bay + 0.5);
     float a = tunnel(c.x, p.y, u_hall.x, u_hall.y), b = tunnel(c.y, p.y, u_hall.x, u_hall.y);
-    // A rib stands in a little at the edge of every bay
-    float rim = u_hall.z - max(abs(c.x), abs(c.y));
-    float step_ = 0.16 * smoothstep(0.62, 0.50, rim);
-    float air = min(a, b) + step_ * 0.8;
-    // A ledge where the arches start
-    air += 0.10 * smoothstep(0.16, 0.12, abs(p.y - u_hall.y));
+    float air = ledge(ribs(min(a, b), c), p.y);
     float solid = -air;
     if (u_dome.y > 0.1) {
         vec3 q = w - vec3(0.0, 0.0, u_dome.x);
@@ -120,9 +127,13 @@ vec2 drawing(vec3 on, vec3 m, float wide) {
     float a = tunnel(c.x, on.y, u_hall.x, u_hall.y), b = tunnel(c.y, on.y, u_hall.x, u_hall.y);
     float side = abs(m.x) > abs(m.z) || (abs(m.z) < 0.02 && a > b - 0.4) ? c.x : c.y;
     float up = on.y > u_hall.y ? u_hall.y + u_hall.x * atan(on.y - u_hall.y, max(abs(side), 1e-3)) : on.y;
-    if (m.y > 0.9 && on.y < 0.1) return vec2(seam(-min(a, b), wide), 0.0);
+    if (m.y > 0.9 && on.y < 0.1) return vec2(seam(ribs(min(a, b), c), wide), 0.0);
     float rim = u_hall.z - max(abs(c.x), abs(c.y));
-    float edge = seam(a - b, wide) + seam(rim - 0.56, wide) + seam(abs(on.y - u_hall.y) - 0.14, wide) + seam(on.y, wide);
+    float wall = min(a, b), cut = ribs(wall, c), high = abs(on.y - u_hall.y) - 0.14;
+    // Both corners of each step
+    float edge = seam(a - b, wide) + seam(on.y, wide)
+               + seam(length(vec2(rim - RIB, abs(wall + 0.5 * DEEP) - 0.5 * DEEP)), wide)
+               + seam(length(vec2(high, abs(cut + 0.5 * LEDGE) - 0.5 * LEDGE)), wide);
     return vec2(min(edge, 1.0), up);
 }
 
@@ -144,7 +155,7 @@ vec3 shade_at(vec2 uv) {
     float t = 0.05, kind = 0.0, d = 0.0;
     float reach = 70.0;
     float careful = 1.0 / (1.0 + abs(u_look.w) * 5.0);
-    for (int i = 0; i < 90; i++) {
+    for (int i = 0; i < 110; i++) {
         d = map(ro + rd * t, kind);
         if (d < 0.0008 * t || t > reach) break;
         t += d * careful;
