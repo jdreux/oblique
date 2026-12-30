@@ -218,8 +218,10 @@ oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
 ## Where it stands
 
 - On an M1 Pro, Umbra and the three triptych pieces held about 60 fps at 1080p for a minute each.
-- It has not yet been proven over a full set. The one-hour runs, a real MIDI controller and Elektron machines are
-  still to be tested; [the list of live tests](docs/mac-checks.md) says what is left.
+- In a [25-minute run](docs/gates/gate3.md) there, Umbra averaged 58 fps with no errors and no sound stops. One
+  20-second stretch fell to between 33 and 44 fps, and the cause is not known.
+- The 60-minute stage rehearsal, a real MIDI controller and Elektron machines are still to be tested;
+  [the list of live tests](docs/mac-checks.md) says what is left.
 - macOS on Apple Silicon is the target. Linux is used for tests and rendering. Windows is not supported.
 - Patches from before the code moved into the `oblique` package need their imports converted:
   `python tools/migrate_imports.py <file or directory>`.
