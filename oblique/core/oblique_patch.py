@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Callable, Optional
 
-from oblique.core.scenes import Scene
+from oblique.core.scenes import Scene, pattern_name
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 from oblique.modules.core.base_av_module import BaseAVModule
 
@@ -38,6 +38,9 @@ class ObliquePatch:
                 raise ValueError("scenes must hold at least one scene.")
             self.scenes = {name: item if isinstance(item, Scene) else Scene(item) for name, item in scenes.items()}
             initial = next(iter(self.scenes)) if initial is None else initial
+            programs = [program for scene in self.scenes.values() for program in set(scene.programs)]
+            if twice := sorted({pattern_name(p) for p in programs if programs.count(p) > 1}):
+                raise ValueError(f"Two scenes ask for the same pattern: {', '.join(twice)}.")
         if initial is not None and initial not in (self.scenes or {}):
             raise ValueError(f"initial names no scene: {initial!r}.")
         self.initial: Optional[str] = initial

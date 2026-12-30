@@ -210,6 +210,8 @@ oblique ctl midi.learn key=grade.exposure                     # then move a knob
 oblique live projects.umbra.patch --midi launch               # MIDI inputs: part of a name, all (default) or none
 oblique ctl subscribe events=status,error,log                  # prints events until interrupted
 
+oblique live projects.demo.demo_clock --midi tonverk          # follow its clock; its patterns pick the scenes (docs/elektron.md)
+
 # Presets: values saved under a name in presets/<name>.json beside the patch
 oblique ctl preset.save name=warm slot=1
 oblique ctl preset.load name=warm morph_s=4
@@ -332,12 +334,21 @@ Offline `audio_time` is `t`: the renderer advances the patch's `audio_output` to
 ### Scenes
 
 A patch gives either a `tick_callback` or `scenes={"name": module_or_Scene}` with an optional
-`initial=`. `Scene(module, preset=None, fade_s=None)` loads a preset on entry, morphed over the fade.
+`initial=`. `Scene(module, preset=None, fade_s=None, pattern=None)` loads a preset on entry, morphed over the fade.
 `oblique.go("name")` from patch code (a param function, say), `scene.go` over the control socket and
 the `scene.go` action fade to another one; they call `runner.go(name, fade_s=1.0, curve="smooth")`.
 A scene left for 30 s frees its history; a module that keeps pool targets between frames must forget
 them in `release_history()`. `render`, `sheet` and `check` take `--scene NAME`.
 See `projects/demo/demo_scenes.py`.
+
+### Gear Clock
+
+In `start` and `live`, `MidiClock` (`oblique/inputs/midi/core/midi_clock.py`) follows the MIDI clock, start, stop and
+continue of one device, and the midi feature puts its `GearTime(beat, bpm, playing, synced)` on `runner.gear`, which each
+frame carries as `frame.gear` (`None` offline and without a clock). Patches read it with `BeatClock`
+(`oblique/processing/beat_clock.py`), which without gear counts at its own `bpm` from `t`. `Scene(module, pattern="A02")`
+goes to that scene on program change 1; a mapping of the same program in `midi.json` comes first.
+See [docs/elektron.md](docs/elektron.md) and `projects/demo/demo_clock.py`.
 
 ### Module Registry
 

@@ -188,6 +188,9 @@ library via `#include <lygia/path/to/file.glsl>`.
 and listens for transport commands such as clock and start/stop to track playback state and
 estimate tempo.
 
+A running show follows the clock and the patterns of an Elektron machine or another sequencer; see
+[docs/elektron.md](docs/elektron.md).
+
 ## Testing
 
 ```bash

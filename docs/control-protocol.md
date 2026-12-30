@@ -146,7 +146,7 @@ No parameters. Ends the show before the next frame. Returns nothing.
 No parameters. Returns `devices` (names of the open inputs, chosen with `--midi`), `mappings`, `learning`
 (the target being learned, else `null`) and `actions` (names that can be mapped).
 
-A mapping binds one control: `device`, `channel` (from 0) and `cc` or `note`. It has either `key`, `min`,
+A mapping binds one control: `device`, `channel` (from 0) and `cc`, `note` or `program`. It has either `key`, `min`,
 `max` and `pickup`, or `action` and `args`. `source` is `patch` for a `midi_map()` of the patch, whose
 `device` and `channel` are `null` (any), and `file` for one that was learned. Learned mappings are kept in
 `midi.json` beside the patch (`"version": 1`, the same fields) and override the patch's.
@@ -154,8 +154,8 @@ A mapping binds one control: `device`, `channel` (from 0) and `cc` or `note`. It
 ### `midi.learn`
 
 `key` (a value), or `action` with optional `args` (an object). The next control moved within 10 seconds is
-bound, in place of the target's earlier one. A value takes a controller (CC); an action takes a note, or a
-CC pressed to 64 or more. Optional for a value: `min` and `max` (default: the value's range; `min` above
+bound, in place of the target's earlier one. A value takes a controller (CC); an action takes a note, a
+program change, or a CC pressed to 64 or more. Optional for a value: `min` and `max` (default: the value's range; `min` above
 `max` turns the knob round) and `pickup` (default `true`: the knob takes effect once it reaches or passes
 the value, so that nothing jumps). Returns `learning` and `timeout_s` at once; the outcome is in the `midi`
 entry of the [`status`](#status) event.
@@ -213,8 +213,8 @@ panel the keys `1` to `9` fade to the scenes in the order of `scene.list`.
 #### `scene.list`
 
 No parameters. Returns the scenes in the patch's order, each with `name`, `preset` and `fade_s` (both
-`null` if the scene has none) and `current`, which is true for the one shown or on its way. A patch
-without scenes gives an empty list.
+`null` if the scene has none), `patterns` (the [patterns](elektron.md) that bring it up, such as `A02`)
+and `current`, which is true for the one shown or on its way. A patch without scenes gives an empty list.
 
 #### `scene.go`
 
@@ -353,6 +353,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 |---|---|
 | `audio` | `none`, `ok`, `lost` or `ended`. `lost` while a sound device in use is gone; it is looked for once a second |
 | `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
+| `gear` | The sequencer that is followed: `device`, `bpm`, `playing`, `synced` (`false` once its clock no longer comes in) and `pattern` (the last program change, as `A01` to `H16`, or `null`). `bpm` and `device` are `null` without a clock. `null` before a clock or a program change |
 | `blackout` | `true` while blacked out or fading to it |
 | `frozen` | `true` while the picture is frozen |
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |

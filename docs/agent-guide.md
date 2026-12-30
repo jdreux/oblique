@@ -174,6 +174,7 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 | Hits | `kick`, `hat` (1 at the hit, fading in about 0.1 s) | Short impulses: a burst, a flash, a size jump |
 | Weight and loudness | `energy`, `bass`, `mid`, `high` (smoothed) | Slow change: speed, size, brightness, trail length |
 | Sections | `groove` (near 1 while kicks are steady), `section` (a count that goes up at each change) | Scene changes: swap or crossfade modules, palettes |
+| Beats and bars | `BeatClock(bpm=126)`: `bar_phase`, `pulse()`, `over(16)`; follows the machine that plays, else counts at `bpm` | Movement in time with a sequencer ([elektron.md](elektron.md)) |
 | Detail | `spectrum` (64 values), `tempo_bpm`, `beat_phase`, `kick_count` | Shapes, and things that step every N beats |
 
 - Give hits a small share of the picture. A big brightness jump on every kick is tiring and can
@@ -185,7 +186,8 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 - For looks a performer switches between, give the patch `scenes` in place of `tick_callback`:
   `ObliquePatch(audio_output=audio, scenes={"calm": calm, "drop": Scene(drop, fade_s=2.0)})`. Call
   `oblique.go("drop")` from a param function to follow the music. Look at them all with
-  `oblique sheet <patch> --scenes all`, and check each with `check --scene`.
+  `oblique sheet <patch> --scenes all`, and check each with `check --scene`. `Scene(drop, pattern="A02")`
+  brings a scene up with a pattern of an Elektron machine.
 - Modules get the time `t` themselves, so they move without audio.
 - `Score(f)` has the drops and breaks (`drums`, `drop`, `since`) and the age of the last eight kicks (`kicks`);
   `Ease(value, seconds).to(target)` glides. Both are in `oblique`; see [blocks.md](blocks.md).

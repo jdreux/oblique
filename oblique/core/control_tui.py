@@ -126,6 +126,21 @@ def _scene(state: PanelState) -> Text | None:
     return Text(f"scene {scene.get('name')}")
 
 
+def _gear(state: PanelState) -> Text | None:
+    gear = state.status.get("gear")
+    if not gear:
+        return None
+    if gear.get("bpm") is None:
+        return Text(f"pattern {gear.get('pattern')}")
+    text = f"{gear.get('device')} {number(gear['bpm'], 0):.1f} BPM"
+    if not gear.get("playing"):
+        text += " stopped"
+    if gear.get("pattern"):
+        text += f" {gear['pattern']}"
+    lost = gear.get("playing") and not gear.get("synced")  # some send no clock while stopped
+    return Text(f"{text}, clock lost", style="bold yellow") if lost else Text(text)
+
+
 def _loop(state: PanelState) -> str | None:
     loop = state.status.get("loop")
     return f"loop {number(loop.get('start'), 0):.1f}\u2013{number(loop.get('end'), 0):.1f} s" if loop else None
@@ -170,6 +185,8 @@ def _midi(state: PanelState) -> Text | None:
         return Text(f"MIDI learn {outcome.get('key') or outcome.get('action')} timed out", style="yellow")
     mapping = outcome.get("mapping") or {}
     control = f"CC {mapping['cc']}" if "cc" in mapping else f"note {mapping.get('note')}"
+    if "program" in mapping:
+        control = f"program {mapping['program']}"
     target = mapping.get("key") or mapping.get("action")
     return Text(f"MIDI {control} \u2192 {target}", style="green")
 
@@ -196,6 +213,7 @@ STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _display,
     _midi_lost,
     _midi,
+    _gear,
     _loop,
     _take,
     _error,
