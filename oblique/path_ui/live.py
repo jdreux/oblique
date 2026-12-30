@@ -6,7 +6,7 @@ import base64
 import dataclasses
 import json
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -26,6 +26,9 @@ WITHOUT_AUDIO_S = 60.0  # length of the time line then
 LEVELS = 600  # points of the loudness curve
 TEXT_LINE = 18  # height of a line of words on the page
 _KEPT = 4  # paths, for requests that were on their way when the path changed
+_HEARD_S = 120.0  # of live sound, that is kept
+_HEARD_STEP_S = 0.2
+_QUIET = 0.05  # the level that fills the line at least, so that hiss does not
 _WAIT_S = 1.0  # for a new frame, before the page is told that there is none
 _STATUS = ("error", "scene", "reload", "audio", "frozen", "drawing", "midi", "gear")  # the entries that the page shows
 
@@ -59,6 +62,32 @@ class PathVersion:
         return dataclasses.asdict(lay_out(self.nodes, self.aspect, width=width, text_line=TEXT_LINE))
 
 
+class Heard:
+    """The loudness of live sound over the last two minutes, as there is no file to read it from."""
+
+    def __init__(self) -> None:
+        self._levels: deque[float] = deque(maxlen=round(_HEARD_S / _HEARD_STEP_S))
+        self._step = 0  # number of the newest, since the show began
+
+    def add(self, t: float, level: float) -> None:
+        step = int(t / _HEARD_STEP_S)
+        if step < self._step:  # the show began again
+            self._levels.clear()
+        if self._levels and step == self._step:
+            self._levels[-1] = max(self._levels[-1], level)
+            return
+        missed = step - self._step - 1 if self._levels else 0  # frames that did not come: hold the last level
+        self._levels.extend([self._levels[-1]] * min(missed, self._levels.maxlen) if missed else [])
+        self._levels.append(level)
+        self._step = step
+
+    def track(self) -> dict[str, Any]:
+        """As :func:`listen_to` gives a file, with the newest sound last."""
+        top = max(_QUIET, *self._levels) if self._levels else _QUIET
+        levels = [round(level / top, 3) for level in self._levels]
+        return {"duration": _HEARD_S, "levels": levels, "kicks": [], "live": True, "step": _HEARD_STEP_S}
+
+
 class LiveShow:
     """What the page asks of the show at the other end of *client*. Any thread may call it."""
 
@@ -75,6 +104,7 @@ class LiveShow:
         self._scenes: list[str] = []
         self._track: dict[str, Any] | None = None
         self._audio: str | None = None  # the file that the track is of, "" for none
+        self._heard: Heard | None = None  # with live sound, instead of the track
         self._reader = threading.Thread(target=self._follow, name="path-show", daemon=True)
         self._reader.start()
         client.call("subscribe", events=["path.changed", "path.frame", "status"])
@@ -103,7 +133,7 @@ class LiveShow:
                 "patch": self.patch,
                 "scenes": self._scenes,
                 "initial_scene": scene,
-                "track": self._track,
+                "track": self._heard.track() if self._heard else self._track,
             }
 
     def get(self, number: int) -> PathVersion | None:
@@ -164,6 +194,9 @@ class LiveShow:
                         if before is None or any(before[part] != self._frame[part] for part in ("version", "chosen")):
                             self._sheets.clear()
                         self._sheets |= {name: (self._number, sheet) for name, sheet in self._frame["sheets"].items()}
+                        sound = (event.data.get("inputs") or {}).get("sound")
+                        if self._heard and sound:
+                            self._heard.add(event.data["t"], sound["level"])
                         self._changed.notify_all()
         with self._changed:
             self._changed.notify_all()
@@ -182,6 +215,10 @@ class LiveShow:
             while len(self._paths) > _KEPT:
                 self._paths.popitem(last=False)
             self._trails, self._scenes = path["trails"], scenes
+            if not path["live_audio"]:
+                self._heard = None
+            elif self._heard is None:
+                self._heard = Heard()
             heard, self._audio = self._audio, audio
         if audio != heard:
             threading.Thread(target=self._listen, args=(audio,), name="path-track", daemon=True).start()

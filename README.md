@@ -76,6 +76,9 @@ shows it alone at the full size of the patch.
 
 ![A chosen module, FlowField, shown large with its values, what it takes in and what it goes into](docs/readme/light-path-step.jpg)
 
+**Back** in the browser returns to what you chose before, and `?` lists the keys. On the track, the sound so far is
+lighter than what is to come. Live sound has no track, so the page keeps the last two minutes of it.
+
 **Choose an input** to light up the modules it drives. The row at the top has the sound, each feature that the patch
 hears in it, the MIDI controls and the clock of your gear.
 

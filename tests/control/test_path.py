@@ -18,7 +18,7 @@ from oblique.control.features import path as feature
 from oblique.control.server import _Client
 from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
-from oblique.path_ui.live import LiveShow
+from oblique.path_ui.live import Heard, LiveShow
 from oblique.testing.headless_show import HeadlessEngine
 from tests.control.test_studio import patch  # noqa: F401 - a fixture
 from tests.test_path_ui import PATCH, request, served_by
@@ -216,3 +216,26 @@ def test_a_page_that_sees_every_second_frame_gets_every_picture():
     assert names(after) == (after + 3, {"chosen"})  # and none of another path
     client.frames.put(None)
     show.wait()
+
+
+def test_live_sound_leaves_a_record():
+    heard = Heard()
+    assert heard.track()["levels"] == []
+    for t, level in ((0.0, 0.1), (0.1, 0.2), (0.25, 0.1), (0.9, 0.4)):
+        heard.add(t, level)
+    # the loudest of each fifth of a second, held where no frame came
+    assert heard.track()["levels"] == [0.5, 0.25, 0.25, 0.25, 1.0]
+    for step in range(5, 2000):
+        heard.add((step + 0.5) / 5, 0.001)
+    track = heard.track()
+    assert len(track["levels"]) * track["step"] == track["duration"]  # what is older goes
+    assert max(track["levels"]) < 0.1  # hiss stays low
+    heard.add(0.0, 0.1)  # the show began again
+    assert heard.track()["levels"] == [1.0]
+
+
+def test_a_long_gap_in_live_sound_is_filled_once():
+    heard = Heard()
+    heard.add(0.0, 0.1)
+    heard.add(10_000.0, 0.1)
+    assert len(heard.track()["levels"]) == 600

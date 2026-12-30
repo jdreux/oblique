@@ -18,8 +18,12 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
 - It opens with the patch that played last, at first `projects.studies.shore`, and plays at once.
 - The patch menu lists what is in `projects/`. **Open Patch File…** (Cmd+O) plays any other. The sound menu replaces
   the patch's own sound by a test track or by a file of yours (Shift+Cmd+O).
-- Cmd+. stops and plays, Cmd+R starts the patch again. Plain keys go to the page: arrows follow the path, and `f`
-  shows the chosen module full screen.
+- **Back**, the arrow at the top or Cmd+[, returns to the module, input or patch before. A walk with the arrow keys
+  is one step. Cmd+Up and Cmd+Down play the patch above or below in the menu.
+- Space stops and plays, and so does Cmd+. from anywhere. Cmd+R loads the patch again. Menu shortcuts all use Command,
+  so plain keys go to the page, and `?` lists them. They are few, and all in `ACTIONS` in
+  [page.js](../oblique/path_ui/static/page.js).
+- The patch, the sound and the size that is drawn stay as you chose them, from patch to patch and until the next time.
 - Closing the window quits. The show ends with the app, even if the app crashes.
 - **Update Oblique** follows the branch `rework` until that is gone, then `main`. It only moves forward: if changes of
   yours are in the way it stops and shows what git says. Then the app opens again.
@@ -29,4 +33,6 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
   sound input. The app is signed for this Mac only, so macOS may ask again after `build.sh app`.
 
 The Python environment is in `~/Library/Application Support/Oblique App`, the logs in `~/Library/Logs/Oblique`.
+The icon, a frame of the Ratio study, is in `icon/`. The sizes from 128 pixels down are closer crops, as its fine
+lines would turn grey. `Oblique.icns` holds them all.
 `kill -USR1 <pid>` saves a picture of the page there as `window.png`.

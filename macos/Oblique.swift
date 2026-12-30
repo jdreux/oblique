@@ -73,8 +73,14 @@ final class Show {
     }
 }
 
+/// What Back returns to: a patch, and the module or input that was chosen in it, as the page's address has it.
+struct Place: Equatable {
+    var patch: String
+    var choice = ""
+}
+
 final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSToolbarDelegate,
-    WKNavigationDelegate, WKUIDelegate
+    WKNavigationDelegate, WKScriptMessageHandler
 {
     let home = FileManager.default.homeDirectoryForCurrentUser
     let project = URL(fileURLWithPath: Bundle.main.object(forInfoDictionaryKey: "ObliqueProject") as! String)
@@ -89,10 +95,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     var updating = false
     var activity: NSObjectProtocol?
 
-    /// A module path below the project, or the path of a file.
-    var patch: String {
-        get { UserDefaults.standard.string(forKey: "patch") ?? "projects.studies.shore" }
-        set { UserDefaults.standard.set(newValue, forKey: "patch") }
+    /// Its patch is a module path below the project, or the path of a file.
+    lazy var place = Place(patch: UserDefaults.standard.string(forKey: "patch") ?? "projects.studies.shore")
+    var past: [Place] = []
+    var walking = false  // through the patches with the keys, which is one step for Back
+    var patch: String { place.patch }
+
+    // What stays the same from patch to patch, and until the next time.
+    /// The part of the full width and height that is drawn. 0 leaves it to `oblique path`.
+    var scale: Double {
+        get { UserDefaults.standard.double(forKey: "scale") }
+        set { UserDefaults.standard.set(newValue, forKey: "scale") }
     }
     /// What `oblique path --audio` takes.
     var sound: String {
@@ -155,6 +168,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let process = show.process
         process.executableURL = python
         process.arguments = [project.appendingPathComponent("macos/play.py").path, patch, "--audio", sound]
+        if scale > 0 { process.arguments! += ["--render-scale", String(max(0.25, min(1, scale)))] }
         process.currentDirectoryURL = project
         process.environment = ProcessInfo.processInfo.environment.merging([
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -192,7 +206,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let lines = show.heard.split(separator: "\n", omittingEmptySubsequences: false).dropLast()  // whole ones
         guard !show.opened, !show.stopping, show === self.show,
             let word = lines.joined(separator: " ").split(separator: " ").first(where: { $0.hasPrefix("http://") }),
-            let url = URL(string: String(word))
+            let url = URL(string: word + place.choice)
         else { return }
         show.opened = true
         page.load(URLRequest(url: url))
@@ -223,6 +237,58 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let text = (try? String(contentsOf: showLog, encoding: .utf8)) ?? ""
         let lines = text.split(separator: "\n").suffix(4).joined(separator: "\n")
         return lines.isEmpty ? "The log does not say why." : String(lines.suffix(600))
+    }
+
+    // MARK: Going places
+
+    /// Plays another patch, which Back returns from.
+    func go(to patch: String, walking: Bool = false) {
+        if updating { return }
+        if patch != self.patch { move(to: Place(patch: patch), replacing: walking && self.walking) }
+        self.walking = walking
+        play()
+    }
+
+    func move(to next: Place, replacing: Bool) {
+        if !replacing { past = (past + [place]).suffix(100) }
+        if past.last == next { past.removeLast() }  // already there again
+        place = next
+        UserDefaults.standard.set(patch, forKey: "patch")
+        updateToolbar()
+    }
+
+    @objc func back() {
+        guard !updating, let last = past.popLast() else { return NSSound.beep() }
+        let samePatch = last.patch == patch
+        place = last
+        walking = false
+        UserDefaults.standard.set(patch, forKey: "patch")
+        updateToolbar()
+        guard samePatch, show?.opened == true, show?.stopping == false else { return play() }
+        page.callAsyncJavaScript(
+            "location.replace(place || '#')", arguments: ["place": last.choice], in: nil, in: .page)
+    }
+
+    /// The page says where it is, which size was chosen, and when Space was pressed.
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, show?.stopping == false, let said = message.body as? [String: Any]
+        else { return }
+        if let choice = said["place"] as? String {
+            move(to: Place(patch: patch, choice: choice), replacing: said["walking"] as? Bool ?? false)
+            walking = false
+        }
+        if let scale = said["scale"] as? Double { self.scale = scale }
+        if said["toggle"] != nil { playOrStop() }
+    }
+
+    @objc func patchAbove() { walk(-1) }
+    @objc func patchBelow() { walk(1) }
+
+    func walk(_ step: Int) {
+        let all = foundPatches().flatMap(\.modules)
+        guard !all.isEmpty else { return NSSound.beep() }
+        let next = all.firstIndex(of: patch).map { $0 + step } ?? 0
+        all.indices.contains(next) ? go(to: all[next], walking: true) : NSSound.beep()
     }
 
     // MARK: Update
@@ -279,9 +345,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     lazy var patches: NSPopUpButton = popUp("The patch that plays")
     lazy var sounds: NSPopUpButton = popUp("The sound it plays to")
+    lazy var backButton: NSButton = {
+        let image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")!
+        let button = NSButton(image: image, target: self, action: #selector(back))
+        button.bezelStyle = .toolbar
+        button.toolTip = "Back (⌘[)"
+        return button
+    }()
     lazy var playButton: NSButton = {
         let button = NSButton(title: "Stop", target: self, action: #selector(playOrStop))
         button.bezelStyle = .toolbar
+        button.toolTip = "Stop or play (Space)"
         button.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
         return button
     }()
@@ -309,15 +383,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func fillPatches() {
         let menu = patches.menu!
         menu.removeAllItems()
-        var groups: [String: [String]] = [:]
-        for module in foundPatches() { groups[group(of: module), default: []].append(module) }
-        let order = ["", "triptych", "studies", "demo", "cookbook"]
-        let names = order.filter { groups[$0] != nil } + groups.keys.filter { !order.contains($0) }.sorted()
-        for name in names {
-            if !name.isEmpty { menu.addItem(.sectionHeader(title: words(name))) }
-            for module in groups[name]! { add(self.name(of: module), module, #selector(choosePatch), to: menu) }
+        let groups = foundPatches()
+        for (group, modules) in groups {
+            if !group.isEmpty { menu.addItem(.sectionHeader(title: words(group))) }
+            for module in modules { add(name(of: module), module, #selector(choosePatch), to: menu) }
         }
-        if !groups.values.joined().contains(patch) { add(name(of: patch), patch, #selector(choosePatch), to: menu) }
+        if !groups.contains(where: { $0.modules.contains(patch) }) {
+            add(name(of: patch), patch, #selector(choosePatch), to: menu)
+        }
         menu.addItem(.separator())
         add("Open Patch File…", nil, #selector(openPatch), to: menu)
         select(patch, in: patches)
@@ -348,16 +421,21 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         button.select(button.menu!.items.first { $0.representedObject as? String == value })
     }
 
-    func foundPatches() -> [String] {
+    /// In the order of the menu.
+    func foundPatches() -> [(group: String, modules: [String])] {
         let folder = project.appendingPathComponent("projects")
         guard let files = FileManager.default.enumerator(atPath: folder.path) else { return [] }
-        return files.compactMap { $0 as? String }.filter { file in
+        let modules = files.compactMap { $0 as? String }.filter { file in
             guard file.hasSuffix(".py"), !file.contains("sketchbook/"), !file.contains(" ") else { return false }
             let text = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
             return text?.contains("\ndef oblique_patch(") ?? false
         }
         .map { "projects." + $0.dropLast(3).replacingOccurrences(of: "/", with: ".") }
         .sorted()
+        let groups = Dictionary(grouping: modules, by: group(of:))
+        let order = ["", "triptych", "studies", "demo", "cookbook"]
+        let names = order.filter { groups[$0] != nil } + groups.keys.filter { !order.contains($0) }.sorted()
+        return names.map { ($0, groups[$0]!) }
     }
 
     /// `projects.studies.shore` is Shore in Studies, and `projects.umbra.patch` is Umbra.
@@ -379,8 +457,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func words(_ name: String) -> String { name.replacingOccurrences(of: "_", with: " ").capitalized }
 
     @objc func choosePatch(_ item: NSMenuItem) {
-        patch = item.representedObject as! String
-        play()
+        go(to: item.representedObject as! String)
     }
 
     @objc func chooseSound(_ item: NSMenuItem) {
@@ -390,13 +467,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     @objc func openPatch() {
         choose([UTType(filenameExtension: "py")!], from: project.appendingPathComponent("projects")) {
-            self.patch = $0
+            self.go(to: $0)
         }
     }
 
     @objc func openTrack() {
         choose(["wav", "flac", "aiff", "aif", "ogg"].compactMap { UTType(filenameExtension: $0) }, from: nil) {
             self.sound = $0
+            self.play()
         }
     }
 
@@ -407,7 +485,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         panel.beginSheetModal(for: window) { answer in
             if answer == .OK, let url = panel.url {
                 keep(url.path)
-                self.play()
             }
             self.fillMenus()
         }
@@ -415,7 +492,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
 
     func updateToolbar() {
-        playButton.title = playNext || (show.map { !$0.stopping } ?? false) ? "Stop" : "Play"
+        let playing = playNext || (show.map { !$0.stopping } ?? false)
+        playButton.title = playing ? "Stop" : "Play"
+        playButton.keyEquivalent = playing ? "" : " "  // while it plays, the page has the keys
+        backButton.isEnabled = !updating && !past.isEmpty
+        if let menu = patches.menu, !menu.items.contains(where: { $0.representedObject as? String == patch }) {
+            fillPatches()
+        }
         for control in [playButton, patches, sounds] { control.isEnabled = !updating }
         select(patch, in: patches)
         select(sound, in: sounds)
@@ -427,6 +510,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let settings = WKWebViewConfiguration()
         settings.websiteDataStore = .nonPersistent()
         settings.preferences.isElementFullscreenEnabled = true
+        settings.userContentController.add(self, name: "oblique")
         let page = WKWebView(frame: .zero, configuration: settings)
         page.navigationDelegate = self
         page.underPageBackgroundColor = background
@@ -462,7 +546,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         return window
     }()
 
-    static let controls = ["patch", "sound", "play"].map { NSToolbarItem.Identifier($0) }
+    static let controls = ["back", "patch", "sound", "play"].map { NSToolbarItem.Identifier($0) }
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.controls }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.controls }
 
@@ -471,8 +555,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: identifier)
-        item.view = [patches, sounds, playButton][Self.controls.firstIndex(of: identifier)!]
+        item.view = [backButton, patches, sounds, playButton][Self.controls.firstIndex(of: identifier)!]
         item.label = identifier.rawValue.capitalized
+        item.isNavigational = identifier == Self.controls[0]  // before the title
         return item
     }
 
@@ -562,6 +647,12 @@ addMenu("File", [
 addMenu("Edit", [
     item("Copy", #selector(NSText.copy(_:)), "c"),
     item("Select All", #selector(NSText.selectAll(_:)), "a"),
+])
+addMenu("Go", [
+    item("Back", #selector(App.back), "[", target: delegate),
+    .separator(),
+    item("Patch Above", #selector(App.patchAbove), "\u{F700}", target: delegate),
+    item("Patch Below", #selector(App.patchBelow), "\u{F701}", target: delegate),
 ])
 addMenu("Show", [
     item("Play or Stop", #selector(App.playOrStop), ".", target: delegate),

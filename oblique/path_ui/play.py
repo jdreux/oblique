@@ -24,11 +24,15 @@ def play_patch(
     preset: str | None = None,
     midi: str = "all",
     browser: bool = True,
+    render_scale: float | None = None,
 ) -> None:
-    """Play *patch* from *t* until Ctrl-C, with its files watched and its page served by a process of its own."""
+    """Play *patch* from *t* until Ctrl-C, with its files watched and its page served by a process of its own.
+
+    *render_scale* is the part of *size* that is drawn, by default ``DRAWN_WIDTH`` pixels across.
+    """
     with override(audio), Show(patch, midi=midi) as show:
         loaded = show.load(size, values, preset)
-        scale = max(0.1, min(1.0, DRAWN_WIDTH / size[0]))
+        scale = render_scale or max(0.1, min(1.0, DRAWN_WIDTH / size[0]))
         engine = HeadlessEngine(loaded.patch, *size, sound=True, render_scale=scale)
         opened: list[Future] = []
 
