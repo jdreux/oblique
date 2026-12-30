@@ -348,7 +348,7 @@ def live_start(*, patch: str, width: int = 800, height: int = 600, fps: int = 60
     _require_control()
     from oblique.control.sessions import wait_for_session
 
-    if patch == "repl" or patch.startswith("-"):
+    if patch.startswith("-"):
         raise ObliqueError("USAGE_ERROR", f"'{patch}' does not name a patch.")
     log = output_folder("live_start", None) / "show.log"
     command = [sys.executable, "-m", "oblique.cli", "start", patch]

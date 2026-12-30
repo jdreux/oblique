@@ -1,7 +1,6 @@
-"""REPL helper functions for live performance.
+"""What stands behind ``controls()``, ``slider()``, ``midi_learn()`` and ``midi_map()``.
 
-These are injected into the REPL namespace so the performer can type
-``controls(cube)`` or ``midi_learn("Tesseract.speed")`` interactively.
+A patch imports these from ``oblique.core.live_api``; a running show connects them.
 """
 
 from __future__ import annotations
@@ -26,7 +25,7 @@ def make_controls_fn(
     store: ParamStore,
     control_window: Optional[Any],
 ) -> callable:
-    """Build the ``controls(module, group=...)`` helper for the REPL."""
+    """Build the ``controls(module, group=...)`` helper."""
 
     def controls(*modules: "BaseAVModule", group: Optional[str] = None) -> None:
         show_controls(store, *modules, group=group)
