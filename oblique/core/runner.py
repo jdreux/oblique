@@ -262,6 +262,15 @@ class FrameRunner:
         # Errors reported since the last good frame. A new patch reports its own, even the same one.
         self._reported: set[tuple[str, str | None, int | None]] = set()
 
+    def put_back(self, patch: ObliquePatch, state: scenes.SceneState) -> None:
+        """Undo setting :attr:`patch`: show *patch* again, with ``scenes`` as they were then."""
+        self._patch, self.scenes = patch, state
+
+    @property
+    def last_t(self) -> float:
+        """The time of the last frame, 0 before the first."""
+        return self.last.frame.t if self.last is not None else 0.0
+
     @property
     def source(self) -> BaseAudioInput | None:
         return self._source
@@ -388,7 +397,9 @@ class FrameRunner:
         # Also after an error: a blackout has to work when the patch does not. Its fade goes on by a
         # nominal frame while patch time stands still, as it does when the sound stalls.
         store = self.store if self.store is not None else active_store()
-        picture = self.stage.apply(self.present, store, dt if dt > 0 else 1.0 / self.clock.fps)
+        picture = self.stage.apply(
+            self.present, store, dt if dt > 0 else 1.0 / self.clock.fps, strict=self.mode == "offline"
+        )
         self._default_fbo.use()
 
         p50, p99 = self.intervals.percentiles_ms()

@@ -150,7 +150,7 @@ class HopOperator(BaseProcessingOperator[T]):
         cursor = self._cursor
         if cursor is None or target < cursor or (target - cursor) * hop > WARMUP_SECONDS * rate:
             self._restart()
-            cursor = max(0, sample_index(end_time - WARMUP_SECONDS, rate)) // hop
+            cursor = self._cursor = max(0, sample_index(end_time - WARMUP_SECONDS, rate)) // hop
 
         if target > cursor:
             start = (cursor + 1) * hop - window
@@ -159,6 +159,7 @@ class HopOperator(BaseProcessingOperator[T]):
                 raise ValueError("Input data must be a numpy ndarray.")
             for k in range(cursor + 1, target + 1):
                 at = k * hop - window - start
+                self._cursor = k  # first: if the step raises, the next frame goes on after it, and no hop counts twice
                 self._advance(k, samples[at : at + window], k * hop / rate)
         self._cursor = target
         return self.value()

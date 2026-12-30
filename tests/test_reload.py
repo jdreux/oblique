@@ -23,6 +23,7 @@ from oblique.core.patch_loader import load_patch
 from oblique.core.reload import Reloader, ReloadEvent, default_roots
 from oblique.core.runner import FrameRunner, OfflineClock
 from oblique.core.targets import read_pixels
+from oblique.modules.core.base_av_module import BaseAVModule
 from oblique.testing import golden
 
 SIZE = (16, 8)
@@ -632,6 +633,93 @@ def test_a_midi_port_stays_open_and_the_trial_takes_no_messages(show, monkeypatc
     show.edit("patch.py", 'MidiInput("knobs")', 'MidiInput("keys")')
     show.step()
     assert [(port.name, port.closed) for port in ports] == [("knobs", True), ("keys", False)]
+
+
+# -- failures after the trial -----------------------------------------------------
+
+
+@pytest.mark.parametrize("fails_in", ["the modules", "the store"])
+def test_a_failure_in_the_swap_puts_everything_back(show, monkeypatch, fails_in) -> None:
+    (show.folder / "patch.py").write_text(TRAIL_PATCH.replace("0.25", "0.125"))
+    show.open()
+    show.store.set("flat.level", 0.125)
+    assert show.step(3) == 0.375
+    old, module, alive = show.reloader.patch, show.reloader.patch.module, renderer.target_pool().stats.alive
+
+    if fails_in == "the store":  # as the block that builds the patch ends, with the new one in place
+        describe = ParamStore._describe
+
+        def fail_at_the_end(self, module) -> None:
+            describe(self, module)
+            if show.runner.patch is not old.patch:
+                raise RuntimeError("no")
+
+        monkeypatch.setattr(ParamStore, "_describe", fail_at_the_end)
+    else:
+        take_over = BaseAVModule.take_over_from
+
+        def fail_after_taking(self, other) -> None:
+            take_over(self, other)
+            if other in old.modules:
+                raise RuntimeError("no")
+
+        monkeypatch.setattr(BaseAVModule, "take_over_from", fail_after_taking)
+    show.edit("patch.py", "0.125", "0.25")
+    assert show.step() == 0.5  # the trail goes on from where it was, by the old step
+    assert show.said() == ["started", "failed INTERNAL"]
+    assert show.reloader.patch is old and show.runner.patch is old.patch
+    assert sys.modules[module.__name__] is module and show.store.get("flat.level") == 0.125
+    assert show.step(2) == 0.75 and show.said() == []  # not tried again by itself
+    assert renderer.target_pool().stats.alive == alive
+
+    monkeypatch.undo()
+    show.store.clear("flat.level")
+    show.reloader.request()
+    assert show.step() == 1.0 and show.said() == ["started", "ok"]
+
+
+def test_a_second_copy_whose_audio_cannot_start_keeps_the_patch_and_its_sound(show, track, monkeypatch) -> None:
+    monkeypatch.setattr(playback.sd, "OutputStream", Card)
+    _audio_patch(show, track("a.wav"))
+    show.open(str(show.folder / "sound.py"), sound=True)
+    playback.play(show.runner, show.runner.source)
+    show.step(3)
+    first, player = show.runner.source, show.runner.playback
+    monkeypatch.setattr(reload, "loads", [], raising=False)
+    track("b.wav"), track("c.wav")
+    show.edit("sound.py", "    audio = ", "    from oblique.core import reload; reload.loads.append(1)\n    audio = ")
+    show.edit("sound.py", 'a.wav"', '" + "bc"[len(reload.loads) - 1] + ".wav"')  # another file each time
+    show.edit("sound.py", "    pass", "    if len(reload.loads) == 2: audio.start = lambda: 1 / 0")
+    show.step()
+    assert show.said() == ["started", "failed AUDIO_DEVICE_NOT_FOUND"]
+    assert show.runner.source is first and first.is_started
+    assert show.runner.playback is player and player._thread.is_alive()
+    playback.play(show.runner, None)
+
+
+def test_a_call_or_a_listener_that_fails_does_not_stop_the_show(show, monkeypatch) -> None:
+    logged: list[str] = []
+    monkeypatch.setattr(reload, "error", logged.append)
+    monkeypatch.setattr(live_api, "_midi_map_fn", MidiMapper(show.store).map)
+    show.open()
+    show.reloader.listeners.insert(0, lambda event: 1 / 0)
+    show.edit("patch.py", "LEVEL = 0.25", "from oblique.core import live_api\nLEVEL = 0.75")
+    show.edit("patch.py", "    return Ob", '    live_api.midi_map([7], "flat.level")\n    return Ob')
+    assert show.step() == 0.75 and show.said() == ["started", "ok"]
+    assert sum("ZeroDivisionError" in line for line in logged) == 2
+    assert sum("a call it made failed: TypeError" in line for line in logged) == 1
+
+
+def test_a_patch_that_exits_does_not_end_the_show(show) -> None:
+    show.open()
+    show.edit("patch.py", "LEVEL = 0.25", "import sys; sys.exit(3)")
+    assert show.step(2) == 0.25 and show.said() == ["started", "failed INTERNAL"]
+
+
+def test_poll_does_not_raise_whatever_fails(show, monkeypatch) -> None:
+    show.open()
+    monkeypatch.setattr(renderer, "recompile_changed_shaders", lambda: 1 / 0)
+    assert show.step() == 0.25 and show.said() == ["failed INTERNAL"]
 
 
 # -- the thread ------------------------------------------------------------------

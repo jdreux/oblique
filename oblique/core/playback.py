@@ -33,16 +33,17 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
     """
     Start *audio_input*, play it, and make *runner* follow it instead of what it plays now.
 
-    A file then keeps the time, from 0. With ``None`` the sound stops and time runs on.
+    A file then keeps the time, from 0. With ``None`` the sound stops and time runs on. If the input
+    cannot be started, that is raised and nothing has changed.
     """
+    if audio_input is not None and not audio_input.is_started:
+        audio_input.start()
     if runner.playback is not None:
         runner.playback.stop()
         runner.playback = None
     runner.source = audio_input
     if audio_input is None:
         return
-    if not audio_input.is_started:
-        audio_input.start()
     _play_from(runner, audio_input, 0.0)
 
 
