@@ -525,7 +525,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     interactive = sys.stdin.isatty()
     seconds = args.minutes * 60.0
     print(f"Attached to show {client.session.pid} ({client.session.patch}). The run takes {args.minutes:g} min.")
-    print("Do these during the run, and answer them at the end:")
+    print("Do these before or during the run (docs/stage-checklist.md says which), and answer them at the end:")
     for item in ITEMS:
         if not item.automatic:
             print(f"  {item.number}. {item.title}")
