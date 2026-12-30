@@ -60,7 +60,7 @@ def test_presets_of_playable_name_its_knobs(monkeypatch: pytest.MonkeyPatch, tmp
 
     assert len(presets) == 4
     for preset in presets:
-        values = json.loads(preset.read_text())
+        values = json.loads(preset.read_text())["values"]
         assert set(values) == set(knobs)
         for key, value in values.items():
             low, high = ranges[key]

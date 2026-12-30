@@ -96,6 +96,11 @@ oblique params projects.umbra.patch
 oblique profile projects.umbra.patch
 oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
 
+# Scenes: patches with several looks (keys 1-3 in the panel; :auto_patch fades every 10 s)
+oblique live projects.demo.demo_scenes
+oblique render projects.demo.demo_scenes --scene drift --t 4 --output /tmp/drift.png
+oblique sheet projects.demo.demo_scenes --scenes all   # one row per scene; check takes --scene too
+
 # render_frame: Render one frame of a patch to an image and measure it.
 # 480x270 unless --width/--height say otherwise. Without --output the file goes into a new folder under
 # .oblique/out/, and its path is printed. The audio demos play a synthesised test track;
@@ -171,7 +176,14 @@ oblique panel                        # or --session PID
 oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
 oblique ctl frame.grab path=now.png --json
+oblique ctl midi.learn key=grade.exposure                     # then move a knob; kept in midi.json beside the patch
+oblique live projects.umbra.patch --midi launch               # MIDI inputs: part of a name, all (default) or none
 oblique ctl subscribe events=status,error,log                  # prints events until interrupted
+
+# Presets: values saved under a name in presets/<name>.json beside the patch
+oblique ctl preset.save name=warm slot=1
+oblique ctl preset.load name=warm morph_s=4
+oblique start projects.umbra.patch --preset warm    # also live, render, sheet and check; --set wins
 ```
 
 ### Other commands
@@ -205,6 +217,12 @@ tools/gate3.sh
 # (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
+
+# Gate 4: the stage checklist (docs/stage-checklist.md) against a running show. Samples stats.get every
+# 10 s to .oblique/rehearsal/<time>/samples.csv and writes docs/gates/gate4.md. Manual items are asked
+# only on a terminal; otherwise NOT RUN. --results FILE writes elsewhere
+oblique ctl --list
+python tools/rehearsal.py --session <PID> --minutes 60
 ```
 
 ## Architecture
@@ -213,7 +231,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 
 ### Core Components
 
-- **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame.
+- **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame, or named scenes.
 - **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it. With `fullscreen` it covers one monitor (`pick_monitor` in `oblique/core/monitors.py`); if that one is disconnected it goes on in a window and calls `on_status({"display": "lost", "monitor": name, "fullscreen": False})`. On macOS it runs `caffeinate` so the display stays on.
 - **`FrameRunner`** (`oblique/core/runner.py`) – Draws one frame per `step()`, live and offline. See [Frame Runner](#frame-runner).
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering and calling `oblique.core.renderer.render_to_texture`.
@@ -275,6 +293,16 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - Use vectorised NumPy; no Python loop over samples.
 
 Offline `audio_time` is `t`: the renderer advances the patch's `audio_output` to it before each frame, and a `HopOperator` advances its own input. Live, see [Audio Latency](#audio-latency).
+
+### Scenes
+
+A patch gives either a `tick_callback` or `scenes={"name": module_or_Scene}` with an optional
+`initial=`. `Scene(module, preset=None, fade_s=None)` loads a preset on entry, morphed over the fade.
+`oblique.go("name")` from patch code (a param function, say), `scene.go` over the control socket and
+the `scene.go` action fade to another one; they call `runner.go(name, fade_s=1.0, curve="smooth")`.
+A scene left for 30 s frees its history; a module that keeps pool targets between frames must forget
+them in `release_history()`. `render`, `sheet` and `check` take `--scene NAME`.
+See `projects/demo/demo_scenes.py`.
 
 ### Module Registry
 
@@ -431,6 +459,14 @@ Every numeric field of every module in a patch has a key, `<module name>.<field>
 
 A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():` (`keep=False` to undo it afterwards in any case), which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
+### Presets
+
+`oblique/core/presets.py` reads and writes them ([file format](docs/control-protocol.md#presets)).
+`load_preset(patch_file, name, store, ramps=None, morph_s=0.0)` sets a preset's values and returns the
+keys the patch lacks; with `ramps` (`oblique.control.ramps.Ramps` of the same store) it morphs over patch
+time. `open_renderer(..., preset=name)` does it offline, before `set` and `params`, so a tool that renders
+takes `preset: str | None = None` and passes it on. The action `preset.load` takes `name` and `morph_s`.
+
 ### Shader System
 
 - Shaders live alongside their module in `oblique/modules/<category>/shaders/` or in `oblique/shaders/` for shared snippets.
@@ -500,6 +536,8 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 - **`show.py`** — `Show`, the shared work around the frames of `start` and `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
 - **`features/`** — one file per feature with `install(show)`, found by itself, for both commands. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
 - **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
+- **`actions.py`** — `register_action(name, fn)`, `run_action(name, **kw)`: what a MIDI note can trigger. A feature registers a closure over `show` in its `install`.
+- **`features/midi.py`** — opens the inputs (`MidiPorts`, `oblique/inputs/midi/core/midi_ports.py`, the only place that opens and reads them) and feeds `MidiMapper` (`oblique/core/midi_mapper.py`): mappings, pickup, 30 ms slew, learn and `midi.json`. `midi_map(cc, key)` in a patch is a default that the file overrides.
 - **`ramps.py`** — `server.ramps.start({key: target}, seconds)` moves values over patch time.
 - **`sessions.py`** — `live_sessions()`, `find_session()`, `wait_for_session(process)`.
 
@@ -512,7 +550,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` quits the show and `ctrl+q` closes only the panel; `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules. It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules, and `M` starts MIDI learn for the focused slider (the status line shows what it learns, or that it timed out). It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.
@@ -523,6 +561,16 @@ Key files:
 - **`oblique/core/param_store.py`** — `ParamStore`; see [Values Set from Outside](#values-set-from-outside).
 
 `oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
+
+### Blackout, Freeze and Panic
+
+`runner.stage` (`oblique/core/output_stage.py`) sits between `runner.present` and the screen:
+`StepResult.texture` is `present` times `master.level` times the blackout, `present` itself (and so
+`frame.grab`) is not dimmed, and a freeze stops updates to it while the patch runs on.
+`runner.panic()` also clears every persistent target and calls `runner.to_initial_scene`. A running
+show has the methods and actions `blackout`, `freeze` and `panic`; in the output window
+(`oblique/core/window_keys.py`) and in the panel the keys are `b`, `f` and `ctrl+p`, and Escape does
+nothing to the output.
 
 ### AudioFeatures
 
@@ -558,6 +606,10 @@ Audio source strings, for `open_source(spec)` and overrides:
 | `device:<name>` | A live device, matched like `audio_device_like` (live modes only) |
 
 `with oblique.inputs.audio.override(spec):` (or `set_audio_override(spec)`) makes every `AudioFileInput`, `AudioDeviceInput` and `audio_device_like` built inside use that source, so a patch that opens a sound card runs without one. They share one source and so one clock; requested channel `i` maps to source channel `i % n`.
+- **Device recovery** – In `start` and `live` a sound or MIDI device that goes away, or is not there
+  at the start, is looked for by name once a second; meanwhile analysis hears silence and
+  `status.audio` / `status.midi` say `lost`. `--audio-required` makes a missing sound device an error.
+  PortAudio is only opened and listed under `oblique.inputs.audio.devices.lock`.
 - **`MidiInput`** (`oblique.inputs.midi.core.midi_input`) – Real-time MIDI via `mido`, buffers note/CC events, tracks transport state.
 
 ### Code Conventions

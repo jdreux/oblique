@@ -116,6 +116,7 @@ def set_ctx(ctx: moderngl.Context) -> None:
     global _ctx, _pool
     if ctx is not _ctx:
         _pool = TargetPool(ctx)
+        _shader_cache.clear()  # programs of another context mean nothing in this one
     _ctx = ctx
 
 

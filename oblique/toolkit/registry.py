@@ -44,6 +44,9 @@ SHARED_DOCS = {
     "set": "Values to set for the run, by key. 'oblique params <patch>' lists the keys and ranges. A value the "
     "patch computes for every frame is multiplied by the number instead of replaced.",
     "params": "Path of a JSON file with values to set, an object of key and number. set wins over it.",
+    "preset": "Name of a preset in the presets/ folder beside the patch file, whose values are set for the run. "
+    "set and params win over it.",
+    "scene": "Scene of the patch to render, instead of its initial one.",
     "out_dir": "Folder for the files. A new one under .oblique/out/ in the working directory when not given.",
 }
 _RESERVED = {"json", "debug", "log_level", "command", "func"}  # the command line's own

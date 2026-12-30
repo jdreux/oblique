@@ -2,7 +2,7 @@
 
 **Brief:** A lattice of points under six MIDI knobs, with four presets.
 
-Put the values worth riding on knobs, and save pictures you like as JSON files for `--params`.
+Put the values worth riding on knobs, and save pictures you like as presets.
 
 ![Contact sheet of playable over `test:groove`](playable.jpg)
 
@@ -21,22 +21,24 @@ oblique live projects.cookbook.playable.patch
 | `groove` | points with drums; a mesh twisted into rings without | The break is another form. |
 | MIDI CC 20 to 25 | `dots.count`, `dots.spread`, `warp.amount`, `warp.scale`, `fold.segments`, `colour.shift` | Six knobs, each changing the picture in a different way. |
 
-`controls(...)` shows the values as sliders in `oblique live`; `midi_map(cc, key)` binds a knob. Without MIDI hardware the presets and sliders do the same job.
+`controls(...)` shows the values as sliders in `oblique live`. `midi_map(cc, key)` binds a knob by default; `M` in the panel learns another for the focused slider. Without MIDI hardware the presets and sliders do the same job.
 
 ## Presets
 
 ```bash
-oblique live projects.cookbook.playable.patch --params projects/cookbook/playable/presets/2-flower.json
-oblique render projects.cookbook.playable.patch --t 12 --params projects/cookbook/playable/presets/3-swarm.json
+oblique live projects.cookbook.playable.patch --preset flower
+oblique render projects.cookbook.playable.patch --t 12 --preset swarm
+oblique ctl preset.load name=core morph_s=4    # in a running show, over 4 seconds
 ```
 
-| File | Picture |
-| --- | --- |
-| `1-lattice.json` | A plain square lattice, mirrored |
-| `2-flower.json` | Concentric amber circles of points |
-| `3-swarm.json` | A dense, strongly warped swarm in cold light |
-| `4-core.json` | A few small red rings in black |
+In the panel, Shift with 1 to 4 loads a slot and `s` saves a new preset. The files are in `projects/cookbook/playable/presets/`.
 
+| Slot | Preset | Picture |
+| --- | --- | --- |
+| 1 | `lattice` | A plain square lattice, mirrored |
+| 2 | `flower` | Concentric amber circles of points |
+| 3 | `swarm` | A dense, strongly warped swarm in cold light |
+| 4 | `core` | A few small red rings in black |
 
 ## Two variations
 

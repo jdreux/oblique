@@ -31,6 +31,7 @@ from oblique.core.playback import output_device_name, play
 from oblique.core.renderer import render_fullscreen_quad
 from oblique.core.runner import FrameRunner, LiveClock, StepResult
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+from oblique.inputs.audio.sources import AudioDeviceError
 
 PixelDensity = int | Literal["auto"]
 
@@ -236,6 +237,7 @@ class ObliqueEngine:
         self.fullscreen = fullscreen
         # Called on the render thread with each change of state, such as a lost display
         self.on_status: Optional[Callable[[dict], None]] = None
+        self.audio_required = False  # True: a patch with sound needs a sound output to start
         self._fullscreen_monitor: object = None  # which one is filled
         self._lost_monitor: Optional[str] = None  # its name, once it is gone
         self._awake: Optional[subprocess.Popen] = None
@@ -310,6 +312,8 @@ class ObliqueEngine:
 
     def _start_audio(self) -> None:
         """Start the patch's audio, if any, and load the offset between picture and sound."""
+        if self.audio_required and self.audio_output is not None and output_device_name() is None:
+            raise AudioDeviceError("There is no sound output, and --audio-required asks for one.")
         play(self.runner, self.audio_output)
         offset_ms = self.av_offset_ms
         if offset_ms is None:

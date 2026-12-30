@@ -37,6 +37,7 @@ from oblique.core.control_tui_widgets import (
     GroupHeader,
     LogBuffer,
     LogPanel,
+    NameQuestion,
     ParamBar,
     number,
     widget_id,
@@ -44,8 +45,21 @@ from oblique.core.control_tui_widgets import (
 from oblique.core.errors import ObliqueError
 
 _TICK_SECONDS = 0.05
+_QUIT_AGAIN_SECONDS = 1.0  # the second q has to follow within this
 _LOG_FILE = ".oblique_tui.log"
 _LOG_FILE_BYTES = 2 * 1024 * 1024  # it starts again once it is larger
+# What Shift with 1 to 9 types on a US keyboard. A terminal sends that character, not the key.
+_SHIFTED_DIGITS = (
+    "exclamation_mark",
+    "at",
+    "number_sign",
+    "dollar_sign",
+    "percent_sign",
+    "circumflex_accent",
+    "ampersand",
+    "asterisk",
+    "left_parenthesis",
+)
 
 
 @dataclass
@@ -66,6 +80,11 @@ def _connection(state: PanelState) -> Text:
     return Text("disconnected" if state.seen else "disconnected (waiting for a show)", style="bold red")
 
 
+def _output(state: PanelState) -> Text | None:
+    words = [word for entry, word in (("blackout", "BLACKOUT"), ("frozen", "FROZEN")) if state.status.get(entry)]
+    return Text(" ".join(words), style="bold reverse red") if words else None
+
+
 def _frames(state: PanelState) -> str | None:
     data = state.telemetry
     if not data:
@@ -76,8 +95,16 @@ def _frames(state: PanelState) -> str | None:
     )
 
 
-def _audio(state: PanelState) -> str | None:
-    return f"audio {state.status['audio']}" if "audio" in state.status else None
+def _audio(state: PanelState) -> str | Text | None:
+    if "audio" not in state.status:
+        return None
+    text = f"audio {state.status['audio']}"
+    return Text(text, style="bold yellow") if state.status["audio"] == "lost" else text
+
+
+def _midi_lost(state: PanelState) -> Text | None:
+    lost = (state.status.get("midi") or {}).get("lost")
+    return Text(f"MIDI lost: {', '.join(map(str, lost))}", style="bold yellow") if lost else None
 
 
 def _reload(state: PanelState) -> Text | None:
@@ -90,8 +117,37 @@ def _reload(state: PanelState) -> Text | None:
     return Text(text, style="red" if reload.get("state") == "failed" else "")
 
 
+def _scene(state: PanelState) -> Text | None:
+    scene = state.status.get("scene")
+    if not scene:
+        return None
+    if scene.get("fading_from"):
+        return Text(f"scene {scene['fading_from']} \u2192 {scene.get('name')}")
+    return Text(f"scene {scene.get('name')}")
+
+
 def _display(state: PanelState) -> Text | None:
     return Text("display lost", style="bold yellow") if state.status.get("display") else None
+
+
+def _midi(state: PanelState) -> Text | None:
+    midi = state.status.get("midi")
+    if not midi:
+        return None
+    learning, outcome = midi.get("learning"), midi.get("outcome")
+    if learning:
+        text = f"MIDI learn {learning.get('key') or learning.get('action')}: move a control"
+        if not midi.get("devices"):
+            text += " (no MIDI input is open)"
+        return Text(text, style="bold yellow")
+    if not outcome:
+        return None
+    if outcome.get("result") == "timeout":
+        return Text(f"MIDI learn {outcome.get('key') or outcome.get('action')} timed out", style="yellow")
+    mapping = outcome.get("mapping") or {}
+    control = f"CC {mapping['cc']}" if "cc" in mapping else f"note {mapping.get('note')}"
+    target = mapping.get("key") or mapping.get("action")
+    return Text(f"MIDI {control} \u2192 {target}", style="green")
 
 
 def _error(state: PanelState) -> Text | None:
@@ -108,12 +164,21 @@ def _error(state: PanelState) -> Text | None:
 # Each gives its part of the status line, or None. They are shown in this order.
 STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _connection,
+    _output,
+    _scene,
     _frames,
     _audio,
     _reload,
     _display,
+    _midi_lost,
+    _midi,
     _error,
 ]
+
+
+def _saved(result: dict[str, Any]) -> str:
+    slot = f" (slot {result['slot']})" if result.get("slot") else ""
+    return f"Saved preset '{result.get('name')}'{slot}"
 
 
 def status_line(state: PanelState) -> Text:
@@ -140,13 +205,24 @@ class ControlTUI(App):
     """
 
     BINDINGS: ClassVar = [
-        ("q", "quit_show", "Quit"),
+        ("q", "quit_show", "Quit (twice)"),
+        ("b", "call('blackout')", "Blackout"),
+        ("f", "call('freeze')", "Freeze"),
+        # Panic works wherever the focus is.
+        Binding("ctrl+p", "call('panic')", "Panic", priority=True),
         ("r", "reload", "Reload"),
         ("slash", "filter", "Filter"),
         Binding("escape", "close_filter", "Close filter", show=False),
         ("d", "list('devices')", "Devices"),
         ("m", "list('monitors')", "Monitors"),
         ("l", "list('modules')", "Modules"),
+        ("M", "midi_learn", "MIDI learn"),
+        ("s", "save_preset", "Save preset"),
+        *(Binding(str(number), f"scene({number})", f"Scene {number}", show=False) for number in range(1, 10)),
+        *(
+            Binding(f"{key},shift+{slot}", f"load_slot({slot})", f"Preset {slot}", show=False)
+            for slot, key in enumerate(_SHIFTED_DIGITS, start=1)
+        ),
     ]
 
     def __init__(self, session: int | None = None, owner: int | None = None, log_file: str | None = _LOG_FILE) -> None:
@@ -160,6 +236,7 @@ class ControlTUI(App):
         self._layout: list[tuple[Any, ...]] = []  # of the sliders that are mounted
         self._filter = ""
         self._quitting = False
+        self._q_pressed = float("-inf")  # when q was last pressed once
         self._listing = False  # params.list is on its way
         self._list_again = False  # the values changed while it was
         self._status_shown = ""
@@ -221,7 +298,25 @@ class ControlTUI(App):
         self.logs.add("INFO", "Reload requested")
         self.send("reload")
 
+    def action_midi_learn(self) -> None:
+        """Bind the next MIDI control moved to the focused slider."""
+        key = self.focused_key
+        if key is None:
+            self.logs.add("WARNING", "MIDI learn: focus a slider first")
+            return
+        self.send("midi.learn", key=key)
+
+    def action_call(self, method: str) -> None:
+        """Call a method of the show that needs no parameters."""
+        self.send(method)
+
     def action_quit_show(self) -> None:
+        """End the show at the second ``q`` within a second, so that a stray key does not."""
+        now = time.monotonic()
+        if now - self._q_pressed > _QUIT_AGAIN_SECONDS:
+            self._q_pressed = now
+            self.logs.add("WARNING", "Press q again within a second to quit")
+            return
         if not self.link.connected:
             self._leave_without_a_show()
             return
@@ -229,7 +324,7 @@ class ControlTUI(App):
         self.send("quit", on_result=lambda _: self.exit())
 
     def _leave_without_a_show(self) -> None:
-        """``q`` without a show. The one that started the panel may still be loading: interrupt it."""
+        """``q`` twice without a show. The one that started the panel may still be loading: interrupt it."""
         if self._owner is not None and os.getppid() == self._owner:
             os.kill(self._owner, signal.SIGINT)
         self.exit()
@@ -251,6 +346,41 @@ class ControlTUI(App):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input is self._filter_box:
             self._focus_a_slider()
+
+    def action_save_preset(self) -> None:
+        def save(name: str | None) -> None:
+            if name is not None:
+                self.send("preset.save", on_result=lambda saved: self.logs.add("INFO", _saved(saved)), name=name)
+            if self.focused_key is None:  # the sliders may have been made anew meanwhile
+                self._focus_a_slider()
+
+        self.push_screen(NameQuestion("Save the values as a preset named; escape cancels"), save)
+
+    def action_scene(self, number: int) -> None:
+        """Fade to the *number*-th scene of the patch."""
+
+        def listed(scenes: list[dict[str, Any]]) -> None:
+            if number > len(scenes):
+                self.logs.add("WARNING", f"The patch has no scene {number}")
+            else:
+                self.send("scene.go", name=scenes[number - 1]["name"])
+
+        self.send("scene.list", on_result=listed)
+
+    def action_load_slot(self, slot: int) -> None:
+        def loaded(result: dict[str, Any]) -> None:
+            self.logs.add("INFO", f"Loaded preset '{result.get('name')}' (slot {slot})")
+            if result.get("unknown"):
+                self.logs.add("WARNING", f"The patch lacks {', '.join(result['unknown'])}: skipped")
+
+        def listed(presets: list[dict[str, Any]]) -> None:
+            name = next((preset["name"] for preset in presets if preset.get("slot") == slot), None)
+            if name is None:
+                self.logs.add("WARNING", f"No preset is in slot {slot}")
+            else:
+                self.send("preset.load", on_result=loaded, name=name)
+
+        self.send("preset.list", on_result=listed)
 
     def action_list(self, what: str) -> None:
         """Log the output of ``oblique list-<what>``."""
@@ -390,6 +520,8 @@ class ControlTUI(App):
         groups: dict[str, list[dict[str, Any]]] = {}
         for entry in self.params:
             groups.setdefault(str(entry.get("group")), []).append(entry)
+        if "master" in groups:  # last, so that it does not take the focus, where a stray arrow dims the show
+            groups["master"] = groups.pop("master")
         widgets: list[Static] = []
         for group, members in groups.items():
             widgets.append(GroupHeader(group))

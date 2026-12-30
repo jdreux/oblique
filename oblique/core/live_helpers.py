@@ -73,16 +73,3 @@ def make_midi_map_fn(mapper: "MidiMapper") -> callable:
         mapper.map(cc, param_key)
 
     return midi_map
-
-
-def make_set_scene_fn(engine_ref: list) -> callable:
-    """Build ``set_scene(module)`` — hot-swaps the active scene."""
-
-    def set_scene(module: "BaseAVModule") -> None:
-        engine = engine_ref[0]
-        # Replace the tick callback with one that always returns this module
-        original_patch = engine.patch
-        original_patch._override_scene = module
-        print("[set_scene] Scene swapped — next frame will render the new module")
-
-    return set_scene

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from oblique.core.oblique_patch import ObliquePatch
     from oblique.core.params import param
     from oblique.core.registry import oblique_module
+    from oblique.core.scenes import Scene, go
     from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput
     from oblique.inputs.audio.core.audio_file_input import AudioFileInput
     from oblique.modules.composition.composite_module import CompositeOp
@@ -26,8 +27,10 @@ _EXPORTS = {
     "BaseAVParams": "oblique.modules.core.base_av_module",
     "CompositeOp": "oblique.modules.composition.composite_module",
     "ObliquePatch": "oblique.core.oblique_patch",
+    "Scene": "oblique.core.scenes",
     "TexturePass": "oblique.modules.core.base_av_module",
     "controls": "oblique.core.live_api",
+    "go": "oblique.core.scenes",
     "midi_map": "oblique.core.live_api",
     "oblique_module": "oblique.core.registry",
     "param": "oblique.core.params",
@@ -42,8 +45,10 @@ __all__ = [
     "BaseAVParams",
     "CompositeOp",
     "ObliquePatch",
+    "Scene",
     "TexturePass",
     "controls",
+    "go",
     "midi_map",
     "oblique_module",
     "param",

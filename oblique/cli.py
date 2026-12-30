@@ -291,6 +291,7 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
     )
     parser.add_argument("--params", default=argparse.SUPPRESS, help=SHARED_DOCS["params"])
+    parser.add_argument("--preset", metavar="NAME", default=argparse.SUPPRESS, help=SHARED_DOCS["preset"])
     parser.add_argument(
         "--no-vsync",
         dest="vsync",
@@ -302,6 +303,18 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         dest="control",
         action="store_false",
         help="Do not open the local control socket that 'oblique ctl' connects to",
+    )
+    parser.add_argument(
+        "--midi",
+        default="all",
+        metavar="NAME|all|none",
+        help="MIDI inputs to listen to: those whose name contains NAME, all of them, or none (default: all)",
+    )
+    parser.add_argument(
+        "--audio-required",
+        action="store_true",
+        help="Stop if a sound device of the patch is missing at the start. Without this the show "
+        "starts silent and keeps looking for it",
     )
     parser.add_argument(
         "--av-offset-ms",
