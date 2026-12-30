@@ -6,12 +6,14 @@ and no ``latest``.
 
 The tools that change a show work on one that the artist opened to an agent, with
 ``oblique live <patch> --with-agent``. For every other show they are off until :func:`allow_control`
-turns them on, which ``oblique mcp --allow-live-control`` does. Blackout, panic and quit have no tool.
+turns them on, which ``oblique mcp --allow-live-control`` does. The show itself refuses what the
+connection's role does not allow. Blackout, panic and quit have no tool.
 """
 
 from __future__ import annotations
 
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -32,6 +34,7 @@ _START_SECONDS = 60.0  # for a patch to load and its window to open
 _RELOAD_SECONDS = 60.0
 _STOP_SECONDS = 10.0
 _LONGEST_WAIT = 300.0  # for the artist
+_LISTENING_SECONDS = 1.0  # at a stretch, as a call can only be ended in between
 _NOTE_PICTURES = 4  # sent with one answer
 _WATCH_COLUMNS = 4
 _LOG_LINES = 8  # of a show that did not start, in the error
@@ -47,11 +50,19 @@ def allow_control(allowed: bool) -> None:
     _control_allowed = allowed
 
 
-def _require_control(session: str | None = None) -> None:
-    """Raise unless the artist lets an agent change the show *session*, or every show."""
+def _role(session: str | None) -> str:
+    """What this server may be to the show *session*."""
     from oblique.control import sessions
 
-    if _control_allowed or any(str(found.pid) == session and found.agent for found in sessions.live_sessions()):
+    if _control_allowed:
+        return "artist"
+    opened = any(str(found.pid) == session and found.agent for found in sessions.live_sessions())
+    return "agent" if opened else "watch"
+
+
+def _require_control(session: str | None = None) -> None:
+    """Raise unless the artist lets an agent change the show *session*, or every show."""
+    if _role(session) != "watch":
         return
     raise ObliqueError(
         "LIVE_CONTROL_DISABLED",
@@ -68,7 +79,7 @@ def _connect(session: str) -> ControlClient:
     if not session.isdecimal():
         message = f"'{session}' is not the handle of a show."
         raise ObliqueError("SESSION_NOT_FOUND", message, "live_sessions lists the handles.")
-    return ControlClient.connect(int(session))
+    return ControlClient.connect(int(session), role=_role(session))
 
 
 def _reap() -> None:
@@ -250,8 +261,13 @@ def live_grab_frame(*, session: str, max_width: int | None = None, out_dir: str 
         max_width: Shrink the picture to this width if it is wider.
     """
     path = output_file("live_grab_frame", out_dir, "frame.png")
-    written = _call(session, "frame.grab", path=str(path), max_width=max_width)
-    return LiveFrame(session, ImagePath(written["path"]), written["width"], written["height"])
+    new = path.with_name(f".grab-{secrets.token_hex(4)}.png")  # a show replaces no file for an agent
+    try:
+        written = _call(session, "frame.grab", path=str(new), max_width=max_width)
+        new.replace(path)
+    finally:
+        new.unlink(missing_ok=True)
+    return LiveFrame(session, ImagePath(path), written["width"], written["height"])
 
 
 @tool("live_stats", "Read the frame times and audio state of a running show.")
@@ -445,10 +461,12 @@ def live_feedback(*, session: str, since: int = 0, wait_s: float = 0.0) -> LiveF
         while True:
             heard = any(entry["by"] == "artist" for entry in entries)
             left = 0.0 if heard else max(0.0, deadline - time.monotonic())
-            event = next(show.events(timeout=left), None)
+            event = next(show.events(timeout=min(left, _LISTENING_SECONDS)), None)
             if event is None:
                 if left > 0.0 and show.closed:
                     raise ObliqueError("SESSION_LOST", f"The show {session} has ended.")
+                if left > _LISTENING_SECONDS:
+                    continue
                 break
             if event.name == "status":
                 state |= event.data
@@ -551,7 +569,10 @@ def live_reset_params(*, session: str, keys: list[str]) -> LiveCall:
     return LiveCall(session, "params.reset", _call(session, "params.reset", keys=keys))
 
 
-@tool("live_take_save", "Keep what a running show draws as a take: files, set values and picture.")
+@tool(
+    "live_take_save",
+    "Keep what a running show draws as a take: files, set values and picture. Needs the artist's leave.",
+)
 def live_take_save(*, session: str, note: str = "") -> LiveCall:
     """Keep a version to go back to. The show does not change.
 
@@ -559,6 +580,7 @@ def live_take_save(*, session: str, note: str = "") -> LiveCall:
         session: Handle of the show, from live_sessions or live_start.
         note: What this take is, in a few words the artist will recognise.
     """
+    _require_control(session)
     return LiveCall(session, "take.save", _call(session, "take.save", note=note, by="agent"))
 
 

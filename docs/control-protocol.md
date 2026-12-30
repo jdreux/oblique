@@ -4,7 +4,7 @@ Every `oblique start` and `oblique live` opens a socket that local programs of t
 connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
 
 The terminal panel (`oblique panel`, and the one `oblique live` opens) is a client like any other. From a
-shell, `oblique ctl` speaks it; an MCP client has the [`live_*` tools](mcp.md#running-shows). From Python, `oblique.control.client.ControlClient` does:
+shell, `oblique ctl` speaks it, as the artist unless you add `--as agent` or `--as watch`; an MCP client has the [`live_*` tools](mcp.md#running-shows). From Python, `oblique.control.client.ControlClient` does:
 
 ```bash
 oblique ctl --list
@@ -16,7 +16,7 @@ oblique ctl subscribe events=status,error      # prints events until interrupted
 ```python
 from oblique.control.client import ControlClient
 
-with ControlClient.connect() as show:          # the show started last, or connect(4711)
+with ControlClient.connect(role="artist") as show:  # the show started last, or connect(4711, role=...)
     show.call("params.set", key="grade.exposure", value=1.4)
     show.call("subscribe", events=["status"])
     for event in show.events():
@@ -33,10 +33,33 @@ The files are in `~/.oblique/run/` (mode 0700). `$OBLIQUE_RUN_DIR` replaces the 
 | File | Holds |
 |---|---|
 | `<pid>.sock` | The Unix domain socket (mode 0600) of the show with that process id |
+| `<pid>.artist` | The key (mode 0600) that lets a connection do everything |
+| `<pid>.agent` | The key (mode 0600) for what an agent may do. Only there with `--with-agent` |
 | `<pid>.json` | `pid`, `patch`, `started` (seconds since 1970), `socket` (path), `protocol` (1) and `agent` (`true` for `--with-agent`: the artist lets an agent change the show) |
 
-The description appears once the socket accepts connections, and both go when the show ends. The files of
+The description appears once the socket accepts connections, and all of them go when the show ends. The files of
 a process that is gone are removed when the next show starts or the shows are listed.
+
+## Who may do what
+
+A connection has a role, and the show refuses what the role does not allow with `LIVE_CONTROL_DISABLED`. It
+starts as `watch`. [`hello`](#hello) with one of the show's keys changes that.
+
+| Role | May call | Who takes it |
+|---|---|---|
+| `watch` | `hello`, `subscribe`, `params.list`, `stats.get` (without `profile`), `frame.grab`, `path.get`, `journal.list`, `midi.list`, `preset.list`, `scene.list`, `take.list` | Any connection; `ControlClient.connect()` |
+| `agent` | Also `params.set`, `params.reset`, `reload`, `scene.go`, `preset.load`, `take.save`, `take.go`, `options.offer`, `loop.set`, `loop.clear` and `profile` | `oblique mcp` on a show opened with `--with-agent`; `oblique ctl --as agent` |
+| `artist` | Everything, such as `quit`, `panic`, `blackout`, `preset.save` and `midi.learn` | `oblique ctl`, the panel, the page of `oblique path`; `oblique mcp --allow-live-control` |
+
+A method that is in none of these lists is the artist's. With `frame.grab`, only the artist's connection replaces
+a file or makes a folder. Takes of an agent's connection are always signed `agent`.
+
+**What this holds, and what it does not.** It keeps a program from changing a show because it happened to connect,
+and keeps an agent that uses the MCP server to what you opened to it. It is not a wall between programs of the same
+user: the keys are files that you can read, so any program that runs as you, outside a sandbox, can read
+`<pid>.artist` and act as you. It could also edit the patch or end the process without the socket. An agent with a
+shell can run `oblique ctl` in the same way. To hold such an agent, run it in a sandbox or as another user, without
+access to `~/.oblique/run`, or start the show with `--no-control`.
 
 ## Messages
 
@@ -67,6 +90,7 @@ Error codes of the protocol itself; methods add those of the tools, such as `PAR
 | `METHOD_UNKNOWN` | No such method |
 | `METHOD_NOT_AVAILABLE` | The protocol has the method, and this show does not |
 | `USAGE_ERROR` | A parameter is missing, unknown or of the wrong kind |
+| `LIVE_CONTROL_DISABLED` | The connection's [role](#who-may-do-what) does not allow this, or the key is wrong |
 | `INTERNAL` | The method failed; the show's log says more |
 
 `ControlClient` raises these as `ObliqueError`, and `SESSION_NOT_FOUND` or `SESSION_LOST` when there is no
@@ -76,9 +100,10 @@ show, the connection ends or no answer comes in time.
 
 ### `hello`
 
-No parameters. Returns `protocol` (1), `version` (of Oblique), `patch`, `pid`, `size` (width and height
-drawn, in pixels), `fps` (the target; telemetry has the measured rate) and `agent` (whether the show was
-started with `--with-agent`; clients that act for an agent respect it, and the show does not enforce it).
+Optional `key`, the content of one of the show's key files, which gives the connection its
+[role](#who-may-do-what). Returns `protocol` (1), `version` (of Oblique), `patch`, `pid`, `size` (width and height
+drawn, in pixels), `fps` (the target; telemetry has the measured rate) `agent` (whether the show was
+started with `--with-agent`) and `role` (what this connection may do).
 
 ### `subscribe`
 
@@ -124,7 +149,7 @@ Returns nothing: the outcome is in the `reload` entry of the [`status`](#status)
 Optional `path` (ends in `.png`; `oblique ctl` takes it from the shell's folder, the socket from the
 show's) and `max_width` in pixels. Writes the last good picture as a PNG and returns `path` (absolute),
 `width`, `height` and `t` (its patch time). Without `path` it goes into a new folder under `.oblique/out/grab/` where the show
-was started. An existing file is replaced.
+was started. The artist's connection replaces an existing file; any other needs a new name in a folder that exists.
 
 ### `stats.get`
 

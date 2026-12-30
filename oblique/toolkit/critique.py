@@ -120,7 +120,12 @@ class CritiqueRecord(Result):
         return f"mean {self.mean:.2f}, {self.rating} ({scores})\nWrote {self.path}"
 
 
-@tool("critique", "Gather the images, checks and rubric to judge how a patch looks.", cli="critique")
+@tool(
+    "critique",
+    "Gather the images, checks and rubric to judge how a patch looks.",
+    cli="critique",
+    holds=lambda given: COLUMNS * ROWS + 16,  # two bursts of 8
+)
 def critique(
     *,
     patch: str,

@@ -42,6 +42,7 @@ _EXIT_CODES = {
     "METHOD_NOT_AVAILABLE": ExitCode.USAGE,
     "BAD_REQUEST": ExitCode.USAGE,
     "USAGE_ERROR": ExitCode.USAGE,
+    "TIME_LIMIT": ExitCode.IO,
     "MEDIA_NOT_FOUND": ExitCode.IO,
     "EXPORT_FAILED": ExitCode.IO,
     "IO_ERROR": ExitCode.IO,

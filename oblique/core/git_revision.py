@@ -8,6 +8,7 @@ under ``oblique/`` are the ones that are running, and the working directory does
 from __future__ import annotations
 
 import importlib
+import os
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from oblique.core.errors import ObliqueError
 from oblique.core.patch_loader import parse_patch_reference
 
 PREFIX = "git:"
+_NO_HOOKS = ("-c", "core.hooksPath=/dev/null")  # those of a checkout are for the working tree
 _ENGINE = Path(__file__).resolve().parents[1]  # the oblique package, which is never swapped
 
 
@@ -30,6 +32,8 @@ def checkout(ref: str) -> Iterator[str]:
 
     The reference is only good inside the block. An error raised inside it names the file in the
     working tree and the revision, not the temporary copy.
+
+    The patch must be a file of the revision itself: a link that leads out of the repository is refused.
     """
     if not ref.startswith(PREFIX):
         yield ref
@@ -69,7 +73,7 @@ def checkout(ref: str) -> Iterator[str]:
 
 def _git(*arguments: str, hint: str = "") -> str:
     try:
-        done = subprocess.run(["git", *arguments], capture_output=True, text=True)
+        done = subprocess.run(["git", *_NO_HOOKS, *arguments], capture_output=True, text=True)
     except OSError as exc:
         raise ObliqueError("MISSING_DEPENDENCY", f"git cannot be run: {exc}", "Install git.") from exc
     if done.returncode:
@@ -82,11 +86,14 @@ def _local_reference(patch: str, root: Path, tree: Path, revision: str) -> str:
     """*patch* pointed at the worktree *tree*. A file or module that is not in it is refused."""
     parsed = parse_patch_reference(patch)
     if parsed.kind == "file":
-        source = Path(parsed.source)
+        source = spelled_file(patch)
+        if not source.is_relative_to(root):  # it may reach the repository through a link, as /tmp does on macOS
+            source = source.parent.resolve() / source.name
         if not source.is_relative_to(root):
             raise ObliqueError("PATCH_NOT_FOUND", f"'{source}' is outside the repository '{root}'.")
         copy = tree / source.relative_to(root)
         if copy.is_file():
+            _refuse_way_out(copy, tree, patch)
             return f"{copy}:{parsed.function_name}"
     else:
         parts = parsed.module_name.split(".")
@@ -97,11 +104,29 @@ def _local_reference(patch: str, root: Path, tree: Path, revision: str) -> str:
             )
         for base in _bases(root, tree):
             module = base.joinpath(*parts)
-            if module.with_suffix(".py").is_file() or module.is_dir():
-                return patch
+            found = [module.with_suffix(".py"), module / "__init__.py", module]  # the last for a folder without one
+            for place in found:
+                if place.is_dir() if place == module else place.is_file():
+                    _refuse_way_out(place, tree, patch)
+                    return patch
     raise ObliqueError(
         "PATCH_NOT_FOUND", f"'{patch}' is not in revision '{revision}'.", "Commit it, or check the path."
     )
+
+
+def spelled_file(patch: str) -> Path:
+    """The path that the file reference *patch* spells, with ``..`` worked out and no link followed.
+
+    What is a link in the working tree may have been a file at the revision, or the other way round.
+    """
+    target = patch if patch.endswith(".py") else patch.rpartition(":")[0]
+    return Path(os.path.normpath(Path.cwd().resolve() / target))
+
+
+def _refuse_way_out(copy: Path, tree: Path, patch: str) -> None:
+    if not copy.resolve().is_relative_to(tree):
+        message = f"At this revision '{patch}' is a link that leads out of the repository."
+        raise ObliqueError("PATCH_NOT_FOUND", message, "Name a file that is committed itself.")
 
 
 def _bases(root: Path, tree: Path) -> list[Path]:

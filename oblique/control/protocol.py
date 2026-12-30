@@ -51,6 +51,32 @@ METHODS = (
     "path.open",
 )
 
+# What a connection may do. It starts as "watch", and hello with a key of the show makes it another.
+ROLES = ("watch", "agent", "artist")
+
+_WATCH = frozenset(
+    {"hello", "subscribe", "params.list", "stats.get", "frame.grab", "path.get", "journal.list"}
+    | {"midi.list", "preset.list", "scene.list", "take.list"}
+)
+_AGENT = _WATCH | {
+    "params.set",
+    "params.reset",
+    "reload",
+    "scene.go",
+    "preset.load",
+    "take.save",
+    "take.go",
+    "options.offer",
+    "loop.set",
+    "loop.clear",
+}
+
+
+def may_call(role: str, method: str) -> bool:
+    """Whether a connection with *role* may call *method*. One that is not listed is the artist's."""
+    return role == "artist" or method in (_AGENT if role == "agent" else _WATCH)
+
+
 # Every event that a server may publish.
 EVENTS = (
     "telemetry",

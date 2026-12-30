@@ -114,7 +114,7 @@ class PanelLink:
 
     def _listen(self) -> None:
         """Connect, and pass events on until the connection ends."""
-        client = ControlClient.connect(self.session)
+        client = ControlClient.connect(self.session, role="artist")
         logs = None
         try:
             logs = ControlClient.connect(client.session.pid)

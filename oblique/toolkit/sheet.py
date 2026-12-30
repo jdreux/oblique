@@ -38,7 +38,13 @@ class SheetResult(Result):
         return "\n".join(lines + [f"Wrote {path}" for path in self.burst_paths])
 
 
-@tool("contact_sheet", "Render a patch over time into one image.", cli="sheet")
+@tool(
+    "contact_sheet",
+    "Render a patch over time into one image.",
+    cli="sheet",
+    # A burst of kicks is two strips of 8 frames.
+    holds=lambda given: given["columns"] * given["rows"] + 16 * len(given["bursts"] or ()),
+)
 def contact_sheet(
     *,
     patch: str,

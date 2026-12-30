@@ -15,6 +15,9 @@ Parameters can be ``str``, ``int``, ``float``, ``bool``, ``list[str]``, ``dict[s
 ``Literal`` and any of these ``| None``. On the command line ``patch`` and parameters without a
 default are positional; the rest are options, with ``--no-<name>`` for a bool that is on by default,
 a repeatable option for a list, and a repeatable ``key=value`` for a dict.
+
+A call from an agent has limits: :data:`LIMITS` on single numbers, which are in the schemas, and
+:func:`check_limits` on what they add up to. The command line has none, as Ctrl-C ends a command.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from typing import Any, Literal, TypeVar, Union, get_args, get_origin, get_type_
 
 from oblique.core.errors import ObliqueError, collect_warnings
 from oblique.toolkit.results import Result
+from oblique.toolkit.time_limit import TimeLimit
 
 Function = TypeVar("Function", bound=Callable[..., Result])
 
@@ -49,6 +53,22 @@ SHARED_DOCS = {
     "scene": "Scene of the patch to render, instead of its initial one.",
     "out_dir": "Folder for the files. A new one under .oblique/out/ in the working directory when not given.",
 }
+# The least and most of a parameter in an agent's call, wherever a tool has one of that name.
+LIMITS: dict[str, tuple[float, float]] = {
+    "width": (1, 4096),
+    "height": (1, 4096),
+    "fps": (1, 120),
+    "frames": (1, 3600),
+    "duration": (0, 600),
+    "warmup": (0, 600),
+    "start": (0, 36_000),
+    "t": (0, 36_000),
+    "columns": (1, 24),
+    "rows": (1, 24),
+}
+MAX_DRAWN = 2e10  # pixels of all frames of a call: ten minutes of 720p at 30 fps, or 160 s of 1080p at 60
+MAX_HELD = 1.25e8  # pixels of the frames in memory at once, 16 bytes each: 60 frames of 1080p
+_LONGEST_DEFAULT = 60.0  # seconds, when a tool takes the length of the audio
 _RESERVED = {"json", "debug", "log_level", "command", "func"}  # the command line's own
 _JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
 
@@ -86,6 +106,8 @@ class Param:
             schema = {"type": "object", "additionalProperties": {"type": "number"}}
         else:
             schema = {"type": _JSON_TYPES[self.hint]}
+        if self.name in LIMITS and self.hint in (int, float):
+            schema["minimum"], schema["maximum"] = LIMITS[self.name]
         if self.optional:
             schema["type"] = [schema["type"], "null"]
             if "enum" in schema:
@@ -170,6 +192,7 @@ class ToolSpec:
     cli: str | None = None
     mcp: bool = True
     params: tuple[Param, ...] = field(default=(), repr=False)
+    holds: Callable[[dict[str, Any]], float] | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -192,11 +215,19 @@ _tools: dict[str, ToolSpec] = {}
 _commands: dict[str, Command] = {}
 
 
-def tool(name: str, summary: str, cli: str | None = None, mcp: bool = True) -> Callable[[Function], Function]:
+def tool(
+    name: str,
+    summary: str,
+    cli: str | None = None,
+    mcp: bool = True,
+    holds: Callable[[dict[str, Any]], float] | None = None,
+) -> Callable[[Function], Function]:
     """Add the decorated function to the table. The function itself is not changed.
 
     ``cli`` names its command. Without one the tool has no command. The command is built from the
     signature, unless :func:`command` defines one of that name, which can then serve several tools.
+
+    ``holds`` is for a tool that keeps frames: from its arguments, how many are in memory at once.
     """
 
     def register(func: Function) -> Function:
@@ -208,7 +239,7 @@ def tool(name: str, summary: str, cli: str | None = None, mcp: bool = True) -> C
             "required": [param.name for param in params if param.required],
             "additionalProperties": False,
         }
-        _tools[name] = ToolSpec(name, summary, schema, func, cli, mcp, params)
+        _tools[name] = ToolSpec(name, summary, schema, func, cli, mcp, params, holds)
         return func
 
     return register
@@ -244,22 +275,59 @@ def all_commands() -> list[Command]:
     return [commands[name] for name in sorted(commands)]
 
 
-def call(func: Callable[..., Result], arguments: dict[str, Any], debug: bool = False) -> Outcome:
-    """Run a tool or command function. Under *debug*, uniform mismatches come back as warnings."""
+def check_limits(spec: ToolSpec, arguments: dict[str, Any]) -> None:
+    """Raise if *arguments*, which fit the schema of *spec*, add up to more than one call may ask for."""
+    given = {param.name: param.default for param in spec.params if not param.required} | arguments
+    width, height = given.get("width"), given.get("height")
+    size = re.fullmatch(r"(\d{1,9})x(\d{1,9})", str(given.get("size") or "").lower())
+    if size is not None:  # what is no size is refused by the tool
+        width, height = int(size[1]), int(size[2])
+        if width > LIMITS["width"][1] or height > LIMITS["height"][1]:
+            raise _too_much(f"{spec.name}: size: the most is {LIMITS['width'][1]}x{LIMITS['height'][1]}")
+    if not width or not height:
+        return
+    if "duration" in given:
+        frames = given.get("fps", 60) * (_LONGEST_DEFAULT if given["duration"] is None else given["duration"])
+    else:
+        frames = given.get("frames") or 1
+    if frames * width * height > MAX_DRAWN:
+        raise _too_much(f"{spec.name}: {frames:.0f} frames of {width}x{height} are more than one call may draw")
+    held = spec.holds(given) if spec.holds is not None else 0
+    if held * width * height > MAX_HELD:
+        most = int(MAX_HELD / (width * height))
+        raise _too_much(f"{spec.name}: this keeps {held:.0f} frames in memory; at {width}x{height} the most is {most}")
+
+
+def _too_much(message: str) -> ObliqueError:
+    hint = "Ask for a smaller size, a shorter span or fewer frames. The command line has no such limit."
+    return ObliqueError("USAGE_ERROR", f"{message}.", hint)
+
+
+def call(
+    func: Callable[..., Result], arguments: dict[str, Any], debug: bool = False, limit: TimeLimit | None = None
+) -> Outcome:
+    """Run a tool or command function, for as long as *limit* allows.
+
+    Under *debug*, uniform mismatches come back as warnings.
+    """
     try:
         inspect.signature(func).bind(**arguments)
     except TypeError as exc:
         raise ObliqueError("USAGE_ERROR", f"{getattr(func, '__name__', 'tool')}: {exc}.") from exc
+
+    def run() -> Result:
+        return func(**arguments) if limit is None else limit.run(lambda: func(**arguments))
+
     if not debug:
         with collect_warnings() as warnings:
-            return Outcome(func(**arguments), warnings)
+            return Outcome(run(), warnings)
 
     from oblique.core.renderer import set_debug_mode
 
     set_debug_mode(True)
     try:
         with collect_warnings() as warnings:
-            return Outcome(func(**arguments), warnings)
+            return Outcome(run(), warnings)
     finally:
         set_debug_mode(False)
 

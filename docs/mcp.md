@@ -48,9 +48,9 @@ text. There is no current show: take the handle from `live_sessions` or `live_st
 | `live_stats` | read | `stats.get` | `session` |
 | `live_watch` | read | A strip of frames over the next seconds | `session`, `seconds`, `frames` |
 | `live_feedback` | read | What the artist said, chose and set since an entry; can wait for it | `session`, `since`, `wait_s` |
-| `live_take_save` | read | `take.save`: keeps files, values and a picture beside the patch | `session`, `note` |
 | `live_offer` | write | `options.offer`: options the artist flips through | `session`, `options`, `question` |
 | `live_reset_params` | write | `params.reset`: lets the files decide again | `session`, `keys` |
+| `live_take_save` | write | `take.save`: keeps files, values and a picture beside the patch | `session`, `note` |
 | `live_take_go` | write | `take.go`: goes to a take, and writes the patch's files | `session`, `number` |
 | `live_loop` | write | `loop.set`, or `loop.clear` without times | `session`, `start`, `end` |
 | `live_set_param` | write | `params.set` | `session`, `key`, `value`, `ramp_s` |
@@ -71,6 +71,10 @@ audience sees every change:
 claude mcp add oblique -- oblique mcp --allow-live-control
 ```
 
+The show enforces this too: the server connects as `watch`, `agent` or, with `--allow-live-control`, `artist`, and
+the show refuses what that [role](control-protocol.md#who-may-do-what) may not do. The same section says what this
+does not hold: an agent that also has a shell outside a sandbox can do whatever you can.
+
 Blackout, panic and quit are not offered. `live_stop` leaves every show alone that this server did
 not start (`SESSION_NOT_OWNED`). A show from `live_start` goes on when the server ends; stop it
 first, or with `oblique ctl quit --session PID`. It is then the show started last, which is the one
@@ -79,6 +83,23 @@ in the result. A show that does not start is an error with the show's own code a
 
 Other errors are the control protocol's, such as `SESSION_NOT_FOUND`, `PARAM_UNKNOWN` and
 `METHOD_NOT_AVAILABLE` for a method this show does not have.
+
+## Limits
+
+One call at a time runs, so one that asks for too much would hold up all others. The command line has none of
+these limits.
+
+- **Time:** a call is ended after 600 seconds, with `TIME_LIMIT`, and the next one runs as usual. `oblique mcp
+  --time-limit SECONDS` changes it; without a graphics card long videos need more. A call that the client takes back
+  is ended too. Ending works between steps of Python code. A call that is stuck in something else, such as a sleep or
+  a shader that never finishes, is given up 20 seconds later, and every call after it is refused until you
+  restart the server.
+- **Arguments:** the input schemas give the least and most of sizes (4096 pixels a side), `fps` (120), `duration` and
+  `warmup` (600 s), times, `frames`, `columns` and `rows`.
+- **In all:** a call may draw 20 billion pixels (ten minutes of 720p at 30 fps) and keep 125 million in memory (60
+  frames of 1080p), which counts for sheets, GIFs, `check_patch` and `render_video` with `metrics`.
+
+Memory that a patch itself takes is not limited.
 
 ## What a call returns
 
@@ -112,6 +133,9 @@ a path outside it is refused: patch files, `git:<rev>:<file>` and `take:<number>
 `params`, `record`, `dest` and the `compare` file of `bench`. Module references such as `projects.umbra.patch`
 are looked up by Python and are not restricted, except where a tool writes beside the patch (`note`,
 `take_save`, `take_restore`): there the file has to be inside too.
+
+For `git:<rev>:<file>` the path counts as it is written, whatever links there are now, and a patch that was
+a link out of the repository at that revision is refused. Hooks of the repository do not run.
 
 This keeps a client's arguments inside the folder. It is not a sandbox: a patch is Python code and
 runs with your permissions.

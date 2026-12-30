@@ -9,8 +9,8 @@ from collections import deque
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
-from oblique.control.protocol import MAX_LINE, decode, encode
-from oblique.control.sessions import Session, find_session
+from oblique.control.protocol import MAX_LINE, ROLES, decode, encode
+from oblique.control.sessions import Session, find_session, read_key
 from oblique.core.errors import ObliqueError
 
 _KEPT_EVENTS = 4096  # events not yet read; older ones are dropped
@@ -25,7 +25,7 @@ class ControlClient:
     """
     A connection to a running show::
 
-        with ControlClient.connect() as show:
+        with ControlClient.connect(role="artist") as show:
             show.call("params.set", key="umbra.intensity", value=0.8)
             show.call("subscribe", events=["telemetry"])
             for event in show.events():
@@ -48,12 +48,19 @@ class ControlClient:
         self._reader.start()
 
     @classmethod
-    def connect(cls, session: int | str | None = None, timeout: float = 10.0) -> ControlClient:
+    def connect(cls, session: int | str | None = None, timeout: float = 10.0, role: str = "watch") -> ControlClient:
         """Connect to the show with process id *session*, or for ``None`` or ``latest`` the one started last.
 
-        Raises :class:`~oblique.core.errors.ObliqueError` with ``SESSION_NOT_FOUND``.
+        *role* says what for: ``watch`` reads, ``agent`` also does what an agent may on a show that was
+        opened to one, and ``artist`` does everything. Take ``artist`` only for what the artist runs.
+
+        Raises :class:`~oblique.core.errors.ObliqueError` with ``SESSION_NOT_FOUND``, or with
+        ``LIVE_CONTROL_DISABLED`` if the show does not give this role.
         """
+        if role not in ROLES:
+            raise ValueError(f"'{role}' is not one of {', '.join(ROLES)}.")
         found = find_session(session)
+        key = None if role == "watch" else read_key(found.pid, role)
         connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             connection.connect(found.socket)
@@ -61,7 +68,10 @@ class ControlClient:
             connection.close()
             message = f"The show {found.pid} does not answer: {exc.strerror}."
             raise ObliqueError("SESSION_NOT_FOUND", message, "See 'oblique ctl --list'.") from exc
-        return cls(connection, found, timeout)
+        client = cls(connection, found, timeout)
+        if key is not None:
+            client._present(key)
+        return client
 
     @property
     def closed(self) -> bool:
@@ -132,6 +142,14 @@ class ControlClient:
 
     def __exit__(self, *_: object) -> None:
         self.close()
+
+    def _present(self, key: str) -> None:
+        """Show the key before any other call. Nobody waits for the answer: calls are answered in order."""
+        try:
+            with self._sending:
+                self._socket.sendall(encode({"id": 0, "method": "hello", "params": {"key": key}}))
+        except OSError:
+            pass  # as in call()
 
     def _lost(self, message: str | None = None) -> ObliqueError:
         message = message or f"The connection to the show {self.session.pid} has ended."

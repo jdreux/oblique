@@ -94,7 +94,7 @@ def panel(**options) -> ControlTUI:
 
 
 def value_in_show(pid: int, key: str) -> float:
-    with ControlClient.connect(pid) as show:
+    with ControlClient.connect(pid, role="artist") as show:
         return next(item["value"] for item in show.call("params.list") if item["key"] == key)
 
 
@@ -125,7 +125,7 @@ def test_any_key_renders_and_can_be_changed(start_show) -> None:
         # A drag on the bar, and a value set by someone else.
         await pilot.click(f"#{widget_id(DOTTED)}", offset=(bar(app, DOTTED).size.width - 17, 0))
         await until(pilot, lambda: value_in_show(pid, DOTTED) > 0.9)
-        with ControlClient.connect(pid) as other:
+        with ControlClient.connect(pid, role="artist") as other:
             other.call("params.set", key=SPEED, value=3.0)
         await until(pilot, lambda: bar(app, SPEED).value == 3.0)
 
@@ -166,7 +166,7 @@ def test_s_saves_a_preset_and_shift_digits_load_slots(start_show, tmp_path) -> N
     app = panel()
 
     def show_call(method: str, **params):
-        with ControlClient.connect(pid) as show:
+        with ControlClient.connect(pid, role="artist") as show:
             return show.call(method, **params)
 
     async def test(pilot) -> None:
@@ -266,7 +266,7 @@ def test_blackout_freeze_and_panic_keys(start_show) -> None:
         assert app.query_one(Input).value == "bf" and shows("FROZEN")
         await pilot.press("ctrl+p")  # panic works from there too
         await until(pilot, lambda: shows("BLACKOUT"))
-        with ControlClient.connect(pid) as other:
+        with ControlClient.connect(pid, role="artist") as other:
             other.call("blackout", on=False)
         await until(pilot, lambda: shows())
 
@@ -282,7 +282,7 @@ def test_keys_for_building_together(start_show, tmp_path) -> None:
 
     async def test(pilot) -> None:
         await until(pilot, lambda: app.query(ParamBar) and "take" in app.state.status)
-        with ControlClient.connect(pid) as agent:
+        with ControlClient.connect(pid, role="artist") as agent:
             agent.call("options.offer", question="Which?", options=[{"name": "fast [x]", "values": {SPEED: 3.0}}])
             await until(pilot, lambda: "Which?" in line() and "fast [x]" in line())
             await pilot.press("o")
@@ -515,7 +515,7 @@ def test_learning_from_the_panel_reaches_the_show(start_show) -> None:
         await until(pilot, lambda: app.focused_key == DOTTED)
         await pilot.press("M")
         await until(pilot, lambda: f"MIDI learn {DOTTED}: move a control" in status_line(app.state).plain)
-        with ControlClient.connect(pid) as show:
+        with ControlClient.connect(pid, role="artist") as show:
             assert show.call("midi.list")["learning"] == {"key": DOTTED}
 
     drive(test, app)
