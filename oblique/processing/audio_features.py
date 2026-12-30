@@ -18,6 +18,7 @@ from typing import Callable
 
 import numpy as np
 
+from oblique.core.listening import heard
 from oblique.core.logger import warning
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 from oblique.processing.base_processing_operator import HopOperator
@@ -280,71 +281,71 @@ class AudioFeatures(HopOperator["AudioFeatures"]):
             self._warned = True
             warning("AudioFeatures.update(t) is no longer needed and does nothing. Remove the call.")
 
-    @property
+    @heard
     def kick(self) -> float:
         return self.process()._kick
 
-    @property
+    @heard
     def hat(self) -> float:
         return self.process()._hat
 
-    @property
+    @heard
     def kick_count(self) -> int:
         return self.process()._kick_count
 
-    @property
+    @heard
     def hat_count(self) -> int:
         return self.process()._hat_count
 
-    @property
+    @heard
     def kick_times(self) -> list[float]:
         return list(self.process()._kick_times)
 
-    @property
+    @heard
     def hat_times(self) -> list[float]:
         return list(self.process()._hat_times)
 
-    @property
+    @heard
     def kick_age(self) -> float:
         state = self.process()
         return state._now - state._kick_times[-1] if state._kick_times else 0.0
 
-    @property
+    @heard
     def bass(self) -> float:
         return self.process()._bass
 
-    @property
+    @heard
     def mid(self) -> float:
         return self.process()._mid
 
-    @property
+    @heard
     def high(self) -> float:
         return self.process()._high
 
-    @property
+    @heard
     def energy(self) -> float:
         return self.process()._energy
 
-    @property
+    @heard
     def spectrum(self) -> list[float]:
         return self.process()._spectrum.tolist()
 
-    @property
+    @heard
     def groove(self) -> float:
         return self.process()._groove
 
-    @property
+    @heard
     def tempo_bpm(self) -> float:
         return self.process()._tempo
 
-    @property
+    @heard
     def beat_phase(self) -> float:
         state = self.process()
         if not state._tempo:
             return 0.0
         return ((state._now - state._kick_times[-1]) * state._tempo / 60.0) % 1.0
 
-    @property
+    @heard
     def section(self) -> int:
         return self.process()._section
 

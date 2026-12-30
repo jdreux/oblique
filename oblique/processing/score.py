@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 from oblique.core.frame import current_frame, frame_serial
+from oblique.core.listening import heard
 from oblique.processing.audio_features import AudioFeatures
 
 NEVER = 99.0  # age of a hit that has not happened
@@ -90,27 +91,27 @@ class Score:
     def dt(self) -> float:
         return self._read()._dt
 
-    @property
+    @heard
     def drums(self) -> bool:
         return self._read()._drums
 
-    @property
+    @heard
     def drop(self) -> int:
         return self._read()._drop
 
-    @property
+    @heard
     def since(self) -> float:
         return self._read()._since
 
-    @property
+    @heard
     def kicks(self) -> list[float]:
         return self._read()._kicks
 
-    @property
+    @heard
     def chords(self) -> list[float]:
         return self._read()._chords
 
-    @property
+    @heard
     def chord(self) -> float:
         """1 at a chord, fading over about a second."""
         return math.exp(-self.chords[0] / 0.45)

@@ -84,6 +84,11 @@ oblique critique projects.umbra.patch --record verdict.json --json
 oblique describe CircleEcho
 oblique describe CircleEcho --json
 
+# light_path: Show what each module of a patch adds: its pictures, joined by lines.
+# One moment (--t) as a path, light flowing down. Violet: what the sound moves. --module also saves one still
+oblique light-path projects.studies.skin
+oblique light-path projects.umbra.patch --audio test:groove --t 12 --module umbra --json
+
 # list_modules: List the available visual modules.
 oblique list-modules
 oblique list-modules --all   # also the experimental modules, hidden otherwise
@@ -555,6 +560,15 @@ A compiled shader is kept with the stamps of the files it was made from (`_shade
 - A pass is named by its module (`bloom_grade`; class name in snake case without `Module`, `_2` for a second instance) and its pass name: `main` for a module's own shader unless it sets `self.texture_pass.name`, a `TexturePass`'s `name`, or else the uniform it is bound to (`u_outer/u_inner` when nested). Passes of one module that would share a name get `_2`. `engine` / `present` is the runner's copy of the picture.
 - CPU sections exclude what runs inside them, so audio analysis asked for by a tick or `prepare_uniforms` counts as `audio` only.
 - GPU time comes from timer queries read four frames later. On software renderers, whose queries do not count the drawing, and where queries are refused, each pass is timed between `ctx.finish()` calls.
+
+### Light Path
+
+`oblique light-path` draws a patch as the pictures of its modules. `PathReader` (`oblique/core/light_path.py`)
+reads it while the patch draws: `watched_by(watcher)` in `base_av_module.py` reports each module's texture and each
+param that is worked out, and `reporting_reads(tell)` in `oblique/core/listening.py` each feature of the sound that is
+read. A new musical signal of `AudioFeatures` or `Score` is declared with `@heard` instead of `@property`, so that
+it is named there. `light_path_picture.py` lays the steps out, folds large patches and draws them. Nobody watches a
+running show, and watching does not change the frames.
 
 ### Debug Mode
 
