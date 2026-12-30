@@ -12,41 +12,83 @@ Gate 5 is met when all of these hold:
 
 ## Result
 
-**Not run yet.**
+**The part that needs no person passed on 2026-12-30; the gate is not met yet, because Julien has not
+scored.**
 
-## How the run is made
+| Condition | Measured |
+| --- | --- |
+| At least 8 of 10 “good” or better | 10 of 10 (4 of them “excellent”) |
+| All 10 pass `oblique check` | 10 of 10; 4 with warnings |
+| Julien makes the same call as the judge on at least 8 of 10 | **Not done** |
 
-See [evals/README.md](../../evals/README.md). No signed-in headless agent or API key was available
-when the suite was written, so the plan is the run by hand: `--stage prepare`, one fresh agent session
-per prompt, `--stage score --video`, three fresh judge sessions per brief with the `files` judge, then
-`--stage score` again. Julien then scores from `for_julien/` and runs `evals/agreement.py`.
+How far to trust the 10 of 10:
+
+- Two scores have no margin. 01-mono-grid and 02-warm-ambient have a mean of exactly 3.50, and one of
+  the three judges of 02 gave 3.33, which is not good. Without them it would be 8.
+- One patch was built per brief. A second run would give other patches and other scores.
+- Agents and judges are models of one family, and nobody has compared the judge with a person yet.
+  Three verdicts per brief mostly agreed to the point, which shows a steady judge, not a right one.
+- Only the first brief was built within the suite's 30 minutes. The agents ran five at a time on a
+  machine with four cores and no graphics card, where a contact sheet takes minutes; no limit was
+  enforced.
+
+To finish the gate, Julien scores from the run's `for_julien/` folder and runs `evals/agreement.py`:
+see [Scoring by hand](../../evals/README.md#scoring-by-hand-julien).
+
+## How the run was made
+
+By hand, as in [evals/README.md](../../evals/README.md), as no signed-in headless agent or API key was
+available: `--stage prepare`, one fresh agent per prompt, `--stage score`, three fresh judges per brief
+who saw only the images and the rubric, then `--stage score` again. Every patch was scored as first
+delivered: no agent was asked for a second try, and no prompt, rubric or threshold was changed.
 
 ## Record
 
-- Date:
-- Commit:
-- Agent (model, how it was run, limits):
-- Judge (model, how many verdicts per brief):
-- Size and duration judged:
-- Where the results are kept:
+- Date: 2026-12-30
+- Commit: `e3c476a`
+- Agent (model, how it was run, limits): Claude Sonnet, one fresh subagent per brief, told only to follow
+  its `prompt.md`; no time limit enforced
+- Judge (model, how many verdicts per brief): Claude Opus, three fresh subagents per brief; the median
+  per criterion
+- Size and duration judged: 480x270, 24 cells over the whole piece (47 s on `test:groove`, 10 s on
+  `test:click120` for 01, 48 s without sound for 02 and 09) and two bursts of 8 frames
+- Where the results are kept: the project's files, `phase5/gate5/` (not in git)
 
 | Brief | Minutes | `check` | Failed hard checks | Composition | Tonal range | Colour | Motion | Music | Finish | Mean | Judge | Julien |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01-mono-grid | | | | | | | | | | | | |
-| 02-warm-ambient | | | | | | | | | | | | |
-| 03-hard-techno | | | | | | | | | | | | |
-| 04-glitch | | | | | | | | | | | | |
-| 05-organic | | | | | | | | | | | | |
-| 06-geometric | | | | | | | | | | | | |
-| 07-two-scenes | | | | | | | | | | | | |
-| 08-line-field | | | | | | | | | | | | |
-| 09-one-red | | | | | | | | | | | | |
-| 10-dub-haze | | | | | | | | | | | | |
+| 01-mono-grid | 14.9 | warn NOT_AUDIO_REACTIVE STATIC | SECTION_CONTRAST DEAD_AREA | 4 | 3 | 5 | 3 | 3 | 3 | 3.50 | good | not done |
+| 02-warm-ambient | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | not done |
+| 03-hard-techno | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | not done |
+| 04-glitch | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | not done |
+| 05-organic | 83.0 | warn TEXTURE_MEMORY | - | 4 | 4 | 5 | 5 | 5 | 4 | 4.50 | excellent | not done |
+| 06-geometric | 39.7 | warn TEXTURE_MEMORY | AUDIO_LINK SECTION_CONTRAST | 4 | 5 | 5 | 4 | 5 | 4 | 4.50 | excellent | not done |
+| 07-two-scenes | 80.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | not done |
+| 08-line-field | 46.3 | pass | AUDIO_LINK | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | not done |
+| 09-one-red | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | not done |
+| 10-dub-haze | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | not done |
 
-- Good or better: not run of 10
-- Pass `check`: not run of 10
-- Julien and the judge agree: not run of 10
+- Good or better: 10 of 10
+- Pass `check`: 10 of 10
+- Julien and the judge agree: not done
 
 ## Notes
 
-What the run showed about the guide, the tools and the modules.
+What the run showed about the guide, the tools and the modules:
+
+- **Colour is solved, finish is not.** Colour got 5 on nine briefs. Finish never got more than 4, and 3
+  on five: thin lines that look stepped or beat into moiré where many are packed together (07, 08), and
+  shapes too dim or too bare (01, 09) or evenly blurred (02).
+- **Motion lacks travel.** The judges' most repeated remark is one framing and one size for the whole
+  piece, and drops that stay alike from start to end (03, 04, 06, 10).
+- **`AUDIO_LINK` failed on four good patches** (04, 06, 08, 10) which the judges gave 4 or 5 for music.
+  It compares onsets in the sound with how much the whole frame changes, and these react in a small
+  part of the picture. Read it as a hint. `SECTION_CONTRAST` failed on 06, also with 5 for music.
+- **The vocabulary carries.** `ShapesModule`, `TransformModule` and `PaletteModule` are in nearly every
+  patch, and nobody needed a module or shader of their own. Four agents made small source
+  images in Python and brought them in with `MediaModule` (04, 05, 08, 09); the head in 04 is one.
+- **Many small passes cost.** 05 (about 990 MB of textures at 1080p) and 06 (132 passes, about 1960 MB)
+  are over the 512 MB limit of `check`, because each line or cell is its own shape. They look among the
+  best and may not hold 60 fps. A module that draws many lines or shapes from a list in one pass would
+  fix this.
+- **An agent misses its own weakest work.** Five agents scored themselves with `critique --record`.
+  Four came within 0.35 of the judges; 01 gave itself 4.00 and got 3.50.
