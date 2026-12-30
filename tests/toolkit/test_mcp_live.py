@@ -58,9 +58,10 @@ WRITES = {
     "live_offer": {"options": [f"bright: {KEY}=1.0"]},
     "live_reset_params": {"keys": [KEY]},
     "live_take_go": {"number": 1},
+    "live_take_save": {},
     "live_loop": {"start": 1.0, "end": 2.0},
 }
-READS = ("live_get_params", "live_grab_frame", "live_stats", "live_watch", "live_feedback", "live_take_save")
+READS = ("live_get_params", "live_grab_frame", "live_stats", "live_watch", "live_feedback")
 
 
 @pytest.fixture
@@ -193,7 +194,7 @@ def test_building_together_on_a_show_that_is_open_to_an_agent(open_show, workdir
 
         def artist() -> None:
             time.sleep(0.5)
-            with ControlClient.connect(int(open_show)) as panel:
+            with ControlClient.connect(int(open_show), role="artist") as panel:
                 panel.call("options.show", step=1)
                 panel.call("note.add", text="too much")
                 panel.call("options.drop")
@@ -354,5 +355,5 @@ def test_a_show_that_outlives_its_server_stays(require_gpu, display, workdir) ->
     time.sleep(0.5)
 
     assert [found.pid for found in sessions.live_sessions()] == [pid]
-    with ControlClient.connect(pid) as left:
+    with ControlClient.connect(pid, role="artist") as left:
         left.call("quit")

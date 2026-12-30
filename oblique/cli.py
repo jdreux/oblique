@@ -64,7 +64,9 @@ def run_mcp(args: argparse.Namespace) -> None:
     """Run ``mcp``. Standard output is the protocol's, so nothing is printed."""
     from oblique import mcp_server
 
-    mcp_server.serve(args.workdir, log_level=args.log_level, allow_live_control=args.allow_live_control)
+    mcp_server.serve(
+        args.workdir, log_level=args.log_level, allow_live_control=args.allow_live_control, time_limit=args.time_limit
+    )
 
 
 def run_ctl(args: argparse.Namespace) -> None:
@@ -81,7 +83,7 @@ def run_ctl(args: argparse.Namespace) -> None:
             _os.dup2(_os.open(_os.devnull, _os.O_WRONLY), sys.stdout.fileno())
         return
     else:
-        result = ctl.call(args.method, args.arguments, args.session)
+        result = ctl.call(args.method, args.arguments, args.session, args.role)
     print(
         json.dumps({"ok": True, "result": result.to_dict(), "warnings": []}, indent=2)
         if args.json
@@ -219,6 +221,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--session", metavar="PID", default="latest", help="Process id of the show (default: the one started last)"
     )
     ctl_parser.add_argument("--list", action="store_true", help="List the running shows")
+    ctl_parser.add_argument(
+        "--as",
+        dest="role",
+        choices=("artist", "agent", "watch"),
+        default="artist",
+        help="Who is calling. An agent uses agent, which works on a show opened with --with-agent, or watch "
+        "(default: artist, who may do everything)",
+    )
     ctl_parser.set_defaults(func=run_ctl)
 
     panel_help = "Open the terminal panel of a running show"
@@ -286,6 +296,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-live-control",
         action="store_true",
         help="Let the live_* tools change running shows, and start and stop their own",
+    )
+    mcp_parser.add_argument(
+        "--time-limit",
+        type=float,
+        default=600.0,
+        metavar="SECONDS",
+        help="Longest that one call may take before it is ended (default: 600)",
     )
     mcp_parser.set_defaults(func=run_mcp)
 

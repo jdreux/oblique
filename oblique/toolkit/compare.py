@@ -30,7 +30,12 @@ class CompareResult(Result):
         return f"Wrote {self.sheet_path}\n{verdict}; b - a: {changes}"
 
 
-@tool("compare", "Render two patches on the same moments and show them side by side.", cli="compare")
+@tool(
+    "compare",
+    "Render two patches on the same moments and show them side by side.",
+    cli="compare",
+    holds=lambda given: 2 * COLUMNS * PAIRS,
+)
 def compare(
     *,
     a: str,

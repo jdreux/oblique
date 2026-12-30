@@ -102,7 +102,21 @@ def render_frame(
         return FrameResult(path, t, renderer.measure(pixels, t))
 
 
-@tool("render_video", "Render a stretch of a patch to a video with its sound, or to PNG frames.", cli="render")
+def _frames_held(given: dict[str, Any]) -> float:
+    """Measuring keeps every frame, and so does a GIF, as 3 bytes a pixel instead of 16."""
+    frames = given["duration"] * given["fps"]
+    if given["metrics"] or not given["save"]:
+        return frames
+    is_gif = Path(given["output"]).suffix.lower() == ".gif" if given["output"] else given["format"] == "gif"
+    return frames * 3 / 16 if is_gif else 0
+
+
+@tool(
+    "render_video",
+    "Render a stretch of a patch to a video with its sound, or to PNG frames.",
+    cli="render",
+    holds=_frames_held,
+)
 def render_video(
     *,
     patch: str,

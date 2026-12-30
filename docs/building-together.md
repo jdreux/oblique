@@ -13,7 +13,9 @@ oblique live projects.my_patch.patch --with-agent
 ```
 
 The agent runs `oblique mcp` (see [mcp.md](mcp.md)) from the same folder. Without `--with-agent` the
-agent can watch the show and edit files, and cannot set values. In a client that knows MCP prompts,
+agent can watch the show and edit files, and the show refuses to let it set values or save takes. With it, the agent
+still cannot end the show, black it out, or learn MIDI controls. [What this holds](control-protocol.md#who-may-do-what)
+and what it does not. In a client that knows MCP prompts,
 `build_together` starts a session.
 
 Every edit of the patch or its shaders is on screen within a second. If it is broken, the last good

@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -288,3 +289,109 @@ def test_without_the_extra_the_command_says_how_to_install_it(monkeypatch, capsy
     assert cli.main(["mcp", "--json"]) == 10
     error = json.loads(capsys.readouterr().out)["error"]
     assert error["code"] == "MISSING_DEPENDENCY" and "pip install" in error["hint"] and "[mcp]" in error["hint"]
+
+
+def test_a_git_reference_is_judged_by_its_spelling(workdir):
+    """At the revision ``../side`` may have been a folder of its own, though it leads back inside now."""
+    (workdir.parent / "side").symlink_to(workdir)
+    mcp_server.refuse_outside({"a": "../side/patch.py"}, workdir)
+
+    with pytest.raises(ObliqueError, match="outside the working directory"):
+        mcp_server.refuse_outside({"a": "git:HEAD:../side/patch.py"}, workdir)
+
+
+# -- What a call may take -------------------------------------------------------
+
+ENDLESS = PATCH.replace("return {}", "\n        while True: pass")
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "reason"),
+    [
+        ("render_frame", {"width": 100_000}, "maximum"),
+        ("render_frame", {"t": 1e12}, "maximum"),
+        ("render_video", {"duration": 1e9}, "maximum"),
+        ("render_video", {"fps": 100_000}, "maximum"),
+        ("render_video", {"duration": 600, "width": 3840, "height": 2160}, "may draw"),
+        ("render_video", {"duration": 60, "width": 1280, "height": 720, "metrics": True}, "in memory"),
+        ("render_video", {"duration": 600, "width": 640, "height": 360, "format": "gif"}, "in memory"),
+        ("contact_sheet", {"columns": 24, "rows": 24, "width": 1920, "height": 1080}, "in memory"),
+        ("contact_sheet", {"width": 1920, "height": 1080, "bursts": ["1"] * 50}, "in memory"),
+        ("check_patch", {"duration": 120, "width": 1920, "height": 1080}, "in memory"),
+        ("bench", {"size": "9000x9000"}, "the most is"),
+        ("bench", {"frames": 10**9}, "maximum"),
+        ("render_frame", {"t": float("nan")}, "finite"),
+        ("render_frame", {"set": {"a.b": float("inf")}}, "finite"),
+    ],
+)
+def test_a_call_that_asks_for_too_much_is_refused(tool, arguments, reason):
+    spec = next(spec for spec in all_tools() if spec.name == tool)
+
+    with pytest.raises(ObliqueError, match=reason) as caught:
+        mcp_server.read_arguments(spec, {"patch": "patch.py", **arguments})
+    assert caught.value.code == "USAGE_ERROR"
+
+
+def test_ordinary_calls_are_within_the_limits():
+    specs = {spec.name: spec for spec in all_tools()}
+    hd = {"width": 1920, "height": 1080}
+    ordinary = [(name, example) for name, example in EXAMPLES.items()]
+    ordinary += [
+        ("render_frame", {"patch": "p", "width": 3840, "height": 2160}),
+        ("render_video", {"patch": "p", "duration": 60, "fps": 60, **hd}),
+        ("contact_sheet", {"patch": "p", "bursts": ["kicks"], **hd}),
+        ("critique", {"patch": "p", **hd}),
+        ("compare", {"a": "p", "b": "q", **hd}),
+        ("check_patch", {"patch": "p", **hd}),
+        ("profile", {"patch": "p"}),
+        ("bench", {"suite": True}),
+    ]
+    for name, arguments in ordinary:
+        mcp_server.read_arguments(specs[name], arguments)
+
+
+def test_a_patch_that_never_ends_costs_one_call(require_gpu, workdir):
+    (workdir / "part.glsl").write_text("#define LEVEL 0.5\n")
+    (workdir / "plain.frag").write_text(SHADER)
+    frame = {"patch": "patch.py", "warmup": 0.0, **SMALL}
+
+    async def script(client):
+        async def call(text: str):
+            (workdir / "patch.py").write_text(text)
+            return await client.call_tool("render_frame", frame)
+
+        ended = await call(ENDLESS)
+        after = await call(PATCH)
+        with contextlib.suppress(TimeoutError):  # the client takes the call back
+            async with asyncio.timeout(1):
+                (workdir / "patch.py").write_text(ENDLESS)
+                await client.call_tool("render_frame", frame)
+        began = asyncio.get_running_loop().time()
+        again = await call(PATCH)
+        return ended, after, again, asyncio.get_running_loop().time() - began
+
+    ended, after, again, seconds = serve(workdir, script, flags=("--time-limit", "6"))
+
+    assert ended.is_error and ended.structured_content["code"] == "TIME_LIMIT", ended.content[0].text
+    for result in (after, again):
+        assert not result.is_error, result.content[0].text
+    assert seconds < 5  # it did not wait for the limit
+
+
+def test_a_call_that_cannot_be_ended_is_given_up():
+    done = threading.Event()
+
+    async def script():
+        worker = mcp_server.Worker(time_limit=0.2, grace=0.2)
+        given_up = await worker.run(lambda limit: done.wait(20))
+        refused = await worker.run(lambda limit: "not run")
+        busy = worker.busy
+        done.set()
+        return given_up, refused, busy, await worker.run(lambda limit: "back")
+
+    given_up, refused, busy, back = asyncio.run(script())
+
+    for result in (given_up, refused):
+        assert result.is_error and result.structured_content["code"] == "TIME_LIMIT"
+        assert "Restart" in result.structured_content["hint"]
+    assert busy and back == "back"

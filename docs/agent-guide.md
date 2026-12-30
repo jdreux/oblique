@@ -36,10 +36,11 @@ shell form and names the tool.
 | Keep a version, go back to one | `oblique take`, `oblique take-restore` | `take_save`, `take_restore` |
 | Several options, side by side | `oblique variations` | `variations` (`options`) |
 | Where the time goes | `oblique profile`, `oblique bench` | `profile`, `bench` |
-| Watch a running show | `oblique ctl` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_watch`, `live_stats` |
+| Watch a running show | `oblique ctl --as watch` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_watch`, `live_stats` |
 
 A running show may be a performance. Look as much as you like, but change one (`live_set_param` and
-the other write tools) only when the person opened it to you with `--with-agent`, or asked you to. See [mcp.md](mcp.md#running-shows).
+the other write tools) only when the person opened it to you with `--with-agent`, or asked you to.
+In a shell, call `oblique ctl --as agent`: without `--as` it acts as the artist, which you are not. See [mcp.md](mcp.md#running-shows).
 
 `--json` prints any result as one JSON object; MCP returns the same as `structuredContent`, plus the
 pictures. Options are tool arguments with `_` for `-`: `--cell-width` is `cell_width`,

@@ -239,7 +239,7 @@ def serve(moments: Moments, *, t: float, port: int, browser: bool) -> None:
 
 def serve_show(session: str, *, port: int, browser: bool) -> None:
     """Serve the page of the running show *session* until that ends, or until Ctrl-C."""
-    show = LiveShow(ControlClient.connect(session))
+    show = LiveShow(ControlClient.connect(session, role="artist"))
     server = PathServer(show, port=port)
     server.start()
     print(f"The light path of {show.patch}, live: {server.url}\nCtrl-C ends the page. The show goes on.", flush=True)

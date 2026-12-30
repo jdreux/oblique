@@ -166,7 +166,7 @@ that live_sessions or live_start returns. The write tools need a show opened wit
 # live_feedback: Read what the artist said, chose and set in a running show, and wait for it.
 # live_offer: Put options up for the artist to flip through while the music plays. Needs the artist's leave.
 # live_reset_params: Let the patch's files decide values again. Needs the artist's leave.
-# live_take_save: Keep what a running show draws as a take: files, set values and picture.
+# live_take_save: Keep what a running show draws as a take: files, set values and picture. Needs the artist's leave.
 # live_take_go: Go to a take in a running show, files and values. Needs the artist's leave.
 # live_loop: Go round a passage of the track in a running show, or stop that. Needs the artist's leave.
 ```
@@ -205,6 +205,7 @@ oblique panel                        # or --session PID
 oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
 oblique ctl frame.grab path=now.png --json
+oblique ctl --as agent params.set key=grade.exposure value=1.4   # what an agent uses: only on a show with --with-agent
 oblique ctl midi.learn key=grade.exposure                     # then move a knob; kept in midi.json beside the patch
 oblique live projects.umbra.patch --midi launch               # MIDI inputs: part of a name, all (default) or none
 oblique ctl subscribe events=status,error,log                  # prints events until interrupted
@@ -234,6 +235,7 @@ oblique tools --json
 # The tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
 oblique mcp
 oblique mcp --workdir .
+oblique mcp --time-limit 1800      # seconds one call may take (default 600)
 oblique mcp --allow-live-control   # the live_* tools may change running shows, and start and stop their own
 
 # Audio/MIDI devices and displays
@@ -443,6 +445,7 @@ result.path, result.metrics, result.to_dict()
 
 - A tool called outside `session()` opens its own. Between calls in a session, edits to the patch file, its shaders and their includes are picked up, and a broken shader is an error rather than the last good version.
 - `--json` prints `{"ok": true, "result": {...}, "warnings": [...]}`, where `result` is the function's `to_dict()`, or `{"ok": false, "error": {...}}`.
+- Calls over MCP have limits (`LIMITS`, `check_limits` in `registry.py`, `time_limit.py`; [docs/mcp.md](docs/mcp.md#limits)). A tool that keeps frames in memory says how many with `@tool(..., holds=...)`.
 - To add a tool, add one file to `oblique/toolkit/`:
 
 ```python
@@ -628,6 +631,7 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 - **`show.py`** — `Show`, the shared work around the frames of `start` and `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
 - **`features/`** — one file per feature with `install(show)`, found by itself, for both commands. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
 - **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
+- **Roles** — a connection may only watch until `hello` shows a key from `<pid>.artist` or `<pid>.agent` beside the socket. `protocol.may_call(role, method)` has the lists, and a new method is the artist's until it is added to one. `ControlClient.connect(role=...)` shows the key.
 - **`actions.py`** — `register_action(name, fn)`, `run_action(name, **kw)`: what a MIDI note can trigger. A feature registers a closure over `show` in its `install`.
 - **`features/midi.py`** — opens the inputs (`MidiPorts`, `oblique/inputs/midi/core/midi_ports.py`, the only place that opens and reads them) and feeds `MidiMapper` (`oblique/core/midi_mapper.py`): mappings, pickup, 30 ms slew, learn and `midi.json`. `midi_map(cc, key)` in a patch is a default that the file overrides.
 - **`features/studio.py`** and **`features/transport.py`** — notes, takes and options; `seek` and loops. The files are `oblique/core/sketchbook.py`, `playback.seek(runner, t)` moves in the track.
