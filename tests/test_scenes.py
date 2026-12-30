@@ -298,7 +298,7 @@ def test_a_show_serves_scene_methods_and_the_action(patch_file) -> None:
         show.run(HeadlessEngine(loaded.patch, *SIZE), sound=False)
 
     assert [item["name"] for item in seen["list"]] == ["one", "two", "three"]
-    assert seen["list"][0] == {"name": "one", "preset": None, "fade_s": None, "current": True}
+    assert seen["list"][0] == {"name": "one", "preset": None, "fade_s": None, "patterns": [], "current": True}
     assert seen["go"] == {"name": "two"} and seen["code"] == "SCENE_NOT_FOUND"
     assert seen["status"] == {"name": "two", "fading_from": None} and seen["current"] == ["three"]
 

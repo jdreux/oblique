@@ -7,7 +7,8 @@ shown in a :class:`SceneState`; ask it to change with ``runner.go`` or, from pat
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+import re
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -23,9 +24,28 @@ if TYPE_CHECKING:
     from oblique.core.runner import FrameRunner
     from oblique.modules.core.base_av_module import BaseAVModule
 
+_PATTERN = re.compile(r"([A-H])(0?[1-9]|1[0-6])", re.IGNORECASE)
 CURVES = ("linear", "smooth")
 DEFAULT_FADE_S = 1.0
 RELEASE_AFTER_S = 30.0  # of patch time, after which a scene that was left gives up its trails
+
+
+def program_of(pattern: str | int) -> int:
+    """The MIDI program change, 0 to 127, that an Elektron machine sends for *pattern*: ``A01`` to ``H16``.
+
+    A number is taken as the program itself.
+    """
+    if isinstance(pattern, int) and not isinstance(pattern, bool) and 0 <= pattern <= 127:
+        return pattern
+    found = _PATTERN.fullmatch(pattern) if isinstance(pattern, str) else None
+    if found is None:
+        raise ValueError(f"A pattern is 'A01' to 'H16', or a program number from 0 to 127, got {pattern!r}.")
+    return (ord(found[1].upper()) - ord("A")) * 16 + int(found[2]) - 1
+
+
+def pattern_name(program: int) -> str:
+    """``A01`` for program 0, up to ``H16`` for 127."""
+    return f"{chr(ord('A') + program // 16)}{program % 16 + 1:02d}"
 
 
 @dataclass
@@ -41,11 +61,26 @@ class Scene:
         A preset of the patch, loaded on entering the scene and morphed over the fade.
     fade_s:
         Seconds of the fade into this scene when none are given; ``None`` for 1.
+    pattern:
+        The pattern of an Elektron machine that brings up this scene in a show, such as ``"A02"``, or a
+        list of them. A number from 0 to 127 is a MIDI program change from any other gear.
     """
 
     module: BaseAVModule
     preset: str | None = None
     fade_s: float | None = None
+    pattern: str | int | Sequence[str | int] | None = None
+
+    def __post_init__(self) -> None:
+        _ = self.programs  # raises for a pattern that there is not
+
+    @property
+    def programs(self) -> tuple[int, ...]:
+        """The MIDI program changes that bring up this scene."""
+        if self.pattern is None:
+            return ()
+        patterns = (self.pattern,) if isinstance(self.pattern, (str, int)) else self.pattern
+        return tuple(program_of(pattern) for pattern in patterns)
 
 
 def find_scene(patch: ObliquePatch, name: str) -> Scene:

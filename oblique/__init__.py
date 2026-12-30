@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from oblique.modules.composition.composite_module import CompositeOp
     from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, TexturePass
     from oblique.processing.audio_features import AudioFeatures
+    from oblique.processing.beat_clock import BeatClock
     from oblique.processing.motion import Ease, breath, ramp, smooth
     from oblique.processing.score import Score
 
@@ -27,6 +28,7 @@ _EXPORTS = {
     "AudioFileInput": "oblique.inputs.audio.core.audio_file_input",
     "BaseAVModule": "oblique.modules.core.base_av_module",
     "BaseAVParams": "oblique.modules.core.base_av_module",
+    "BeatClock": "oblique.processing.beat_clock",
     "CompositeOp": "oblique.modules.composition.composite_module",
     "Ease": "oblique.processing.motion",
     "ObliquePatch": "oblique.core.oblique_patch",
@@ -50,6 +52,7 @@ __all__ = [
     "AudioFileInput",
     "BaseAVModule",
     "BaseAVParams",
+    "BeatClock",
     "CompositeOp",
     "Ease",
     "ObliquePatch",

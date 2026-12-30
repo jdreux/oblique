@@ -549,3 +549,23 @@ Gate 4 passes when all ten rows read PASS. A `NOT RUN` row was not checked; a `F
 package that owns it. Commit the results file only from a run you watched.
 
 Expected for the script's own checks: `python -m pytest tests/test_rehearsal.py` passes on the Mac too.
+
+## Elektron machine: clock and patterns
+
+With a Tonverk or another Elektron machine set up as [elektron.md](elektron.md) says, `BPM 126`, and patterns
+A01 to A03 with something in them:
+
+```bash
+oblique list-devices                                 # its MIDI input is listed
+oblique live projects.demo.demo_clock --midi tonverk # or part of the name that is listed
+```
+
+1. Press play. Expected: the panel's status line shows the device, about `126.0 BPM` and, after a pattern
+   change, the pattern. The rings and the lit step move with the metronome, and the first step falls on beat one.
+2. Change to A02, then A03, then A01. Expected: `steps`, `rounds`, `orbit`, each at the pattern change.
+3. Turn the tempo to 140. Expected: the picture is back on the beat within about a second.
+4. Stop, then play. Expected: the picture holds, then starts again from bar one.
+5. Pull the cable while it plays, and plug it in again. Expected: the picture goes on at the same tempo,
+   the panel says `clock lost`, and then it is on the beat again.
+6. For the Tonverk: set `USB CONFIG` to `OVERBRIDGE` and note whether its MIDI input is still in `oblique list-devices`.
+   If it is, take the second cable out of step 1 of elektron.md.

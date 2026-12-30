@@ -21,6 +21,7 @@ three together, then cut, place and time them for the piece at hand.
 | Composition: what to look at, where it sits, how close | `FramingModule` | Seven patches that worked out negative, aspect-corrected offsets |
 | Two lights that add up as light does | `CompositeOp.LIGHT` | Patches that took square roots, as `ADD` weighs the top by its alpha |
 | Drops, breaks, and how long ago each hit was | `Score` | The triptych, and three patches that worked it out themselves |
+| Beats and bars of the machine that plays | `BeatClock` | The Tonverk's clock ([elektron.md](elektron.md)) |
 | A value that glides to its target | `Ease`, `ramp`, `breath` | Helpers that three patches wrote again |
 
 `oblique describe ReliefModule` lists a block's values; [catalog/index.md](catalog/index.md) has the pictures.

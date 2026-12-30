@@ -25,7 +25,7 @@ import moderngl
 from oblique.control.ramps import Ramps
 from oblique.core import profiler, renderer, scenes
 from oblique.core.errors import ObliqueError, format_error
-from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame, last_serial, unframed_context
+from oblique.core.frame import FrameContext, GearTime, Mode, begin_frame, end_frame, last_serial, unframed_context
 from oblique.core.logger import debug, error, warning
 from oblique.core.output_stage import OutputStage
 from oblique.core.pacing import FrameIntervals
@@ -173,6 +173,7 @@ class FrameRunner:
     ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps. ``profiler`` times
     the steps once it is enabled. Live, ``playback`` is what plays the source, if anything, and
     ``av_offset`` (seconds) shifts what frames hear: positive makes the picture react earlier.
+    ``gear`` is the musical time that the next frame gets, from whoever follows a MIDI clock.
     ``last`` is the result of the last step, ``None`` before the first. ``stage`` holds blackout and
     freeze; ``to_initial_scene``, if set, is called by :meth:`panic`. ``scenes`` is where
     :meth:`go` has got to; ``scene_ramps``, if set, morphs a scene's preset and is advanced by
@@ -218,6 +219,7 @@ class FrameRunner:
         self.source = source
         self.playback: AudioPlayback | None = None
         self.av_offset = 0.0
+        self.gear: GearTime | None = None
         self.scene_ramps: Ramps | None = None
         self._own_ramps: tuple[ParamStore, Ramps] | None = None
         self._still: Target | None = None  # what a fade starts from when it interrupted another
@@ -350,6 +352,7 @@ class FrameRunner:
             seed=self.seed,
             mode=self.mode,
             audio_delay=max(0.0, -self.av_offset) if self._hears_a_device() else 0.0,
+            gear=self.gear,
         )
         self._index += 1
         self._last_frame = frame

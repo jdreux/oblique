@@ -519,3 +519,20 @@ def test_learning_from_the_panel_reaches_the_show(start_show) -> None:
             assert show.call("midi.list")["learning"] == {"key": DOTTED}
 
     drive(test, app)
+
+
+def test_the_status_line_shows_the_gear_that_is_followed() -> None:
+    from types import SimpleNamespace
+
+    from oblique.core.control_tui import _gear
+
+    def line(**gear) -> str | None:
+        shown = _gear(SimpleNamespace(status={"gear": gear or None}))
+        return None if shown is None else shown.plain
+
+    playing = {"device": "Tonverk", "bpm": 126.0, "playing": True, "synced": True, "pattern": "A02"}
+    assert line() is None
+    assert line(**playing) == "Tonverk 126.0 BPM A02"
+    assert line(**{**playing, "synced": False}) == "Tonverk 126.0 BPM A02, clock lost"
+    assert line(**{**playing, "playing": False, "synced": False}) == "Tonverk 126.0 BPM stopped A02"
+    assert line(device=None, bpm=None, playing=False, synced=False, pattern="B01") == "pattern B01"

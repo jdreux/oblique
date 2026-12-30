@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from oblique.control.actions import register_action
+from oblique.core.scenes import pattern_name
 
 if TYPE_CHECKING:
     from oblique.control.show import Show
@@ -23,7 +24,13 @@ def install(show: Show) -> None:
 
     def list_scenes() -> list[dict[str, Any]]:
         return [
-            {"name": name, "preset": scene.preset, "fade_s": scene.fade_s, "current": name == runner.scene}
+            {
+                "name": name,
+                "preset": scene.preset,
+                "fade_s": scene.fade_s,
+                "patterns": [pattern_name(program) for program in scene.programs],
+                "current": name == runner.scene,
+            }
             for name, scene in (runner.patch.scenes or {}).items()
         ]
 

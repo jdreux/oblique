@@ -1,12 +1,20 @@
-"""MIDI controllers that move values and run actions: ``midi.list``, ``midi.learn`` and ``midi.unmap``."""
+"""MIDI: controllers that move values and run actions, and gear whose clock and patterns the show follows.
+
+The methods are ``midi.list``, ``midi.learn`` and ``midi.unmap``. The clock goes to ``runner.gear``, and a
+program change to the scene that asks for that pattern.
+"""
 
 from __future__ import annotations
 
+from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
 from oblique.control.actions import action_names
 from oblique.core.errors import ObliqueError
+from oblique.core.logger import error, info
 from oblique.core.midi_mapper import LEARN_SECONDS, MidiMapper, check_range
+from oblique.core.scenes import pattern_name
+from oblique.inputs.midi.core.midi_clock import MidiClock
 from oblique.inputs.midi.core.midi_ports import MidiPorts
 
 if TYPE_CHECKING:
@@ -22,7 +30,7 @@ def install(show: Show) -> None:
     ports = MidiPorts(show.midi_wanted)
     ports.open()
     ports.watch()
-    mapper.set_input(ports)
+    mapper.set_input(_Gear(show, mapper, ports))
     show.on_frame(mapper.poll)
     show.on_close(ports.close)
 
@@ -52,6 +60,55 @@ def install(show: Show) -> None:
 
     _follow_reloads(show, mapper)
     _register_methods(show, mapper, ports)
+
+
+class _Gear:
+    """Passes the messages of *ports* on to the mapper, and follows the clock and patterns among them."""
+
+    def __init__(self, show: Show, mapper: MidiMapper, ports: MidiPorts) -> None:
+        self._show, self._ports = show, ports
+        self._clock = MidiClock()
+        self._pattern: str | None = None
+        self._bpm: float | None = None  # as reported
+        mapper.on_program = self._change_pattern
+
+    def read(self) -> list[tuple[str, Any]]:
+        messages = self._ports.read()
+        runner, now = self._show.runner, perf_counter()
+        self._clock.update(messages, now)
+        runner.gear = self._clock.read(now + runner.av_offset)
+        self._report()
+        return messages
+
+    def _change_pattern(self, device: str | None, program: int) -> None:
+        # Another device's program change says nothing about the pattern that is playing.
+        if self._clock.device not in (None, device):
+            return
+        runner = self._show.runner
+        self._pattern = pattern_name(program)
+        for name, scene in (runner.patch.scenes or {}).items():
+            if program in scene.programs:
+                info(f"Pattern {self._pattern}: scene '{name}'")
+                try:
+                    runner.go(name)
+                except ObliqueError as exc:
+                    error(f"Pattern {self._pattern}: {exc}")
+        self._report()
+
+    def _report(self) -> None:
+        gear, status = self._show.runner.gear, None
+        if gear is not None:
+            if self._bpm is None or abs(gear.bpm - self._bpm) > 0.15:  # not every wobble
+                self._bpm = round(gear.bpm, 1)
+        if gear is not None or self._pattern is not None:
+            status = {
+                "device": self._clock.device,
+                "bpm": self._bpm,
+                "playing": gear is not None and gear.playing,
+                "synced": gear is not None and gear.synced,
+                "pattern": self._pattern,
+            }
+        self._show.server.set_status("gear", status)
 
 
 def _follow_reloads(show: Show, mapper: MidiMapper) -> None:

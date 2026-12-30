@@ -1,6 +1,6 @@
-"""MIDI knobs that move values of the :class:`ParamStore`, and notes that run actions.
+"""MIDI knobs that move values of the :class:`ParamStore`, and notes and program changes that run actions.
 
-A *mapping* binds one control, ``(device, channel, cc or note)``, to a value's key or to an action of
+A *mapping* binds one control, ``(device, channel, cc, note or program)``, to a value's key or to an action of
 :mod:`oblique.control.actions`. The patch's ``midi_map()`` calls are defaults, for any device and
 channel. What is learned is kept in ``midi.json`` beside the patch, which overrides them::
 
@@ -41,7 +41,7 @@ class Control:
 
     device: Optional[str]
     channel: Optional[int]
-    kind: str  # "cc" or "note"
+    kind: str  # "cc", "note" or "program"
     number: int
 
     def matches(self, device: Optional[str], channel: int, kind: str, number: int) -> bool:
@@ -82,7 +82,7 @@ class Binding:
 
     @classmethod
     def from_dict(cls, entry: dict[str, Any]) -> Binding:
-        kind = "cc" if "cc" in entry else "note"
+        kind = next((kind for kind in ("cc", "program") if kind in entry), "note")
         device, channel = entry.get("device"), entry.get("channel")
         control = Control(
             None if device is None else str(device), None if channel is None else int(channel), kind, int(entry[kind])
@@ -133,6 +133,8 @@ class MidiMapper:
         self._made_in: dict[Control, int] = {}
         self.listeners: list[Callable[[], None]] = []  # told when a learn starts or ends
         self.outcome: Optional[dict[str, Any]] = None  # of the last learn
+        # Called with the device and number of a program change that nothing is mapped to
+        self.on_program: Optional[Callable[[Optional[str], int], None]] = None
         store.watch(self._on_set)
 
     def set_input(self, midi_input: object) -> None:
@@ -211,7 +213,7 @@ class MidiMapper:
     ) -> None:
         """Bind the next control moved within 10 seconds to *param_key* or to *action*.
 
-        A value takes a controller (CC). An action takes a note, or a CC used as a button.
+        A value takes a controller (CC). An action takes a note, a program change, or a CC used as a button.
         """
         deadline = self._now() + LEARN_SECONDS
         self._learning = _Learning(param_key, action, dict(args or {}), min, max, pickup, deadline)
@@ -271,6 +273,8 @@ class MidiMapper:
         elif kind in ("note_on", "note_off"):
             value = message.velocity if kind == "note_on" else 0
             kind, number = "note", message.note
+        elif kind == "program_change":
+            kind, number, value = "program", message.program, 127
         else:
             return
         channel = message.channel
@@ -282,6 +286,8 @@ class MidiMapper:
 
         binding = self._find(device, channel, kind, number)
         if binding is None:
+            if kind == "program" and self.on_program is not None:
+                self.on_program(device, number)
             return
         if binding.action is not None:
             self._press(binding, value)
@@ -293,7 +299,7 @@ class MidiMapper:
         """Whether a message is the move that *learning* waits for."""
         if learning.key is not None:
             return kind == "cc"
-        return value > 0 if kind == "note" else value >= _PRESSED
+        return value > 0 if kind != "cc" else value >= _PRESSED
 
     def _find(self, device: Optional[str], channel: int, kind: str, number: int) -> Optional[Binding]:
         """The mapping of a message: one of the file before a default, and the most exact one."""
@@ -308,7 +314,7 @@ class MidiMapper:
         return max(found, key=rank)[1]
 
     def _press(self, binding: Binding, value: int) -> None:
-        if binding.control.kind == "note":
+        if binding.control.kind != "cc":
             pressed = value > 0
         else:
             pressed = value >= _PRESSED and (binding.position or 0) < _PRESSED

@@ -17,6 +17,16 @@ Mode = Literal["live", "offline"]
 
 
 @dataclass(frozen=True)
+class GearTime:
+    """Where a sequencer that sends MIDI clock is. Patches read it through ``BeatClock``."""
+
+    beat: float  # beats since its start, with their fraction
+    bpm: float
+    playing: bool
+    synced: bool  # ticks are coming in; without them it goes on at the last tempo
+
+
+@dataclass(frozen=True)
 class FrameContext:
     index: int  # 0-based frame number since the loop started
     t: float  # patch time in seconds
@@ -26,6 +36,7 @@ class FrameContext:
     seed: int  # stable per run; rng(frame) derives from seed and index
     mode: Mode
     audio_delay: float = 0.0  # live: a device's audio is analysed this far behind its newest sample
+    gear: GearTime | None = None  # live: the clock of the gear that plays, if it sends one
 
 
 @dataclass
