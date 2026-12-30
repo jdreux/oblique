@@ -7,6 +7,7 @@ import pytest
 import soundfile as sf
 
 from oblique.inputs.audio.testsignals import ensure_test_audio
+from tests.utils.suites import core_only
 
 _DURATIONS = {"click120": 10.0, "silence": 10.0, "sweep": 10.0, "groove": 24 * 4 * 60 / 126 + 1.5}
 
@@ -17,7 +18,7 @@ def cache_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return tmp_path
 
 
-@pytest.mark.parametrize("name", sorted(_DURATIONS))
+@pytest.mark.parametrize("name", core_only(sorted(_DURATIONS), "click120", "silence", "sweep"))
 def test_format_and_location(name: str, cache_dir: Path) -> None:
     path = ensure_test_audio(name)
 
@@ -28,7 +29,7 @@ def test_format_and_location(name: str, cache_dir: Path) -> None:
     assert sorted(p.name for p in path.parent.iterdir()) == [f"{name}.wav"]
 
 
-@pytest.mark.parametrize("name", sorted(_DURATIONS))
+@pytest.mark.parametrize("name", core_only(sorted(_DURATIONS), "click120", "silence", "sweep"))
 def test_deterministic(name: str) -> None:
     path = ensure_test_audio(name)
     first = path.read_bytes()

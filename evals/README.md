@@ -7,6 +7,8 @@ The record of the gate run is [docs/gates/gate5.md](../docs/gates/gate5.md).
 
 ## Scoring by hand (Julien)
 
+Not needed for the run of 2026-12-30: Julien [dropped it](../docs/gates/gate5.md#result). For a later run:
+
 1. Open only the folder `for_julien/` of the run. Do not open `report.md` or `briefs/`: they hold the
    judge's scores.
 2. For each brief's folder, read `brief.md`, watch `preview.mp4` with sound, then look at `sheet.png`

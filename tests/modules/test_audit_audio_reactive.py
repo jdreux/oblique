@@ -177,11 +177,13 @@ def test_every_number_has_a_range_and_a_doc(name: str) -> None:
 # GridSwap, Pauric and the generators without a case of their own below pass the bar as it is.
 # MeshShroud: where its lines cross, light exceeds 1 and clipping depends on the size (see below).
 # Umbra: judged through finish(), as it is used. Protoplasm does not pass: docs/module-audit.md.
+@pytest.mark.extended
 @pytest.mark.parametrize("name", sorted(set(BUILDERS) - {"MeshShroudModule", "UmbraModule", "ProtoplasmModule"}))
 def test_meets_the_module_bar(name: str) -> None:
     assert_module_bar(BUILDERS[name])
 
 
+@pytest.mark.extended
 def test_umbra_meets_the_module_bar_when_finished() -> None:
     assert_module_bar(lambda w, h: umbra(w, h).finish())
 
@@ -232,6 +234,7 @@ EFFECTS = [
 ]
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize("build,name,low,high,others", EFFECTS, ids=[f"{e[0].__name__}.{e[1]}" for e in EFFECTS])
 def test_every_value_changes_the_picture(build, name, low, high, others) -> None:
     size = (320, 180)
@@ -248,6 +251,7 @@ def test_ryoji_lines_takes_its_analysers_from_its_params() -> None:
         RyojiLines(RyojiLinesParams(width=160, height=90))
 
 
+@pytest.mark.extended
 def test_particles_orbit_the_same_at_30_and_60_fps() -> None:
     def orbit(fps: int) -> tuple[float, float]:
         light = picture(particles(640, 360), 640, 360, count=int(1.5 * fps) + 1, fps=fps)[..., 0]

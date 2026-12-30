@@ -89,6 +89,7 @@ _BAR: dict[str, Callable[[int, int], BaseAVModule]] = {
 }
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize("name", sorted(_BAR))
 def test_module_bar(name: str) -> None:
     assert_module_bar(_BAR[name])
@@ -137,6 +138,7 @@ def _values() -> list[tuple[str, str]]:
     return [(name, p.name) for name in _BAR for p in specs[name].params if p.min is not None]
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize(("name", "value"), _values())
 def test_every_value_changes_the_picture(name: str, value: str) -> None:
     spec = next(p for p in discover_modules()[name].params if p.name == value)

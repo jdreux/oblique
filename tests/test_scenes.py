@@ -323,6 +323,7 @@ def test_render_check_and_sheet_take_a_scene(patch_file, tmp_path, capsys) -> No
     assert one.scenes == [] and sheet.height == 3 * one.height
 
 
+@pytest.mark.extended
 def test_a_scene_with_echo_or_flow_comes_back_after_its_targets_went(gpu) -> None:
     renderer.set_ctx(gpu)
     store = ParamStore()

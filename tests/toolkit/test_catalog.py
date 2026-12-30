@@ -27,6 +27,7 @@ def known_failures() -> set[str]:
     return {line.split()[0] for line in lines if line.strip() and not line.startswith("#")}
 
 
+@pytest.mark.extended
 def test_the_catalogue_shows_every_module(require_gpu, tmp_path):
     started = time.monotonic()
     result = catalog(out_dir=str(tmp_path))

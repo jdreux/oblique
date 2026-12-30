@@ -222,8 +222,8 @@ too. `oblique --help` lists every command, and [CLAUDE.md](CLAUDE.md#commands) s
 
 ```bash
 pip install --editable '.[dev]'
-python -m pytest
-ruff check .
+python tools/checks.py              # lint, format and the core tests
+python tools/checks.py --extended   # and the slow ones, before a major release
 ```
 
 | Folder | Holds |

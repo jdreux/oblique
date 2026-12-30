@@ -74,7 +74,7 @@ fi
 check() {
     local name=$1 log="$logs/$2.log" status=0 summary
     shift 2
-    "$PYTHON" -m pytest -q -p no:cacheprovider -p no:randomly "$@" >"$log" 2>&1 || status=$?
+    "$PYTHON" -m pytest --extended -q -p no:cacheprovider -p no:randomly "$@" >"$log" 2>&1 || status=$?
     summary=$(tail -n 1 "$log")
     if [[ $status -eq 0 && $summary == *" passed"* && $summary != *skipped* ]]; then
         pass "$name"
