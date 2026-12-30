@@ -112,6 +112,7 @@ class SoundingModule(BaseAVModule[SoundingParams, SoundingUniforms]):
 
         roll = 0.03 * math.sin(0.19 * t) + 0.25 * twist * math.sin(0.4 * t)
         light = self.value("light")
+        glow = math.exp(-0.6 * s.since) if flight and not s.drums else 1.0  # the body is the last to go
         beat = s.kicks if s.drop else [NEVER] * 8
         # Hats come and go too fast to follow, so the tearing keeps one shape for a twelfth of a second
         tear = max(f.hat - 0.25, 0.0) * self.value("tear") * (1.0 if flight else 0.35) if s.drums else 0.0
@@ -131,7 +132,7 @@ class SoundingModule(BaseAVModule[SoundingParams, SoundingUniforms]):
             "u_kicks0": tuple(beat[:4]),
             "u_kicks1": tuple(beat[4:]),
             "u_chords": tuple(s.chords),
-            "u_ink": (light, light * (0.35 if s.drums else 1.5), lines, 1.0),
+            "u_ink": (light, light * (0.35 if s.drums else 1.5), lines, glow),
             "u_red": (f.kick_count % 4, self.value("red") if s.drop else 0.0),
             "u_tear": (tear, float(int(t * 12.0) % 97), 0.16 if s.drums else 0.10, self.value("sound")),
         }

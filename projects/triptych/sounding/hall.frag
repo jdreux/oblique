@@ -125,7 +125,7 @@ vec2 drawing(vec3 on, vec3 m, float wide) {
     float bay = u_hall.z * 2.0;
     vec2 c = on.xz - bay * floor(on.xz / bay + 0.5);
     float a = tunnel(c.x, on.y, u_hall.x, u_hall.y), b = tunnel(c.y, on.y, u_hall.x, u_hall.y);
-    float side = abs(m.x) > abs(m.z) || (abs(m.z) < 0.02 && a > b - 0.4) ? c.x : c.y;
+    float side = a < b ? c.x : c.y;  // the tunnel this stone belongs to
     float up = on.y > u_hall.y ? u_hall.y + u_hall.x * atan(on.y - u_hall.y, max(abs(side), 1e-3)) : on.y;
     if (m.y > 0.9 && on.y < 0.1) return vec2(seam(ribs(min(a, b), c), wide), 0.0);
     float rim = u_hall.z - max(abs(c.x), abs(c.y));
