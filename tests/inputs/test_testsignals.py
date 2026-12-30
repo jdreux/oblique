@@ -9,7 +9,7 @@ import soundfile as sf
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from tests.utils.suites import core_only
 
-_DURATIONS = {"click120": 10.0, "silence": 10.0, "sweep": 10.0, "groove": 24 * 4 * 60 / 126 + 1.5}
+_DURATIONS = {"phrases": 48.0, "click120": 10.0, "silence": 10.0, "sweep": 10.0, "groove": 24 * 4 * 60 / 126 + 1.5}
 
 
 @pytest.fixture(autouse=True)
@@ -68,5 +68,5 @@ def test_silence_is_zero_and_sweep_is_not() -> None:
 
 
 def test_unknown_name() -> None:
-    with pytest.raises(ValueError, match="groove, click120, silence, sweep"):
+    with pytest.raises(ValueError, match="groove, phrases, click120, silence, sweep"):
         ensure_test_audio("noise")

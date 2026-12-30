@@ -10,7 +10,7 @@ from fakes import FakeInput
 from oblique.core.frame import FrameContext, begin_frame, end_frame
 from oblique.inputs.audio import override
 from oblique.inputs.audio.core import AudioFileInput
-from oblique.inputs.audio.testsignals import groove_kick_times
+from oblique.inputs.audio.testsignals import PHRASES, ensure_test_audio, groove_kick_times
 from oblique.processing.audio_features import AudioFeatures
 
 SR = 44_100
@@ -214,3 +214,18 @@ def test_it_costs_under_half_a_millisecond_a_frame() -> None:
                 features.spectrum
         batches.append((time.process_time() - start) / 60)
     assert min(batches[1:]) < 0.5e-3, f"{min(batches[1:]) * 1e3:.2f} ms"
+
+
+def test_phrases_have_parts_but_no_groove() -> None:
+    features = AudioFeatures(AudioFileInput(str(ensure_test_audio("phrases"))))
+    groove, energy = [], []
+    for i in range(46 * 30):
+        with frame_at(i / 30, 30):
+            groove.append(features.groove)
+            energy.append(features.energy)
+
+    def mean(start: str, end: str) -> float:
+        return float(np.mean(energy[int(PHRASES[start] + 2) * 30 : int(PHRASES[end]) * 30]))
+
+    assert max(groove) < 0.5 and features.section == 0
+    assert min(mean("dense", "hush"), mean("full", "end")) > mean("hush", "full") + 0.2

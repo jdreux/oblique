@@ -706,7 +706,7 @@ Audio source strings, for `open_source(spec)` and overrides:
 | String | Meaning |
 |---|---|
 | `patch` | Whatever the patch itself opens (the default) |
-| `test:groove`, `test:click120`, `test:silence`, `test:sweep` | Synthesised test signals |
+| `test:groove`, `test:phrases`, `test:click120`, `test:silence`, `test:sweep` | Synthesised test signals |
 | a file path | Any WAV, FLAC, AIFF or OGG file |
 | `device:<name>` | A live device, matched like `audio_device_like` (live modes only) |
 
