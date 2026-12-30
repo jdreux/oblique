@@ -93,8 +93,8 @@ oblique critique projects.umbra.patch
 oblique critique projects.umbra.patch --start 8 --duration 12 --json
 
 # describe_module: Show everything about one module: parameters, inputs and shader.
-oblique describe CircleEcho
-oblique describe CircleEcho --json
+oblique describe CalabiYau
+oblique describe CalabiYau --json
 
 # light_path: Show what each module of a patch adds: its pictures, joined by lines.
 # One moment (--t) as a path, light flowing down. Violet: what the sound moves. --module also saves one still
@@ -328,7 +328,7 @@ The same patch, audio and settings give the same frames. In the render path (`ob
 
 - Take time from `current_frame()` (`t`, `dt`) and random numbers from `rng()`. `tests/test_no_wallclock.py` fails on `time`, `datetime`, `random`, `uuid`, `os.urandom`, `glfw.get_time` and unseeded `np.random`. A module that draws random numbers in its constructor, where there is no frame, seeds them with a constant: `np.random.default_rng(7)`.
 - State that advances by itself is scaled by `frame.dt`, never by a fixed step per call.
-- Patches without feedback look the same at 30 and 60 fps at equal times. Feedback patches (a ping-pong pass: `FeedbackModule`, `UmbraModule`, `MITParticlesModule`) differ across frame rates by design, as each frame adds one step of history.
+- Patches without feedback look the same at 30 and 60 fps at equal times. Feedback patches (a ping-pong pass: `FeedbackModule`, `UmbraModule`, `GrowthModule`) differ across frame rates by design, as each frame adds one step of history.
 - `tests/test_determinism.py` renders every reference patch and Umbra twice. `tests/test_click.py` checks that `ref_click` flashes on the first frame after every click of `test:click120`. Analysis advances in 5.8 ms hops, so a frame less than about 11 ms after a sound may not see it yet.
 
 `tools/gate1.sh` runs these checks and the video soundtrack tests, and prints a pass or fail line for each. It needs ffmpeg.
@@ -376,11 +376,12 @@ from oblique.core.registry import oblique_module
 
 @oblique_module(
     category="audio_reactive",
-    description="Draws concentric circles whose modulation responds to audio bands.",
-    tags=["geometric", "audio-reactive", "pulsing", "rhythmic"],
-    cost_hint="medium",
+    description="Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.",
+    tags=["audio-reactive", "frequency-split", "colorful", "rhythmic"],
+    cost_hint="low",
+    output="linear",
 )
-class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
+class SpectralVisualizerModule(BaseAVModule[SpectralVisualizerParams, SpectralVisualizerUniforms]):
     ...
 ```
 
@@ -630,7 +631,7 @@ Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and
 5. Create the GLSL shader at `oblique/modules/<category>/shaders/my_module.frag`.
 6. Ensure the module works with the chain API — include a `ParamTexture` / `BaseAVModule` field in your params if the module accepts a texture input.
 
-See `oblique/modules/audio_reactive/circle_echo.py` as a minimal reference.
+See `oblique/modules/audio_reactive/spectral_visualizer.py` as a minimal reference.
 
 ### Control Socket
 

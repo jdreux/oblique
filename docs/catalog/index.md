@@ -106,26 +106,6 @@ Gaussian blur, the same at any size. Light above 1 is kept.
 source.to(BlurModule, blur_amount=12.0)
 ```
 
-## BrokenCirclesModule
-
-![BrokenCirclesModule](BrokenCirclesModule.png)
-
-Five thick noise-shaded rings, each lit and sized by its own modulation operator.
-
-- audio_reactive; cost low, 14.7 ms per frame
-- Tags: geometric, audio-reactive, pulsing, minimal
-- Inputs: none; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| modulators |  |  | List of five modulation operators, one per circle ring. |
-
-```python
-rings = BrokenCirclesModule(
-    BrokenCirclesParams(width=width, height=height, modulators=[kick, bass, mid, hat, energy])
-)
-```
-
 ## CalabiYau
 
 ![CalabiYau](CalabiYau.png)
@@ -148,25 +128,6 @@ Turning wireframe of a lobed Calabi-Yau-like surface; amplitude, bass and centro
 
 ```python
 CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()
-```
-
-## CircleEcho
-
-![CircleEcho](CircleEcho.png)
-
-Thin concentric rings with echoes, deformed by FFT bands.
-
-- audio_reactive; cost low, 36.0 ms per frame
-- Tags: geometric, audio-reactive, pulsing, rhythmic
-- Inputs: audio_level; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| n_circles | 8 | 1 to 16 | Number of concentric circles to render. |
-| mod_depth | 0.8 | 0 to 1 | Depth of radial modulation applied to each circle. |
-
-```python
-rings = CircleEcho(CircleEchoParams(width=width, height=height, n_circles=12), FFTBands(audio, num_bands=16))
 ```
 
 ## CompositeModule
@@ -455,30 +416,6 @@ Flickering rows of black and white bars, in the manner of a data test pattern.
 pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))
 ```
 
-## IkedaTinyBarcodeModule
-
-![IkedaTinyBarcodeModule](IkedaTinyBarcodeModule.png)
-
-Fine-grained flickering barcode whose density follows 512 FFT bands.
-
-- audio_reactive; cost low, 34.9 ms per frame
-- Tags: glitch, geometric, audio-reactive, rhythmic, monochrome, dense
-- Inputs: fft_bands; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| speed_scale | 1.0 | 0 to 4 | Time multiplier controlling pattern animation speed. |
-| pattern_intensity | 1.0 | 0 to 4 | Brightness multiplier applied to the final binary pattern. |
-| barcode_width | 32.0 | 1 to 512 | Horizontal scaling factor for barcode element width. |
-| noise_scale | 512.0 | 8 to 2048 | Vertical quantization scale used by the hash noise function. |
-| threshold | 0.1 | 0 to 1 | Threshold subtracted from FFT values before pattern gating. |
-
-```python
-barcode = IkedaTinyBarcodeModule(
-    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))
-)
-```
-
 ## LevelModule
 
 ![LevelModule](LevelModule.png)
@@ -501,29 +438,6 @@ Black level, contrast, brightness, gamma, invert and opacity. Light above 1 is k
 
 ```python
 source.to(LevelModule, contrast=1.4, black_level=0.02)
-```
-
-## MITParticlesModule
-
-![MITParticlesModule](MITParticlesModule.png)
-
-A ring of orbiting white particles, simulated on the GPU. Drive its values from audio.
-
-- audio_reactive; cost high, 116.2 ms per frame
-- Tags: particle, geometric, minimal, flowing, monochrome
-- Inputs: none; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| num_particles | 200 | 1 to 2000 | Number of simulated particles (higher values increase GPU cost). |
-| circle_radius | 200.0 | 1 to 4000 | Radius of the orbit, in pixels of a frame 900 high. |
-| gravity_strength | 6.0 | 0 to 50 | Radial spring force pulling particles toward the orbit. |
-| swirl_strength | 140.0 | 0 to 800 | Tangential swirl acceleration applied to particles. |
-| noise_strength | 20.0 | 0 to 400 | Random acceleration noise injected into particle motion. |
-| particle_size | 3.0 | 0.1 to 24 | Size of a particle, in pixels of a frame 900 high. |
-
-```python
-ring = MITParticlesModule(MITParticlesParams(width=width, height=height, circle_radius=250.0))
 ```
 
 ## MatteModule
@@ -611,24 +525,6 @@ Colours the input by its brightness through a palette (ember, ultraviolet, bone,
 source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3d00", "#fff1dd"]
 ```
 
-## PauricSquaresModule
-
-![PauricSquaresModule](PauricSquaresModule.png)
-
-Repeats its input in a grid of small squares.
-
-- audio_reactive; cost low, 29.0 ms per frame
-- Tags: geometric, minimal, dense
-- Inputs: motif_texture; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| tile_size | 8 | 1 to 128 | Copies of the input per axis. |
-
-```python
-tiled = source.to(PauricSquaresModule, tile_size=8)
-```
-
 ## PolkaDotsModule
 
 ![PolkaDotsModule](PolkaDotsModule.png)
@@ -678,30 +574,6 @@ Lights a picture as a surface whose height is its brightness, with one lamp, cas
 
 ```python
 field.to(ReliefModule, lamp=(-0.8, 0.4), lamp_height=0.2, gloss=0.7).finish()
-```
-
-## RotatingCube
-
-![RotatingCube](RotatingCube.png)
-
-Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centroid warms the glow.
-
-- generative; cost low, 46.1 ms per frame
-- Tags: geometric, wireframe, 3d, audio-reactive, minimal
-- Inputs: none; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| speed | 1.0 | 0 to 5 | Rotation speed multiplier. |
-| edge_width | 2.0 | 0.5 to 8 | Width of the edges, in pixels of a 900 px high frame. |
-| cube_size | 0.2 | 0.1 to 0.8 | Size of the cube relative to the viewport. |
-| amplitude | 0.0 | 0 to 1 | Overall audio amplitude (RMS). |
-| bass | 0.0 | 0 to 1 | Low-frequency energy for bass-driven effects. |
-| centroid | 0.0 | 0 to 1 | Spectral centroid for color temperature. |
-| explode | 0.0 | 0 to 1 | How far amplitude pushes the corners out. |
-
-```python
-RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()
 ```
 
 ## RyojiLines
@@ -968,20 +840,4 @@ Puts black water under a picture: it mirrors it, breaks it up in waves, and ring
 ```python
 score = Score(features)
 source.to(WaterModule, drops=lambda: score.kicks, horizon=-0.1).finish()
-```
-
-## ProtoplasmModule
-
-**Experimental:** does not meet the module bar, and `list-modules` hides it.
-
-![ProtoplasmModule](ProtoplasmModule.png)
-
-Slow ray-marched organic forms. Fine detail changes with the frame size, and it is slow to draw.
-
-- experimental; cost medium, 123.2 ms per frame
-- Tags: experimental, organic, flowing, chaotic, evolving
-- Inputs: none; output display
-
-```python
-ProtoplasmModule(ProtoplasmParams(width=width, height=height))
 ```

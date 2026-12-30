@@ -63,12 +63,12 @@ def test_a_module_built_without_a_store_is_added():
 
 
 def test_a_module_without_numbers_can_be_shown_twice(store):
-    from oblique.modules.experimental.protoplasm import ProtoplasmModule, ProtoplasmParams
+    from oblique.modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
 
-    module = ProtoplasmModule(ProtoplasmParams(**SIZE))
+    module = IkedaTestPatternModule(IkedaTestPatternParams(**SIZE))
     for _ in range(2):
         live_api.controls(module)
-    assert module.name == "protoplasm" and len(store) == 0
+    assert module.name == "ikeda_test_pattern" and len(store) == 0
 
 
 def test_controls_does_nothing_outside_a_run():

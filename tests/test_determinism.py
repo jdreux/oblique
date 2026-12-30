@@ -153,42 +153,23 @@ def _module_factory(name: str, tmp_path: Path) -> Callable:
         testsignals = importlib.import_module("oblique.inputs.audio.testsignals")
         audio = oblique.AudioFileInput(str(testsignals.ensure_test_audio("groove")))
         size = {"width": width, "height": height}
-        if name == "broken_circles":
-            module = importlib.import_module("oblique.modules.audio_reactive.broken_circles")
-            amplitude = importlib.import_module("oblique.processing.normalized_amplitude")
-            levels = [amplitude.NormalizedAmplitudeOperator(audio) for _ in range(5)]
-            shown = module.BrokenCirclesModule(module.BrokenCirclesParams(**size, modulators=levels))
-        elif name == "mesh_shroud":
+        if name == "mesh_shroud":
             module = importlib.import_module("oblique.modules.audio_reactive.mesh_shroud")
             bands = importlib.import_module("oblique.processing.fft_bands").FFTBands(audio, num_bands=64)
             shown = module.MeshShroudModule(module.MeshShroudParams(**size, amplitude=1.0, fft_bands=bands))
-        elif name == "shadertoy":
+        else:
             module = importlib.import_module("oblique.modules.utility.shadertoy_importer")
             shader = tmp_path / "toy.frag"
             shader.write_text(_SHADERTOY)
             shown = module.ShadertoyModule(module.ShadertoyParams(**size, frag_shader_path=str(shader)))
-        else:
-            module = importlib.import_module("oblique.modules.audio_reactive.mit_particles")
-            shown = module.MITParticlesModule(module.MITParticlesParams(**size, circle_radius=50.0))
         return oblique.ObliquePatch(audio_output=audio, tick_callback=lambda t: shown)
 
     return build
 
 
-@pytest.mark.parametrize("name", ["broken_circles", "mesh_shroud", "shadertoy", "mit_particles"])
+@pytest.mark.parametrize("name", ["mesh_shroud", "shadertoy"])
 def test_module_renders_are_byte_identical(gpu, tmp_path: Path, name: str) -> None:
     factory = _module_factory(name, tmp_path)
     times = [i / FPS for i in range(8)]
 
     assert_identical(render(factory, times, FPS, 160, 90), render(factory, times, FPS, 160, 90))
-
-
-@pytest.mark.parametrize("fps", [30, 60])
-def test_particles_step_by_the_time_between_frames(gpu, tmp_path: Path, fps: int) -> None:
-    headless = importlib.import_module("oblique.core.headless_renderer")
-    with headless.HeadlessRenderer(_module_factory("mit_particles", tmp_path), 64, 36) as renderer:
-        for _ in renderer.iter_frames([0.0, 1 / fps], fps):
-            pass
-        state = renderer.patch.tick(1 / fps).particle_state_texture
-
-    assert state.uniforms["u_dt"] == pytest.approx(1 / fps)

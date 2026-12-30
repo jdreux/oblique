@@ -27,13 +27,13 @@ ROOT = Path(__file__).resolve().parents[2]
 CHAIN = str(ROOT / "tests/reference_patches/ref_chain.py")
 SLIDER = """from oblique import ObliquePatch
 from oblique.core.live_api import midi_map, slider
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 def oblique_patch(width, height):
     speed = slider("speed", max=4.0, default=1.0, group="mine")
     midi_map(20, "mine.speed")
-    cube = RotatingCube(RotatingCubeParams(width=width, height=height, speed=speed.bind("mine.speed")))
-    return ObliquePatch(tick_callback=lambda t: cube)
+    surface = CalabiYau(CalabiYauParams(width=width, height=height, speed=speed.bind("mine.speed")))
+    return ObliquePatch(tick_callback=lambda t: surface)
 """
 
 

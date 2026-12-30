@@ -44,7 +44,6 @@ Measured on 2026-12-29 at the default size, on llvmpipe:
 | Patch | TRUE_BLACK | HIGHLIGHT_CLIP | HUE_FAMILIES | FLASH_RATE | AUDIO_LINK | SECTION_CONTRAST | DEAD_AREA |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `projects.umbra.patch` | **0.30** | 0.004 | 2 | 1 | 0.34 | 18.3 | 0 |
-| `projects.demo.demo_rotating_cube` | 1.00 | 0.048 | 2 | 0 | **0.21** | **8.9** | 0 |
 | `tests/check_fixtures/ugly.py` | **0** | **0.30** | 1 | 0 | **0.02** | 31.0 | 0 |
 
 Bold is a fail. Umbra fails `TRUE_BLACK`: its strata and lattice scenes hold almost no pixel under

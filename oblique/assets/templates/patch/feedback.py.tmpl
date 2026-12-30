@@ -7,11 +7,11 @@ from __future__ import annotations
 
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.modules.effects.feedback import FeedbackModule
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
-    """Build the patch: the cube, chained into feedback."""
-    cube = RotatingCube(RotatingCubeParams(width=width, height=height))
-    trails = cube.to(FeedbackModule, feedback_strength=0.9).finish()
+    """Build the patch: the surface, chained into feedback."""
+    surface = CalabiYau(CalabiYauParams(width=width, height=height))
+    trails = surface.to(FeedbackModule, feedback_strength=0.9).finish()
     return ObliquePatch(tick_callback=lambda t: trails)

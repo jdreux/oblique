@@ -141,9 +141,6 @@ class _ConstantProcessor:
 
 # Modules that the minimal params above cannot construct.
 _BUILDERS = {
-    "BrokenCirclesModule": lambda cls, params_cls: cls(
-        params_cls(width=64, height=64, modulators=[_ConstantProcessor(0.0) for _ in range(5)])
-    ),
     "RyojiLines": lambda cls, params_cls: cls(
         params_cls(width=64, height=64), _ConstantProcessor([0.0]), _ConstantProcessor(0.0)
     ),
@@ -185,7 +182,6 @@ def all_modules():
 # Modules whose __init__ requires extra positional args (e.g. FFTBands processor)
 # or whose prepare_uniforms has side-effects that prevent headless invocation.
 _SKIP_INSTANTIATION = {
-    "CircleEcho",  # needs FFTBands processor
     "MediaModule",  # needs a real image file on disk
     "ShadertoyModule",  # frag_shader_path comes from params at runtime
 }

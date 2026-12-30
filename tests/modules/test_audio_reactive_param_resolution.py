@@ -28,45 +28,6 @@ def _ensure_fft_bands_stub() -> None:
         sys.modules["oblique.processing.fft_bands"] = fft_bands_mod
 
 
-def test_circle_echo_resolves_callable_params():
-    _ensure_fft_bands_stub()
-    module = load_module(
-        "oblique.modules.audio_reactive.circle_echo",
-        ROOT / "oblique/modules/audio_reactive/circle_echo.py",
-    )
-
-    calls: dict[str, int] = {"width": 0, "height": 0, "n_circles": 0, "mod_depth": 0, "audio_level": 0}
-
-    def _mark(name: str, value: int | float):
-        def _resolver() -> int | float:
-            calls[name] += 1
-            return value
-
-        return _resolver
-
-    params = module.CircleEchoParams(
-        width=_mark("width", 640),
-        height=_mark("height", 360),
-        n_circles=_mark("n_circles", 12),
-        mod_depth=_mark("mod_depth", 0.75),
-        audio_level=_mark("audio_level", 0.25),
-    )
-
-    class DummyBands:
-        def process(self) -> list[float]:
-            return [0.1, 0.2, 0.3]
-
-    circle_echo = module.CircleEcho(params, DummyBands())
-    uniforms = circle_echo.prepare_uniforms(0.0)
-
-    assert uniforms["u_resolution"] == (640, 360)
-    assert uniforms["u_n_circles"] == 12
-    assert uniforms["u_mod_depth"] == 0.75
-    assert uniforms["u_audio_level"] == 0.25
-    assert uniforms["u_band_amps"] == (0.1, 0.2, 0.3)
-    assert calls == {"width": 1, "height": 1, "n_circles": 1, "mod_depth": 1, "audio_level": 1}
-
-
 def test_spectral_visualizer_resolves_callable_params():
     _ensure_fft_bands_stub()
     module = load_module(
