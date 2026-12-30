@@ -156,7 +156,7 @@ def show(gpu, tmp_path, monkeypatch) -> Iterator[Show]:
 def track(tmp_path) -> Callable[[str], str]:
     def write(name: str) -> str:
         path = tmp_path / name
-        sf.write(path, np.full((2000, 1), 0.5), 1000, subtype="FLOAT")
+        sf.write(path, np.full((200_000, 1), 0.5), 1000, subtype="FLOAT")
         return str(path)
 
     return write
@@ -558,7 +558,7 @@ def test_an_input_the_patch_starts_itself_is_not_rewound(show, track) -> None:
 
 
 class Card:
-    """A sound card that takes chunks at once, counting them, until it is let go."""
+    """A sound card that takes chunks ten times as fast as they sound: a track lasts 20 s, longer than any reload."""
 
     latency = 0.01
     open = 0
@@ -574,7 +574,7 @@ class Card:
         Card.open -= 1
 
     def write(self, chunk) -> None:
-        self.wait(0.001)
+        self.wait(0.01)
 
 
 def test_playback_runs_through_a_reload_and_changes_with_the_file(show, track, monkeypatch) -> None:
