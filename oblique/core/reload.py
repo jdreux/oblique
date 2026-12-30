@@ -373,7 +373,10 @@ def _author_modules(roots: Iterable[Path], ref: str) -> dict[str, ModuleType]:
 def _path_of(module: ModuleType) -> str:
     """The file of *module*, or the folder of a package without an ``__init__.py``."""
     names = getattr(module, "__dict__", {})
-    return names.get("__file__") or next(iter(names.get("__path__") or ()), "")
+    try:
+        return names.get("__file__") or next(iter(names.get("__path__") or ()), "")
+    except KeyError:  # a folder whose parent package is no longer imported
+        return ""
 
 
 def _is_authors(path: str, folders: tuple[str, ...]) -> bool:
@@ -391,9 +394,9 @@ def python_files(roots: Iterable[Path], ref: str) -> set[str]:
 def _forget_modules(roots: Iterable[Path], ref: str) -> dict[str, ModuleType]:
     """Take the author's modules out of ``sys.modules``, so that the next import reads their files. Returns them."""
     modules = _author_modules(roots, ref)
-    for name, module in modules.items():
+    paths = {name: _path_of(module) for name, module in modules.items()}  # a folder in a package needs its parent
+    for name, path in paths.items():
         del sys.modules[name]
-        path = _path_of(module)
         if path.endswith(".py"):
             # Python tells by the second and the size whether bytecode is stale, which misses quick edits.
             with suppress(OSError):
