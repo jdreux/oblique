@@ -19,6 +19,12 @@ three together, then cut, place and time them for the piece at hand.
 | A break that holds and changes with each hit | `TearModule` | The broken-signal brief and Sounding |
 | One picture inside, behind or cut out of another | `MatteModule` | Patches that blended with `MULTIPLY` and saw the back shine through |
 | Composition: what to look at, where it sits, how close | `FramingModule` | Seven patches that worked out negative, aspect-corrected offsets |
+| The sound itself, as a picture that other blocks read | `WaveformModule` | Bits |
+| Any list of numbers written down row by row, such as the spectrum | `HistoryModule` | Table |
+| A picture in hard black and white bars | `BitsModule` | Bits |
+| A picture as a table of figures that can be read | `FiguresModule` | Table |
+| Barcodes, lattices and rings from one sum, or a raster to print a picture with | `RatioModule` | Ratio |
+| Pointing at what just lit up, and reading it out | `ReadoutModule` | Table |
 | Two lights that add up as light does | `CompositeOp.LIGHT` | Patches that took square roots, as `ADD` weighs the top by its alpha |
 | Drops, breaks, and how long ago each hit was | `Score` | The triptych, and three patches that worked it out themselves |
 | Beats and bars of the machine that plays | `BeatClock` | The Tonverk's clock ([elektron.md](elektron.md)) |
@@ -47,7 +53,61 @@ oblique render projects.studies.monument --t 13 --set stone.haze=2 --output /tmp
 The tower takes 17 passes a frame, where the patch it was learnt from took 133. On software rendering at
 640x360 a frame went from 764 ms to 104 ms.
 
-`projects/precise/` has four studies drawn pixel by pixel, without these blocks.
+`projects/precise/` has four studies drawn pixel by pixel, each one shader. Three more here are made of the blocks
+learnt from them:
+
+| Study | Made of | Try |
+| --- | --- | --- |
+| `ledger` | history, figures, readout | `BitsModule` for the figures; another picture for the sound |
+| `raster` | media, framing, ratio | A video for the face, or `FiguresModule` for the print |
+| `interference` | waveform, bits, ratio, `DIFFERENCE` | Figures on either side |
+
+## Numbers, pictures and hard edges
+
+![Four pictures, each drawn by three blocks](blocks/numbers.png)
+
+*From the left: a picture as it is, then through `BitsModule`, `FiguresModule` and `RatioModule`. From the top: a
+waveform, a spectrum over time, a field and a rendered head.*
+
+Brightness is a number here, from 0 for black to 1 for white. So the blocks come in two kinds, and any of the first
+goes into any of the second:
+
+- **What makes numbers:** `WaveformModule`, `HistoryModule`, `RatioModule(raw=True)`, and every other picture: a
+  photograph, a video, a field, shapes.
+- **What draws them:** `BitsModule`, `FiguresModule` and `RatioModule`. Swap one for another and the patch still runs.
+
+`ReadoutModule` goes on top of either. Give it the numbers as `values_texture`, as it cannot read them from drawn
+figures.
+
+- **Lengths are whole pixels** of a frame 1080 high, two at 4K, so every edge is exact. From 720 lines up a unit stays
+  one pixel, and a smaller frame shows less. Under that, several units share a pixel, which shows their mean: a
+  preview looks grey where the full size is black and white.
+- **Cells line up** when `HistoryModule`, `FiguresModule` and `ReadoutModule` have the same `cell`.
+- **Keep it hard.** Return the last block without `.finish()`. `CompositeOp.DIFFERENCE` with `amount=1.0` and
+  `MatteModule` with `feather=0.0` keep two hard pictures hard. What moves, turns or scales a picture softens it, so
+  put `FramingModule` and the like before these blocks.
+- **An ordinary picture reads dark.** Numbers are linear light. Raise `gain`, or `share` for the raster.
+- **Watch for flashes.** A waveform goes black between hits; `hold` and `even` prevent that. See `FLASH_RATE` in
+  [look/README.md](look/README.md).
+
+<!-- runnable -->
+```python
+from oblique import AudioFeatures, AudioFileInput, CompositeOp, ObliquePatch
+from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.audio_reactive.waveform import WaveformModule, WaveformParams
+from oblique.modules.effects.bits import BitsModule
+from oblique.modules.generative.ratio import RatioModule, RatioParams
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    audio = AudioFileInput(str(ensure_test_audio("groove")))
+    f = AudioFeatures(audio)
+    sound = WaveformModule(WaveformParams(width=width, height=height, audio_input=audio))
+    bars = sound.to(BitsModule, signed=True)  # or sound.to(FiguresModule)
+    rings = RatioModule(RatioParams(width=width, height=height, offset=lambda: 1 + f.kick_count % 8))
+    out = bars.mix(rings, amount=1.0, op=CompositeOp.DIFFERENCE)
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: out)
+```
 
 ## How they go together
 

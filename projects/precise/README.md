@@ -26,3 +26,6 @@ frames at 60 fps. The scenes follow the kicks and not the clock, so other music 
 `oblique critique` fails them on `HIGHLIGHT_CLIP`, as white is one of the two colours here. `ratio` and `table` also
 fail `AUDIO_LINK`: they step on every hit at an even brightness, which a measure of overall change does not see.
 Large white fields never blink on the beat: `FLASH_RATE` stays within its limit of 3 swings a second.
+
+What they taught is in the library as blocks, which draw Bits and Ratio again to the pixel: see
+[Numbers, pictures and hard edges](../../docs/blocks.md#numbers-pictures-and-hard-edges).
