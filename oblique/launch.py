@@ -16,8 +16,9 @@ from oblique.toolkit.results import Result
 if TYPE_CHECKING:
     from oblique.core.calibrate import CalibrationResult
 
-REPL_SANDBOX_DIR_NAME = ".oblique"
-REPL_FUNCTION = "temp_patch"
+SANDBOX_FOLDER = ".oblique"
+SANDBOX_MODULE = "repl_patch"  # an old name, kept because artists have patches of their own in this file
+SANDBOX_FUNCTION = "temp_patch"
 
 
 @dataclass
@@ -99,22 +100,13 @@ def _plan(  # type: ignore[no-untyped-def]
     return LaunchPlan(values=merge_values(set, params), **options)
 
 
-def plan_start(target: str | None, extra_target: str | None, *, hot_reload_python: bool, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
-    """Resolve ``oblique start``. ``start repl`` is the old name of ``oblique live``."""
-    if target == "repl":
-        sys.stderr.write("WARNING: 'oblique start repl' is deprecated. Use 'oblique live' instead.\n")
-        return plan_live(extra_target, hot_reload_python=hot_reload_python, **options)
+def plan_start(target: str | None, *, hot_reload_python: bool, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
+    """Resolve ``oblique start``."""
     if target is None:
         raise ObliqueError(
             "USAGE_ERROR",
             "No patch was provided to 'oblique start'.",
             "Pass a module path like 'projects.demo.demo_audio_file' or a patch file path.",
-        )
-    if extra_target is not None:
-        raise ObliqueError(
-            "USAGE_ERROR",
-            "Unexpected extra positional argument provided to 'oblique start'.",
-            "Use 'oblique start <patch>', or 'oblique live <patch>' for the control surface.",
         )
     if hot_reload_python:
         raise ObliqueError(
@@ -130,8 +122,8 @@ def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-u
     from oblique.core.patch_loader import load_module, parse_patch_reference
 
     if target is None:
-        module, _, _ = ensure_repl_template()
-        patch = f"{module}:{REPL_FUNCTION}"
+        module, _, _ = ensure_sandbox()
+        patch = f"{module}:{SANDBOX_FUNCTION}"
     else:
         reference = parse_patch_reference(target)
         load_module(reference)  # fail here, before the control surface takes the terminal
@@ -223,31 +215,31 @@ def _run_live(plan: LaunchPlan) -> None:
         sys.argv = original
 
 
-def ensure_repl_template() -> tuple[str, Path, bool]:
+def ensure_sandbox() -> tuple[str, Path, bool]:
     """Ensure the sandbox patch exists. Return its module name, its path and whether it was made now."""
     override = os.environ.get("OBLIQUE_REPL_DIR")
-    folder = Path(override).expanduser() if override else Path.cwd() / REPL_SANDBOX_DIR_NAME
-    target = folder / "repl_patch.py"
+    folder = Path(override).expanduser() if override else Path.cwd() / SANDBOX_FOLDER
+    target = folder / f"{SANDBOX_MODULE}.py"
     if target.is_dir():
         raise ObliqueError(
             "IO_ERROR",
-            f"REPL template path '{target}' is a directory.",
+            f"Sandbox patch path '{target}' is a directory.",
             "Remove the directory or set OBLIQUE_REPL_DIR to a writable location.",
         )
     created = not target.exists()
     if created:
-        template = resolve_asset_path("core/default_repl_template.py")
+        template = resolve_asset_path("core/sandbox_template.py")
         try:
             folder.mkdir(parents=True, exist_ok=True)
             target.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
         except OSError as exc:
             raise ObliqueError(
                 "IO_ERROR",
-                f"Unable to write REPL template to '{target}': {exc}",
+                f"Unable to write the sandbox patch to '{target}': {exc}",
                 "Check filesystem permissions or available disk space.",
             ) from exc
 
     path = str(folder.resolve())
     if path not in sys.path:
         sys.path.insert(0, path)
-    return "repl_patch", target, created
+    return SANDBOX_MODULE, target, created

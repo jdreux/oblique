@@ -384,7 +384,6 @@ def test_audio_required_makes_a_missing_device_an_error(card, tmp_path) -> None:
 def test_the_flag_reaches_live_and_start() -> None:
     plan = launch.plan_start(
         "projects.demo.demo_audio_file",
-        None,
         hot_reload_python=False,
         audio_required=True,
         width=8,

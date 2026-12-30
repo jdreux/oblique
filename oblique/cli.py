@@ -187,10 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser = functools.partial(subparsers.add_parser, parents=[common])
 
     start_parser = add_parser("start", help="Launch a patch in a window")
-    start_parser.add_argument(
-        "target", nargs="?", help="Patch module path or patch file ('repl' is the old name of 'oblique live')"
-    )
-    start_parser.add_argument("extra_target", nargs="?", help=argparse.SUPPRESS)
+    start_parser.add_argument("target", nargs="?", help="Patch module path or patch file")
     _add_window_arguments(start_parser, hot_reload=False)
 
     live_parser = add_parser("live", help="Launch a patch with TUI control surface, file watching, and hot reload")

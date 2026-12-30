@@ -55,15 +55,22 @@ def rendered(monkeypatch):
     return calls
 
 
-@pytest.mark.parametrize("arguments", [[], [PATCH, "extra"], [PATCH, "--hot-reload-python"]])
+@pytest.mark.parametrize("arguments", [[], [PATCH, "--hot-reload-python"]])
 def test_start_refuses(arguments, capsys) -> None:
     assert cli.main(["start", *arguments, "--dry-run"]) == ExitCode.USAGE
     assert "error[USAGE_ERROR]" in capsys.readouterr().err
 
 
+def test_start_takes_one_patch(capsys) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["start", PATCH, "extra", "--dry-run"])
+    assert stopped.value.code == ExitCode.USAGE
+    assert "unrecognized arguments: extra" in capsys.readouterr().err
+
+
 def test_plan_start_requires_a_patch() -> None:
     with pytest.raises(ObliqueError) as err:
-        launch.plan_start(None, None, hot_reload_python=False, **OPTIONS)
+        launch.plan_start(None, hot_reload_python=False, **OPTIONS)
     assert err.value.exit_code == ExitCode.USAGE
 
 
@@ -109,9 +116,8 @@ def test_live_without_a_patch_makes_the_sandbox(tmp_path, monkeypatch, capsys) -
     monkeypatch.setenv("OBLIQUE_REPL_DIR", str(tmp_path / "sandbox"))
     monkeypatch.setattr("sys.path", sys.path[:])  # the command adds the sandbox to it
 
-    for command in (["live"], ["start", "repl"]):
-        assert cli.main([*command, "--dry-run"]) == 0
-        assert "repl_patch:temp_patch" in capsys.readouterr().out
+    assert cli.main(["live", "--dry-run"]) == 0
+    assert "repl_patch:temp_patch" in capsys.readouterr().out
 
     assert (tmp_path / "sandbox/repl_patch.py").is_file()
 

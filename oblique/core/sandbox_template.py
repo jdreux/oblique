@@ -1,6 +1,6 @@
 """
-Temporary Oblique Patch - Basic Template
-Edit this file and reload using reload_patch() or r() in the REPL
+The sandbox patch that `oblique live` opens when no patch is named.
+Edit and save this file: the running show picks up the change.
 """
 
 from oblique.core.oblique_patch import ObliquePatch
