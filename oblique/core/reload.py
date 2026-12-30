@@ -12,8 +12,9 @@ import os
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager, nullcontext, suppress
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from importlib.util import cache_from_source
 from pathlib import Path
@@ -22,12 +23,12 @@ from typing import TYPE_CHECKING, Literal
 
 from oblique.core import live_api, renderer
 from oblique.core.errors import ObliqueError, as_oblique_error, format_error
-from oblique.core.logger import error, info
+from oblique.core.logger import debug, error, info
 from oblique.core.param_store import active_store
 from oblique.core.patch_loader import LoadedPatch, is_stdlib, load_patch, parse_patch_reference, stop_inputs
 from oblique.core.paths import Stamp, file_stamp, package_root
 from oblique.core.playback import play
-from oblique.core.runner import FrameRunner
+from oblique.core.runner import FrameRunner, LiveClock
 from oblique.inputs.audio.sources import AudioDeviceError
 from oblique.inputs.base_input import BaseInput
 from oblique.inputs.midi.core.midi_input import MidiInput
@@ -120,7 +121,17 @@ class Reloader:
         self._requested.set()
 
     def poll(self) -> None:
-        """Bring the patch up to date if a file has changed. Call it between two frames. It does not raise."""
+        """Bring the patch up to date if a file has changed. Call it between two frames.
+
+        It does not raise: whatever goes wrong is a ``reload_failed``, and the patch shown goes on.
+        """
+        try:
+            self._poll()
+        except Exception as exc:
+            debug("".join(traceback.format_exception(exc)))
+            self._emit(ReloadEvent("reload_failed", error=as_oblique_error(exc)))
+
+    def _poll(self) -> None:
         requested = self._requested.is_set()
         if not requested and not self._changed.is_set() and self._interval is not None:
             return
@@ -185,35 +196,52 @@ class Reloader:
         began = time.perf_counter()
         candidate = Candidate(self.patch.ref, self.runner, self.roots, self.patch.inputs, self._files)
         try:
-            loaded = candidate.build()
+            loaded = candidate.build(self._swap)
         except _EditedMeanwhile:
             return  # it is seen as a change again
-        except Exception as exc:
+        except (Exception, SystemExit) as exc:
             self._files = candidate.files
             self._emit(ReloadEvent("reload_failed", error=as_oblique_error(exc)))
             return
         old, self.patch, self._files = self.patch, loaded, candidate.files
-        self._swap(old, loaded)
+        self._let_go(old, loaded)
         for call in candidate.held_calls:
-            call()
+            try:
+                call()
+            except Exception as exc:
+                error(f"The new patch is shown, but a call it made failed: {type(exc).__name__}: {exc}")
         self._emit(ReloadEvent("reload_ok", time.perf_counter() - began))
 
-    def _swap(self, old: LoadedPatch, new: LoadedPatch) -> None:
-        """Show *new* from the next frame on, and let go of everything only *old* used."""
-        runner = self.runner
-        runner.patch = new.patch
-        takes_over = _match_modules(old, new)
-        for before, after in takes_over:
-            after.take_over_from(before)
-        # At once, as reference cycles can keep the old modules around for long.
-        renderer.target_pool().release_all_but({after.uid for _, after in takes_over})
+    @contextmanager
+    def _swap(self, new: LoadedPatch) -> Iterator[None]:
+        """Show *new* from the next frame on. If this or the block raises, the old patch is shown as before."""
+        runner, audio = self.runner, new.patch.audio_output
+        if audio is not None and audio is not runner.source and not audio.is_started:
+            _start(audio)  # the one that was tried may have been another
+        with ExitStack() as undo:
+            undo.callback(runner.put_back, runner.patch, runner.scenes.copy())
+            runner.patch = new.patch
+            for before, after in _match_modules(self.patch, new):
+                undo.callback(before.take_over_from, after)
+                after.take_over_from(before)
+            yield
+            undo.pop_all()
 
-        audio = new.patch.audio_output
-        if audio is not runner.source:
-            if self._sound:
+    def _let_go(self, old: LoadedPatch, new: LoadedPatch) -> None:
+        """Switch the sound over, and release what only *old* used.
+
+        At once, as reference cycles can keep its modules around for long.
+        """
+        renderer.target_pool().release_all_but({module.uid for module in new.modules})
+        runner, audio = self.runner, new.patch.audio_output
+        if audio is not runner.source and self._sound:
+            try:
                 play(runner, audio)
-            else:
-                runner.source = audio
+            except Exception as exc:  # it has started, so this is not the patch's fault
+                error(f"The new patch is shown without its sound: {type(exc).__name__}: {exc}")
+                runner.playback, runner.clock = None, LiveClock(runner.clock.fps, first=runner.last_t)
+        if audio is not runner.source:
+            runner.source = audio
         stop_inputs(item for item in old.inputs if item not in new.inputs)
 
     def _emit(self, event: ReloadEvent) -> None:
@@ -224,7 +252,10 @@ class Reloader:
         else:
             error(f"Reload failed; the last good version stays. {format_error(event.error)}")
         for listener in tuple(self.listeners):
-            listener(event)
+            try:
+                listener(event)
+            except Exception as exc:
+                error(f"A listener to reloads failed: {type(exc).__name__}: {exc}")
 
 
 class _EditedMeanwhile(Exception):
@@ -235,7 +266,7 @@ class Candidate:
     """
     The patch *ref*, built and tried next to the one that *runner* is showing.
 
-    :meth:`build` returns it ready to be shown, or raises and leaves the imported modules, the active
+    :meth:`build` returns it once it is shown, or raises and leaves the imported modules, the active
     store, the inputs and the pool as they were. It gets the *running* inputs it asks for again.
 
     ``files`` are the files it was made from, as far as it got, with their stamps from before they
@@ -258,9 +289,11 @@ class Candidate:
         self.files: dict[str, Stamp | None] = _stamps(known)
         self.held_calls: list[Callable[[], None]] = []
 
-    def build(self) -> LoadedPatch:
+    def build(self, show: Callable[[LoadedPatch], AbstractContextManager[None]]) -> LoadedPatch:
         """
-        Load the patch, draw two frames of it, and load it once more.
+        Load the patch, draw two frames of it, load it once more, and enter *show* with that.
+
+        *show* puts it on screen, and takes that back if the last of the work, inside it, raises.
 
         The second copy is the one to show. Modules, operators and the patch's own code keep state in
         attributes and variables of any kind, such as clocks and counters, which only a new copy is
@@ -284,16 +317,20 @@ class Candidate:
             self._note_files()
             self.files = {file: self.files[file] for file in python_files(self.roots, self.ref)}
             _forget_modules(self.roots, self.ref)
-            with live_api.hold() as calls, store.rebuild() if store is not None else nullcontext():
-                loaded = load_patch(self.ref, *self.runner.size, [*self.running, *new_inputs])
-                new_inputs += [item for item in loaded.inputs if item not in [*self.running, *new_inputs]]
-                if _stamps(self.files) != self.files:
-                    raise _EditedMeanwhile
-        except Exception as exc:
-            self._note_files_of(exc)
-            _forget_modules(self.roots, self.ref)
-            sys.modules.update(imported)
-            stop_inputs([*new_inputs, *started])
+            with ExitStack() as shown, live_api.hold() as calls:
+                with store.rebuild() if store is not None else nullcontext():
+                    loaded = load_patch(self.ref, *self.runner.size, [*self.running, *new_inputs])
+                    new_inputs += [item for item in loaded.inputs if item not in [*self.running, *new_inputs]]
+                    if _stamps(self.files) != self.files:
+                        raise _EditedMeanwhile
+                    shown.enter_context(show(loaded))
+        except (Exception, SystemExit) as exc:
+            try:
+                self._note_files_of(exc)
+            finally:
+                _forget_modules(self.roots, self.ref)
+                sys.modules.update(imported)
+                stop_inputs([*new_inputs, *started])
             raise
         stop_inputs(item for item in new_inputs if item not in loaded.inputs)
         self.held_calls = calls

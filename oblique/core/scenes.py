@@ -6,6 +6,7 @@ shown in a :class:`SceneState`; ask it to change with ``runner.go`` or, from pat
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 from collections.abc import Iterator, Sequence
@@ -138,6 +139,12 @@ class SceneState:
         self._releases: list[tuple[float, int]] = []  # when, and the first frame of those that keep theirs
         self._time = 0.0
         self.cancel_fade()
+
+    def copy(self) -> SceneState:
+        """This state as it is now, which goes on by itself."""
+        twin = copy.copy(self)
+        twin._releases = list(self._releases)
+        return twin
 
     def cancel_fade(self) -> None:
         self.previous: str | None = None

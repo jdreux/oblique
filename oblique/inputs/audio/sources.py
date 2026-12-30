@@ -360,6 +360,9 @@ class DeviceSource(_Source):
                 debug(f"Closing the audio input: {exc}")
 
     def _callback_for(self, generation: int, rate: int) -> Any:
+        wanted = self.timeline.samplerate
+        resample = None if rate == wanted else _Resampler(rate, wanted)
+
         def callback(indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
             if generation != self._generation or not self._running:
                 return
@@ -369,8 +372,8 @@ class DeviceSource(_Source):
                 debug(f"Audio callback status: {status}")
             try:
                 self._heard_at = time.monotonic()
-                if rate != self.timeline.samplerate:
-                    indata = _resample(indata, rate, self.timeline.samplerate)
+                if resample is not None:
+                    indata = resample(indata)
                 if indata.shape[1] != self.timeline.channels:
                     indata = indata[:, np.arange(self.timeline.channels) % indata.shape[1]]
                 self.timeline.write(indata)
@@ -466,12 +469,33 @@ class DeviceSource(_Source):
             info(f"The audio input '{self._name}' is back.")
 
 
-def _resample(block: np.ndarray, rate: int, wanted: int) -> np.ndarray:
-    """*block* at *wanted* samples a second, by linear interpolation."""
-    count = max(1, sample_index(len(block) / rate, wanted))
-    at = np.arange(count) * (len(block) / count)
-    columns = [np.interp(at, np.arange(len(block)), column) for column in block.T]
-    return np.stack(columns, axis=1).astype(np.float32)
+class _Resampler:
+    """Turns the blocks of one stream, *rate* samples a second, into *wanted* a second, by linear interpolation.
+
+    It counts samples from the start of the stream. Rounding each block by itself would lose or add a
+    part of a sample every time, which is seconds in an hour.
+    """
+
+    def __init__(self, rate: int, wanted: int) -> None:
+        self._rate = rate
+        self._wanted = wanted
+        self._taken = 0  # samples of the stream before this block
+        self._given = 0
+        self._last: np.ndarray | None = None  # the sample before this block
+
+    def __call__(self, block: np.ndarray) -> np.ndarray:
+        if len(block) == 0:
+            return block
+        before = block[:1] if self._last is None else self._last
+        known = np.concatenate([before, block])  # its first sample is number taken - 1
+        end = (self._taken + len(block) - 1) * self._wanted // self._rate + 1  # up to the newest sample
+        # In whole numbers up to the last step, so that nothing is lost however long the stream is
+        ahead = np.arange(self._given, end, dtype=np.int64) * self._rate - (self._taken - 1) * self._wanted
+        columns = [np.interp(ahead / self._wanted, np.arange(len(known)), column) for column in known.T]
+        self._taken += len(block)
+        self._given = end
+        self._last = block[-1:].copy()  # PortAudio uses the block's memory again
+        return np.stack(columns, axis=1).astype(np.float32)
 
 
 def _parse(spec: str) -> tuple[str, str]:

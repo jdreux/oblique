@@ -331,6 +331,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - Hop `k` ends at sample `k * hop` of `audio_input.timeline`. `step()` gets the `window` samples ending there, shaped `(window, channels)`, with zeros before time zero. `hop` is 256 and `window` 1024; both may be set per instance. Take the sample rate from the timeline.
 - Each frame steps every hop up to `frame.audio_time`, never past the audio that has arrived. Outside a frame it steps up to the timeline's head. `value()` is what readers get.
 - On the first call, a jump backwards or a gap over 2 seconds, `reset()` is called and the operator warms up on the last 2 seconds. State must live only in what `reset()` clears.
+- A hop whose `step()` raises is not stepped again: the next compute goes on with the one after it.
 - Give smoothing as a time, never as a factor per call. `retention(alpha, seconds)` converts a factor per step at 60 steps a second (time constant `-(1/60) / ln(1 - alpha)`).
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
@@ -553,7 +554,7 @@ A compiled shader is kept with the stamps of the files it was made from (`_shade
 `oblique/core/reload.py`: `Reloader(runner, loaded_patch, roots)` keeps a running patch up to date with its files, and changes nothing if the edit is broken. A thread only polls file times, four times a second. `poll()`, called by the live loop before each frame, does the work on the render thread, and `request()` forces a reload.
 
 - **Watched:** the patch file, every imported Python file under `roots` (`default_roots()`: where the patch's imports start, and the working directory; never installed packages or `oblique/` itself), and every file of every shader in use.
-- **Python edit:** a `Candidate` loads the patch, draws two frames of it off screen at a quarter of the width and height, then loads it once more and swaps that copy in. An error at any point leaves the old patch, its imported modules, the stored values, the inputs and the MIDI map as they were. A factory therefore runs twice per reload, so it must not have side effects beyond building.
+- **Python edit:** a `Candidate` loads the patch, draws two frames of it off screen at a quarter of the width and height, then loads it once more and swaps that copy in. An error at any point leaves the old patch, its imported modules, the stored values, the inputs and the MIDI map as they were. That includes the swap itself. Once the new patch is shown, a `midi_map()` or `midi_learn()` call it made, or a listener, that fails is only logged. A factory therefore runs twice per reload, so it must not have side effects beyond building.
 - **Inputs:** an audio or MIDI input constructed with the same arguments as a running one is the running one (`oblique/core/building.py`), so the sound is not interrupted. Other audio replaces it and starts from its beginning. Inputs the new patch does not build are stopped.
 - **What carries over:** set values by key, and ping-pong targets by module name, class, pass name, size, format and filter. State that a module keeps in Python attributes starts afresh; audio operators warm up on the last 2 seconds.
 - **Events:** `reload_started`, `reload_ok` (seconds) and `reload_failed` (error) are logged and passed to `on_event`.
@@ -663,7 +664,8 @@ Key files:
 `runner.panic()` also clears every persistent target and calls `runner.to_initial_scene`. A running
 show has the methods and actions `blackout`, `freeze` and `panic`; in the output window
 (`oblique/core/window_keys.py`) and in the panel the keys are `b`, `f` and `ctrl+p`, and Escape does
-nothing to the output.
+nothing to the output. Black itself needs no shader: if `output.frag` fails, a blackout is black at
+once, without its fade, and `master.level` between 0 and 1 is not applied (offline the error is raised).
 
 ### AudioFeatures
 

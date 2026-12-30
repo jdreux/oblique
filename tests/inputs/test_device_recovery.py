@@ -21,7 +21,7 @@ from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.runner import AudioClock, LiveClock
 from oblique.inputs.audio import devices
 from oblique.inputs.audio.core.audio_device_input import audio_device_like
-from oblique.inputs.audio.sources import AudioDeviceError, DeviceSource, open_source
+from oblique.inputs.audio.sources import AudioDeviceError, DeviceSource, _Resampler, open_source
 from oblique.inputs.midi.core.midi_ports import MidiPorts
 from oblique.processing.audio_features import AudioFeatures
 from oblique.testing.headless_show import HeadlessEngine
@@ -162,6 +162,27 @@ def test_overflows_are_counted_and_are_no_loss(card) -> None:
     source.start()
     until(lambda: source.overflows > 5, 2)
     assert source.status() == "ok"
+
+
+@pytest.mark.parametrize("rate, wanted, block", [(48000, 44100, 512), (44100, 48000, 256), (48000, 44100, 1)])
+def test_a_stream_at_another_rate_neither_gains_nor_loses_time(rate, wanted, block) -> None:
+    resample, zeros = _Resampler(rate, wanted), np.zeros((block, 1), np.float32)
+    blocks = min(60 * rate // block, 20_000)
+    given = sum(len(resample(zeros)) for _ in range(blocks))
+    assert abs(given - blocks * block * wanted / rate) <= 1
+
+
+def test_a_stream_at_another_rate_has_no_seams() -> None:
+    def tone(rate: int, count: int) -> np.ndarray:
+        return np.sin(2 * np.pi * 440 * np.arange(count) / rate)[:, None].repeat(2, axis=1).astype(np.float32)
+
+    resample, stream, out, at = _Resampler(48000, 44100), tone(48000, 48000), [], 0
+    for size in [1, 7, 512, 256, 1000] * 27:
+        out.append(resample(stream[at : at + size]))
+        at += size
+    heard = np.concatenate(out)
+    assert len(heard) > 44000 * 0.99 and heard.dtype == np.float32
+    np.testing.assert_allclose(heard, tone(44100, len(heard)), atol=1e-3)
 
 
 def test_a_device_missing_at_the_start_is_waited_for_in_a_show_only(card) -> None:
