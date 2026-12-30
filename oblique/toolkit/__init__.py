@@ -10,15 +10,12 @@ Each tool is a function in a file of this package, marked with
         early = render_frame(patch="projects.umbra.patch", t=5.0, audio="test:groove")
         late = render_frame(patch="projects.umbra.patch", t=30.0, audio="test:groove")
 
-``judge`` scores a critique packet with a vision model. It is no tool, as each call costs money.
-
 Importing this package loads no graphics or audio library: tools import those when they run.
 """
 
 from importlib import import_module
 from pkgutil import iter_modules
 
-from oblique.toolkit.judge import judge
 from oblique.toolkit.registry import ToolSpec, all_tools, tool
 from oblique.toolkit.results import ImagePath, Result
 from oblique.toolkit.session import session
@@ -34,7 +31,6 @@ __all__ = [
     "Result",
     "ToolSpec",
     "all_tools",
-    "judge",
     "session",
     "tool",
     *(_spec.name for _spec in all_tools()),

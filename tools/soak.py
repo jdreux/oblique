@@ -301,7 +301,7 @@ class Soak:
 
 
 def run_window(soak: Soak, width: int, height: int) -> None:
-    """Soak the engine as ``oblique start`` runs it, until the time is up or the window closes."""
+    """Soak the engine as ``oblique live`` runs it, until the time is up or the window closes."""
     from oblique.core.oblique_engine import ObliqueEngine
 
     engine = ObliqueEngine(soak.loaded.patch, width, height, title="Oblique soak", target_fps=FPS)

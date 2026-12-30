@@ -195,8 +195,7 @@ def test_the_display_is_kept_awake_on_macos(displays, monkeypatch, platform, sta
     assert calls == ([["caffeinate", "-d", "-w", pid], "terminate", "wait"] if started else [])
 
 
-@pytest.mark.parametrize("command", ["start", "live"])
-def test_the_flags(command, capsys) -> None:
-    assert cli.main([command, _PATCH, "--fullscreen", "--monitor", "hdmi", "--dry-run"]) == 0
+def test_the_flags(capsys) -> None:
+    assert cli.main(["live", _PATCH, "--fullscreen", "--monitor", "hdmi", "--dry-run"]) == 0
     assert "Fullscreen: monitor hdmi" in capsys.readouterr().out
-    assert cli.build_parser().parse_args([command, _PATCH, "--monitor", "1"]).monitor == 1
+    assert cli.build_parser().parse_args(["live", _PATCH, "--monitor", "1"]).monitor == 1

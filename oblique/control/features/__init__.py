@@ -1,8 +1,8 @@
 """What a running show can do beyond the control server's own methods. One file per feature.
 
 Each file has a function ``install(show)``, called once when the show opens, in the order of the file
-names, before the first frame and before any client is answered. Both ``oblique start`` and
-``oblique live`` run it, also with ``--no-control``. A new feature is a new file here and nothing else::
+names, before the first frame and before any client is answered. It runs
+also with ``--no-control``. A new feature is a new file here and nothing else::
 
     def install(show: Show) -> None:
         def go(name: str, fade_s: float = 1.0) -> dict:

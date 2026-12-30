@@ -7,7 +7,7 @@ from setuptools import setup
 from setuptools.command.build_py import build_py
 
 # Read through oblique.core.paths.bundled_doc. MANIFEST.in lists the same files for the sdist.
-RUNTIME_DOCS = ("agent-guide.md", "building-together.md", "look/rubric.md", "catalog")
+RUNTIME_DOCS = ("agent-guide.md", "building-together.md", "catalog")
 
 
 class BuildWithDocs(build_py):

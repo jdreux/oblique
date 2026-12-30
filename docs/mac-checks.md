@@ -21,7 +21,7 @@ Without gear, about an hour:
 With Claude Code on the Mac:
 
 - [ ] 7. [Building a patch together](#7-building-a-patch-together), with the gap in the sound when a loop turns
-- [ ] 8. [Gate 2 with a native MCP client](#8-gate-2-with-a-native-mcp-client)
+- [ ] 8. [Shows that an agent starts](#8-shows-that-an-agent-starts)
 - [ ] 9. [Light path](#9-light-path)
 
 With an audio interface, a MIDI controller and a second display:
@@ -35,7 +35,6 @@ With an audio interface, a MIDI controller and a second display:
 With Elektron machines:
 
 - [ ] 15. [Tonverk: clock, patterns, MIDI and Overbridge](#elektron-machine-clock-and-patterns)
-- [ ] 16. [Syntakt](#16-syntakt)
 
 If time is short, do 1, 3, 7, 14 and 15: they can change what gets built or stop a show.
 
@@ -54,8 +53,8 @@ from a second terminal, ends a show.
 ## 1. Judder and frame rate
 
 ```bash
-oblique start tests/reference_patches/ref_pan.py --width 1920 --height 1080
-oblique start projects.demo.demo_audio_file --width 1920 --height 1080
+oblique live tests/reference_patches/ref_pan.py --width 1920 --height 1080
+oblique live projects.demo.demo_audio_file --width 1920 --height 1080
 ```
 
 Watch each for a minute.
@@ -70,8 +69,8 @@ If a 60 Hz display or projector is at hand, repeat the first there: only the 120
 ## 2. Dark gradients and sharpness
 
 ```bash
-oblique start projects.umbra.patch
-oblique start projects.umbra.patch --pixel-density auto
+oblique live projects.umbra.patch
+oblique live projects.umbra.patch --pixel-density auto
 oblique live projects.umbra.patch --width 1920 --height 1080 --render-scale 0.5
 ```
 
@@ -94,7 +93,7 @@ before, until they coincide; the flash moves in 5 ms steps. Press Enter. The com
 Press Esc: it prints `not saved` and the file is unchanged. Note the offset of each output.
 
 ```bash
-oblique start projects.demo.demo_audio_file
+oblique live projects.demo.demo_audio_file
 ```
 
 Expected: the log shows `Output latency: …ms` and `Audio/video offset: N ms`, and the rings move with
@@ -129,7 +128,7 @@ good save is `Reloaded`. Ctrl-C, closing the window and `oblique ctl quit` each 
 ### Stage keys
 
 ```bash
-oblique start projects.demo.demo_audio_file
+oblique live projects.demo.demo_audio_file
 ```
 
 With the output window focused, press `b`, `b`, `f`, `f`, Escape, `ctrl+p`, then `b`. Then, from a
@@ -152,7 +151,7 @@ layout if one is used on stage.
 ### Scenes
 
 ```bash
-oblique start projects.demo.demo_scenes:auto_patch --width 1920 --height 1080
+oblique live projects.demo.demo_scenes:auto_patch --width 1920 --height 1080
 ```
 
 Let it run for 5 minutes; it fades to the next scene every 10 seconds. Close the window.
@@ -219,30 +218,13 @@ claude                                         # "Let's work on the patch that i
 What matters most is whether it feels like directing. Note where you waited, and what you had to say twice.
 `rm -r projects/tryout` afterwards, or keep it.
 
-## 8. Gate 2 with a native MCP client
+## 8. Shows that an agent starts
 
-Gate 2's MCP trial was run with a stand-in client (see [gates/gate2.md](gates/gate2.md)). From a
-clean checkout, with `pip install -e '.[dev,mcp]'` done:
-
-```bash
-claude mcp add oblique -- "$(which oblique)" mcp
-claude
-```
-
-In that new session ask: "Read the resource oblique://guide, then build the patch that
-evals/gate2/brief.md asks for. Use only the oblique MCP tools for Oblique and your file editor for
-the patch. Use existing modules only: no new module or shader, and no scripts." Deny any shell
-command it asks for.
-
-Expected: it names the patch, a check report with no errors and a contact sheet; the sheet answers
-the brief; `git status` shows changes only under `projects/`. Add the result to trial 2 in
-`docs/gates/gate2.md`. Then `claude mcp remove oblique` if it is no longer wanted.
-
-The first command is not needed if the server is still there from 7. For shows that the client starts itself, run
-`claude mcp remove oblique`, then `claude mcp add oblique -- "$(which oblique)" mcp --allow-live-control`, and ask it to start
+An MCP server that may start shows by itself, in Claude Code. Run `claude mcp remove oblique` if it is there from 7, then
+`claude mcp add oblique -- "$(which oblique)" mcp --allow-live-control`. In a new session ask it to start
 `projects.demo.demo_audio_file`, set a value, grab a frame and stop the show. Expected: a window opens and plays with
 sound, the value changes on screen, the frame shows it, and the window closes. Start it again and quit the client:
-the show goes on, and `oblique ctl quit` ends it.
+the show goes on, and `oblique ctl quit` ends it. Then `claude mcp remove oblique` if it is no longer wanted.
 
 ## 9. Light path
 
@@ -318,7 +300,7 @@ Tested with a fake MIDI port only. With a controller plugged in:
 
 ```bash
 oblique list-devices
-oblique start projects.umbra.patch --log-level INFO
+oblique live projects.umbra.patch --log-level INFO
 # in another terminal
 oblique ctl midi.list
 oblique ctl params.list | head -40
@@ -326,17 +308,17 @@ oblique ctl midi.learn key=grade.exposure      # then turn a knob, within 10 s
 # repeat for three more keys and knobs
 oblique ctl midi.list
 oblique ctl quit
-oblique start projects.umbra.patch             # again
+oblique live projects.umbra.patch             # again
 ```
 
 Expected: the start log and `midi.list` name the controller under `devices`. Each learn adds a mapping
 with that device, its channel and CC number. Turning a learned knob does nothing until it passes the
 current value, then moves it smoothly, without steps or jumps. After the restart the four knobs still
 work, and `projects/umbra/midi.json` holds them. Delete that file afterwards if the mappings are not
-wanted. `oblique start projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
+wanted. `oblique live projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
 
 `projects.demo.demo_midi` needs no gear, only the Mac's own MIDI bus. Turn on `IAC Driver` in Audio MIDI Setup and run
-`oblique start projects.demo.demo_midi`. Expected: it opens; with the driver off it ends with an error that says to
+`oblique live projects.demo.demo_midi`. Expected: it opens; with the driver off it ends with an error that says to
 turn it on.
 
 ## 12. Second display
@@ -357,7 +339,7 @@ Expected:
    sleep sooner than that, it stays on. After quitting, `pgrep` lists none.
 4. Unplugging the display: the show goes on in a window on the laptop, with the pointer visible, and
    the log says `Monitor '<name>' was disconnected`. Sound does not stop.
-5. `oblique start projects.demo.demo_audio_file --fullscreen --monitor nosuch` exits with
+5. `oblique live projects.demo.demo_audio_file --fullscreen --monitor nosuch` exits with
    `error[USAGE_ERROR]` and the names of the connected displays.
 
 Also on the Retina screen, `--fullscreen --pixel-density auto` (no `--monitor`) is sharp and fills
@@ -444,17 +426,6 @@ oblique live projects.demo.demo_clock --midi tonverk # or part of the name that 
 
 Note for step 1: `tonverk` is a guess at the name of the MIDI input. Write down the name that `oblique list-devices` shows.
 
-## 16. Syntakt
-
-Only with a Syntakt, in Overbridge mode:
-
-```bash
-oblique start projects.demo.demo_syntakt
-```
-
-Expected: it opens the machine by itself, and the circles follow its separate tracks. Without one it ends with
-`No Syntakt available`.
-
 ## Done on the Mac
 
 On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again only when the code behind it changes.
@@ -468,7 +439,7 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | Studies at 1080p, off screen | 3.2 to 10.4 ms a frame | `oblique bench projects.studies.colony --size 1920x1080` |
 | 100 reloads, and a patch that throws | Both pass | `tools/gate3.sh --mac` |
 | Gate 3: the soak of Umbra | 25 minutes at 1800x1080, 58 fps, memory +2.2%. Accepted by Julien, who shortened the requirement from 60 to 20 minutes. One dip to 33 to 44 fps for 20 seconds, cause unknown, and one spike of render targets at the first reload ([gate3.md](gates/gate3.md)) | `caffeinate -dims tools/gate3.sh --mac` |
-| Frame timing at 120 Hz | `ref_pan` holds about 60 fps, p99 about 18 ms. By eye: number 1 | `oblique start tests/reference_patches/ref_pan.py` |
+| Frame timing at 120 Hz | `ref_pan` holds about 60 fps, p99 about 18 ms. By eye: number 1 | `oblique live tests/reference_patches/ref_pan.py` |
 | A named sound device | Opens (BlackHole), silent. With sound: number 10 | `UMBRA_DEVICE=BlackHole oblique live projects.umbra.patch` |
 | Video export, errors in a running patch, remote control, profiler | Reported as working, no figures kept | `oblique profile projects.umbra.patch` |
 

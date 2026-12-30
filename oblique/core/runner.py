@@ -1,4 +1,4 @@
-"""The frame loop's one step, shared by ``oblique start``, ``oblique live`` and offline rendering.
+"""The frame loop's one step, shared by ``oblique live`` and offline rendering.
 
 :class:`FrameRunner` draws one frame per :meth:`~FrameRunner.step`: it reads the clock, opens the
 frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. The

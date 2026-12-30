@@ -1,6 +1,6 @@
 # Control protocol
 
-Every `oblique start` and `oblique live` opens a socket that local programs of the same user can
+Every `oblique live` opens a socket that local programs of the same user can
 connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
 
 The light path page (`oblique path`) is a client like any other. From a
@@ -78,7 +78,7 @@ the show sends `null` for them.
 - `params` may be left out. A result with nothing to say is `{}`.
 - Requests are applied between two frames, so an answer takes up to a frame, or longer while a patch
   reloads.
-- The show never waits for a client. One that does not read loses the oldest telemetry and chart points
+- The show never waits for a client. One that does not read loses the oldest telemetry
   first, then the oldest other events; at most 256 messages wait for it. One with 64 unanswered requests is
   not read from until some are answered.
 
@@ -432,10 +432,6 @@ message, whatever `--log-level` is.
 ### `journal`
 
 An entry was added: what `journal.list` returns for it, without `picture`.
-
-### `chart`
-
-`channel` and `value`, from `chart()` in a patch, at most 20 times a second per channel.
 
 ### `path.changed`
 
