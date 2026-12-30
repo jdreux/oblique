@@ -52,6 +52,7 @@ include = [
 [tool.setuptools.package-data]
 "oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl", "assets/*.png", "assets/templates/*/*"]
 "projects.demo" = ["media/*"]
+"projects.triptych" = ["*/*.frag"]
 
 [tool.ruff]
 extend-exclude = ["external", "*.md"]
