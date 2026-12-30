@@ -3,7 +3,7 @@ from collections import deque
 
 
 class PerformanceMonitor:
-    """The times of the last frames, for the frame rate in the log and the live control panel."""
+    """The times of the last frames, for the frame rate in the log and the telemetry."""
 
     def __init__(self, window_size: int = 60):
         """

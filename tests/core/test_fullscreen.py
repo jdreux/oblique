@@ -200,12 +200,3 @@ def test_the_flags(command, capsys) -> None:
     assert cli.main([command, _PATCH, "--fullscreen", "--monitor", "hdmi", "--dry-run"]) == 0
     assert "Fullscreen: monitor hdmi" in capsys.readouterr().out
     assert cli.build_parser().parse_args([command, _PATCH, "--monitor", "1"]).monitor == 1
-
-
-def test_live_passes_fullscreen_on(monkeypatch) -> None:
-    from oblique import live
-
-    seen: list[list[str]] = []
-    monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
-    assert cli.main(["live", _PATCH, "--fullscreen", "--monitor", "EPSON PJ"]) == 0
-    assert "--fullscreen" in seen[0] and seen[0][seen[0].index("--monitor") + 1] == "EPSON PJ"

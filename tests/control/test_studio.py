@@ -1,4 +1,4 @@
-"""Notes, takes, options and loops of a running show, and the panel's keys for them."""
+"""Notes, takes, options and loops of a running show."""
 
 from __future__ import annotations
 

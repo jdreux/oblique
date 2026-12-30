@@ -251,18 +251,11 @@ def test_ctl_without_a_method(capsys) -> None:
 
 
 @pytest.mark.parametrize("command", ["start", "live"])
-def test_no_control(command, capsys, monkeypatch) -> None:
-    from oblique import live
-
+def test_no_control(command, capsys) -> None:
     assert cli.main([command, CHAIN, "--no-control", "--dry-run", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["control"] is False
     assert cli.main([command, CHAIN, "--no-control", "--dry-run"]) == 0
     assert "Control socket: disabled" in capsys.readouterr().out
-    if command == "live":
-        seen: list[list[str]] = []
-        monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
-        assert cli.main(["live", CHAIN, "--no-control"]) == 0
-        assert "--no-control" in seen[0]
 
 
 def test_a_lost_display_reaches_the_status(tmp_path) -> None:

@@ -78,12 +78,12 @@ class Item:
 
 # The titles are the headings of docs/stage-checklist.md, which a test keeps in step.
 ITEMS = (
-    Item(1, "Fullscreen on the second display, panel on the laptop", "S1"),
+    Item(1, "Fullscreen on the second display, terminal on the laptop", "S1"),
     Item(2, "60 minutes at 1080p with 0 dropped frames and memory growth under 5%", "E1, E3 or E8", True),
     Item(3, "Sound-card input drives the picture, and the offset is calibrated", "S8"),
     Item(4, "Eight MIDI knobs learned, and still mapped after a restart", "S4"),
     Item(5, "Four presets recalled, two with a morph", "S5"),
-    Item(6, "Three scenes reached by key and by MIDI note, with fades", "S6"),
+    Item(6, "Three scenes reached by command and by MIDI note, with fades", "S6"),
     Item(7, "Ten live code edits, two of them deliberate errors, with no glitch on the output", "E1 or E8"),
     Item(8, "Blackout, freeze and panic from the output window", "S7"),
     Item(9, "Audio interface and MIDI controller unplugged and replugged", "S8"),

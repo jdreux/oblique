@@ -197,7 +197,7 @@ class Show:
         self.server = server
         self._frame_time = FrameTime(self.runner)
         install_all(self)
-        if devices.any_lost():  # said again, as the panel was not there when it happened
+        if devices.any_lost():  # said again, as no client was there when it happened
             warning("A sound device is missing. The show runs without it and keeps looking for it.")
 
     def _before_frame(self) -> None:
@@ -220,8 +220,8 @@ class Show:
     def _wire(self) -> None:
         live_api._wire(
             self.store,
-            make_controls_fn(self.store, None),
-            make_slider_fn(self.store, None),
+            make_controls_fn(self.store),
+            make_slider_fn(self.store),
             make_midi_learn_fn(self.midi),
             make_midi_map_fn(self.midi),
             chart_fn=self._chart,

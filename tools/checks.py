@@ -43,7 +43,6 @@ LONG: dict[str, tuple[str, ...]] = {
     "tests/test_studies.py": (),
     "tests/toolkit/test_mcp.py": (),
     "tests/test_triptych.py": (),
-    "tests/core/test_control_tui.py": (),
     "tests/test_golden.py": (),
     "tests/toolkit/test_mcp_live.py": (),
     "tests/toolkit/test_toolkit_tools.py": (),
