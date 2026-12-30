@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 from oblique.core.errors import ExitCode, ObliqueError, collect_warnings
+from oblique.core.presets import PresetLoad, unknown_keys_warning
 from oblique.toolkit.registry import tool
 from oblique.toolkit.results import Result
 from oblique.toolkit.session import open_renderer, session
@@ -39,6 +40,9 @@ _NOT_THE_PATCH = {
     "PARAM_UNKNOWN",
     "PARAM_OUT_OF_RANGE",
     "PARAM_FILE_INVALID",
+    "PRESET_NOT_FOUND",
+    "PRESET_INVALID",
+    "SCENE_NOT_FOUND",
 }
 _SOFTWARE = ("llvmpipe", "softpipe", "swrast", "software")
 
@@ -96,6 +100,8 @@ def check_patch(
     audio: str = "test:groove",
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
+    scene: str | None = None,
     duration: float = 4.0,
     fps: int = 30,
     width: int = 480,
@@ -121,6 +127,8 @@ def check_patch(
         "audio": audio,
         "set": set,
         "params": params,
+        "preset": preset,
+        "scene": scene,
     }
     with collect_warnings(isolated=True), session():
         try:
@@ -142,6 +150,9 @@ def _check(options: dict, duration: float, fps: int, findings: list[Finding], st
         has_audio = renderer.patch.audio_output is not None
         if not has_audio:
             stats.audio = "none"
+        if renderer.preset_unknown:
+            unknown = unknown_keys_warning(PresetLoad(options["preset"], renderer.preset_unknown))
+            findings.append(Finding(unknown.code, "warn", unknown.message, unknown.hint))
         findings += _graph(renderer, fps, stats)  # stage 2
         if any(f.severity == "error" for f in findings):
             return

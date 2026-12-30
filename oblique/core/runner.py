@@ -1,8 +1,11 @@
 """The frame loop's one step, shared by ``oblique start``, ``oblique live`` and offline rendering.
 
 :class:`FrameRunner` draws one frame per :meth:`~FrameRunner.step`: it reads the clock, opens the
-frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. Showing
-or saving that picture is up to the caller, and so is the pace (see :mod:`oblique.core.pacing`).
+frame, ticks the patch, renders it and copies the result into :attr:`~FrameRunner.present`. The
+output stage (:mod:`oblique.core.output_stage`) then dims that for ``master.level`` and blackout.
+A patch with scenes (:mod:`oblique.core.scenes`) is drawn by the scene shown, and during a fade by
+two, mixed on their way into ``present``.
+Showing or saving the outcome is up to the caller, and so is the pace (see :mod:`oblique.core.pacing`).
 
 In live mode an error in the patch leaves the last good picture in ``present``. Offline it is raised.
 """
@@ -19,11 +22,14 @@ from typing import TYPE_CHECKING, Protocol
 
 import moderngl
 
-from oblique.core import profiler, renderer
+from oblique.control.ramps import Ramps
+from oblique.core import profiler, renderer, scenes
 from oblique.core.errors import ObliqueError, format_error
-from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame, unframed_context
-from oblique.core.logger import debug, error
+from oblique.core.frame import FrameContext, Mode, begin_frame, end_frame, last_serial, unframed_context
+from oblique.core.logger import debug, error, warning
+from oblique.core.output_stage import OutputStage
 from oblique.core.pacing import FrameIntervals
+from oblique.core.param_store import active_store
 from oblique.core.paths import package_root
 from oblique.core.profiler import Profiler
 from oblique.core.targets import DEFAULT_FORMAT, Target
@@ -36,6 +42,7 @@ if TYPE_CHECKING:
     from oblique.modules.core.base_av_module import BaseAVModule
 
 _PRESENT_SHADER = "shaders/present.frag"
+_FADE_SHADER = "shaders/crossfade.frag"
 _MAX_LIVE_DT = 0.1  # seconds; a stall is not one long step for what moves with dt
 _STDLIB = Path(sysconfig.get_path("stdlib"))
 # Engine code that calls into patches, modules and operators. An error is seldom its fault.
@@ -77,20 +84,21 @@ class LiveClock:
     """
     Real time since the first frame. *now* returns the time in seconds and never goes back.
 
-    ``dt`` is at most 0.1 s, also after a stall.
+    ``dt`` is at most 0.1 s, also after a stall. The first frame is at *first*, 0 unless another
+    clock ran before.
     """
 
-    def __init__(self, fps: float = 60.0, now: Callable[[], float] = time.perf_counter) -> None:
+    def __init__(self, fps: float = 60.0, now: Callable[[], float] = time.perf_counter, first: float = 0.0) -> None:
         self.fps = float(fps)
         self._now = now
         self._start: float | None = None
-        self._last_t = 0.0
+        self._last_t = first
 
     def next(self) -> tuple[float, float]:
         now = self._now()
         if self._start is None:
-            self._start = now
-            return 0.0, 1.0 / self.fps
+            self._start = now - self._last_t
+            return self._last_t, 1.0 / self.fps
         t = now - self._start
         dt = min(t - self._last_t, _MAX_LIVE_DT)
         self._last_t = t
@@ -151,7 +159,9 @@ class FrameStats:
 
 @dataclass(frozen=True)
 class StepResult:
-    texture: moderngl.Texture  # the picture to show: this frame, or the last good one after an error
+    # The picture to show: present (this frame, or the last good one after an error or while frozen),
+    # after the output stage
+    texture: moderngl.Texture
     frame: FrameContext
     error: ObliqueError | None
     stats: FrameStats
@@ -163,7 +173,10 @@ class FrameRunner:
     ``patch``, ``clock``, ``source`` and ``size`` may be replaced between steps. ``profiler`` times
     the steps once it is enabled. Live, ``playback`` is what plays the source, if anything, and
     ``av_offset`` (seconds) shifts what frames hear: positive makes the picture react earlier.
-    ``last`` is the result of the last step, ``None`` before the first.
+    ``last`` is the result of the last step, ``None`` before the first. ``stage`` holds blackout and
+    freeze; ``to_initial_scene``, if set, is called by :meth:`panic`. ``scenes`` is where
+    :meth:`go` has got to; ``scene_ramps``, if set, morphs a scene's preset and is advanced by
+    whoever set it.
 
     Parameters
     ----------
@@ -199,11 +212,15 @@ class FrameRunner:
         ctx: moderngl.Context,
         size: tuple[int, int],
     ) -> None:
+        self.scenes = scenes.SceneState()
         self.patch = patch
         self.clock = clock
         self.source = source
         self.playback: AudioPlayback | None = None
         self.av_offset = 0.0
+        self.scene_ramps: Ramps | None = None
+        self._own_ramps: tuple[ParamStore, Ramps] | None = None
+        self._still: Target | None = None  # what a fade starts from when it interrupted another
         self.store = store
         self.seed = seed
         self.mode: Mode = mode
@@ -222,6 +239,8 @@ class FrameRunner:
         self._present.fbo.use()
         ctx.clear(0.0, 0.0, 0.0, 1.0)
         self._default_fbo.use()
+        self.stage = OutputStage(ctx, self._pool)
+        self.to_initial_scene: Callable[[], None] | None = self._return_to_initial_scene
 
     @property
     def patch(self) -> ObliquePatch:
@@ -229,7 +248,12 @@ class FrameRunner:
 
     @patch.setter
     def patch(self, patch: ObliquePatch) -> None:
+        previous = getattr(self, "_patch", None)
         self._patch = patch
+        if previous is None:
+            self.scenes.reset(patch)
+        elif previous is not patch:
+            self.scenes.adopt(patch, last_serial() + 1)
         # Errors reported since the last good frame. A new patch reports its own, even the same one.
         self._reported: set[tuple[str, str | None, int | None]] = set()
 
@@ -244,14 +268,68 @@ class FrameRunner:
 
     @property
     def present(self) -> moderngl.Texture:
-        """The last good picture, black before the first. Belongs to the runner, until the next step."""
+        """The last good picture, black before the first. Belongs to the runner, until the next step.
+
+        It is the picture before the output stage: neither ``master.level`` nor a blackout shows in it.
+        """
         return self._present.texture
+
+    @property
+    def scene(self) -> str | None:
+        """The scene shown, or on its way. ``None`` for a patch without scenes."""
+        return self.scenes.target
+
+    def go(self, name: str, fade_s: float | None = None, curve: str = "smooth") -> None:
+        """Fade to the scene *name* from the next frame on, over *fade_s* seconds of patch time.
+
+        *fade_s* defaults to the scene's own, else 1; 0 switches at once. *curve* is ``smooth`` or
+        ``linear``. The scene's preset, if any, morphs over the same time. Asking for the scene that
+        is shown or on its way does nothing. A fade that is interrupted turns back, or for a third
+        scene goes on from the picture as it was.
+
+        Raises :class:`~oblique.core.errors.ObliqueError` with ``SCENE_NOT_FOUND``, which lists the
+        scenes, or with what is wrong with the scene's preset.
+        """
+        self.scenes.request(self.patch, name, fade_s, curve)
+
+    def start_scene(self, name: str) -> None:
+        """Start on the scene *name* without a fade or its preset, also after :meth:`restart`."""
+        scenes.find_scene(self.patch, name)
+        self.scenes.home = name
+        self.scenes.reset(self.patch)
+
+    def prewarm(self) -> None:
+        """Draw every scene once and keep only what was compiled and loaded, so a first fade does not stall.
+
+        Call it before the first frame. It does not raise: a broken scene reports when it is shown.
+        """
+        if not self.patch.scenes:
+            return
+        frame = replace(self._last_frame, t=0.0, audio_time=0.0)
+        with scenes.running(None):
+            for name, scene in self.patch.scenes.items():
+                self._default_fbo.use()
+                self.ctx.viewport = (0, 0, *self.size)
+                try:
+                    begin_frame(frame)
+                    try:
+                        output = scene.module.render_texture(self.ctx, *self.size, 0.0)
+                        self._copy_to_present(output, output, 0.5)  # compiles the fade shader
+                    finally:
+                        end_frame()
+                except Exception as exc:
+                    warning(f"Scene '{name}' could not be drawn: {format_error(_as_oblique_error(exc))}")
+        for module in self.patch.modules:
+            module.release_history()
+        self._present.fbo.clear(0.0, 0.0, 0.0, 1.0)
+        self._default_fbo.use()
 
     def restart(self, clock: Clock) -> None:
         """Begin another run: the next frame is number 0, on *clock*."""
         self.clock = clock
         self._index = 0
         self._file_audio_time = float("-inf")
+        self.scenes.reset(self.patch)
 
     def step(self) -> StepResult:
         """Draw the next frame.
@@ -282,17 +360,12 @@ class FrameRunner:
 
         failure: ObliqueError | None = None
         tick_ms = render_ms = 0.0
-        begin_frame(frame)
         try:
+            self._advance_scenes(dt)
+            begin_frame(frame)
             try:
-                with self.profiler.frame():
-                    began = time.perf_counter()
-                    module = self._tick(self.patch, t)
-                    ticked = time.perf_counter()
-                    tick_ms = (ticked - began) * 1000.0
-                    output = module.render_texture(self.ctx, *self.size, t)
-                    render_ms = (time.perf_counter() - ticked) * 1000.0
-                    self._copy_to_present(output)
+                with self.profiler.frame(), scenes.running(self):
+                    tick_ms, render_ms = self._draw(t)
             finally:
                 end_frame()
         except Exception as exc:
@@ -305,29 +378,55 @@ class FrameRunner:
         else:
             self._reported.clear()
 
+        # Also after an error: a blackout has to work when the patch does not. Its fade goes on by a
+        # nominal frame while patch time stands still, as it does when the sound stalls.
+        store = self.store if self.store is not None else active_store()
+        picture = self.stage.apply(self.present, store, dt if dt > 0 else 1.0 / self.clock.fps)
+        self._default_fbo.use()
+
         p50, p99 = self.intervals.percentiles_ms()
         frame_ms = (time.perf_counter() - started) * 1000.0
         stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped, self._audio_lag() * 1000.0)
-        self.last = StepResult(self.present, frame, failure, stats)
+        self.last = StepResult(picture, frame, failure, stats)
         return self.last
+
+    def panic(self) -> None:
+        """Black out at once, forget what the persistent targets hold, and go to the initial scene.
+
+        It also ends a freeze. The blackout stays until it is released. Call it between two frames.
+        """
+        self.stage.blackout(True, 0.0)
+        self.stage.frozen = False
+        self._pool.clear_persistent()
+        self._present.fbo.clear(0.0, 0.0, 0.0, 1.0)
+        self._default_fbo.use()
+        if self.to_initial_scene is not None:
+            self.to_initial_scene()
 
     def try_out(self, patch: ObliquePatch) -> None:
         """Draw two frames of *patch* at a quarter of the width and height and keep nothing of them.
 
         They follow the last frame in number and time, and hear what it heard: the clock, the audio
         and ``present`` are not touched. Raises :class:`~oblique.core.errors.ObliqueError` if either
-        fails. *patch* itself has then been through two frames, so do not show it.
+        fails. Every scene is drawn so, and its preset read. *patch* itself has then been through two
+        frames, so do not show it.
         """
         last = self._last_frame
         width, height = (max(1, side // 4) for side in self.size)
-        with self._pool.scratch():
+        with self._pool.scratch(), scenes.running(None):
             try:
+                for name in patch.scenes or ():
+                    scenes.check_scene_preset(patch, name)
                 for i in (0, 1):
                     frame = replace(last, index=self._index + i, t=last.t + i * last.dt)
                     self.ctx.viewport = (0, 0, width, height)
                     begin_frame(frame)
                     try:
-                        self._tick(patch, frame.t).render_texture(self.ctx, width, height, frame.t)
+                        if patch.scenes:
+                            for scene in patch.scenes.values():
+                                scene.module.render_texture(self.ctx, width, height, frame.t)
+                        else:
+                            self._tick(patch, frame.t).render_texture(self.ctx, width, height, frame.t)
                     finally:
                         end_frame()
             except Exception as exc:
@@ -343,8 +442,15 @@ class FrameRunner:
         self.intervals.presented(time.perf_counter())
 
     def release(self) -> None:
-        """Free the runner's target."""
-        self._pool.release(self._present)
+        """Free the runner's targets."""
+        self.stage.release()
+        self._release_present()
+        if self._still is not None:
+            self._pool.release(self._still)
+            self._still = None
+        if self._own_ramps is not None:
+            self._own_ramps[1].close()
+            self._own_ramps = None
 
     @staticmethod
     def _tick(patch: ObliquePatch, t: float) -> BaseAVModule:
@@ -382,16 +488,95 @@ class FrameRunner:
         # Linear, for a window that shows it at another size. A copy at the same size is exact either way.
         return self._pool.create(*self.size, DEFAULT_FORMAT, moderngl.LINEAR)
 
-    def _copy_to_present(self, output: moderngl.Texture) -> None:
+    def _draw(self, t: float) -> tuple[float, float]:
+        """Tick and render the frame at *t* into present. Returns the milliseconds of each."""
+        began = time.perf_counter()
+        below = None
+        if self.patch.scenes:
+            module = self.patch.scenes[self.scenes.current].module
+            if self.scenes.previous is not None:
+                below = self.patch.scenes[self.scenes.previous].module
+        else:
+            module = self._tick(self.patch, t)
+        ticked = time.perf_counter()
+        under = None
+        if below is not None:
+            under = below.render_texture(self.ctx, *self.size, t)
+        elif self.scenes.still:
+            under = self._still.texture
+        output = module.render_texture(self.ctx, *self.size, t)
+        render_ms = (time.perf_counter() - ticked) * 1000.0
+        if not self.stage.frozen:
+            self._copy_to_present(output, under, self.scenes.mix)
+        return (ticked - began) * 1000.0, render_ms
+
+    def _advance_scenes(self, dt: float) -> None:
+        """Move a fade on, before the frame is opened."""
+        if not self.patch.scenes:
+            return
+        if self._own_ramps is not None:
+            self._own_ramps[1].advance(dt)
+        entered = self.scenes.advance(dt, last_serial() + 1)
+        if (unused_since := self.scenes.due()) is not None:
+            for module in self.patch.modules:
+                if not module.rendered_since(unused_since):
+                    module.release_history()
+        if entered is None:
+            return
+        name, seconds, hold = entered
+        if hold:
+            self._hold_still()
+        self._load_scene_preset(name, seconds)
+
+    def _load_scene_preset(self, name: str, morph_s: float) -> None:
+        store = self.store if self.store is not None else active_store()
+        if store is None:
+            return
+        ramps = self.scene_ramps
+        if ramps is None:
+            if self._own_ramps is None or self._own_ramps[0] is not store:
+                if self._own_ramps is not None:
+                    self._own_ramps[1].close()
+                self._own_ramps = store, Ramps(store)
+            ramps = self._own_ramps[1]
+        scenes.load_scene_preset(self.patch, name, store, ramps, morph_s)
+
+    def _hold_still(self) -> None:
+        """Keep the picture of present for a fade to start from."""
+        size = self._present.texture.size
+        if self._still is None or self._still.texture.size != size:
+            if self._still is not None:
+                self._pool.release(self._still)
+            self._still = self._pool.create(*size, DEFAULT_FORMAT, moderngl.LINEAR)
+        self._still.fbo.use()
+        self.ctx.viewport = (0, 0, *size)
+        renderer.render_fullscreen_quad(
+            self.ctx, _PRESENT_SHADER, {"u_texture": self._present.texture, "u_resolution": size}
+        )
+        self._default_fbo.use()
+        self.ctx.viewport = (0, 0, *self.size)
+
+    def _return_to_initial_scene(self) -> None:
+        if self.patch.scenes:
+            self.scenes.reset(self.patch, self.patch.initial)
+            self._load_scene_preset(self.patch.initial, 0.0)
+
+    def _copy_to_present(
+        self, output: moderngl.Texture, under: moderngl.Texture | None = None, mix: float = 1.0
+    ) -> None:
+        """Copy *output* into present, or *mix* of it over *under*."""
         # The size changes only now, so that the last good picture outlives a resize.
         resized = self._present.texture.size != self.size
         target = self._new_present() if resized else self._present
         target.fbo.use()
         self.ctx.viewport = (0, 0, *self.size)
         try:
-            uniforms = {"u_texture": output, "u_resolution": self.size}
+            shader, uniforms = _PRESENT_SHADER, {"u_texture": output, "u_resolution": self.size}
+            if under is not None:
+                shader = _FADE_SHADER
+                uniforms = {"u_from": under, "u_to": output, "u_mix": mix, "u_resolution": self.size}
             with profiler.gpu("engine", 0, "present", *self.size), profiler.cpu("present"):
-                renderer.render_fullscreen_quad(self.ctx, _PRESENT_SHADER, uniforms)
+                renderer.render_fullscreen_quad(self.ctx, shader, uniforms)
         except BaseException:
             if resized:
                 self._pool.release(target)
@@ -399,8 +584,11 @@ class FrameRunner:
         finally:
             self._default_fbo.use()  # leave none of the runner's own framebuffers bound, as one may be released
         if resized:
-            self.release()
+            self._release_present()
             self._present = target
+
+    def _release_present(self) -> None:
+        self._pool.release(self._present)
 
     def _report(self, failure: ObliqueError, cause: Exception) -> None:
         """Log an error once, until a good frame has been drawn."""

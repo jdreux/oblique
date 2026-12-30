@@ -7,6 +7,7 @@ import numpy as np
 
 from oblique.core.logger import debug, info
 
+from .. import devices as device_streams
 from ..sources import AudioDeviceError, DeviceSource, override_source
 from .source_audio_input import SourceAudioInput
 
@@ -36,6 +37,7 @@ class AudioDeviceInput(SourceAudioInput):
         channels: Optional[List[int]] = None,
         samplerate: int = 44100,
         chunk_size: int = 256,  # ~5.3ms at 48kHz, for real time performance.
+        pattern: Optional[str] = None,
     ) -> None:
         """
         Initialize the audio device input.
@@ -44,11 +46,13 @@ class AudioDeviceInput(SourceAudioInput):
         :param channels: List of channel indices to capture. If None, captures all channels.
         :param samplerate: Sample rate in Hz.
         :param chunk_size: Number of samples per chunk.
+        :param pattern: A regular expression for the device's name, instead of ``device_id``.
         """
         source = override_source()
         self._overridden = source is not None
         if source is None:
-            source = DeviceSource(device_id)
+            wanted = max(channels) + 1 if channels else None
+            source = DeviceSource(device_id, pattern=pattern, channels=wanted, samplerate=samplerate)
         super().__init__(source, chunk_size, channels=channels, wrap_channels=self._overridden)
         self.device_id = device_id
         # The device's native rate is used, whatever was asked for.
@@ -59,8 +63,16 @@ class AudioDeviceInput(SourceAudioInput):
         """
         Start the audio input stream.
         """
-        if not self._overridden and not self.source.is_open:
-            self._configure_device()
+        if not self._overridden and not self.source.is_open and not self.source.lost:
+            try:
+                with device_streams.lock:
+                    self._configure_device()
+            except ValueError:
+                raise
+            except Exception as exc:
+                if not device_streams.missing_ok():
+                    raise
+                debug(f"The device cannot be asked about itself: {exc}")
         super().start()
 
     def _configure_device(self) -> None:
@@ -187,9 +199,10 @@ def iter_audio_devices() -> Iterable[AudioDeviceDescriptor]:
     """Yield available audio capture devices with basic metadata."""
 
     try:
-        hostapis = sd.query_hostapis()
+        with device_streams.lock:  # not while the list is being made anew
+            hostapis = sd.query_hostapis()
+            all_devices = sd.query_devices()
         hostapi_names = [str(api.get("name", "Unknown")) for api in hostapis]
-        all_devices = sd.query_devices()
     except Exception as exc:  # pragma: no cover - depends on host system
         raise AudioDeviceError(f"Unable to enumerate audio devices: {exc}") from exc
 
@@ -239,7 +252,8 @@ def audio_device_like(
 ) -> "AudioDeviceInput":
     """Create an :class:`AudioDeviceInput` from the first device matching ``pattern``.
 
-    Under an audio override no device is looked up.
+    Under an audio override no device is looked up. In a running show a device that is not there
+    gives an input that is silent until it appears.
     """
 
     if override_source() is not None:
@@ -247,8 +261,12 @@ def audio_device_like(
 
     descriptor = find_audio_device_like(pattern)
     if descriptor is None:
-        raise AudioDeviceError(
-            f"No audio capture device matches pattern '{pattern}'.",
+        if not device_streams.missing_ok():
+            raise AudioDeviceError(
+                f"No audio capture device matches pattern '{pattern}'.",
+            )
+        return AudioDeviceInput(
+            channels=channels, samplerate=samplerate or 44100, chunk_size=chunk_size, pattern=pattern
         )
 
     return descriptor.create_input(

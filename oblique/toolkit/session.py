@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from oblique.core.errors import ObliqueError
+from oblique.core.errors import ObliqueError, add_warning
 from oblique.toolkit.results import ImagePath
 
 if TYPE_CHECKING:
@@ -104,6 +104,8 @@ def open_renderer(
     warmup: float = 0.0,
     set: dict[str, float] | None = None,
     params: str | None = None,
+    preset: str | None = None,
+    scene: str | None = None,
 ) -> Iterator[HeadlessRenderer]:
     """Open the patch reference *patch* for rendering in the current session.
 
@@ -112,7 +114,10 @@ def open_renderer(
     or renders is raised as an :class:`~oblique.core.errors.ObliqueError`.
 
     *set* and *params* (a JSON file) are values for the patch, by key. They hold for every run of the
-    renderer. Its store of values is ``renderer.runner.store``.
+    renderer. Its store of values is ``renderer.runner.store``. *preset* names a preset of the patch,
+    whose values are set first; the keys it has that the patch lacks are ``renderer.preset_unknown``.
+    *scene* is the scene every run starts on, instead of the initial one; its own preset comes before
+    *preset*.
     """
     if width < 1 or height < 1:
         raise ObliqueError("USAGE_ERROR", f"The size must be at least 1x1, got {width}x{height}.")
@@ -122,13 +127,19 @@ def open_renderer(
     from oblique.core.headless_renderer import HeadlessRenderer
     from oblique.core.param_store import ParamStore, merge_values, use_store
     from oblique.core.patch_loader import load_patch, unload_patch
+    from oblique.core.presets import load_preset, unknown_keys_warning
+    from oblique.core.scenes import load_scene_preset
 
     values = merge_values(set, params)
     store = ParamStore()
 
+    patch_files: list[Path] = []
+
     def build(width: int, height: int) -> ObliquePatch:
         with store.rebuild():
-            return load_patch(patch, width, height).patch
+            loaded = load_patch(patch, width, height)
+        patch_files.append(loaded.file)
+        return loaded.patch
 
     unload_patch(patch)
     with session() as current, use_store(store):
@@ -136,6 +147,15 @@ def open_renderer(
             build, width, height, audio=audio, warmup=warmup, seed=seed, context=current.context
         ) as renderer:
             renderer.runner.store = store
+            if scene is not None:
+                renderer.runner.start_scene(scene)
+            if renderer.runner.scene is not None:
+                load_scene_preset(renderer.patch, renderer.runner.scene, store)
+            if preset is not None:
+                done = load_preset(patch_files[0], preset, store)
+                renderer.preset_unknown = done.unknown
+                if done.unknown:
+                    add_warning(unknown_keys_warning(done))
             store.apply(values)
             yield renderer
 

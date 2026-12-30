@@ -34,10 +34,14 @@ def main() -> None:  # noqa: C901
     add_monitor_arguments(parser)
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--no-control", dest="control", action="store_false")
+    parser.add_argument("--midi", default="all")
+    parser.add_argument("--audio-required", action="store_true")
     parser.add_argument("--av-offset-ms", type=float, default=None)
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--log-file", default=None)
     parser.add_argument("--set", action=KeyValue, default={}, metavar="KEY=VALUE")
+
+    parser.add_argument("--preset", default=None)
 
     args = parser.parse_args()
 
@@ -54,9 +58,13 @@ def main() -> None:  # noqa: C901
     # -- Live control infrastructure ------------------------------------------
     from oblique.control.show import Show
     from oblique.core.control_subprocess import CRASH_LOG, spawn_panel
-    from oblique.core.live_helpers import make_set_scene_fn
 
-    show = Show(f"{args.patch_path}:{args.patch_function}", control=args.control)
+    show = Show(
+        f"{args.patch_path}:{args.patch_function}",
+        control=args.control,
+        midi=args.midi,
+        audio_required=args.audio_required,
+    )
 
     # Save a tty fd for terminal reset on exit (before stdout gets redirected)
     try:
@@ -80,7 +88,7 @@ def main() -> None:  # noqa: C901
         size = startup_render_size(
             args.width, args.height, args.monitor, args.pixel_density, args.render_scale, args.fullscreen
         )
-        loaded = show.load(size, args.set)
+        loaded = show.load(size, args.set, args.preset)
     except Exception as exc:
         message = format_error(exc) if isinstance(exc, ObliqueError) else str(exc)
         _end_panel(tui_process, _tty_reset_fd)
@@ -108,8 +116,6 @@ def main() -> None:  # noqa: C901
         av_offset_ms=args.av_offset_ms,
         fullscreen=args.fullscreen,
     )
-
-    make_set_scene_fn([engine])
 
     # -- Work around each frame ------------------------------------------------
     tui_dead = False

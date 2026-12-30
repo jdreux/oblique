@@ -92,6 +92,7 @@ def load_patch(ref: str, width: int, height: int, running: Sequence[BaseInput] =
     with recording(running) as built:
         try:
             patch, module, file = _build(parse_patch_reference(ref), width, height)
+            patch.file, patch.modules = file, built.modules
         except Exception:
             stop_inputs(item for item in built.inputs if item not in built.reused)
             raise

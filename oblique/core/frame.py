@@ -82,6 +82,11 @@ def frame_serial() -> int | None:
     return None if _open is None else _serial
 
 
+def last_serial() -> int:
+    """The :func:`frame_serial` of the frame begun last, 0 before the first."""
+    return _serial
+
+
 def run_at_frame_end(callback: Callable[[], None]) -> None:
     """Call *callback* once the open frame ends. Raises ``RuntimeError`` outside a frame."""
     if _open is None:

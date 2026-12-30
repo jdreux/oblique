@@ -98,6 +98,11 @@ class TargetPool:
             self._asking.add(owner)
         return target
 
+    def clear_persistent(self) -> None:
+        """Zero every persistent target, as it was when first handed out."""
+        for target in self._persistent.values():
+            target.fbo.clear(0.0, 0.0, 0.0, 0.0)
+
     def move_owner(self, old: int, new: int) -> None:
         """Give *new*, which has no targets yet, the persistent targets of *old*.
 
@@ -113,6 +118,12 @@ class TargetPool:
     def release_all_but(self, owners: set[int]) -> None:
         """Release at once the persistent targets and images of everyone but *owners*."""
         self._release_owned_by({key[0] for key in self._persistent}.union(self._images) - owners)
+
+    def release_persistent_of(self, owner: int) -> None:
+        """Release the persistent targets of *owner* at once, leaving its images. Call it between two frames."""
+        for key in [key for key in self._persistent if key[0] == owner]:
+            self.release(self._persistent.pop(key))
+        self._moved.pop(owner, None)
 
     def release_persistent(self, owner: int, slot: str, width: int, height: int) -> None:
         """Give up the targets of *slot* at one size. They can be leased again after the next frame ends."""

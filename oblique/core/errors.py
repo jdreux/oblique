@@ -58,6 +58,8 @@ _EXIT_PREFIXES = {
     "SHADER_": ExitCode.PATCH,
     "UNIFORM_": ExitCode.PATCH,
     "PARAM_": ExitCode.USAGE,
+    "PRESET_": ExitCode.USAGE,
+    "SCENE_": ExitCode.USAGE,
 }
 
 

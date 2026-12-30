@@ -128,6 +128,7 @@ class HeadlessRenderer:
         self.height = height
         self.warmup = warmup
         self.seed = seed
+        self.preset_unknown: list[str] = []  # keys of an applied preset that the patch lacks
         self._factory: PatchFactory | None = patch if callable(patch) else None
         self._audio_file = resolve_audio(audio)
         if self._audio_file is not None and self._factory is None:

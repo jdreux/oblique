@@ -88,6 +88,11 @@ class EchoModule(BaseAVModule[EchoParams, EchoUniforms]):
         self._nothing: moderngl.Texture | None = None
         self._copies: dict = {}  # uniforms of the copies, for the frame being drawn
 
+    def release_history(self) -> None:
+        super().release_history()
+        self._rings.clear()
+        self._copies = {}
+
     def _render(self, ctx, width: int, height: int, t: float, filter: int) -> moderngl.Texture:
         source = self._resolve_texture_param(self.params.input_texture, ctx, width, height, t, moderngl.LINEAR)
         self._copies = {"u_input_texture": source, **self._record_and_read(ctx, source, width, height, t)}

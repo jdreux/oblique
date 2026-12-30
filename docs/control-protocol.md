@@ -128,27 +128,121 @@ Optional `profile` (`true` or `false`) turns the profiler on or off; it is off a
 | `telemetry` | The same as the [`telemetry`](#telemetry) event |
 | `frame` | `FrameStats` of the last frame: `frame_ms`, `tick_ms`, `render_ms`, `interval_p50_ms`, `interval_p99_ms`, `dropped`, `audio_lag_ms`. `null` before the first |
 | `profiler` | `enabled`, and what `oblique profile` measures over the last 600 frames: `passes`, `cpu`, `frame_ms`, `texture_bytes`, `renderer` |
-| `audio` | `state` (`none`, `ok`, `lost` or `ended`), `source` (name or `null`), `live` (a device), `playing`, `output_latency_ms`, `av_offset_ms` |
+| `audio` | `state` (`none`, `ok`, `lost` or `ended`), `source` (name or `null`), `live` (a device), `playing`, `output_latency_ms`, `av_offset_ms`, `overflows` (input blocks before which samples were lost; not a loss of the device) |
 
 ### `quit`
 
 No parameters. Ends the show before the next frame. Returns nothing.
 
-### MIDI
+### `midi.list`
 
-Not available yet: `midi.list`, `midi.learn`, `midi.unmap`.
+No parameters. Returns `devices` (names of the open inputs, chosen with `--midi`), `mappings`, `learning`
+(the target being learned, else `null`) and `actions` (names that can be mapped).
+
+A mapping binds one control: `device`, `channel` (from 0) and `cc` or `note`. It has either `key`, `min`,
+`max` and `pickup`, or `action` and `args`. `source` is `patch` for a `midi_map()` of the patch, whose
+`device` and `channel` are `null` (any), and `file` for one that was learned. Learned mappings are kept in
+`midi.json` beside the patch (`"version": 1`, the same fields) and override the patch's.
+
+### `midi.learn`
+
+`key` (a value), or `action` with optional `args` (an object). The next control moved within 10 seconds is
+bound, in place of the target's earlier one. A value takes a controller (CC); an action takes a note, or a
+CC pressed to 64 or more. Optional for a value: `min` and `max` (default: the value's range; `min` above
+`max` turns the knob round) and `pickup` (default `true`: the knob takes effect once it reaches or passes
+the value, so that nothing jumps). Returns `learning` and `timeout_s` at once; the outcome is in the `midi`
+entry of the [`status`](#status) event.
+
+```bash
+oblique ctl midi.learn key=grade.exposure
+oblique ctl midi.learn action=preset.load args='{"name": "drop"}'
+```
+
+### `midi.unmap`
+
+`key`, or `action` with optional `args` (without them, every mapping of the action). Returns `removed`, the
+number of mappings dropped. A removed default of the patch stays removed, as `midi.json` records it.
 
 ### Presets
 
-Not available yet: `preset.list`, `preset.save`, `preset.load`.
+A preset is a set of values saved as `presets/<name>.json` beside the patch file:
+
+```json
+{"version": 1, "patch": "patch.py", "created": "2026-05-01T20:15:00+00:00", "slot": null,
+ "values": {"grade.exposure": 1.4}, "untouched": []}
+```
+
+`values` holds what a load sets. A saved preset has every value of the patch, and `untouched` lists the
+keys that nothing had set: a load leaves such a key to the patch as long as nothing has set it, so a
+value the patch animates is not frozen. A file written by hand needs `version` and `values` alone.
+
+Errors: `PRESET_NOT_FOUND`, and `PRESET_INVALID` for a name, slot or file that cannot be used.
+
+### `preset.list`
+
+No parameters. Returns the presets of this patch, by slot and then by name: `name`, `slot` (1 to 9 or
+`null`), `created` and `path`. Presets saved by another patch in the same folder are left out.
+
+### `preset.save`
+
+`name` (no slash, no leading dot, at most 100 characters) and optional `slot` (1 to 9). Saves the values
+as they are now, replacing a preset of that name. Returns `name`, `slot` and `path`. A slot moves to this
+preset from any other; without `slot`, a preset that is replaced keeps its own.
+
+### `preset.load`
+
+`name` and optional `morph_s` (seconds, default 0). Returns `name` and `unknown`, the keys of the preset
+that the patch lacks, which are skipped. Numbers are moved into their range. With `morph_s` every value
+moves there linearly in patch time, and an `int` or `bool` switches halfway; another load starts from
+where the values are then. The values that change come as [`param_changed`](#param_changed) events, also
+to the client that asked. The action `preset.load` does the same, for MIDI, with the same
+parameters: `run_action("preset.load", name="warm", morph_s=2)`.
 
 ### Scenes
 
-Not available yet: `scene.list`, `scene.go`.
+A patch with scenes has several looks, and shows one of them or fades from one to another. In the
+panel the keys `1` to `9` fade to the scenes in the order of `scene.list`.
+
+#### `scene.list`
+
+No parameters. Returns the scenes in the patch's order, each with `name`, `preset` and `fade_s` (both
+`null` if the scene has none) and `current`, which is true for the one shown or on its way. A patch
+without scenes gives an empty list.
+
+#### `scene.go`
+
+`name`, optional `fade_s` (seconds of patch time; default the scene's own, else 1; 0 switches at once)
+and `curve` (`smooth`, the default, or `linear`). Returns `name`. The fade starts with the next frame,
+and the scene's preset morphs over it. Asking for the scene shown or on its way does nothing. A fade
+that is interrupted turns back, or for a third scene goes on from the picture as it was. The action
+`scene.go` does the same, for MIDI: `run_action("scene.go", name="drop")`.
+
+Errors: `SCENE_NOT_FOUND`, which lists the scenes; `PRESET_NOT_FOUND` or `PRESET_INVALID` for the
+scene's preset, and then the scene does not change; `USAGE_ERROR`.
 
 ### Blackout, freeze and panic
 
-Not available yet: `blackout`, `freeze`, `panic`.
+Between the last good picture and the screen sits the output stage. It multiplies the picture by the
+value `master.level` (0 to 1, default 1; set it with `params.set`) and by the blackout. `frame.grab`
+takes the picture before this stage, so neither shows in it, and a freeze does.
+
+In the output window and in the panel `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
+
+#### `blackout`
+
+Optional `on` (`true` or `false`; toggles when absent) and `fade_s` (seconds of patch time, default
+0.15). Returns `blackout`, where it is heading. Releasing it returns to `master.level` as set.
+
+#### `freeze`
+
+Optional `on` (toggles when absent). Returns `frozen`. The picture stands still; the patch, the sound
+and its analysis go on.
+
+#### `panic`
+
+No parameters. Blacks out at once, clears every trail and feedback buffer, ends a freeze and returns
+to the initial scene. The sound goes on. The blackout stays until it is released. Returns `blackout`
+and `frozen`.
 
 ## Events
 
@@ -174,7 +268,11 @@ The entries of the show's state that changed. The first one after subscribing ho
 
 | Entry | Value |
 |---|---|
-| `audio` | `none`, `ok`, `lost` or `ended` |
+| `audio` | `none`, `ok`, `lost` or `ended`. `lost` while a sound device in use is gone; it is looked for once a second |
+| `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
+| `blackout` | `true` while blacked out or fading to it |
+| `frozen` | `true` while the picture is frozen |
+| `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |

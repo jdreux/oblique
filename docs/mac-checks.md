@@ -406,7 +406,7 @@ file a few times, once with a syntax error, and press `d`, `m` and `l`.
 
 Expected: the sliders follow at once and the picture does not stutter. The status line shows `connected`,
 fps, p99, dropped, audio and reload, and names the file and line of the error until the next good save.
-The log stays readable. `q` ends the show and leaves the shell usable.
+The log stays readable. `q` twice ends the show and leaves the shell usable.
 
 Then run `oblique start projects.demo.demo_audio_file` in one terminal and `oblique panel` in a second.
 Close the window, then start it again.
@@ -428,3 +428,124 @@ Ask the client to start `projects.demo.demo_audio_file`, set a value, grab a fra
 Expected: a window opens and plays with sound, the value changes on screen, the frame shows it, and
 the window closes on stop. Ask it to start the show again and quit the client: the show goes on, and
 `oblique ctl quit` ends it.
+
+## S4 · MIDI with learn
+
+Tested with a fake MIDI port only. With a controller plugged in:
+
+```bash
+oblique list-devices
+oblique start projects.umbra.patch --log-level INFO
+# in another terminal
+oblique ctl midi.list
+oblique ctl params.list | head -40
+oblique ctl midi.learn key=grade.exposure      # then turn a knob, within 10 s
+# repeat for three more keys and knobs
+oblique ctl midi.list
+oblique ctl quit
+oblique start projects.umbra.patch             # again
+```
+
+Expected: the start log and `midi.list` name the controller under `devices`. Each learn adds a mapping
+with that device, its channel and CC number. Turning a learned knob does nothing until it passes the
+current value, then moves it smoothly, without steps or jumps. After the restart the four knobs still
+work, and `projects/umbra/midi.json` holds them. Delete that file afterwards if the mappings are not
+wanted. `oblique start projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
+
+In `oblique live projects.umbra.patch`, focus a slider, press `M` (shift+m) and turn a knob within 10 s.
+Expected: the status line shows `MIDI learn <key>: move a control`, then `MIDI CC <n> → <key>`, and the
+slider follows the knob once the knob has passed its value. Press `M` again and wait: it shows
+`MIDI learn <key> timed out`.
+
+## S7 · Blackout, freeze and panic
+
+```bash
+oblique start projects.demo.demo_audio_file
+```
+
+With the output window focused, press `b`, `b`, `f`, `f`, Escape, `ctrl+p`, then `b`. Then, from a
+second terminal:
+
+```bash
+oblique ctl params.set key=master.level value=0.5
+oblique ctl blackout
+oblique ctl blackout
+oblique ctl freeze
+oblique ctl freeze
+```
+
+Expected: `b` fades to black without a hitch and `b` again fades back; `f` holds the picture while
+the sound goes on and `f` again jumps to the present; Escape does nothing; `ctrl+p` cuts to black at
+once, and `b` brings the patch back with its trails starting over. `master.level` 0.5 halves the
+brightness, and the two blackouts return to that level. Repeat the keys on an AZERTY or other
+layout if one is used on stage.
+
+Then run `oblique live projects.demo.demo_audio_file` and, with the terminal focused, press `b`, `b`,
+`f`, `f`, `ctrl+p`, `b`, then `q` once, wait two seconds, and `q` twice.
+
+Expected: the picture does the same as with the window's keys, and the status line shows BLACKOUT and
+FROZEN while they last. The single `q` only logs a hint; the two in quick succession end the show.
+
+## S8 · Device recovery
+
+Needs an audio interface and a MIDI controller. Save this as `/tmp/s8_patch.py`, replacing
+`Scarlett` with part of your interface's name:
+
+```python
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.inputs.audio.core.audio_device_input import audio_device_like
+from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.processing.fft_bands import FFTBands
+
+
+def patch(width, height):
+    audio = audio_device_like("Scarlett", chunk_size=256)
+    rings = CircleEcho(CircleEchoParams(width, height), FFTBands(audio))
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: rings)
+```
+
+1. `oblique live /tmp/s8_patch.py`, play music into the interface and turn the output monitor down
+   (the input is played back to the default output). Expected: the picture moves, status `audio ok`.
+2. Pull the interface's cable. Expected within 1 s: `audio lost` in yellow, the picture keeps
+   drawing and settles; no traceback, no frozen window.
+3. Wait 30 s, plug it back in. Expected within 2 s (at most 10 s if a warning in the log shows that
+   another stream was working): `audio ok`, the picture follows the music again.
+4. Unplug the MIDI controller. Expected within 2 s: `MIDI lost: <name>`. Plug it in: the text goes,
+   and a mapped knob works again without learning.
+5. Quit, unplug both, start again. Expected: the show starts with `audio lost`, then both come back
+   when plugged in. With `--audio-required` instead it exits with an error naming the pattern.
+6. `oblique live projects.demo.demo_audio_file` with the interface as the system's output. Pull it.
+   Expected: sound moves to the built-in output within about 3 s and the picture never stops.
+   Note whether it did: CoreAudio may move a stream by itself or keep writing to nothing.
+
+## S6 · Scenes and crossfades
+
+```bash
+oblique start projects.demo.demo_scenes:auto_patch --width 1920 --height 1080
+```
+
+Let it run for 5 minutes; it fades to the next scene every 10 seconds. Close the window.
+
+Expected: every fade is smooth, also the first into each scene, and the frame summary logged on exit
+reports 0 dropped frames.
+
+Then `oblique live projects.demo.demo_scenes`: keys `1`, `2`, `3` in the panel fade between the
+scenes, the status line names the scene, and `ctrl+p` returns to the first one.
+
+## S9 · Rehearsal script and checklist
+
+From the repository root, in the environment from F6, with a sound card and a MIDI controller plugged
+in, and the second display connected. The full run is Gate 4: follow [docs/stage-checklist.md](stage-checklist.md).
+
+```bash
+oblique live projects.umbra.patch --width 1920 --height 1080 --fullscreen --monitor "<part of name>" --midi all
+oblique ctl --list                                  # in a second terminal: the PID of the show
+python tools/rehearsal.py --session <PID> --minutes 60
+```
+
+Expected: the script prints the nine manual items, runs for an hour, asks each one at the end with
+`[y]es / [n]o / [s]kip`, and writes `docs/gates/gate4.md` and `.oblique/rehearsal/<time>/samples.csv`.
+Gate 4 passes when all ten rows read PASS. A `NOT RUN` row was not checked; a `FAIL` row names the
+package that owns it. Commit the results file only from a run you watched.
+
+Expected for the script's own checks: `python -m pytest tests/test_rehearsal.py` passes on the Mac too.
