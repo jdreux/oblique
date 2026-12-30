@@ -59,14 +59,14 @@ def list_sessions() -> SessionList:
     return SessionList(live_sessions())
 
 
-def call(method: str | None, arguments: list[str], session: str) -> Answer:
-    """Call *method* of a running show with ``key=value`` *arguments*."""
+def call(method: str | None, arguments: list[str], session: str, role: str = "artist") -> Answer:
+    """Call *method* of a running show with ``key=value`` *arguments*, as the *role* of the caller."""
     if method is None:
         raise ObliqueError("USAGE_ERROR", "No method was given.", f"The methods are {', '.join(METHODS)}.")
     params = read_arguments(arguments)
     if method == "frame.grab" and isinstance(params.get("path"), str):
         params["path"] = os.path.abspath(Path(params["path"]).expanduser())  # from here, not from where the show runs
-    with ControlClient.connect(session) as client:
+    with ControlClient.connect(session, role=role) as client:
         return Answer(client.call(method, **params))
 
 

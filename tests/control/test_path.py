@@ -65,7 +65,7 @@ def wait_for(ready):
 
 def test_frames_come_while_somebody_wants_them(patch):  # noqa: F811
     def work(show):
-        with ControlClient.connect() as client:
+        with ControlClient.connect(role="artist") as client:
             assert not client.call("path.get")
             assert show.runner.observer is None
             client.call("subscribe", events=["path.changed", "path.frame"])
@@ -92,7 +92,7 @@ def test_frames_come_while_somebody_wants_them(patch):  # noqa: F811
 
 def test_bad_requests_change_nothing(patch):  # noqa: F811
     def work(show):
-        with ControlClient.connect() as client:
+        with ControlClient.connect(role="artist") as client:
             for method, params in (
                 ("path.choose", {"steps": "plain"}),
                 ("path.choose", {"steps": [1]}),
@@ -120,7 +120,7 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
         return head
 
     def work(show):
-        with served_by(LiveShow(ControlClient.connect())) as server:
+        with served_by(LiveShow(ControlClient.connect(role="artist"))) as server:
             frame = wait_for(lambda: (head := read(server, 0)).get("version") and head)
             moment = request(server, f"moment/{frame['version']}")[1]
             assert [node["title"] for node in moment["nodes"]] == ["ring", "level", "finish"]

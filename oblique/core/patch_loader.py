@@ -93,7 +93,7 @@ def load_patch(ref: str, width: int, height: int, running: Sequence[BaseInput] =
         try:
             patch, module, file = _build(parse_patch_reference(ref), width, height)
             patch.file, patch.modules = file, built.modules
-        except Exception:
+        except BaseException:  # sys.exit() in a patch too
             stop_inputs(item for item in built.inputs if item not in built.reused)
             raise
     return LoadedPatch(patch, module, ref, file, built.inputs, built.modules)

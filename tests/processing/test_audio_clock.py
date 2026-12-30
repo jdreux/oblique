@@ -152,6 +152,27 @@ def test_it_never_steps_past_the_audio_that_has_arrived() -> None:
     assert len(spy.hops) == 4 and spy.hops[-1][1].all()
 
 
+def test_a_hop_that_fails_is_left_out_and_none_counts_twice() -> None:
+    class Failing(Spy):
+        failing = {5}
+
+        def step(self, window, hop_time) -> None:
+            super().step(window, hop_time)
+            if round(hop_time * 44100 / 256) in self.failing:
+                raise ValueError("no")
+
+    spy = Failing(FakeInput(np.ones(44100)))
+    envelope = Envelope(spy, decay=0.5)
+    with frame_at(8 * 256 / 44100 + 1e-4):
+        with pytest.raises(ValueError):
+            envelope.process()
+        envelope.process()  # another reader in the same frame
+    with frame_at(12 * 256 / 44100 + 1e-4):
+        envelope.process()
+    assert [round(t * 44100 / 256) for t, _ in spy.hops] == list(range(1, 13))
+    assert spy.resets == 1 and envelope._seen == 12
+
+
 def test_outside_a_frame_it_runs_to_the_head() -> None:
     spy = Spy(FakeInput(np.ones(2560)))
     spy.process()

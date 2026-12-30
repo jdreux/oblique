@@ -1,7 +1,8 @@
 """The running shows of this user, as files in ``~/.oblique/run/`` (``$OBLIQUE_RUN_DIR`` replaces the folder).
 
-A show with process id ``<pid>`` has two files there. ``<pid>.sock`` is its control socket.
-``<pid>.json`` describes it::
+A show with process id ``<pid>`` has these files there. ``<pid>.sock`` is its control socket.
+``<pid>.artist`` holds the key that lets a connection do everything, and ``<pid>.agent``, only with
+``--with-agent``, the key for what an agent may do. ``<pid>.json`` describes the show::
 
     {"pid": 4711, "patch": "projects.umbra.patch", "started": 1798531200.5, "socket": "/…/4711.sock", "protocol": 1,
      "agent": false}
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import socket
 import subprocess
 import time
@@ -22,6 +24,8 @@ from pathlib import Path
 from oblique.core.errors import ObliqueError
 
 _CONNECT_SECONDS = 1.0
+_KEYED_ROLES = ("artist", "agent")
+_SUFFIXES = {".sock", ".json", ".partial", *(f".{role}" for role in _KEYED_ROLES)}
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,38 @@ def session_files(pid: int) -> tuple[Path, Path]:
     return folder / f"{pid}.sock", folder / f"{pid}.json"
 
 
+def _key_file(pid: int, role: str) -> Path:
+    return run_dir() / f"{pid}.{role}"
+
+
+def write_keys(pid: int, agent: bool) -> dict[str, str]:
+    """Make the keys of the show *pid*, each in a file that only this user may read. Returns them by role."""
+    keys = {role: secrets.token_hex(32) for role in _KEYED_ROLES if role != "agent" or agent}
+    for role, key in keys.items():
+        with open(os.open(_key_file(pid, role), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+            file.write(key)
+    return keys
+
+
+def read_key(pid: int, role: str) -> str:
+    """The key that gives a connection to the show *pid* the *role*, ``artist`` or ``agent``.
+
+    Raises :class:`~oblique.core.errors.ObliqueError` with ``LIVE_CONTROL_DISABLED``.
+    """
+    try:
+        return _key_file(pid, role).read_text()
+    except FileNotFoundError:
+        if role == "agent":
+            message = f"The show {pid} is not open to an agent."
+            hint = "The artist opens a show to an agent with 'oblique live <patch> --with-agent'."
+        else:
+            message, hint = f"The show {pid} has no key for its artist.", "Start it again with this version of Oblique."
+        raise ObliqueError("LIVE_CONTROL_DISABLED", message, hint) from None
+    except OSError as exc:
+        message = f"The key of the show {pid} cannot be read: {exc.strerror}."
+        raise ObliqueError("LIVE_CONTROL_DISABLED", message, "Only the user who started the show can.") from exc
+
+
 def write_session(session: Session) -> None:
     description = session_files(session.pid)[1]
     partial = description.with_suffix(".partial")
@@ -65,7 +101,7 @@ def write_session(session: Session) -> None:
 
 
 def remove_session(pid: int) -> None:
-    for path in session_files(pid):
+    for path in (*session_files(pid), *(_key_file(pid, role) for role in _KEYED_ROLES)):
         path.unlink(missing_ok=True)
 
 
@@ -125,7 +161,7 @@ def wait_for_session(process: subprocess.Popen, timeout: float = 30.0) -> Sessio
 
 def _files() -> list[Path]:
     try:
-        return [path for path in run_dir().iterdir() if path.suffix in (".sock", ".json", ".partial")]
+        return [path for path in run_dir().iterdir() if path.suffix in _SUFFIXES]
     except OSError:
         return []
 

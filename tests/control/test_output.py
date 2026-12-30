@@ -13,7 +13,7 @@ import soundfile as sf
 from oblique import AudioFeatures, AudioFileInput, ObliquePatch
 from oblique.control import actions
 from oblique.control.show import Show
-from oblique.core import renderer, window_keys
+from oblique.core import output_stage, renderer, window_keys
 from oblique.core.errors import ObliqueError
 from oblique.core.param_store import ParamStore
 from oblique.core.patch_loader import load_patch
@@ -162,6 +162,50 @@ def test_blackout_works_while_the_patch_fails(make) -> None:
     runner.stage.blackout(True, 0.0)
     result = runner.step()
     assert result.error is not None and read_pixels(result.texture)[..., :3].max() == 0.0
+
+
+def _break_the_output_shader(monkeypatch, tmp_path, how: str) -> None:
+    source = "this is not GLSL"
+    if how == "draws not":  # it compiles, and refuses the value it is given
+        source = (
+            "#version 330 core\nuniform sampler2D u_texture; uniform vec2 u_gain; out vec4 color;\n"
+            "void main() { color = texelFetch(u_texture, ivec2(0), 0) * u_gain.x * u_gain.y; }"
+        )
+    (tmp_path / "output.frag").write_text(source)
+    monkeypatch.setattr(output_stage, "_OUTPUT_SHADER", str(tmp_path / "output.frag"))
+
+
+@pytest.mark.parametrize("how", ["compiles not", "draws not"])
+def test_a_broken_output_shader_leaves_the_show_and_the_blackout(make, monkeypatch, tmp_path, how) -> None:
+    logged: list[str] = []
+    monkeypatch.setattr(output_stage, "error", logged.append)
+    _break_the_output_shader(monkeypatch, tmp_path, how)
+    runner, same = make(), make()
+    runner.mode = "live"
+    runner.stage.prepare(runner.present)
+    np.testing.assert_array_equal(draw(runner, 3), draw(same, 3))
+
+    runner.stage.blackout(True)
+    assert draw(runner).max() == 0.0  # at once, without the fade
+    assert draw(runner, 4).max() == 0.0
+    runner.stage.blackout(False)
+    np.testing.assert_array_equal(draw(runner), draw(same, 6))
+    runner.panic()
+    assert draw(runner).max() == 0.0
+    runner.stage.blackout(False, 0.0)
+    runner.store.set("master.level", 0.0)
+    assert draw(runner).max() == 0.0
+    runner.store.set("master.level", 0.5)
+    assert draw(runner).max() > 0.0  # undimmed is better than nothing
+    assert len(logged) == 1
+
+
+def test_offline_a_broken_output_shader_is_raised(make, monkeypatch, tmp_path) -> None:
+    _break_the_output_shader(monkeypatch, tmp_path, "compiles not")
+    runner = make()
+    runner.store.set("master.level", 0.5)
+    with pytest.raises(ObliqueError):
+        runner.step()
 
 
 def test_a_warmed_up_frame_creates_nothing_whatever_the_output_does(make) -> None:

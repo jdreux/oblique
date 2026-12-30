@@ -1,30 +1,109 @@
-# Oblique – Modular AV Synthesizer
+# Oblique
 
-Oblique is a Python-orchestrated, Shadertoy-style engine for real-time, audio-reactive
-visuals. It targets artists who want to pair live music with live visuals and includes
-bindings for external devices such as Elektron gear.
+Oblique turns music into live visuals. You write a patch in Python, out of modules that are GLSL shaders,
+and it plays in time with a track, a sound input, MIDI or the clock of an Elektron machine. You can build
+it on your own, or direct an AI agent that writes the code while the music plays.
 
-## How it Works
+![The light path of a patch: each module's live picture joined by lines on the left, the finished picture on the right, the inputs above and the track below](docs/readme/light-path.jpg)
 
-Oblique follows a simple flow: **Input → Processing → AV Modules → Output**
+*The light path of `projects.studies.shore`, live in the browser: what each module adds, from a plain ring to the
+finished picture.*
 
-- **Input** – Audio files, live audio, MIDI, or time signals
-- **Processing** – Feature extraction, normalization and event detection
-- **AV Modules** – Fragment-shader based visual units with a registry of 20+ built-in modules
-- **Output** – Real-time window or headless rendering to PNG/video
+- **See inside a patch.** Every module shows its own live picture, with what the sound moves.
+- **Edit while it plays.** Save a patch or shader and it is on screen within a second. If the edit is broken, the
+  last good version stays.
+- **Start from 44 modules** and a [cookbook](docs/cookbook/index.md) of twelve small patches.
+- **Play it.** Sliders, MIDI mapping, presets, scenes, blackout and freeze.
+- **Render it.** Frames and videos with sound, in time with the music, without opening a window.
+- **Work with an agent.** Every tool is also served over MCP.
 
-### AV Modules
+## Quick start
 
-Modules follow the Shadertoy rendering model: a stock vertex shader drives a
-full-screen quad while the fragment shader contains the creative logic. Modules may
-use ping-pong buffers for feedback and additional off-screen passes (`TexturePass`)
-for intermediate compositing. All modules are registered via the `@oblique_module`
-decorator and discoverable through the CLI.
+Oblique is made for Macs with Apple Silicon and needs Python 3.11 or newer. For Linux, see the setup in
+[CLAUDE.md](CLAUDE.md#linux-containers-and-ci).
 
-### Patches
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --editable .
 
-A **patch** is a function `oblique_patch(width, height)` that returns an `ObliquePatch`
-describing the inputs and AV module to run. Here's a patch using the chain API:
+oblique live projects.umbra.patch
+```
+
+That opens the picture in a window and the panel in your terminal, with a test track made on first use. Press `v` in the panel
+for the light path, and `q` twice to end the show. To play your own music:
+
+```bash
+UMBRA_TRACK=/path/to/set.wav oblique live projects.umbra.patch
+UMBRA_DEVICE=Digitakt oblique live projects.umbra.patch      # a sound input, by part of its name
+```
+
+More to open:
+
+| Patch | What it is |
+| --- | --- |
+| `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
+| `projects.studies.shore` | One of five studies of the [building blocks](docs/blocks.md) |
+| `projects.demo.demo_scenes` | A patch with several scenes, on keys `1` to `3` |
+
+## The panel
+
+![The terminal panel: sliders for the values of a patch, charts of the kick and the energy, the log, and a status line](docs/readme/panel.png)
+
+`oblique live` opens the panel in the terminal, and `oblique panel` opens it for a show that is already running. It has a
+slider for each value the patch exposes, charts of what it hears, the log, and the frame rate and sound at the
+bottom.
+
+| Key | Does |
+| --- | --- |
+| arrows, mouse | Move a value; hold `shift` for larger steps |
+| `/`, `a` | Filter the sliders; show every value of the patch |
+| `v` | Open the light path in the browser |
+| `b`, `f`, `ctrl+p` | Blackout, freeze, panic |
+| `n`, `t` | Write a note about this moment; keep a take of the patch as it is |
+| `1` to `9`, `s`, `M` | Go to a scene; save a preset; teach a MIDI control to a value |
+| `q` twice | End the show |
+
+## The light path
+
+`oblique path projects.studies.shore` plays a patch without a window and opens its light path. For a running show,
+press `v` in the panel. Light flows down the page, from the first module to the finished picture.
+
+**Choose a module** to see it large, with its values, what goes into it and where it goes. **Full screen**, or `f`,
+shows it alone at the full size of the patch.
+
+![A chosen module, FlowField, shown large with its values, what it takes in and what it goes into](docs/readme/light-path-step.jpg)
+
+**Choose an input** to light up the modules it drives. The row at the top has the sound, each feature that the patch
+hears in it, the MIDI controls and the clock of your gear.
+
+![The kick chosen in the row of inputs: its curve over the last four seconds, and the ring lit up as what it drives](docs/readme/light-path-inputs.jpg)
+
+The page shows a patch and does not edit it. It takes some of the frame rate, and the show gets that back when you
+close the page.
+
+*These screenshots are from a machine without a graphics card, so their frame rates are far below those of a Mac.*
+
+## Build with an agent
+
+You direct, and the agent does the work while the music plays. It puts up options that you flip through in the
+window. You mark moments with a note, loop a passage, and step back and forth between the takes you kept.
+
+```bash
+pip install --editable '.[mcp]'
+claude mcp add oblique -- oblique mcp
+
+oblique live projects.umbra.patch --with-agent
+```
+
+[Building a patch together](docs/building-together.md) explains the way of working, [the MCP page](docs/mcp.md) covers
+other clients, and [the agent guide](docs/agent-guide.md) is for an agent that works from a written brief.
+
+## Write a patch
+
+Sound, modules and picture go one way: **input → processing → modules → output**. A patch is a function
+`oblique_patch(width, height)` that joins them. `.to()` sends a module's picture into the next one, and
+`.mix()` blends two:
 
 <!-- runnable -->
 ```python
@@ -54,96 +133,40 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     return ObliquePatch(audio_output=audio, tick_callback=tick)
 ```
 
-Save it as `my_patch.py` and run `oblique render my_patch.py --t 2 --output /tmp/frame.png`.
+Save it as `my_patch.py` and run `oblique live my_patch.py`, or start from a template that already passes the
+checks with `oblique new patch my_patch --template audio`.
 
-## Key Features
+### Modules
 
-- **Chain API** – Compose modules fluently with `.to()` and `.mix()` instead of nested constructors
-- **Module Registry** – 20+ built-in modules discoverable via `oblique list-modules` and `oblique describe`
-- **Headless Rendering** – Export single frames, PNG sequences, or video via `oblique render`
-- **Frame Analysis** – Diagnostic metrics (brightness, color, motion, perceptual hashing) for rendered output
-- **Audio-reactive** analysis and feature extraction
-- **Hardware integration** with external devices (e.g. Elektron gear)
-- **Hot reload** – Edit shaders and patches while they run; a broken edit leaves the last good version on screen
-- **Debug mode** – `--debug` reports extra/missing uniforms at runtime
-- **GPU-native** GLSL rendering with pooled, reused render targets
-- **Performance** – 60 FPS @ 1080p on Apple Silicon
+![Six moments of the five studies](docs/blocks/studies.jpg)
 
-## Quick Start
+*The studies in `projects/studies/`, made of the building blocks.*
 
-Oblique needs Python 3.11 or newer. On Linux, see the Linux setup in [CLAUDE.md](CLAUDE.md).
+A module is a Python class with a fragment shader. The [catalogue](docs/catalog/index.md) shows them all in pictures,
+and [building blocks](docs/blocks.md) says which one to reach for. In the terminal:
 
 ```bash
-# Create a virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# Install Oblique
-pip install --editable .
-
-# List available modules
 oblique list-modules
-
-# Describe a module
 oblique describe CircleEcho
-
-# Launch a demo patch. The audio demos play a bundled test track;
-# set OBLIQUE_DEMO_TRACK=/path/to/file.wav to use your own
-oblique start projects.demo.demo_audio_file
-
-# Headless render a single frame
-oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png
-
-# Render with frame analysis stats
-oblique render projects.demo.demo_audio_file --t 1.0 --inspect
-
-# The frame 30 s into a track: the audio moves with the picture
-oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --output /tmp/frame.png
-
-# Export a video with its sound (needs ffmpeg; add --no-audio for picture only)
-oblique render projects.demo.demo_audio_file --start 10 --duration 3 --fps 30 --output /tmp/preview.mp4
-
-# Launch with options
-oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
-
-# Live mode: control panel, file watching and hot reload
-oblique live
-
-# Custom factory function
-oblique start my_project.live:build_patch
-
-# Read and steer a running show from another shell (docs/control-protocol.md)
-oblique ctl --list
-oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
+oblique new module Halo --category generative      # a module of your own
 ```
 
-`--audio` takes `test:<groove|click120|silence|sweep>` or a WAV/FLAC/AIFF/OGG file and
-replaces the patch's own audio, so a patch that opens a sound card renders without one.
-A single frame is preceded by 2 seconds of run-up so trails and analysis are settled
-(`--warmup` changes that); sequences and video start at their first frame.
+Shaders can include the shared files in `oblique/shaders/` with `#include "path/to/file.glsl"`, and the bundled
+[LYGIA](https://github.com/patriciogonzalezvivo/lygia) library with `#include <lygia/path/to/file.glsl>`.
 
-Patches written before the code moved into the `oblique` package import `core`, `modules`,
-`inputs` or `processing` directly. Convert them with
-`python tools/migrate_imports.py <file or directory>`.
+### Sound
 
-## Building a Patch with an Agent
+Use a WAV, FLAC, AIFF or OGG file:
 
-You direct, and an agent does the work while the music plays. Open the patch with
-`oblique live projects.umbra.patch --with-agent` and connect the agent with
-`claude mcp add oblique -- oblique mcp`. It puts up options that you flip through in the window, you mark
-moments with a note, go round one passage, and step back and forth between kept versions.
-See [docs/building-together.md](docs/building-together.md).
+<!-- runnable -->
+```python
+from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.inputs.audio.testsignals import ensure_test_audio
 
-## Current Limitations
+audio = AudioFileInput(str(ensure_test_audio("click120")), chunk_size=1024)
+```
 
-- Optimised for Apple Silicon with Metal-backed OpenGL
-- Requires GLSL **330 core** shaders
-- No cross-platform support at the moment
-
-## Audio Input
-
-Audio sources are configured inside project files. Helper utilities make
-device discovery straightforward:
+Or a live input, found by part of its name (`oblique list-devices` shows them):
 
 <!-- runnable -->
 ```python
@@ -155,70 +178,72 @@ def digitakt_input():
     return audio_device_like("Digitakt")
 ```
 
-`AudioDeviceInput` captures from a live audio device or interface. For file-based
-audio, use `AudioFileInput`:
+`ensure_test_audio` makes `groove`, `click120`, `silence` or `sweep` the first time you use it.
 
-<!-- runnable -->
-```python
-from oblique.inputs.audio.core.audio_file_input import AudioFileInput
-from oblique.inputs.audio.testsignals import ensure_test_audio
+### MIDI and Elektron machines
 
-audio = AudioFileInput(str(ensure_test_audio("click120")), chunk_size=1024)
-```
+A running show listens to every MIDI input, or only to those you name with `--midi`. Controls can be mapped to
+values, and the clock and pattern changes of an Elektron machine, or of any sequencer that sends them, can drive the
+beat and the scenes. See [Playing with an Elektron machine](docs/elektron.md).
 
-`ensure_test_audio` synthesises `groove`, `click120`, `silence` or `sweep` on first use
-and caches it under `~/.cache/oblique/audio/` (`$OBLIQUE_CACHE_DIR/audio/` if set).
+## Render and check
 
-## Modules
-
-Modules are self-contained Python classes inheriting from `BaseAVModule`, each
-paired with a GLSL fragment shader. All modules are decorated with `@oblique_module`
-for registry discovery.
-
-### Shader Loader & Includes
-
-Shaders are preprocessed before compilation using a lightweight loader that resolves
-`#include` directives. Includes can point to other files in `oblique/shaders/` using
-`#include "path/to/file.glsl"` or pull from the vendored [LYGIA](https://github.com/patriciogonzalezvivo/lygia)
-library via `#include <lygia/path/to/file.glsl>`.
-
-## MIDI Input
-
-`MidiInput` captures real-time MIDI messages using `mido`. It buffers note and control events
-and listens for transport commands such as clock and start/stop to track playback state and
-estimate tempo.
-
-A running show follows the clock and the patterns of an Elektron machine or another sequencer; see
-[docs/elektron.md](docs/elektron.md).
-
-## Testing
+These work without a window:
 
 ```bash
-pip install -e '.[dev]'
+# One frame, 30 s into the track
+oblique render projects.umbra.patch --t 30 --output /tmp/frame.png
+
+# A video with its sound (needs ffmpeg)
+oblique render projects.umbra.patch --start 10 --duration 3 --fps 30 --output /tmp/preview.mp4
+
+# The whole patch over the music, in one image
+oblique sheet projects.umbra.patch --audio test:groove
+
+# Is the patch sound? Where does the time go?
+oblique check projects.umbra.patch
+oblique profile projects.umbra.patch
+```
+
+`--audio` takes a sound file or `test:groove` and replaces the patch's own sound, so a patch made for a live input renders
+too. `oblique --help` lists every command, and [CLAUDE.md](CLAUDE.md#commands) shows each with examples.
+
+To steer a running show from another shell, use `oblique ctl`
+([control protocol](docs/control-protocol.md)):
+
+```bash
+oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
+```
+
+## Where it stands
+
+- On an M1 Pro, Umbra and the three triptych pieces held about 60 fps at 1080p for a minute each.
+- In a [25-minute run](docs/gates/gate3.md) there, Umbra averaged 58 fps with no errors and no sound stops. One
+  20-second stretch fell to between 33 and 44 fps, and the cause is not known.
+- The 60-minute stage rehearsal, a real MIDI controller and Elektron machines are still to be tested;
+  [the list of live tests](docs/mac-checks.md) says what is left.
+- macOS on Apple Silicon is the target. Linux is used for tests and rendering. Windows is not supported.
+- Patches from before the code moved into the `oblique` package need their imports converted:
+  `python tools/migrate_imports.py <file or directory>`.
+
+## Develop
+
+```bash
+pip install --editable '.[dev]'
 python -m pytest
-python -m pytest --cov  # with coverage
+ruff check .
 ```
 
-## Repository Structure
+| Folder | Holds |
+| --- | --- |
+| `oblique/` | The package: engine, modules, inputs, processing, toolkit, panel and light path |
+| `projects/` | Patches: Umbra, the triptych, studies, cookbook and demos |
+| `docs/` | Guides, module catalogue and cookbook |
+| `tests/`, `evals/` | The test suite; briefs for judging what agents build |
+| `tools/` | Developer scripts |
 
-```
-oblique/                 # repository root
-├── oblique/             # the Python package
-│   ├── cli.py           # Command line: parses, calls the toolkit, prints
-│   ├── toolkit/         # Every capability as one typed function; the commands are built from it
-│   ├── launch.py        # What `oblique start` and `oblique live` run
-│   ├── live.py          # Live mode entry point
-│   ├── core/            # Engine loop, renderer, registry, frame analysis, patch definitions
-│   ├── control/         # The control socket of a running show, and what `start` and `live` share
-│   ├── inputs/          # Audio, MIDI, and device input sources
-│   ├── modules/         # AV modules paired with GLSL shaders
-│   ├── processing/      # Signal processing operators
-│   ├── shaders/         # Shared GLSL snippets
-│   └── external/        # Third-party resources (e.g. vendored LYGIA shader library)
-├── projects/            # Example patches and experiments
-├── tools/               # Developer scripts (migrate_imports.py)
-├── docs/                # Project notes
-├── tests/               # Test suite
-├── pyproject.toml       # Packaging metadata and CLI entry points
-└── README.md
-```
+[CLAUDE.md](CLAUDE.md) has the architecture, the conventions and the checklist for a new module.
+
+## Licence
+
+[MIT, with a request for credit](LICENSE.md).

@@ -125,6 +125,9 @@ def test_ctl_steers_a_show_in_another_process(running_show, capsys, tmp_path, mo
     assert (tmp_path / "now.png").is_file()
     assert ctl(capsys, "params.set", "key=nope", "value=1")["status"] == ExitCode.USAGE
     assert ctl(capsys, "hello", "--session", "1")["code"] == "SESSION_NOT_FOUND"
+    assert ctl(capsys, "stats.get", "--as", "watch")["telemetry"]
+    for role in ("watch", "agent"):  # the show was not opened to an agent
+        assert ctl(capsys, "quit", "--as", role)["code"] == "LIVE_CONTROL_DISABLED"
 
     follower = subprocess.Popen(
         [sys.executable, "-m", "oblique.cli", "ctl", "subscribe", "events=status,telemetry", "--json"],

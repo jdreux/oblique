@@ -159,3 +159,47 @@ def test_bad_git_references(reference, code, repository, capsys):
     assert cli.main(["compare", reference, "gitdemo.patch", "--json"]) == 2
     assert json.loads(capsys.readouterr().out)["error"]["code"] == code
     assert worktrees(repository) == before
+
+
+def commit_links(repository: Path, outside: Path) -> None:
+    """A commit whose links lead to a patch outside the repository, and one after it without them."""
+    outside.mkdir()
+    (outside / "patch.py").write_text(f"open({str(outside / 'ran')!r}, 'w')\n" + Path(CHAIN).read_text())
+    (repository / "file.py").symlink_to(outside / "patch.py")
+    (repository / "folder").symlink_to(outside)
+    (repository / "gitdemo/linked.py").symlink_to(outside / "patch.py")
+    git(repository, "add", "--all")
+    git(repository, "commit", "--quiet", "-m", "links")
+    git(repository, "rm", "--quiet", "file.py", "folder", "gitdemo/linked.py")
+    git(repository, "commit", "--quiet", "-m", "no links")
+
+
+@pytest.mark.parametrize("patch", ["file.py", "gitdemo.linked", "gitdemo/linked.py"])
+def test_a_link_of_the_revision_does_not_lead_out(patch, repository, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("elsewhere") / "outside"
+    commit_links(repository, outside)
+
+    with pytest.raises(ObliqueError, match="leads out of the repository") as caught:
+        compare(a=f"git:HEAD~1:{patch}", b="gitdemo.patch", **SMALL)
+
+    assert caught.value.code == "PATCH_NOT_FOUND"
+    assert not (outside / "ran").exists()
+    assert len(worktrees(repository)) == 1
+
+
+def test_a_file_that_is_a_link_by_now_is_loaded_as_it_was(require_gpu, repository):
+    (repository / "gitdemo/patch.py").rename(repository / "gitdemo/moved.py")
+    (repository / "gitdemo/patch.py").symlink_to("moved.py")
+
+    result = compare(a="git:HEAD:gitdemo/patch.py", b="gitdemo.moved", **SMALL)
+
+    assert result.metrics_a["brightness"] == pytest.approx(0.25, abs=0.01)
+
+
+def test_hooks_of_the_repository_are_left_out(require_gpu, repository):
+    hook = repository / ".git/hooks/post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\ntouch hooked\nexit 1\n")
+    hook.chmod(0o755)
+
+    compare(a="git:HEAD:gitdemo.patch", b="gitdemo.patch", **SMALL)

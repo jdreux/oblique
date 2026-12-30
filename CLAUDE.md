@@ -166,7 +166,7 @@ that live_sessions or live_start returns. The write tools need a show opened wit
 # live_feedback: Read what the artist said, chose and set in a running show, and wait for it.
 # live_offer: Put options up for the artist to flip through while the music plays. Needs the artist's leave.
 # live_reset_params: Let the patch's files decide values again. Needs the artist's leave.
-# live_take_save: Keep what a running show draws as a take: files, set values and picture.
+# live_take_save: Keep what a running show draws as a take: files, set values and picture. Needs the artist's leave.
 # live_take_go: Go to a take in a running show, files and values. Needs the artist's leave.
 # live_loop: Go round a passage of the track in a running show, or stop that. Needs the artist's leave.
 ```
@@ -205,6 +205,7 @@ oblique panel                        # or --session PID
 oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
 oblique ctl frame.grab path=now.png --json
+oblique ctl --as agent params.set key=grade.exposure value=1.4   # what an agent uses: only on a show with --with-agent
 oblique ctl midi.learn key=grade.exposure                     # then move a knob; kept in midi.json beside the patch
 oblique live projects.umbra.patch --midi launch               # MIDI inputs: part of a name, all (default) or none
 oblique ctl subscribe events=status,error,log                  # prints events until interrupted
@@ -234,6 +235,7 @@ oblique tools --json
 # The tools as an MCP server over stdio (extra: pip install -e '.[mcp]'). See docs/mcp.md
 oblique mcp
 oblique mcp --workdir .
+oblique mcp --time-limit 1800      # seconds one call may take (default 600)
 oblique mcp --allow-live-control   # the live_* tools may change running shows, and start and stop their own
 
 # Audio/MIDI devices and displays
@@ -334,6 +336,7 @@ An operator that reads audio extends `HopOperator` (`oblique/processing/base_pro
 - Hop `k` ends at sample `k * hop` of `audio_input.timeline`. `step()` gets the `window` samples ending there, shaped `(window, channels)`, with zeros before time zero. `hop` is 256 and `window` 1024; both may be set per instance. Take the sample rate from the timeline.
 - Each frame steps every hop up to `frame.audio_time`, never past the audio that has arrived. Outside a frame it steps up to the timeline's head. `value()` is what readers get.
 - On the first call, a jump backwards or a gap over 2 seconds, `reset()` is called and the operator warms up on the last 2 seconds. State must live only in what `reset()` clears.
+- A hop whose `step()` raises is not stepped again: the next compute goes on with the one after it.
 - Give smoothing as a time, never as a factor per call. `retention(alpha, seconds)` converts a factor per step at 60 steps a second (time constant `-(1/60) / ln(1 - alpha)`).
 - `Envelope` follows a `HopOperator` (or its `process` method) hop by hop. Any other callable it samples once per frame, so that case is not identical across frame rates.
 - Use vectorised NumPy; no Python loop over samples.
@@ -446,6 +449,7 @@ result.path, result.metrics, result.to_dict()
 
 - A tool called outside `session()` opens its own. Between calls in a session, edits to the patch file, its shaders and their includes are picked up, and a broken shader is an error rather than the last good version.
 - `--json` prints `{"ok": true, "result": {...}, "warnings": [...]}`, where `result` is the function's `to_dict()`, or `{"ok": false, "error": {...}}`.
+- Calls over MCP have limits (`LIMITS`, `check_limits` in `registry.py`, `time_limit.py`; [docs/mcp.md](docs/mcp.md#limits)). A tool that keeps frames in memory says how many with `@tool(..., holds=...)`.
 - To add a tool, add one file to `oblique/toolkit/`:
 
 ```python
@@ -556,7 +560,7 @@ A compiled shader is kept with the stamps of the files it was made from (`_shade
 `oblique/core/reload.py`: `Reloader(runner, loaded_patch, roots)` keeps a running patch up to date with its files, and changes nothing if the edit is broken. A thread only polls file times, four times a second. `poll()`, called by the live loop before each frame, does the work on the render thread, and `request()` forces a reload.
 
 - **Watched:** the patch file, every imported Python file under `roots` (`default_roots()`: where the patch's imports start, and the working directory; never installed packages or `oblique/` itself), and every file of every shader in use.
-- **Python edit:** a `Candidate` loads the patch, draws two frames of it off screen at a quarter of the width and height, then loads it once more and swaps that copy in. An error at any point leaves the old patch, its imported modules, the stored values, the inputs and the MIDI map as they were. A factory therefore runs twice per reload, so it must not have side effects beyond building.
+- **Python edit:** a `Candidate` loads the patch, draws two frames of it off screen at a quarter of the width and height, then loads it once more and swaps that copy in. An error at any point leaves the old patch, its imported modules, the stored values, the inputs and the MIDI map as they were. That includes the swap itself. Once the new patch is shown, a `midi_map()` or `midi_learn()` call it made, or a listener, that fails is only logged. A factory therefore runs twice per reload, so it must not have side effects beyond building.
 - **Inputs:** an audio or MIDI input constructed with the same arguments as a running one is the running one (`oblique/core/building.py`), so the sound is not interrupted. Other audio replaces it and starts from its beginning. Inputs the new patch does not build are stopped.
 - **What carries over:** set values by key, and ping-pong targets by module name, class, pass name, size, format and filter. State that a module keeps in Python attributes starts afresh; audio operators warm up on the last 2 seconds.
 - **Events:** `reload_started`, `reload_ok` (seconds) and `reload_failed` (error) are logged and passed to `on_event`.
@@ -631,6 +635,7 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 - **`show.py`** — `Show`, the shared work around the frames of `start` and `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
 - **`features/`** — one file per feature with `install(show)`, found by itself, for both commands. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
 - **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
+- **Roles** — a connection may only watch until `hello` shows a key from `<pid>.artist` or `<pid>.agent` beside the socket. `protocol.may_call(role, method)` has the lists, and a new method is the artist's until it is added to one. `ControlClient.connect(role=...)` shows the key.
 - **`actions.py`** — `register_action(name, fn)`, `run_action(name, **kw)`: what a MIDI note can trigger. A feature registers a closure over `show` in its `install`.
 - **`features/midi.py`** — opens the inputs (`MidiPorts`, `oblique/inputs/midi/core/midi_ports.py`, the only place that opens and reads them) and feeds `MidiMapper` (`oblique/core/midi_mapper.py`): mappings, pickup, 30 ms slew, learn and `midi.json`. `midi_map(cc, key)` in a patch is a default that the file overrides.
 - **`features/studio.py`** and **`features/transport.py`** — notes, takes and options; `seek` and loops. The files are `oblique/core/sketchbook.py`, `playback.seek(runner, t)` moves in the track.
@@ -666,7 +671,8 @@ Key files:
 `runner.panic()` also clears every persistent target and calls `runner.to_initial_scene`. A running
 show has the methods and actions `blackout`, `freeze` and `panic`; in the output window
 (`oblique/core/window_keys.py`) and in the panel the keys are `b`, `f` and `ctrl+p`, and Escape does
-nothing to the output.
+nothing to the output. Black itself needs no shader: if `output.frag` fails, a blackout is black at
+once, without its fade, and `master.level` between 0 and 1 is not applied (offline the error is raised).
 
 ### AudioFeatures
 

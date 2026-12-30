@@ -93,7 +93,12 @@ class CheckReport(Result):
         return "\n".join(lines)
 
 
-@tool("check_patch", "Say whether a patch is sound, and what is wrong when it is not.", cli="check")
+@tool(
+    "check_patch",
+    "Say whether a patch is sound, and what is wrong when it is not.",
+    cli="check",
+    holds=lambda given: given["duration"] * given["fps"] * 3 / 16,  # as bytes, without alpha
+)
 def check_patch(
     *,
     patch: str,

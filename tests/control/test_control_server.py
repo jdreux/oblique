@@ -59,8 +59,8 @@ class Stage:
         self.reloader.close()
         self.runner.release()
 
-    def connect(self, *events: str) -> ControlClient:
-        client = ControlClient.connect()
+    def connect(self, *events: str, role: str = "artist") -> ControlClient:
+        client = ControlClient.connect(role=role)
         self.clients.append(client)
         if events:
             self.call(client, "subscribe", events=list(events))
@@ -138,6 +138,7 @@ def test_hello(stage) -> None:
         "size": [64, 36],
         "fps": FPS,
         "agent": False,
+        "role": "artist",
     }
 
 
@@ -461,9 +462,9 @@ def test_the_files_are_private_and_go_with_the_show(open_stage) -> None:
     assert written["started"] == pytest.approx(time.time(), abs=60)
 
     client = stage.connect()
-    stage.server.register("test.bye", lambda: {"said": "bye"})
+    stage.server._methods["scene.list"] = lambda: {"said": "bye"}
     connection = raw_connection()
-    connection.sendall(protocol.encode({"id": 1, "method": "test.bye"}))
+    connection.sendall(protocol.encode({"id": 1, "method": "scene.list"}))
     time.sleep(0.1)
     stage.server.pump()
     stage.server.close()  # the answer still goes out
@@ -490,3 +491,91 @@ def test_a_server_leaves_nothing_hanging(gpu) -> None:
     assert len(logger._log_sinks) == sinks
     assert stage.store._watchers == [] and stage.reloader.listeners == []
     assert live_api._slider_fn is None
+
+
+# -- Who may do what ----------------------------------------------------------
+
+
+def key_file(role: str) -> Path:
+    return sessions.run_dir() / f"{os.getpid()}.{role}"
+
+
+def test_a_connection_without_a_key_only_watches(open_stage) -> None:
+    stage = open_stage(agent=True)
+    everything = set(protocol.METHODS)
+    for method in everything - set(stage.server.methods):
+        stage.server.register(method, lambda **_: {})
+    watch = stage.connect(role="watch")
+    allowed = {method for method in everything if protocol.may_call("watch", method)}
+
+    assert allowed & {"quit", "panic", "take.go", "take.save", "params.set", "reload", "preset.save"} == set()
+    for method in everything - allowed:
+        assert stage.refused(watch, method) == "LIVE_CONTROL_DISABLED", method
+    assert stage.quits == 0
+    assert stage.call(watch, "hello")["role"] == "watch"
+    assert stage.call(watch, "params.list") and stage.call(watch, "stats.get")
+    assert stage.refused(watch, "stats.get", profile=True) == "LIVE_CONTROL_DISABLED"
+    assert stage.refused(watch, "nothing") == "METHOD_UNKNOWN"
+
+
+def test_a_method_nobody_listed_is_the_artists(open_stage) -> None:
+    stage = open_stage(agent=True)
+    stage.server.register("test.new", lambda: {})
+    for role in ("watch", "agent"):
+        assert stage.refused(stage.connect(role=role), "test.new") == "LIVE_CONTROL_DISABLED"
+    assert stage.call(stage.connect(role="artist"), "test.new") == {}
+
+
+def test_an_agent_steers_but_does_not_end_the_show(open_stage) -> None:
+    stage = open_stage(agent=True)
+    done = []
+    stage.server.register("take.save", lambda note="", by="artist": done.append(by))
+    for method in ("panic", "blackout", "freeze", "preset.save", "midi.learn", "options.keep", "note.add"):
+        stage.server.register(method, lambda **_: done.append("not this"))
+    agent = stage.connect(role="agent")
+
+    assert stage.call(agent, "hello")["role"] == "agent"
+    assert stage.call(agent, "params.set", key=KEY, value=1.5)["value"] == 1.5
+    stage.call(agent, "take.save", by="artist")
+    assert done == ["agent"]  # it cannot sign as the artist
+    for method in ("quit", "panic", "blackout", "freeze", "preset.save", "midi.learn", "options.keep", "note.add"):
+        assert stage.refused(agent, method) == "LIVE_CONTROL_DISABLED", method
+    assert stage.quits == 0 and done == ["agent"]
+
+
+def test_the_keys(open_stage) -> None:
+    stage = open_stage()
+    assert stat.S_IMODE(key_file("artist").stat().st_mode) == 0o600
+    assert not key_file("agent").exists()
+    with pytest.raises(ObliqueError) as caught:
+        ControlClient.connect(role="agent")
+    assert caught.value.code == "LIVE_CONTROL_DISABLED" and "--with-agent" in caught.value.hint
+
+    watch = stage.connect(role="watch")
+    for wrong in ("", "é", 3, key_file("artist").read_text()[:-1]):
+        assert stage.refused(watch, "hello", key=wrong) == "LIVE_CONTROL_DISABLED"
+    assert stage.refused(watch, "quit") == "LIVE_CONTROL_DISABLED"
+    assert stage.call(watch, "hello", key=key_file("artist").read_text())["role"] == "artist"
+    stage.call(watch, "quit")
+    assert stage.quits == 1
+
+    stage.server.close()
+    assert not key_file("artist").exists()
+
+
+@pytest.mark.parametrize("role", ["watch", "agent"])
+def test_only_the_artist_replaces_a_file(role, open_stage, tmp_path) -> None:
+    stage = open_stage(agent=True)
+    stage.frame()
+    mine = tmp_path / "mine.png"
+    mine.write_text("precious")
+    (tmp_path / "link.png").symlink_to(mine)
+    (tmp_path / "dangling.png").symlink_to(tmp_path / "later.png")
+    client = stage.connect(role=role)
+
+    for path in (mine, tmp_path / "link.png", tmp_path / "dangling.png", tmp_path / "new" / "a.png"):
+        assert stage.refused(client, "frame.grab", path=str(path)) == "EXPORT_FAILED", path
+    assert mine.read_text() == "precious" and not (tmp_path / "later.png").exists() and not (tmp_path / "new").exists()
+    assert Image.open(stage.call(client, "frame.grab", path=str(tmp_path / "a.png"))["path"]).size == (64, 36)
+    stage.call(stage.connect(role="artist"), "frame.grab", path=str(mine))
+    assert Image.open(mine).size == (64, 36)

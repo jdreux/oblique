@@ -78,8 +78,8 @@ class Envelope(HopOperator[float]):
         self._seconds = self.hop / self._rate
         for k, x in history:
             if k > self._seen:
-                self._advance(k, np.array([x]), k * self._seconds)
                 self._seen = k
+                self._advance(k, np.array([x]), k * self._seconds)
         return self._value
 
 

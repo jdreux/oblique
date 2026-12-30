@@ -15,23 +15,28 @@ import contextlib
 import importlib
 import io
 import json
+import math
 import os
 import sys
+import threading
 import traceback
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from oblique.core.errors import ObliqueError, as_oblique_error
+from oblique.core.git_revision import PREFIX, spelled_file
 from oblique.core.logger import configure_logging
 from oblique.core.patch_loader import parse_patch_reference
 from oblique.core.paths import bundled_doc
 from oblique.core.sketchbook import patch_path
 from oblique.toolkit import all_tools, session
-from oblique.toolkit.registry import ToolSpec, call
+from oblique.toolkit.registry import ToolSpec, call, check_limits
 from oblique.toolkit.results import image_paths, to_json
 from oblique.toolkit.running import allow_control
 from oblique.toolkit.sketchbook import parse_option
+from oblique.toolkit.time_limit import TimeLimit
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -48,6 +53,8 @@ MAX_EDGE = 1568  # longest side of an image that is sent
 MAX_PNG_BYTES = 1_000_000  # a larger PNG is sent as JPEG
 JPEG_QUALITY = 85
 _LINE = 300  # longest text line of a result
+TIME_LIMIT = 600.0  # seconds that one call may take
+_GRACE_SECONDS = 20.0  # for a call that was interrupted to clean up
 
 _RESOURCES = {
     "oblique://guide": ("guide", "agent-guide.md", "text/markdown", "How to build a patch with these tools."),
@@ -78,15 +85,19 @@ def refuse_outside(arguments: dict[str, Any], root: Path) -> None:
 
     Module references such as ``package.module`` are names that Python looks up, not paths.
     """
+    spelled = []
     paths = [arguments[name] for name in _PATH_ARGUMENTS if arguments.get(name)]
     references = [arguments.get(name) for name in _PATCH_ARGUMENTS]
     references += [parse_option(option, "")[1] for option in arguments.get(_OPTIONS_ARGUMENT) or ()]
     for reference in references:
         if not reference:
             continue
-        if reference.startswith(("git:", "take:")):
+        of_revision = reference.startswith(PREFIX)
+        if reference.startswith((PREFIX, "take:")):
             reference = reference.split(":", 2)[-1]
         parsed = parse_patch_reference(reference)
+        if of_revision and parsed.kind == "file":  # loaded by its spelling, whatever is there now
+            spelled.append(spelled_file(reference))
         if parsed.kind == "file":
             paths.append(parsed.source)
     audio = arguments.get(_AUDIO_ARGUMENT)
@@ -94,15 +105,15 @@ def refuse_outside(arguments: dict[str, Any], root: Path) -> None:
         paths.append(audio)
 
     root = root.resolve()
-    for path in paths:
-        # expanduser too, as some tools expand "~" and some do not.
-        for candidate in {Path(path), Path(os.path.expanduser(path))}:
-            if not candidate.resolve().is_relative_to(root):
-                raise ObliqueError(
-                    "USAGE_ERROR",
-                    f"'{path}' is outside the working directory '{root}'.",
-                    "Use a path inside it, or start 'oblique mcp --workdir' at a folder that holds it.",
-                )
+    # expanduser too, as some tools expand "~" and some do not.
+    places = [(path, Path(spelling).resolve()) for path in paths for spelling in {path, os.path.expanduser(path)}]
+    for path, place in [*places, *((path, path) for path in spelled)]:
+        if not place.is_relative_to(root):
+            raise ObliqueError(
+                "USAGE_ERROR",
+                f"'{path}' is outside the working directory '{root}'.",
+                "Use a path inside it, or start 'oblique mcp --workdir' at a folder that holds it.",
+            )
 
 
 def read_arguments(spec: ToolSpec, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -114,6 +125,11 @@ def read_arguments(spec: ToolSpec, arguments: dict[str, Any]) -> dict[str, Any]:
         where = ".".join(str(part) for part in errors[0].path)
         message = f"{spec.name}: {where + ': ' if where else ''}{errors[0].message}"
         raise ObliqueError("USAGE_ERROR", message, "See the tool's input schema.")
+    for name, value in arguments.items():  # NaN is neither below nor above a limit
+        numbers = value.values() if isinstance(value, dict) else (value,)
+        if any(isinstance(number, float) and not math.isfinite(number) for number in numbers):
+            raise ObliqueError("USAGE_ERROR", f"{spec.name}: {name}: not a finite number.")
+    check_limits(spec, arguments)
     read = dict(arguments)
     for param in spec.params:
         value = read.get(param.name)
@@ -149,7 +165,69 @@ def _one_line(text: str) -> str:
     return line if len(line) <= _LINE else f"{line[: _LINE - 3]}..."
 
 
-def run_tool(spec: ToolSpec, arguments: dict[str, Any], root: Path) -> CallToolResult:
+def _failed(err: ObliqueError) -> CallToolResult:
+    from mcp.types import CallToolResult, TextContent
+
+    text = f"{err.code}: {err.message.rstrip('.')}. {err.hint}".rstrip()
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structured_content=json.loads(json.dumps(to_json(err.to_dict()), default=str)),
+        is_error=True,
+    )
+
+
+class Worker:
+    """The one thread that runs tools, one call at a time, and holds the toolkit session."""
+
+    def __init__(self, time_limit: float = TIME_LIMIT, grace: float = _GRACE_SECONDS) -> None:
+        self.time_limit = time_limit
+        self._grace = grace  # seconds that an interrupted call has to come back
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="oblique-tools")
+        self._last: Future | None = None
+        self._turn = asyncio.Lock()
+
+    @property
+    def busy(self) -> bool:
+        return self._last is not None and not self._last.done()
+
+    def do(self, work: Callable[..., Any], *arguments: Any) -> Any:
+        """Run *work* on the thread, and wait for it."""
+        return self._pool.submit(work, *arguments).result()
+
+    def idle(self) -> bool:
+        """Wait a while for the last call, which was interrupted when the client left, and say whether it is over."""
+        if self._last is not None:
+            wait([self._last], timeout=self._grace)
+        return not self.busy
+
+    async def run(self, work: Callable[[TimeLimit], CallToolResult]) -> CallToolResult:
+        """What *work* returns. A call that does not end when interrupted is given up, and so are those after it.
+
+        When the client takes a call back, it is interrupted too.
+        """
+        async with self._turn:
+            if self.busy:
+                await asyncio.wait([asyncio.wrap_future(self._last)], timeout=self._grace)
+            if self.busy:
+                return _failed(_stuck("An earlier call is still running and cannot be ended"))
+            limit = TimeLimit(self.time_limit)
+            self._last = self._pool.submit(work, limit)
+            try:
+                await asyncio.wait([asyncio.wrap_future(self._last)], timeout=self.time_limit + self._grace)
+            except asyncio.CancelledError:
+                limit.interrupt()
+                raise
+            if self.busy:
+                return _failed(_stuck(f"The call is still running after {self.time_limit:g} s and cannot be ended"))
+            return self._last.result()
+
+
+def _stuck(message: str) -> ObliqueError:
+    hint = "Restart this MCP server. Look in the patch for a sleep, or a shader that takes very long."
+    return ObliqueError("TIME_LIMIT", f"{message}.", hint)
+
+
+def run_tool(spec: ToolSpec, arguments: dict[str, Any], root: Path, limit: TimeLimit | None = None) -> CallToolResult:
     """Run one call. Every failure comes back as a result with ``is_error``, never as an exception."""
     from mcp.types import CallToolResult, TextContent
 
@@ -161,7 +239,7 @@ def run_tool(spec: ToolSpec, arguments: dict[str, Any], root: Path) -> CallToolR
             refuse_outside(arguments, root)
             if spec.name in _WRITE_BESIDE_PATCH:  # so a module's name is not enough here
                 refuse_outside({"patch": str(patch_path(arguments["patch"]))}, root)
-            outcome = call(spec.func, arguments)
+            outcome = call(spec.func, arguments, limit=limit)
             result = outcome.result
             images = [encode_image(path) for path in image_paths(result)]
             text = _one_line(result.summary())
@@ -176,12 +254,7 @@ def run_tool(spec: ToolSpec, arguments: dict[str, Any], root: Path) -> CallToolR
         err = as_oblique_error(exc)
         if err.code == "INTERNAL":
             traceback.print_exc(file=sys.stderr)
-        text = f"{err.code}: {err.message.rstrip('.')}. {err.hint}".rstrip()
-        return CallToolResult(
-            content=[TextContent(type="text", text=text)],
-            structured_content=json.loads(json.dumps(to_json(err.to_dict()), default=str)),
-            is_error=True,
-        )
+        return _failed(err)
 
 
 def _describe(spec: ToolSpec) -> str:
@@ -202,8 +275,8 @@ def _read_document(root: Path, relative: str) -> str:
     raise ResourceError(f"docs/{relative} does not exist in the working directory or in Oblique's own docs.")
 
 
-def build_server(root: Path, worker: ThreadPoolExecutor) -> MCPServer:
-    """The server. Tools run one at a time on *worker*, the thread that holds the toolkit session."""
+def build_server(root: Path, worker: Worker) -> MCPServer:
+    """The server. Tools run one at a time on *worker*."""
     from mcp.server import MCPServer
     from mcp.types import CallToolResult, TextContent, Tool
 
@@ -222,7 +295,7 @@ def build_server(root: Path, worker: ThreadPoolExecutor) -> MCPServer:
             if spec is None:
                 text = f"USAGE_ERROR: Unknown tool '{name}'."
                 return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
-            return await asyncio.get_running_loop().run_in_executor(worker, run_tool, spec, arguments, root)
+            return await worker.run(lambda limit: run_tool(spec, arguments, root, limit))
 
     server = ObliqueServer("oblique", log_level="WARNING", instructions=_INSTRUCTIONS)
 
@@ -245,10 +318,16 @@ def _reader(root: Path, relative: str) -> Any:
     return read
 
 
-def serve(workdir: str = ".", log_level: str = "WARNING", allow_live_control: bool = False) -> None:
+def serve(
+    workdir: str = ".",
+    log_level: str = "WARNING",
+    allow_live_control: bool = False,
+    time_limit: float = TIME_LIMIT,
+) -> None:
     """Serve MCP on standard input and output until the client closes it, with *workdir* as the root.
 
-    With *allow_live_control* the tools may change running shows, and start and stop their own.
+    With *allow_live_control* the tools may change running shows, and start and stop their own. A call
+    is ended after *time_limit* seconds.
     """
     try:
         from mcp.server import MCPServer  # noqa: F401
@@ -259,6 +338,8 @@ def serve(workdir: str = ".", log_level: str = "WARNING", allow_live_control: bo
             "Install it with: pip install 'oblique[mcp]' (from a source checkout: pip install -e '.[mcp]')",
         ) from exc
 
+    if not 0 < time_limit <= threading.TIMEOUT_MAX:
+        raise ObliqueError("USAGE_ERROR", f"The time limit must be a number of seconds above 0, not {time_limit:g}.")
     root = Path(workdir).expanduser().resolve()
     if not root.is_dir():
         raise ObliqueError("USAGE_ERROR", f"The working directory '{workdir}' is not a folder.")
@@ -268,10 +349,13 @@ def serve(workdir: str = ".", log_level: str = "WARNING", allow_live_control: bo
     with contextlib.redirect_stdout(sys.stderr):  # the log handler keeps the stream it is given
         configure_logging(level=log_level, log_to_file=False)
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="oblique-tools") as worker:
-        shared = session()  # entered and left on the worker: a GL context belongs to one thread
-        worker.submit(shared.__enter__).result()
-        try:
-            build_server(root, worker).run("stdio")
-        finally:
-            worker.submit(shared.__exit__, None, None, None).result()
+    worker = Worker(time_limit)
+    shared = session()  # entered and left on the worker: a GL context belongs to one thread
+    worker.do(shared.__enter__)
+    try:
+        build_server(root, worker).run("stdio")
+    finally:
+        if not worker.idle():  # a call that cannot be ended, and Python would wait for its thread
+            sys.stderr.flush()
+            os._exit(1)
+        worker.do(shared.__exit__, None, None, None)

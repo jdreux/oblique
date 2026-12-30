@@ -12,6 +12,7 @@ import inspect
 import math
 import os
 import resource
+import secrets
 import selectors
 import socket
 import sys
@@ -39,6 +40,7 @@ from oblique.control.protocol import (
     bad_request,
     decode,
     encode,
+    may_call,
 )
 from oblique.control.ramps import FrameTime, Ramps
 from oblique.core.errors import ObliqueError, as_oblique_error
@@ -76,6 +78,7 @@ class _Client:
         self.sending = memoryview(b"")  # the rest of the message that is going out
         self.queue: deque[tuple[str | None, bytes]] = deque()  # event name, None for an answer; line
         self.events: frozenset[str] = frozenset()
+        self.role = "watch"  # until it shows a key; used on the render thread only
         self.unanswered = 0  # until the answer goes out
         self.watched = 0  # what the selector looks for
         self.leaving = False  # to be closed once everything is sent
@@ -113,7 +116,7 @@ class ControlServer:
     listen:
         With False there is no socket. Everything else works, so that features need not ask.
     agent:
-        Whether the artist lets an agent change this show. Clients are told, and nothing is enforced here.
+        Whether the artist lets an agent change this show: only then is there a key for one.
     now:
         Real time in seconds, for the pace of events.
     """
@@ -139,6 +142,7 @@ class ControlServer:
         self.agent = agent
         self._now = now
         self._methods: dict[str, Handler] = {}
+        self._keys: dict[str, str] = {}  # by the role they give
 
         self._lock = threading.Lock()
         self._clients: tuple[_Client, ...] = ()  # replaced, never changed
@@ -278,6 +282,10 @@ class ControlServer:
             method, params = request.get("method"), request.get("params") or {}
             if not isinstance(method, str) or not isinstance(params, dict):
                 raise bad_request("A request needs a method, a string, and may have params, an object.")
+            if method in self._methods and not may_call(client.role, method):
+                raise _not_allowed(client.role, method, self.agent)
+            if client.role == "agent" and method in ("take.save", "take.go"):
+                params = {**params, "by": "agent"}  # the journal is where the artist's own words are told apart
             result = self.call(method, **params)
         except Exception as exc:
             reply(error=self._failure(exc))
@@ -390,7 +398,9 @@ class ControlServer:
         if self._quit is not None:
             self.register("quit", self._end)
 
-    def _hello(self) -> dict[str, Any]:
+    def _hello(self, key: str | None = None) -> dict[str, Any]:
+        if key is not None and self._caller is not None:
+            self._caller.role = self._role_of(key)
         try:
             version = metadata.version("oblique")
         except metadata.PackageNotFoundError:
@@ -403,7 +413,15 @@ class ControlServer:
             "size": self.runner.size,
             "fps": self.runner.clock.fps,
             "agent": self.agent,
+            "role": "artist" if self._caller is None else self._caller.role,
         }
+
+    def _role_of(self, key: Any) -> str:
+        shown = str(key).encode()
+        for role, known in self._keys.items():
+            if secrets.compare_digest(shown, known.encode()):
+                return role
+        raise ObliqueError("LIVE_CONTROL_DISABLED", "This is not a key of this show.", "Leave it out to watch.")
 
     def _subscribe(self, events: list[str]) -> None:
         if not isinstance(events, list) or not all(isinstance(event, str) for event in events):
@@ -459,16 +477,21 @@ class ControlServer:
             max_width = int(number("max_width", max_width, minimum=1.0))
         if path is not None and (not isinstance(path, str) or not path.lower().endswith(".png")):
             raise ObliqueError("USAGE_ERROR", f"path must be a string that ends in .png, got {path!r}.")
+        new_only = path is not None and self._caller is not None and self._caller.role != "artist"
+        if new_only:
+            _refuse_to_replace(Path(path).expanduser())
         target = output_file("grab", None, "frame.png", path)
         picture = self.runner.present
         t = self.runner.last.frame.t if self.runner.last is not None else 0.0
-        return self.defer(write_png, picture.read(), picture.size, picture.dtype, target, max_width, t)
+        return self.defer(write_png, picture.read(), picture.size, picture.dtype, target, max_width, t, new_only)
 
     def _stats_get(self, profile: bool | None = None) -> dict[str, Any]:
         profiler = self.runner.profiler
         if profile is not None:
             if not isinstance(profile, bool):
                 raise ObliqueError("USAGE_ERROR", "profile must be true or false.")
+            if self._caller is not None and self._caller.role == "watch":  # measuring slows the show
+                raise _not_allowed("watch", "stats.get with profile", self.agent)
             if profile and not profiler.enabled:
                 profiler.enable()
             elif not profile and profiler.enabled:
@@ -530,6 +553,7 @@ class ControlServer:
             os.chmod(path, 0o600)
             listener.listen(64)
             listener.setblocking(False)
+            self._keys = sessions.write_keys(pid, self.agent)
             sessions.write_session(sessions.Session(pid, self.patch, time.time(), path, PROTOCOL_VERSION, self.agent))
         except BaseException:
             listener.close()
@@ -705,12 +729,44 @@ def number(name: str, value: Any, *, minimum: float = -math.inf) -> float:
     return float(value)
 
 
+def _not_allowed(role: str, method: str, agent: bool) -> ObliqueError:
+    if role == "agent":
+        message, hint = f"An agent may not call {method}.", "It is the artist's to do."
+    else:
+        message = f"This connection may watch the show, not call {method}."
+        hint = (
+            "Connect as the agent the artist opened it to."
+            if agent
+            else "The artist opens a show to an agent with 'oblique live <patch> --with-agent'."
+        )
+    return ObliqueError("LIVE_CONTROL_DISABLED", message, hint)
+
+
+def _refuse_to_replace(path: Path) -> None:
+    if path.is_symlink() or path.exists() or not path.parent.is_dir():
+        problem = "is there already" if path.is_symlink() or path.exists() else "is in no folder that exists"
+        message = f"'{path}' {problem}. Only the artist's connection may replace files and make folders."
+        raise ObliqueError("EXPORT_FAILED", message, "Name a new file, or leave path out.")
+
+
 def write_png(
-    data: bytes, size: tuple[int, int], dtype: str, path: Path, max_width: int | None, t: float = 0.0
+    data: bytes,
+    size: tuple[int, int],
+    dtype: str,
+    path: Path,
+    max_width: int | None,
+    t: float = 0.0,
+    new_only: bool = False,
 ) -> dict[str, Any]:
+    """Write a picture that was read from a target. With *new_only* a file that is there stays, and this fails."""
     from oblique.core.targets import unpack_pixels
     from oblique.toolkit.session import save_image
 
+    if new_only:
+        try:
+            path.touch(exist_ok=False)  # checked again, as it may have come since
+        except OSError as exc:
+            raise ObliqueError("EXPORT_FAILED", f"Cannot create '{path}': {exc}", "Name a new file.") from exc
     pixels = unpack_pixels(data, size, dtype)[::-1]  # OpenGL has the bottom row first
     if max_width is None or size[0] <= max_width:
         save_image(pixels, path)
