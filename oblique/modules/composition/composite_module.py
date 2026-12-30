@@ -36,6 +36,7 @@ class CompositeOp(int, Enum):
     PASSTHROUGH_TOP = 24
     PASSTHROUGH_BOTTOM = 25
     ATOP = 26
+    LIGHT = 27  # both lights in full. ADD weighs the top by its alpha, which dims what is not opaque
 
 
 @dataclass

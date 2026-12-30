@@ -391,6 +391,22 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
 Prefer `.to()` / `.mix()` over manually constructing nested params.
 
+### Building Blocks
+
+[docs/blocks.md](docs/blocks.md) lists the modules and helpers learnt from the patches, and what each is for;
+`projects/studies/` shows them at work. For code that uses or adds to them:
+
+- **`self.phase("speed", t)`** is a module's clock for something that moves at the speed in that field. It goes
+  on when the speed changes; `t * speed` would jump.
+- **`Score(features)`**, `Ease`, `ramp`, `breath`, `smooth` (`from oblique import ...`, code in `processing/score.py`
+  and `processing/motion.py`): drops and breaks, the age of each hit, and gliding values.
+- **Many quads in one pass:** `TexturePass.instances = n` draws `n` quads, placed by a vertex shader, the `.vert` file
+  of the same name beside the `.frag`. Their light adds up, or with `brightest=True` the strongest shows. See
+  `modules/generative/strokes.py`.
+- **`CompositeOp.LIGHT`** sums two lights whatever their alpha. `ADD` weighs the top by its alpha.
+- Positions are frame heights from the middle, right and up (`center`, `look_at`, `place`, `lamp`). Widths in `_px` are
+  pixels of a frame 900 high.
+
 ### Toolkit
 
 Every capability is one typed function in `oblique/toolkit/`, and the command line is built from the table of those functions (`oblique/toolkit/registry.py`). `cli.py` only parses, calls and prints.

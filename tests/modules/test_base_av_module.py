@@ -90,7 +90,7 @@ def test_render_texture_invokes_renderer(monkeypatch):
 
     called = {}
 
-    def fake_render_to_texture(module_arg, width, height, frag_shader_path, uniforms, filter, slot=None, fmt=None):
+    def fake_render_to_texture(module_arg, width, height, frag_shader_path, uniforms, filter, slot=None, fmt=None, **_):
         called["args"] = (module_arg, width, height, frag_shader_path, uniforms)
         return dummy_tex
 
@@ -138,6 +138,7 @@ def test_ping_pong_history_evicts_stale_resolution(monkeypatch):
         filter,
         slot=None,
         fmt="rgba16f",
+        **_,
     ):
         return pool.acquire_persistent(module_arg.uid, slot, width, height, fmt, filter).texture
 
@@ -207,6 +208,7 @@ def test_texture_pass_uniforms_require_explicit_u_prefix(monkeypatch):
         filter,
         slot=None,
         fmt="rgba16f",
+        **_,
     ):
         recorded_uniforms.append(dict(uniforms))
         return moderngl.Texture()
@@ -268,6 +270,7 @@ def test_texture_pass_can_opt_out_of_parent_uniform_inheritance(monkeypatch):
         filter,
         slot=None,
         fmt="rgba16f",
+        **_,
     ):
         captured.append(dict(uniforms))
         return moderngl.Texture()
@@ -320,6 +323,7 @@ def test_texture_pass_filter_override_is_opt_in(monkeypatch):
         filter,
         slot=None,
         fmt="rgba16f",
+        **_,
     ):
         recorded_filters.append(filter)
         return moderngl.Texture()

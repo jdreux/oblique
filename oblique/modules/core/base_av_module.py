@@ -134,6 +134,10 @@ class TexturePass:
     format:
         Texture format of this pass's targets: ``rgba8``, ``rgba16f`` or ``rgba32f``. When
         ``None``, the module's ``texture_format`` is used.
+    instances:
+        Draw this many quads instead of one that fills the frame. The vertex shader that places them
+        by ``gl_InstanceID`` is the ``.vert`` file of the same name beside the fragment shader. Their
+        light adds up, or with ``brightest`` a pixel shows the strongest.
     """
 
     frag_shader_path: str
@@ -149,6 +153,8 @@ class TexturePass:
     filter: int | None = None
     inherit_parent_uniforms: bool = True
     format: str | None = None
+    instances: int | None = None
+    brightest: bool = False
 
 
 class Uniforms(TypedDict, total=True):
@@ -246,6 +252,9 @@ class BaseAVModule(ABC, Generic[P, U]):
         # Textures already rendered in the frame _memo_serial, by (width, height, filter)
         self._memo: dict[tuple[int, int, int], moderngl.Texture] = {}
         self._memo_serial: int | None = None
+
+        # For phase(): by field, the speed, the time and what to add to their product
+        self._phases: dict[str, tuple[float, float, float]] = {}
 
     @abstractmethod
     def prepare_uniforms(self, t: float) -> U:
@@ -481,6 +490,8 @@ class BaseAVModule(ABC, Generic[P, U]):
                 pass_filter,
                 slot=slot,
                 fmt=fmt,
+                instances=pass_obj.instances,
+                brightest=pass_obj.brightest,
             )
 
         # Update memo and ping-pong history
@@ -555,6 +566,21 @@ class BaseAVModule(ABC, Generic[P, U]):
         if len(entries) == 1:
             return entries[0].overlay(own)
         return entries[0].overlay(own[0]), entries[1].overlay(own[1])
+
+    def phase(self, field: str, t: float) -> float:
+        """How far something that moves at the speed *field* has come by *t*.
+
+        For a fixed speed that is ``t * speed``. When the speed changes, by a kick or a knob, it goes on
+        from where it is, while ``t * speed`` would jump, and further the longer the show has run.
+        """
+        speed = float(self.value(field))
+        old_speed, last, offset = self._phases.get(field, (speed, t, 0.0))
+        if t < last:  # time went back: start again
+            offset = 0.0
+        elif speed != old_speed:
+            offset += last * (old_speed - speed)
+        self._phases[field] = (speed, t, offset)
+        return t * speed + offset
 
     @overload
     def _resolve_param(self, param: ParamInt) -> int: ...

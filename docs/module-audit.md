@@ -48,12 +48,18 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 | BloomModule | yes | yes | linear | yes | yes (L1) | yes (L1) | `ref_finish`, catalogue | yes | high, yes |
 | GradeModule | yes | yes | display | yes | yes (L1) | yes (L1) | `ref_finish`, catalogue | yes | low, yes |
 | BloomGradeModule | yes: ranges moved to `param()` | yes | display | added | golden only (`ref_nested`) | **no**: the glow is sized from the frame, so it differs by size (59% of pixels on an image). Left so, as Umbra's look depends on it; use `finish()` in new patches | `ref_nested`, catalogue | yes | high (six passes, was low) |
+| ReliefModule | param() | yes | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | medium |
+| WaterModule | param() | yes, waves by `phase()` | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
+| FrontsModule | param() | yes | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
+| TearModule | param() | yes | linear, passes light | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
 
 ## composition
 
 | Module | Checklist and param() ranges | value() and frame time | Output tag | Example | Test | Size test | Golden and catalogue | Description and tags | Cost hint |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | CompositeModule | param() | yes | linear, passes light; no upper clamp; SCREEN and the other blends are sane above 1 | added | added, with values above 1 | yes | golden added | updated | was medium, now low (one pass) |
+| MatteModule | param() | yes | linear, passes light | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
+| FramingModule | param() | yes | linear, passes light | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
 
 ## core
 
@@ -68,6 +74,9 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | CalabiYau | param() | yes | linear (plain light, no clamp of light or gamma) | added | added | grid lines antialiased | golden added, `ref_generative` | updated | was medium, now low (one pass, but a heavy one) |
 | RotatingCube | param() | yes | linear: the clamps on edge and glow light are removed | added | added | edge width was in raw pixels, now at 900 px high | golden added | updated: it is a tesseract | low, yes (one pass, but a heavy one) |
+| StrokesModule | param() | yes | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
+| FieldModule | param() | yes, changes by `phase()` | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
+| GrowthModule | param() | yes, steps by `dt` | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | high (one `rgba32f` pass per step) |
 
 ## utility
 
@@ -75,7 +84,7 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | DebugModule | param() | yes | display | added | added | square edges antialiased | golden added | was inaccurate, updated | low, yes |
 | ShadertoyModule | no numbers; uniforms the shader does not use no longer warn | yes | display (it draws whatever the shader does) | added | added | yes, with the catalogue shader; another shader is up to its author | golden added | updated | was medium, now low (one pass) |
-| TransformModule | param() | yes | linear, passes light | added | added | zoomed, yes. **Turned hard edges differ in up to 2.5% of pixels** (limit 1.5%), from resampling; no size is in pixels | golden added | updated | low, yes |
+| TransformModule | param(); black outside its input (`outside`), where it used to smear the last pixels | yes | linear, passes light | added | added | zoomed, yes. **Turned hard edges differ in up to 2.5% of pixels** (limit 1.5%), from resampling; no size is in pixels | golden added | updated | low, yes |
 
 ## experimental
 

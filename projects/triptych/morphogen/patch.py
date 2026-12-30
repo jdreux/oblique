@@ -26,7 +26,8 @@ from oblique.core.live_api import controls
 from oblique.core.params import param
 from oblique.core.renderer import render_to_texture, target_pool
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
-from projects.triptych.score import Ease, Score
+from oblique.processing.motion import Ease
+from oblique.processing.score import Score
 from projects.triptych.track import audio_input
 
 HERE = Path(__file__).parent

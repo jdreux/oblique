@@ -9,11 +9,10 @@ out vec4 fragColor;
 uniform sampler2D u_input_texture;
 uniform sampler2D u_map_texture;
 uniform vec2 u_resolution;
-uniform float u_time;
+uniform float u_phase;  // time times speed, without a jump when the speed changes
 uniform int u_mode;  // 0 noise, 1 map, 2 radial
 uniform float u_amount;
 uniform float u_scale;
-uniform float u_speed;
 
 #include "noise.glsl"
 
@@ -23,7 +22,7 @@ const float TAU = 6.2831853;
 vec2 shift(vec2 uv) {
     if (u_mode == 1) return clamp(texture(u_map_texture, uv).rg, -1.0, 1.0);
     vec2 p = (uv - 0.5) * vec2(u_resolution.x / u_resolution.y, 1.0);
-    float c = u_time * u_speed;
+    float c = u_phase;
     if (u_mode == 2) {
         float r = length(p);
         // no direction at the centre, so the ripple starts from nothing there

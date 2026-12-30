@@ -67,6 +67,15 @@ class ShapesParams(BaseAVParams):
     glow: ParamFloat = param(0.3, min=0.0, max=1.0, doc="Reach of a tight halo, which ends in true black.")
     intensity: ParamFloat = param(1.0, min=0.0, max=8.0, doc="Brightness in linear light. Above 1 blooms.")
     sides: ParamInt = param(6, min=3, max=16, doc="Sides of a polygon.")
+    center: tuple[ParamFloat, ParamFloat] = param(
+        (0.0, 0.0),
+        min=-2.0,
+        max=2.0,
+        doc="Where the figure sits, right and up from the middle of the frame, in frame heights.",
+    )
+    fill: ParamFloat = param(
+        0.0, min=0.0, max=1.0, doc="ring and polygon: light inside the outline. At 1 it is a solid body, or a matte."
+    )
 
 
 class ShapesUniforms(Uniforms, total=True):
@@ -79,6 +88,8 @@ class ShapesUniforms(Uniforms, total=True):
     u_glow: float
     u_intensity: float
     u_sides: int
+    u_center: tuple[float, float]
+    u_fill: float
 
 
 @oblique_module(
@@ -119,6 +130,8 @@ class ShapesModule(BaseAVModule[ShapesParams, ShapesUniforms]):
             "u_glow": min(max(self.value("glow"), 0.0), 1.0),
             "u_intensity": max(self.value("intensity"), 0.0),
             "u_sides": min(max(round(self.value("sides")), 3), 16),
+            "u_center": self.value("center"),
+            "u_fill": min(max(self.value("fill"), 0.0), 1.0),
         }
 
 

@@ -11,6 +11,9 @@ brief that you carry out on your own.
 picture of each. Pick the one nearest to the brief, copy its folder from `projects/cookbook/` to
 `projects/<your_patch>/`, and vary it. That beats starting from nothing.
 
+**Then carve with the [building blocks](blocks.md).** They give form, material, light, depth, travelling hits
+and composition, which is what makes a patch look like itself and not like the recipe it came from.
+
 ## Two ways to use the tools
 
 With a shell, run the commands from the repository root. Over MCP (see [mcp.md](mcp.md)), call the
@@ -138,8 +141,10 @@ Do:
 - Name one form you can say in a few words, and let black surround it. `ShapesModule` gives precise
   rings, lines, grids, dots and polygons; `PaletteModule` colours them; `DisplaceModule`,
   `EchoModule`, `FlowFieldModule` and `SymmetryModule` turn them into something else.
-- Break the centre: `TransformModule` with a `scale` under 1 magnifies about its `pivot`, so a form
-  sits off centre and leaves the frame.
+- Break the centre: `FramingModule(look_at=..., place=..., zoom=...)` puts what matters off the middle and lets
+  a form leave the frame.
+- Give it light and depth: `ReliefModule` lights a flat picture from the side, `StrokesModule` has a camera and
+  haze, `MatteModule` puts one thing in front of another.
 - Make sections differ in **form or density**: another shape, more or fewer lines, another scene.
   `groove` and `section` are how.
 - Spend a hit on something small and sharp: a line width, a twist, a ripple, one bright edge.
@@ -152,7 +157,7 @@ Don't:
 - Stack sources that ignore each other, or fill the frame evenly with detail.
 - Expect a slow trail (`FlowFieldModule`, `FeedbackModule`) to show a hit. Add the hit on top of it.
 - Blend two generators on black with `MULTIPLY`: where the top is transparent the bottom shows
-  through. `DIFFERENCE` of two near-equal line fields gives moire.
+  through. Cut with `MatteModule`. To add two lights use `CompositeOp.LIGHT`, as `ADD` dims a transparent top. `DIFFERENCE` of two near-equal line fields gives moire.
 - Trust the checks alone. `AUDIO_LINK` passes a flashing frame and can fail a good one whose hits
   are small. Look at the `--bursts kicks` strips.
 
@@ -181,6 +186,8 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
   `oblique.go("drop")` from a param function to follow the music. Look at them all with
   `oblique sheet <patch> --scenes all`, and check each with `check --scene`.
 - Modules get the time `t` themselves, so they move without audio.
+- `Score(f)` has the drops and breaks (`drums`, `drop`, `since`) and the age of the last eight kicks (`kicks`);
+  `Ease(value, seconds).to(target)` glides. Both are in `oblique`; see [blocks.md](blocks.md).
 - Use nothing but the features and `t`: no wall clock, no unseeded random numbers. For randomness
   call `oblique.core.frame.rng()` inside the tick.
 

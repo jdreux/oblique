@@ -4,8 +4,7 @@ in vec2 v_uv;
 out vec4 frag_color;
 
 uniform vec2 u_resolution;
-uniform float u_time;
-uniform float u_speed;
+uniform float u_phase;  // time times speed, without a jump when the speed changes
 uniform float u_edge_width;
 uniform float u_cube_size;
 uniform float u_amplitude;
@@ -95,7 +94,7 @@ float seg_dist(vec2 p, vec2 a, vec2 b) {
 void main() {
     vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / min(u_resolution.x, u_resolution.y);
 
-    float t = u_time * u_speed;
+    float t = u_phase;
     float s = u_cube_size + u_bass * 0.06;
 
     // ---- 16 tesseract vertices: all combinations of ±s in 4D ----

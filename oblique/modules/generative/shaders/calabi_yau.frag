@@ -4,8 +4,7 @@ in vec2 v_uv;
 out vec4 frag_color;
 
 uniform vec2 u_resolution;
-uniform float u_time;
-uniform float u_speed;
+uniform float u_phase;  // time times speed, without a jump when the speed changes
 uniform float u_n_folds;
 uniform float u_scale;
 uniform float u_fold_depth;
@@ -91,7 +90,7 @@ float raymarch(vec3 ro, vec3 rd) {
 void main() {
     vec2 uv = (gl_FragCoord.xy - 0.5 * u_resolution) / min(u_resolution.x, u_resolution.y);
 
-    float t = u_time * u_speed;
+    float t = u_phase;
     float bass_vel = 1.0 + u_bass * 1.5;
     float cent_vel = 1.0 + u_centroid * 1.0;
 

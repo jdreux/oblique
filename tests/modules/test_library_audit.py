@@ -124,6 +124,15 @@ def test_every_audited_module_is_covered() -> None:
         "PaletteModule",
         "ShapesModule",
         "SymmetryModule",
+        "StrokesModule",
+        "FieldModule",
+        "GrowthModule",
+        "ReliefModule",
+        "WaterModule",
+        "FrontsModule",
+        "TearModule",
+        "MatteModule",
+        "FramingModule",
     }  # built to the bar, each with a test file and golden frames of its own
     assert audited == set(MODULES)
 
