@@ -93,10 +93,11 @@ def main() -> None:
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--seconds", type=float, default=None, help="Stop after this long (default: never)")
     parser.add_argument("--hot-reload", action="store_true", help="Reload the patch and shaders when files change")
+    parser.add_argument("--with-agent", action="store_true", help="Let an agent change the show")
     args = parser.parse_args()
     width, height = map(int, args.size.split("x"))
     configure_logging("INFO", log_to_file=False)
-    with Show(args.patch) as show:
+    with Show(args.patch, agent=args.with_agent) as show:
         loaded = show.load((width, height))
         engine = HeadlessEngine(loaded.patch, width, height, args.fps, seconds=args.seconds)
         try:

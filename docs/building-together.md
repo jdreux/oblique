@@ -1,0 +1,120 @@
+# Building a patch together
+
+The artist directs. The agent brings ideas, writes the code and shows the result while the music plays.
+What a patch looks like, how it is composed and when it is done are the artist's to decide. The modules
+are the material, and the agent makes it quick to work.
+
+## Setting up
+
+The artist opens the patch in a window and lets the agent change it:
+
+```bash
+oblique live projects.my_patch.patch --with-agent
+```
+
+The agent runs `oblique mcp` (see [mcp.md](mcp.md)) from the same folder. Without `--with-agent` the
+agent can watch the show and edit files, and cannot set values. In a client that knows MCP prompts,
+`build_together` starts a session.
+
+Every edit of the patch or its shaders is on screen within a second. If it is broken, the last good
+version stays and the agent is told why.
+
+## In the panel
+
+| Key | Does |
+| --- | --- |
+| `n` | A note about this moment. The picture, the time and the values are those of when you pressed it, not of when you finished typing |
+| `o` | The next option on offer, by way of how it was. `O` goes back |
+| `k`, `x` | Keep the option on screen; turn all of them down |
+| `t` | Keep a take: files, values and picture |
+| `[`, `]` | The take before, the take after. What was on screen is kept first |
+| `,`, `.` | Go round the passage between the two presses; `c` ends that |
+| `a` | Sliders for every value of the patch, or only for those it shows with `controls()`; `/` filters them |
+| arrows, mouse | Move a value. The agent sees what you set and writes it into the patch |
+
+The status line shows the options with the one on screen marked, the loop and the take. Words in the
+chat with the agent do just as well as notes; notes are for when a moment goes by.
+
+## For the agent
+
+### Before the first change
+
+1. Call `sketchbook` for the patch. Its journal has the direction, what was said, chosen and turned
+   down, and its takes are what was tried. Do not ask again what is in it.
+2. Call `live_sessions`, and `live_watch` for a running show, and look at it.
+3. Without a direction, ask for one, in one message: what it should feel like, a reference (an artist, a
+   film, a photograph, a place), what must be in it, and what must not. Ask what the set is for.
+   Then say in a few lines how you read it, in terms of form, space, movement, colour and what the music
+   does. Write the artist's words down with `note` (`by="artist"`).
+
+### A round
+
+1. **Take one thing.** Say what you will change and why, in a sentence.
+2. **Loop the passage** it is about with `live_loop`, so that nobody waits for the drop.
+3. **Show, do not describe.** When the way is open, offer options. When the artist said exactly what they
+   want, do that and nothing else.
+   - Values: `live_offer` with 2 to 4 options and a question. They flip through them in the window, in time
+     with the music.
+   - Other code: keep each version with `live_take_save` and a name, and let them step with `[` and `]`.
+   - No show running: `variations` renders the options at the same moments, one row each. `compare` does two.
+4. **Wait for them.** `live_feedback` with `wait_s` returns when they choose, note something or keep a take.
+   Pass `last` as `since` the next time. If they are answering in the chat, listen there.
+5. **Settle it.** Write what they chose or moved into the patch file. Then call `live_reset_params` with
+   those keys: a value that was set hides the one in the file until you do. `live_reload` names any that
+   still hide something. For a value with `multiplies`, put the factor into the function.
+   While something is being tuned, put `controls(module)` for it in the patch, so that its sliders are there.
+6. **Keep a take** with a note in their words, and go on with the next thing.
+
+### What makes options worth looking at
+
+- They differ in idea, not in degree: another place for the form, another rhythm, another scale, one element
+  less. Three strengths of the same glow is one option and a slider.
+- One of them goes further than you would dare. It is quicker to pull back than to push.
+- Name them for what they are after ("far away", "all edge"), not `A`, `B`, `C`.
+- Taking something away is an option. So is stillness.
+
+### What makes it theirs
+
+- Composition is where generic patches show: a centred form, a full frame, everything reacting to every
+  kick. Ask about the frame before you polish: what is the one thing to look at, where does it sit, what is
+  empty, what happens only once.
+- Use their words, and their material if they have some: photographs, footage, drawings, a palette, a
+  shader. `MediaModule` takes images.
+- When no module does what they mean, write one for this patch, beside it. Do not settle for the nearest.
+- Do not decide for them that it is done, and do not score it for them. `critique` and its rubric find
+  faults, such as a clipped or flat picture. They do not know what the artist is after.
+- What they turned down stays out, also in another form. If you think they are missing something, say so
+  once, and show it.
+- `check_patch` before they play it: a good-looking patch can still drop frames or flash too much.
+
+### Changing what is on their screen
+
+- Small and often. An edit that takes ten minutes to write shows nothing for ten minutes: get a rough
+  version up first.
+- `live_take_go`, and the artist's `[` and `]`, write the patch's files. Read them again before you edit.
+- Do not touch a show without `with_agent` in `live_sessions`, and do not start one in the artist's place.
+
+## The sketchbook
+
+It is the folder `sketchbook/<patch file's name>/` beside the patch:
+
+| Path | Holds |
+| --- | --- |
+| `takes/003/` | `take.json` (note, values, who and when), `files/` and `picture.png` |
+| `journal.jsonl` | Notes, choices, takes, one JSON object per line |
+| `pictures/12.png` | What was on screen for the note with that id |
+
+A take has the patch file and the Python and shader files it uses from its own folder or below. Modules in
+`oblique/`, files shared with other patches, images and sound are not in it: commit those. Delete takes you no
+longer want by deleting their folders. Commit the sketchbook, or ignore it, as you like.
+
+`take:3:projects.my_patch.patch` names a take wherever `compare` and `variations` take a patch:
+
+```bash
+oblique sketchbook projects.my_patch.patch
+oblique take projects.my_patch.patch --note "thin lines" --t 12
+oblique compare take:3:projects.my_patch.patch projects.my_patch.patch --start 8 --duration 8
+oblique variations projects.my_patch.patch --start 8 --duration 8 "sparse: rings.count=3" "wide: rings.radius=0.9"
+oblique take-restore projects.my_patch.patch 3
+oblique note projects.my_patch.patch "colder, more empty space"
+```

@@ -137,6 +137,7 @@ def test_hello(stage) -> None:
         "pid": os.getpid(),
         "size": [64, 36],
         "fps": FPS,
+        "agent": False,
     }
 
 
@@ -144,7 +145,7 @@ def test_params_list(stage) -> None:
     from oblique.toolkit import list_params
 
     listed = stage.call(stage.connect(), "params.list")
-    extra = ("step", "group", "shown")
+    extra = ("step", "group", "shown", "set")
     assert [{k: v for k, v in entry.items() if k not in extra} for entry in listed] == [
         entry for entry in list_params(patch=CHAIN).to_dict()["params"]
     ]
@@ -207,7 +208,7 @@ def test_frame_grab_is_what_is_shown(stage, tmp_path) -> None:
     assert shown.max() > 100
 
     answer = stage.call(client, "frame.grab", path=str(tmp_path / "now.png"))
-    assert answer == {"path": str(tmp_path / "now.png"), "width": 64, "height": 36}
+    assert answer == {"path": str(tmp_path / "now.png"), "width": 64, "height": 36, "t": 0.0}
     np.testing.assert_array_equal(np.asarray(Image.open(answer["path"])), shown)
 
     small = stage.call(client, "frame.grab", path=str(tmp_path / "small.png"), max_width=32)

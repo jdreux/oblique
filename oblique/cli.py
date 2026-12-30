@@ -305,6 +305,11 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         help="Do not open the local control socket that 'oblique ctl' connects to",
     )
     parser.add_argument(
+        "--with-agent",
+        action="store_true",
+        help="Build together: let the agent of an 'oblique mcp' server change this show",
+    )
+    parser.add_argument(
         "--midi",
         default="all",
         metavar="NAME|all|none",
