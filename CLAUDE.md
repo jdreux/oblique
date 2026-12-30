@@ -34,7 +34,8 @@ also work without a display (EGL); `xvfb-run` is needed for windowed commands.
 
 ## Commands
 
-To build a patch from a brief, follow [docs/agent-guide.md](docs/agent-guide.md).
+To build a patch with a person who directs, follow
+[docs/building-together.md](docs/building-together.md). To build a patch from a brief, follow [docs/agent-guide.md](docs/agent-guide.md).
 
 ### Tools
 
@@ -126,20 +127,43 @@ oblique new patch my_patch --template audio
 oblique new module Halo --category generative
 ```
 
+```bash
+# Building together (docs/building-together.md). They write to sketchbook/<patch>/ beside the patch
+# sketchbook: Show the takes and the journal of a patch: what was tried, said and chosen.
+oblique sketchbook projects.umbra.patch
+# note: Write into the journal of a patch.
+oblique note projects.umbra.patch "colder, more empty space"
+# take_save: Keep the patch as it is now as a take, to compare with or go back to.
+oblique take projects.umbra.patch --note "thin lines" --t 12
+# take_restore: Put the files of a patch back as they were in a take.
+oblique take-restore projects.umbra.patch 3
+# variations: Render several options of a patch side by side, to choose from.
+# A row per option, "name: key=value, key=value" or "name: <patch>"; take:<n>:<patch> is a patch here and in compare
+oblique variations projects.umbra.patch --start 8 --duration 8 "dim: grade.exposure=-1" "before: take:3:projects.umbra.patch"
+```
+
 Running shows, as tools only (no command; `oblique ctl` covers the shell). Each takes the `session`
-that live_sessions or live_start returns. The write tools need `oblique mcp --allow-live-control`:
+that live_sessions or live_start returns. The write tools need a show opened with `--with-agent`, or
+`oblique mcp --allow-live-control`:
 
 ```bash
 # live_sessions: List the running shows.
 # live_get_params: List the values of a running show.
 # live_grab_frame: See the picture of a running show.
 # live_stats: Read the frame times and audio state of a running show.
-# live_set_param: Set a value of a running show. Needs --allow-live-control.
-# live_reload: Make a running show load its files again. Needs --allow-live-control.
-# live_scene_go: Change the scene of a running show. Needs --allow-live-control.
-# live_preset_load: Load a preset in a running show. Needs --allow-live-control.
+# live_set_param: Set a value of a running show. Needs the artist's leave.
+# live_reload: Make a running show load its files again. Needs the artist's leave.
+# live_scene_go: Change the scene of a running show. Needs the artist's leave.
+# live_preset_load: Load a preset in a running show. Needs the artist's leave.
 # live_start: Start a show in its own window and process. Needs --allow-live-control.
-# live_stop: Stop a show that live_start of this server started. Needs --allow-live-control.
+# live_stop: Stop a show that live_start of this server started. Needs the artist's leave.
+# live_watch: See a few seconds of a running show as a strip of frames.
+# live_feedback: Read what the artist said, chose and set in a running show, and wait for it.
+# live_offer: Put options up for the artist to flip through while the music plays. Needs the artist's leave.
+# live_reset_params: Let the patch's files decide values again. Needs the artist's leave.
+# live_take_save: Keep what a running show draws as a take: files, set values and picture.
+# live_take_go: Go to a take in a running show, files and values. Needs the artist's leave.
+# live_loop: Go round a passage of the track in a running show, or stop that. Needs the artist's leave.
 ```
 
 Any command takes `--json`: one JSON object on standard output, the result or the error, with logs
@@ -152,6 +176,7 @@ on standard error. `--debug` adds the traceback of a failure.
 oblique live
 oblique live projects.demo.demo_audio_file
 oblique live --width 1920 --height 1080 --no-hot-reload-python
+oblique live projects.umbra.patch --with-agent   # build together: the MCP server's agent may change this show
 
 # Launch in a window
 oblique start projects.demo.demo_audio_file
@@ -478,7 +503,7 @@ Every numeric field of every module in a patch has a key, `<module name>.<field>
 - `PARAM_UNKNOWN` names the three closest keys, and `PARAM_OUT_OF_RANGE` the range.
 - `controls(module, group=None)` shows a module's values in the live panel, under the heading `group`. It does not change the module, and keys do not depend on it.
 
-A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():` (`keep=False` to undo it afterwards in any case), which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead. Modules built while a frame is drawn get no keys, so build them in the patch factory.
+A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():` (`keep=False` to undo it afterwards in any case), which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead, and `store.clear(key)` gives a value back to the patch. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
 ### Presets
 
@@ -559,6 +584,7 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 - **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
 - **`actions.py`** — `register_action(name, fn)`, `run_action(name, **kw)`: what a MIDI note can trigger. A feature registers a closure over `show` in its `install`.
 - **`features/midi.py`** — opens the inputs (`MidiPorts`, `oblique/inputs/midi/core/midi_ports.py`, the only place that opens and reads them) and feeds `MidiMapper` (`oblique/core/midi_mapper.py`): mappings, pickup, 30 ms slew, learn and `midi.json`. `midi_map(cc, key)` in a patch is a default that the file overrides.
+- **`features/studio.py`** and **`features/transport.py`** — notes, takes and options; `seek` and loops. The files are `oblique/core/sketchbook.py`, `playback.seek(runner, t)` moves in the track.
 - **`ramps.py`** — `server.ramps.start({key: target}, seconds)` moves values over patch time.
 - **`sessions.py`** — `live_sessions()`, `find_session()`, `wait_for_session(process)`.
 
@@ -571,7 +597,7 @@ Two-process architecture for live performance:
 - **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
 - **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
 
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules, and `M` starts MIDI learn for the focused slider (the status line shows what it learns, or that it timed out). It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
+`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `n`, `t`, `[`, `]`, `o`, `k`, `x`, `,`, `.`, `c` and `a` (a slider for every value) are for [building together](docs/building-together.md); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules, and `M` starts MIDI learn for the focused slider (the status line shows what it learns, or that it timed out). It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
 
 Key files:
 - **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.

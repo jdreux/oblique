@@ -43,14 +43,17 @@ class Show:
     ``server`` are there once the engine has opened its window: in features, hooks and handlers.
     With *control* false ``server`` has no socket, and is otherwise the same. *midi* says which MIDI
     inputs are opened: ``all``, ``none`` or part of a name. A sound device that is not there is waited
-    for, silently, unless *audio_required*.
+    for, silently, unless *audio_required*. *agent* says that the artist lets an agent change the show.
     """
 
-    def __init__(self, patch: str, *, control: bool = True, midi: str = "none", audio_required: bool = False) -> None:
+    def __init__(
+        self, patch: str, *, control: bool = True, midi: str = "none", audio_required: bool = False, agent: bool = False
+    ) -> None:
         self.patch = patch
         self.control = control
         self.midi_wanted = midi  # the inputs to open: all, none or part of a name
         self.audio_required = audio_required
+        self.agent = agent  # the artist lets an agent change the show
         self._missing_ok_before = False
         self.store = ParamStore()
         # For the output stage; no module owns it, so it stays through reloads.
@@ -173,7 +176,7 @@ class Show:
             sound=sound,
             interval=interval,
         )
-        options = {"patch": self.patch, "quit": self.quit}
+        options = {"patch": self.patch, "quit": self.quit, "agent": self.agent}
         try:
             server = ControlServer(self.runner, self.store, self.reloader, listen=self.control, **options)
         except OSError as exc:

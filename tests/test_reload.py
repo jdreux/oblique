@@ -314,7 +314,7 @@ def test_only_files_of_the_author_are_watched(show, monkeypatch) -> None:
     loaded = load_patch("projects.umbra.patch", *SIZE)
     roots = default_roots(loaded)
     assert roots == [Path(__file__).parents[1]] * 2
-    files = reload._python_files(roots, loaded.ref)
+    files = reload.python_files(roots, loaded.ref)
     assert str(loaded.file) in files
     assert not [file for file in files if "site-packages" in file or f"{os.sep}oblique{os.sep}core" in file]
 

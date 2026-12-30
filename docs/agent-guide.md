@@ -3,6 +3,10 @@
 A patch is a Python file that wires visual modules to music. You build one by editing that file
 and looking at what it renders. This guide is the loop and the things that are easy to get wrong.
 
+**Is somebody directing?** Then follow [building-together.md](building-together.md): they decide what the
+patch becomes, and you offer, build and show. This guide is then how patches work. The loop below is for a
+brief that you carry out on your own.
+
 **Start from the [cookbook](cookbook/index.md).** It has twelve small patches that look good, with a
 picture of each. Pick the one nearest to the brief, copy its folder from `projects/cookbook/` to
 `projects/<your_patch>/`, and vary it. That beats starting from nothing.
@@ -27,12 +31,14 @@ shell form and names the tool.
 | See one moment, or a clip | `oblique render projects.my_patch.patch --t 12` | `render_frame`, `render_video` |
 | See what can be tweaked | `oblique params projects.my_patch.patch` | `list_params` |
 | Before and after | `oblique compare` (two patches) | `compare` (`a`, `b`) |
+| What was tried, said and chosen | `oblique sketchbook projects.my_patch.patch` | `sketchbook`, `note` |
+| Keep a version, go back to one | `oblique take`, `oblique take-restore` | `take_save`, `take_restore` |
+| Several options, side by side | `oblique variations` | `variations` (`options`) |
 | Where the time goes | `oblique profile`, `oblique bench` | `profile`, `bench` |
-| Watch a running show | `oblique ctl` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_stats` |
+| Watch a running show | `oblique ctl` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_watch`, `live_stats` |
 
 A running show may be a performance. Look as much as you like, but change one (`live_set_param` and
-the other write tools, which need the server's `--allow-live-control`) only when the person asked you
-to. See [mcp.md](mcp.md#running-shows).
+the other write tools) only when the person opened it to you with `--with-agent`, or asked you to. See [mcp.md](mcp.md#running-shows).
 
 `--json` prints any result as one JSON object; MCP returns the same as `structuredContent`, plus the
 pictures. Options are tool arguments with `_` for `-`: `--cell-width` is `cell_width`,
@@ -257,7 +263,7 @@ oblique compare git:HEAD:projects.my_patch.patch projects.my_patch.patch --start
 ```
 
 `git:<rev>:<patch>` is the patch as committed at that revision, so it needs a commit. Without one,
-copy `patch.py` to `before.py` beside it before editing and compare the two files.
+keep a take before editing (`oblique take <patch> --note "before"`) and compare with `take:1:<patch>`.
 
 ## Findings and their usual fixes
 

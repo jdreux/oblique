@@ -16,7 +16,7 @@ from oblique.control.client import ControlClient
 from oblique.core.errors import ObliqueError
 
 _RETRY_SECONDS = 0.5  # between two tries to connect
-_EVENTS = ("telemetry", "param_changed", "params_list_changed", "status", "error", "chart")
+_EVENTS = ("telemetry", "param_changed", "params_list_changed", "status", "error", "chart", "journal")
 
 
 class Connected(NamedTuple):

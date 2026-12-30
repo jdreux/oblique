@@ -2,6 +2,7 @@
 
 import json
 import tomllib
+from time import perf_counter, sleep
 from types import SimpleNamespace
 
 import numpy as np
@@ -82,6 +83,71 @@ def _listen(make, monkeypatch, seconds: float, offset: float = 0.0, latency: flo
     card.clock = SimpleNamespace(next=step)
     run.playback._run()  # on this thread, with the card drawing the frames
     return card, frames, run
+
+
+class QuickCard:
+    """A sound card that takes a chunk every 2 ms."""
+
+    latency = 0.01
+
+    def __init__(self) -> None:
+        self.sent: list[np.ndarray] = []
+
+    def __call__(self, **settings):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> None:
+        pass
+
+    def write(self, chunk) -> None:
+        sleep(0.002)
+        self.sent.append(np.array(chunk))
+
+
+def test_seek_moves_the_sound_and_what_is_heard_both_ways(make, monkeypatch) -> None:
+    card = QuickCard()
+    monkeypatch.setattr(playback.sd, "OutputStream", card)
+    audio = AudioFileInput(str(ensure_test_audio("click120")))
+    flash = ClickFlash(BaseAVParams(*SIZE), AudioFeatures(audio))
+    run = make(ObliquePatch(audio_output=audio, tick_callback=lambda t: flash))
+    playback.play(run, audio)
+    length = audio.source.length / audio.sample_rate
+
+    def goes_on_from(t: float) -> None:
+        card.sent.clear()
+        playback.seek(run, t)
+        first = run.step()
+        assert first.error is None and first.frame.t == pytest.approx(t, abs=0.3)
+        assert first.frame.audio_time == pytest.approx(first.frame.t, abs=0.3)
+        deadline = perf_counter() + 5
+        while run.step().frame.t < t + 0.2:
+            assert perf_counter() < deadline
+            sleep(0.002)
+        at = round(t * audio.sample_rate)
+        wanted = audio.source.timeline.slice(at, at + audio.chunk_size)
+        # The first may still be of the playback before
+        assert any(np.array_equal(chunk, wanted) for chunk in card.sent[:2])
+
+    try:
+        goes_on_from(5.0)
+        goes_on_from(1.0)
+        playback.seek(run, length - 0.1)
+        run.playback.join(5)
+        assert run.playback.position() is None  # the track has ended
+        goes_on_from(2.0)
+
+        card.write = None  # the sound card is gone: time goes on from there all the same
+        playback.seek(run, 4.0)
+        run.playback.join(5)
+        assert run.step().frame.t == pytest.approx(4.0, abs=0.3)
+        playback.seek(run, 1.0)
+        assert run.playback is None and run.step().frame.t == 1.0
+    finally:
+        if run.playback is not None:
+            run.playback.stop()
 
 
 def test_the_analysis_follows_what_is_heard_through_40_ms_of_latency(make, monkeypatch) -> None:

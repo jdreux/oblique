@@ -101,7 +101,7 @@ class Reloader:
         self._sound = sound
         self.listeners: list[Callable[[ReloadEvent], None]] = [] if on_event is None else [on_event]
         # The Python files of the patch, and all files a failed one was made from, as they were when read
-        self._files: dict[str, Stamp | None] = _stamps(_python_files(self.roots, loaded_patch.ref))
+        self._files: dict[str, Stamp | None] = _stamps(python_files(self.roots, loaded_patch.ref))
         self._requested = threading.Event()
         self._changed = threading.Event()
         self._closed = threading.Event()
@@ -109,6 +109,11 @@ class Reloader:
         self._thread = threading.Thread(target=self._watch, name="reload-watch", daemon=True)
         if interval is not None:
             self._thread.start()
+
+    @property
+    def files(self) -> list[str]:
+        """The Python files the patch is made of."""
+        return list(self._files)
 
     def request(self) -> None:
         """Load the patch again at the next :meth:`poll`, changed or not. Any thread may call this."""
@@ -277,7 +282,7 @@ class Candidate:
                     self.runner.try_out(tried.patch)
 
             self._note_files()
-            self.files = {file: self.files[file] for file in _python_files(self.roots, self.ref)}
+            self.files = {file: self.files[file] for file in python_files(self.roots, self.ref)}
             _forget_modules(self.roots, self.ref)
             with live_api.hold() as calls, store.rebuild() if store is not None else nullcontext():
                 loaded = load_patch(self.ref, *self.runner.size, [*self.running, *new_inputs])
@@ -296,7 +301,7 @@ class Candidate:
 
     def _note_files(self) -> None:
         """Add the files imported by now that were not known, as they are now."""
-        self.files.update(_stamps(_python_files(self.roots, self.ref) - self.files.keys()))
+        self.files.update(_stamps(python_files(self.roots, self.ref) - self.files.keys()))
 
     def _note_files_of(self, exc: Exception) -> None:
         """Add the files whose change may put *exc* right."""
@@ -378,7 +383,8 @@ def _is_authors(path: str, folders: tuple[str, ...]) -> bool:
     return not {"site-packages", "dist-packages"} & set(path.split(os.sep)) and not is_stdlib(path)
 
 
-def _python_files(roots: Iterable[Path], ref: str) -> set[str]:
+def python_files(roots: Iterable[Path], ref: str) -> set[str]:
+    """The Python files of the patch *ref*, once it is loaded, and of what it imports from *roots*."""
     return {path for module in _author_modules(roots, ref).values() if (path := _path_of(module)).endswith(".py")}
 
 

@@ -3,7 +3,8 @@
 A show with process id ``<pid>`` has two files there. ``<pid>.sock`` is its control socket.
 ``<pid>.json`` describes it::
 
-    {"pid": 4711, "patch": "projects.umbra.patch", "started": 1798531200.5, "socket": "/…/4711.sock", "protocol": 1}
+    {"pid": 4711, "patch": "projects.umbra.patch", "started": 1798531200.5, "socket": "/…/4711.sock", "protocol": 1,
+     "agent": false}
 
 ``started`` is in seconds since 1970. The description is written once the socket accepts connections.
 """
@@ -32,6 +33,7 @@ class Session:
     started: float  # seconds since 1970
     socket: str
     protocol: int
+    agent: bool = False  # the artist lets an agent change it
 
 
 def run_dir() -> Path:

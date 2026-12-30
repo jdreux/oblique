@@ -55,7 +55,7 @@ include = [
 "projects.triptych" = ["*/*.frag"]
 
 [tool.ruff]
-extend-exclude = ["external", "*.md"]
+extend-exclude = ["external", "*.md", "sketchbook"]
 lint.select = ["E", "F", "W", "C90", "I"]
 lint.ignore = []
 line-length = 120

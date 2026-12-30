@@ -55,8 +55,12 @@ WRITES = {
     "live_preset_load": {"name": "warm"},
     "live_start": {"patch": "patch.py"},
     "live_stop": {},
+    "live_offer": {"options": [f"bright: {KEY}=1.0"]},
+    "live_reset_params": {"keys": [KEY]},
+    "live_take_go": {"number": 1},
+    "live_loop": {"start": 1.0, "end": 2.0},
 }
-READS = ("live_get_params", "live_grab_frame", "live_stats")
+READS = ("live_get_params", "live_grab_frame", "live_stats", "live_watch", "live_feedback", "live_take_save")
 
 
 @pytest.fixture
@@ -161,6 +165,66 @@ def test_without_the_flag_the_show_can_be_watched_and_not_changed(show, workdir)
         assert not result.is_error, f"{name}: {text(result)}"
     assert red(reads["live_grab_frame"]) == pytest.approx(0.25, abs=0.01)
     assert [found.pid for found in sessions.live_sessions()] == [int(show)]  # nothing was started or stopped
+
+
+@pytest.fixture
+def open_show(require_gpu, workdir) -> Iterator[str]:  # noqa: F811
+    """A show that the artist opened to an agent."""
+    command = [sys.executable, "-m", "oblique.testing.headless_show", "patch.py", "--size", "64x36", "--with-agent"]
+    process = subprocess.Popen([*command, "--seconds", "300"], stdout=subprocess.DEVNULL)
+    try:
+        yield str(sessions.wait_for_session(process, 60).pid)
+    finally:
+        process.kill()
+        process.wait()
+
+
+def test_building_together_on_a_show_that_is_open_to_an_agent(open_show, workdir) -> None:
+    async def script(client):
+        async def call(name: str, **arguments):
+            result = await client.call_tool(name, {"session": open_show, **arguments})
+            assert not result.is_error, f"{name}: {text(result)}"
+            return result
+
+        assert (await client.call_tool("live_start", {"patch": "patch.py"})).is_error  # that is another matter
+        await call("live_offer", options=[f"bright: {KEY}=1.0"], question="How bright?")
+        no_patch = await client.call_tool("live_offer", {"session": open_show, "options": ["other: other.py"]})
+        assert no_patch.is_error
+
+        def artist() -> None:
+            time.sleep(0.5)
+            with ControlClient.connect(int(open_show)) as panel:
+                panel.call("options.show", step=1)
+                panel.call("note.add", text="too much")
+                panel.call("options.drop")
+                panel.call("params.set", key=KEY, value=0.5)
+
+        said = threading.Thread(target=artist)
+        said.start()
+        heard = await call("live_feedback", wait_s=30)
+        said.join()
+        rest = await call("live_feedback", since=heard.structured_content["last"], wait_s=0.2)
+        everything = await call("live_feedback")
+        watched = await call("live_watch", seconds=0.3, frames=3)
+        await call("live_take_save", note="half")
+        await call("live_reset_params", keys=[KEY])
+        back = await call("live_take_go", number=1)
+        await call("live_loop", start=1.0, end=2.0)
+        looped = (await call("live_feedback", since=10**6)).structured_content["state"]["loop"]
+        await call("live_loop")
+        return heard, rest, everything, watched, back, looped
+
+    heard, rest, everything, watched, back, looped = serve(workdir, script)
+
+    first = heard.structured_content["entries"][0]
+    assert (first["kind"], first["text"], first["values"]) == ("note", "too much", {KEY: 1.0})
+    assert red(heard) == pytest.approx(1.0, abs=0.01)  # the picture of the note
+    assert first not in rest.structured_content["entries"]
+    assert [entry["kind"] for entry in everything.structured_content["entries"]] == ["note", "dropped"]
+    assert everything.structured_content["values"] == [{"key": KEY, "value": 0.5, "file": 0.25, "multiplies": False}]
+    assert len(watched.structured_content["times"]) == 3 and len(pictures(watched)) == 1
+    assert back.structured_content["result"]["saved"] == 2
+    assert looped == {"start": 1.0, "end": 2.0}
 
 
 def test_bad_handles_and_shows_of_others(show, workdir) -> None:
