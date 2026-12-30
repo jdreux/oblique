@@ -164,7 +164,7 @@ def audio_input() -> BaseAudioInput:
     """The track, or what ``TRIPTYCH_DEVICE`` or ``TRIPTYCH_TRACK`` names."""
     device = os.environ.get("TRIPTYCH_DEVICE")
     if device:
-        from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput, audio_device_like
+        from oblique.inputs.audio.core.audio_device_input import audio_device_like
 
-        return AudioDeviceInput(device_id=audio_device_like(device))
+        return audio_device_like(device)
     return AudioFileInput(os.environ.get("TRIPTYCH_TRACK") or str(ensure_track()), chunk_size=512)

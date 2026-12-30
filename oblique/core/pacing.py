@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 INTERVAL_WINDOW = 600  # intervals the percentiles look back over
 _VSYNC_SHARE = 0.9  # of a frame period, waited when vsync paces the loop
+_STEADY_HZ = 60  # a faster display may vary its refresh rate
 _SPIN_SECONDS = 0.002  # the end of a wait is spun, as sleep() may overshoot
 
 
@@ -27,6 +28,10 @@ class FrameLimiter:
     ones to be passed over (30 fps on a 60 Hz display takes every second refresh). Where the swap
     does not block, as for hidden windows on macOS and under Xvfb, this same wait bounds the
     loop, at about 1.1 times ``fps``. A ``fps`` above the refresh rate is capped by the display.
+
+    A display that refreshes faster than 60 Hz varies its rate (ProMotion), so there is no steady
+    refresh to wait for, and waiting from the last swap falls behind ``fps``. For a *refresh* above
+    60 and above ``fps`` it keeps to the schedule, as without vsync.
     """
 
     def __init__(
@@ -35,9 +40,10 @@ class FrameLimiter:
         vsync: bool,
         now: Callable[[], float] = time.perf_counter,
         sleep: Callable[[float], None] = time.sleep,
+        refresh: float = 0,
     ) -> None:
-        self._vsync = vsync
-        self._interval = (_VSYNC_SHARE if vsync else 1.0) / fps
+        self._from_swap = vsync and not refresh > max(_STEADY_HZ, fps)
+        self._interval = (_VSYNC_SHARE if self._from_swap else 1.0) / fps
         self._now = now
         self._sleep = sleep
         self._last: float | None = None
@@ -51,7 +57,7 @@ class FrameLimiter:
         while self._now() < due:
             pass
         swap()
-        self._last = self._now() if self._vsync else due
+        self._last = self._now() if self._from_swap else due
 
 
 class FrameIntervals:

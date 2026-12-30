@@ -121,7 +121,8 @@ def steady(result: dict) -> dict:
         return {**result, "patches": patches}
     if "stats" in result:
         stats = {key: value for key, value in result["stats"].items() if not key.startswith("frame_ms")}
-        return {**result, "stats": stats}
+        findings = [each for each in result.get("findings", ()) if each["code"] != "SLOW"]  # a time, on a GPU only
+        return {**result, "stats": stats, **({"findings": findings} if "findings" in result else {})}
     if "passes" in result:  # a profile: the times differ, and with them the order of the passes
         rows = [{key: row[key] for key in row if key != "gpu_ms"} for row in result["passes"]]
         rest = {key: result[key] for key in result if key not in _MEASURED}

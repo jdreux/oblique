@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import types
 
 import pytest
@@ -82,3 +83,18 @@ def test_audio_device_like_raises_on_no_match(fake_sounddevice):
 def test_find_audio_device_like_validates_regex(fake_sounddevice):
     with pytest.raises(ValueError):
         fake_sounddevice.find_audio_device_like("[unclosed")
+
+
+@pytest.mark.parametrize(
+    "variable, make",
+    [("UMBRA_DEVICE", "projects.umbra.patch:_audio_input"), ("TRIPTYCH_DEVICE", "projects.triptych.track:audio_input")],
+)
+def test_the_projects_open_the_device_that_their_variable_names(monkeypatch, variable: str, make: str) -> None:
+    module, _, function = make.partition(":")
+    asked = []
+    monkeypatch.setattr(
+        "oblique.inputs.audio.core.audio_device_input.audio_device_like", lambda name: asked.append(name) or "input"
+    )
+    monkeypatch.setenv(variable, "Digitakt")
+    assert getattr(importlib.import_module(module), function)() == "input"
+    assert asked == ["Digitakt"]

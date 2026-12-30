@@ -28,9 +28,9 @@ from oblique.processing.audio_features import AudioFeatures
 def _audio_input() -> BaseAudioInput:
     device = os.environ.get("UMBRA_DEVICE")
     if device:
-        from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput, audio_device_like
+        from oblique.inputs.audio.core.audio_device_input import audio_device_like
 
-        return AudioDeviceInput(device_id=audio_device_like(device))
+        return audio_device_like(device)
     return AudioFileInput(os.environ.get("UMBRA_TRACK") or str(ensure_test_audio("groove")), chunk_size=512)
 
 

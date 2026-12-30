@@ -350,14 +350,15 @@ class ObliqueEngine:
             ctx=self.ctx,
             size=render_size(self.window, self.pixel_density, self.render_scale),
         )
-        self.runner.intervals.period = self._frame_period()
+        self._pace_for_display()
 
-    def _frame_period(self) -> float:
-        """Seconds a frame should stay on screen: a refresh of the display, longer for a lower target."""
+    def _pace_for_display(self) -> None:
+        """Set how long a frame should stay on screen, and how the loop waits, for the window's display."""
         monitor = _find_monitor(self.monitor)
         video_mode = glfw.get_video_mode(monitor) if monitor else None
         refresh = video_mode.refresh_rate if video_mode else 0
-        return max(1.0 / (refresh or self.target_fps), 1.0 / self.target_fps)
+        self.runner.intervals.period = max(1.0 / (refresh or self.target_fps), 1.0 / self.target_fps)
+        self.limiter = FrameLimiter(self.target_fps, self.vsync, refresh=refresh)
 
     @staticmethod
     def list_monitors() -> None:
@@ -414,7 +415,7 @@ class ObliqueEngine:
         glfw.set_window_monitor(self.window, None, x, y, width, height, 0)
         glfw.set_input_mode(self.window, glfw.CURSOR, glfw.CURSOR_NORMAL)
         glfw.swap_interval(1 if self.vsync else 0)
-        self.runner.intervals.period = self._frame_period()
+        self._pace_for_display()
         warning(f"Monitor '{name}' was disconnected. Showing in a window on the primary display.")
         self._emit_status({"display": "lost", "monitor": name, "fullscreen": False})
 

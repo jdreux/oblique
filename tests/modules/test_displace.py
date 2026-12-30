@@ -55,7 +55,8 @@ def test_edges_are_mirrored_not_blank_or_smeared(gpu, mode: str) -> None:
         return flat.to(DisplaceModule, mode=mode, amount=0.4, **maps)
 
     (frame,) = render(build, 160, 90, [0.3])
-    assert frame[..., :3] == pytest.approx(1.0)
+    # Mirrored reads may round to the next half-float below 1
+    assert np.abs(frame[..., :3] - 1.0).max() <= 2**-11
 
 
 def test_bad_modes_are_refused_when_built() -> None:

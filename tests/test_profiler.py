@@ -45,7 +45,9 @@ def test_the_command_names_umbra_s_passes() -> None:
     expected = {("umbra", "flow"), ("umbra", "main"), ("bloom_grade", "grade"), ("engine", "present"), *bloom}
     assert {(row["module"], row["pass"]) for row in result["passes"]} == expected
     times = [row["gpu_ms"] for row in result["passes"]]
-    assert times == sorted(times, reverse=True) and min(times) > 0
+    assert times == sorted(times, reverse=True) and times[0] > 0
+    # Apple's timer queries may read 0 for a pass as small as these.
+    assert min(times) > 0 or "Apple" in result["renderer"]
     assert all(row["calls"] == 1 for row in result["passes"])
     assert set(result["cpu"]) == set(profiler.CPU_SECTIONS)
     assert result["cpu"]["audio"] > 0 and result["cpu"]["uniforms"] > 0
@@ -54,7 +56,10 @@ def test_the_command_names_umbra_s_passes() -> None:
 
 
 def test_the_passes_add_up_to_the_frame_s_gpu_time() -> None:
-    with umbra(480, 270) as headless:
+    with umbra(64, 36) as headless:
+        software = "llvmpipe" in headless.ctx.info["GL_RENDERER"]
+    # On a GPU a small frame costs less than handing it over does, which no pass accounts for.
+    with umbra(*((480, 270) if software else (1920, 1080))) as headless:
         run = headless.runner.profiler
 
         def step(index: int) -> float:
@@ -72,6 +77,7 @@ def test_the_passes_add_up_to_the_frame_s_gpu_time() -> None:
             unprofiled.append(step(index))
             run.enabled = True
             step(index + 1)
+        run.flush()
         measured = run.snapshot()
 
     in_passes = sum(row["gpu_ms"] for row in measured["passes"])
@@ -138,6 +144,7 @@ def test_passes_that_share_a_name_keep_their_own_history(tmp_path) -> None:
     runner.profiler.enable()
     for _ in range(3):
         runner.step()
+    runner.profiler.flush()
 
     rows = {row["pass"]: row for row in runner.profiler.snapshot()["passes"] if row["module"] == "_counter"}
     assert set(rows) == {"count", "count_2", "main"}
