@@ -1,6 +1,6 @@
 #version 330
 /*
-Pauric Squares: the input repeated u_tile_size times across and up. Each pixel is the average of
+Tile: the input repeated u_tile_size times across and up. Each pixel is the average of
 the input texels it covers (up to 8 by 8), so that small copies do not alias. Each tap lies between
 four texels and reads them all through the linear filter, so 4 by 4 taps are enough.
 */

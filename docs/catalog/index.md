@@ -441,9 +441,9 @@ Tissue that divides, folds, heals or starves by one chemical rule, planted and c
 GrowthModule(GrowthParams(width=width, height=height, rule="folds", seed_texture=ring)).to(ReliefModule, ground=0.0).finish()
 ```
 
-## IkedaTestPatternModule
+## NoiseBarsModule
 
-![IkedaTestPatternModule](IkedaTestPatternModule.png)
+![NoiseBarsModule](NoiseBarsModule.png)
 
 Flickering rows of black and white bars, in the manner of a data test pattern.
 
@@ -452,12 +452,12 @@ Flickering rows of black and white bars, in the manner of a data test pattern.
 - Inputs: none; output linear
 
 ```python
-pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))
+pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
 ```
 
-## IkedaTinyBarcodeModule
+## SpectrumBarcodeModule
 
-![IkedaTinyBarcodeModule](IkedaTinyBarcodeModule.png)
+![SpectrumBarcodeModule](SpectrumBarcodeModule.png)
 
 Fine-grained flickering barcode whose density follows 512 FFT bands.
 
@@ -474,8 +474,8 @@ Fine-grained flickering barcode whose density follows 512 FFT bands.
 | threshold | 0.1 | 0 to 1 | Threshold subtracted from FFT values before pattern gating. |
 
 ```python
-barcode = IkedaTinyBarcodeModule(
-    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))
+barcode = SpectrumBarcodeModule(
+    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))
 )
 ```
 
@@ -611,9 +611,9 @@ Colours the input by its brightness through a palette (ember, ultraviolet, bone,
 source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3d00", "#fff1dd"]
 ```
 
-## PauricSquaresModule
+## TileModule
 
-![PauricSquaresModule](PauricSquaresModule.png)
+![TileModule](TileModule.png)
 
 Repeats its input in a grid of small squares.
 
@@ -626,7 +626,7 @@ Repeats its input in a grid of small squares.
 | tile_size | 8 | 1 to 128 | Copies of the input per axis. |
 
 ```python
-tiled = source.to(PauricSquaresModule, tile_size=8)
+tiled = source.to(TileModule, tile_size=8)
 ```
 
 ## PolkaDotsModule
@@ -704,9 +704,9 @@ Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centr
 RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()
 ```
 
-## RyojiLines
+## BandLines
 
-![RyojiLines](RyojiLines.png)
+![BandLines](BandLines.png)
 
 Soft vertical columns of light, one per FFT band, with waves running down them.
 
@@ -722,8 +722,8 @@ Soft vertical columns of light, one per FFT band, with waves running down them.
 | spectral_centroid_processor |  |  | Spectral centroid that sets the speed, if not given to the module. |
 
 ```python
-lines = RyojiLines(
-    RyojiLinesParams(width=width, height=height, num_bands=128),
+lines = BandLines(
+    BandLinesParams(width=width, height=height, num_bands=128),
     FFTBands(audio, num_bands=512),
     SpectralCentroid(audio),
 )

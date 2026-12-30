@@ -2,7 +2,7 @@
 
 Audio: test:groove
 
-Dub techno. Deep, grainy, submerged: petrol blue and moss with a faint warm core, everything soft but
+Deep, grainy, submerged: petrol blue and moss with a faint warm core, everything soft but
 never washed out. The picture is made of echoes: a hit leaves copies of itself that drift, shrink and
 fade over many beats, the way a chord stab goes through a tape delay.
 

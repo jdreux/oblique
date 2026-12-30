@@ -1,4 +1,4 @@
-"""The soundtrack the three pieces share: an original dub techno track, synthesised on first use.
+"""The soundtrack the three pieces share: an original track of chords, kicks and echoes, synthesised on first use.
 
 120 BPM, 36 bars, 72 seconds and a tail::
 
@@ -119,7 +119,7 @@ def synthesise() -> np.ndarray:  # noqa: C901
             for step, gain in ((2, 1.0), (9, 0.7)) if bar % 2 == 0 else ((2, 1.0), (7, 0.5), (12, 0.7)):
                 _add(stabs, _chord(chords[(bar // 4) % 2], cutoff), start + step * STEP, 0.17 * gain)
 
-    # The dub: a dotted eighth delay that darkens as it repeats
+    # The echo: a dotted eighth delay that darkens as it repeats
     echo = int(3 * STEP * SR)
     wet, repeat = stabs.copy(), stabs
     for k in range(1, 9):

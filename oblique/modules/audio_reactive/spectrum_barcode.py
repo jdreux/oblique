@@ -6,8 +6,8 @@ from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, Para
 
 
 @dataclass
-class IkedaTinyBarcodeParams(BaseAVParams):
-    """Parameters for the Ikeda Tiny Barcode pattern module."""
+class SpectrumBarcodeParams(BaseAVParams):
+    """Parameters for the Spectrum Barcode module."""
 
     fft_bands: ParamFloatList = field(
         metadata={
@@ -29,7 +29,7 @@ class IkedaTinyBarcodeParams(BaseAVParams):
     )
 
 
-class IkedaTinyBarcodeUniforms(Uniforms, total=True):
+class SpectrumBarcodeUniforms(Uniforms, total=True):
     u_resolution: tuple[int, int]
     u_time: float
     u_pattern_intensity: float
@@ -42,29 +42,29 @@ class IkedaTinyBarcodeUniforms(Uniforms, total=True):
 @oblique_module(
     category="audio_reactive",
     description="Fine-grained flickering barcode whose density follows 512 FFT bands.",
-    tags=["glitch", "geometric", "audio-reactive", "rhythmic", "monochrome", "dense"],
+    tags=["fragmented", "geometric", "audio-reactive", "rhythmic", "monochrome", "dense"],
     cost_hint="low",
     example=(
-        "barcode = IkedaTinyBarcodeModule(\n"
-        "    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n"
+        "barcode = SpectrumBarcodeModule(\n"
+        "    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n"
         ")"
     ),
     output="linear",
 )
-class IkedaTinyBarcodeModule(BaseAVModule[IkedaTinyBarcodeParams, IkedaTinyBarcodeUniforms]):
+class SpectrumBarcodeModule(BaseAVModule[SpectrumBarcodeParams, SpectrumBarcodeUniforms]):
     """
-    Ikeda Tiny Barcode module that generates a glitchy barcode pattern based on ShaderToy implementation.
+    A fine-grained flickering barcode whose density follows the spectrum.
 
     Features:
-    - Glitchy barcode pattern generation
+    - Barcode pattern gated by 512 FFT bands
     - Configurable speed and intensity
     - GPU-accelerated pattern generation
     - Based on ShaderToy implementation: https://www.shadertoy.com/view/XtdcWS
     """
 
     metadata = {
-        "name": "IkedaTinyBarcodeModule",
-        "description": "Generates a glitchy barcode pattern inspired by Ikeda's work, adapted from ShaderToy.",
+        "name": "SpectrumBarcodeModule",
+        "description": "Fine-grained flickering barcode whose density follows the spectrum, adapted from ShaderToy.",
         "parameters": {
             "speed_scale": float,
             "pattern_intensity": float,
@@ -74,12 +74,12 @@ class IkedaTinyBarcodeModule(BaseAVModule[IkedaTinyBarcodeParams, IkedaTinyBarco
             "fft_bands": list[float],
         },
     }
-    frag_shader_path = "modules/audio_reactive/shaders/ikeda-tiny-barcode.frag"
+    frag_shader_path = "modules/audio_reactive/shaders/spectrum-barcode.frag"
 
-    def __init__(self, params: IkedaTinyBarcodeParams):
+    def __init__(self, params: SpectrumBarcodeParams):
         super().__init__(params)
 
-    def prepare_uniforms(self, t: float) -> IkedaTinyBarcodeUniforms:
+    def prepare_uniforms(self, t: float) -> SpectrumBarcodeUniforms:
         """
         Return uniforms for rendering.
 
@@ -89,7 +89,7 @@ class IkedaTinyBarcodeModule(BaseAVModule[IkedaTinyBarcodeParams, IkedaTinyBarco
         Returns:
             Uniforms: Uniform values to pass to the shader
         """
-        uniforms: IkedaTinyBarcodeUniforms = {
+        uniforms: SpectrumBarcodeUniforms = {
             "u_resolution": self._resolve_resolution(),
             "u_time": t * self.value("speed_scale"),
             "u_pattern_intensity": self.value("pattern_intensity"),

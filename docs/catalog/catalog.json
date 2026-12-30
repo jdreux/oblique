@@ -1402,7 +1402,7 @@
       "preview": "GrowthModule.png"
     },
     {
-      "name": "IkedaTestPatternModule",
+      "name": "NoiseBarsModule",
       "category": "audio_reactive",
       "tags": [
         "geometric",
@@ -1415,13 +1415,13 @@
       "inputs": [],
       "output": "linear",
       "cost_hint": "low",
-      "example": "pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))",
+      "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
       "preview_values": {},
       "ms_per_frame": 37.1,
-      "preview": "IkedaTestPatternModule.png"
+      "preview": "NoiseBarsModule.png"
     },
     {
-      "name": "IkedaTinyBarcodeModule",
+      "name": "SpectrumBarcodeModule",
       "category": "audio_reactive",
       "tags": [
         "glitch",
@@ -1489,10 +1489,10 @@
       ],
       "output": "linear",
       "cost_hint": "low",
-      "example": "barcode = IkedaTinyBarcodeModule(\n    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n)",
+      "example": "barcode = SpectrumBarcodeModule(\n    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n)",
       "preview_values": {},
       "ms_per_frame": 34.9,
-      "preview": "IkedaTinyBarcodeModule.png"
+      "preview": "SpectrumBarcodeModule.png"
     },
     {
       "name": "LevelModule",
@@ -1893,7 +1893,7 @@
       "preview": "PaletteModule.png"
     },
     {
-      "name": "PauricSquaresModule",
+      "name": "TileModule",
       "category": "audio_reactive",
       "tags": [
         "geometric",
@@ -1918,10 +1918,10 @@
       ],
       "output": "linear",
       "cost_hint": "low",
-      "example": "tiled = source.to(PauricSquaresModule, tile_size=8)",
+      "example": "tiled = source.to(TileModule, tile_size=8)",
       "preview_values": {},
       "ms_per_frame": 29.0,
-      "preview": "PauricSquaresModule.png"
+      "preview": "TileModule.png"
     },
     {
       "name": "PolkaDotsModule",
@@ -2252,7 +2252,7 @@
       "preview": "RotatingCube.png"
     },
     {
-      "name": "RyojiLines",
+      "name": "BandLines",
       "category": "audio_reactive",
       "tags": [
         "minimal",
@@ -2307,10 +2307,10 @@
       "inputs": [],
       "output": "linear",
       "cost_hint": "low",
-      "example": "lines = RyojiLines(\n    RyojiLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
+      "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
       "preview_values": {},
       "ms_per_frame": 291.3,
-      "preview": "RyojiLines.png"
+      "preview": "BandLines.png"
     },
     {
       "name": "ShadertoyModule",

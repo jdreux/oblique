@@ -41,9 +41,9 @@ def test_texture_uniforms_use_moderngl_texture_type():
         "oblique.modules.audio_reactive.grid_swap_module",
         ROOT / "oblique/modules/audio_reactive/grid_swap_module.py",
     )
-    pauric = load_module(
-        "oblique.modules.audio_reactive.pauric_squares_module",
-        ROOT / "oblique/modules/audio_reactive/pauric_squares_module.py",
+    tile = load_module(
+        "oblique.modules.audio_reactive.tile_module",
+        ROOT / "oblique/modules/audio_reactive/tile_module.py",
     )
     media = load_module(
         "oblique.modules.core.media_module",
@@ -58,5 +58,5 @@ def test_texture_uniforms_use_moderngl_texture_type():
     assert level.LevelUniforms.__annotations__["u_texture"] is texture_type
     assert barrel.BarrelDistortionUniforms.__annotations__["u_texture"] is texture_type
     assert grid_swap.GridSwapModuleUniforms.__annotations__["u_tex0"] is texture_type
-    assert pauric.PauricSquaresUniforms.__annotations__["u_texture"] is texture_type
+    assert tile.TileUniforms.__annotations__["u_texture"] is texture_type
     assert media.MediaUniforms.__annotations__["u_tex"] is texture_type

@@ -2,7 +2,6 @@
 /*
 grid-swap-module.frag
 Description: Grid Swap Module - Takes a texture input and performs square swapping operations on an NxN grid.
-             Inspired by Ryoji Ikeda's geometric manipulations.
 Author: Oblique AI Agent
 Inputs:
     - uniform sampler2D u_tex0; // Upstream texture to be swapped

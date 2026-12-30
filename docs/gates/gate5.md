@@ -21,9 +21,12 @@ scored.**
 | All 10 pass `oblique check` | 10 of 10; 4 with warnings |
 | Julien makes the same call as the judge on at least 8 of 10 | **Not done** |
 
+Six briefs were renamed or reworded later that day (02, 03, 04, 08, 09 and 10), so these scores belong to the earlier
+wording. The table uses today's names; the kept results use the old ones.
+
 How far to trust the 10 of 10:
 
-- Two scores have no margin. 01-mono-grid and 02-warm-ambient have a mean of exactly 3.50, and one of
+- Two scores have no margin. 01-mono-grid and 02-warm-slow have a mean of exactly 3.50, and one of
   the three judges of 02 gave 3.33, which is not good. Without them it would be 8.
 - One patch was built per brief. A second run would give other patches and other scores.
 - Agents and judges are models of one family, and nobody has compared the judge with a person yet.
@@ -57,15 +60,15 @@ delivered: no agent was asked for a second try, and no prompt, rubric or thresho
 | Brief | Minutes | `check` | Failed hard checks | Composition | Tonal range | Colour | Motion | Music | Finish | Mean | Judge | Julien |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 01-mono-grid | 14.9 | warn NOT_AUDIO_REACTIVE STATIC | SECTION_CONTRAST DEAD_AREA | 4 | 3 | 5 | 3 | 3 | 3 | 3.50 | good | not done |
-| 02-warm-ambient | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | not done |
-| 03-hard-techno | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | not done |
-| 04-glitch | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | not done |
+| 02-warm-slow | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | not done |
+| 03-hard-fast | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | not done |
+| 04-broken-signal | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | not done |
 | 05-organic | 83.0 | warn TEXTURE_MEMORY | - | 4 | 4 | 5 | 5 | 5 | 4 | 4.50 | excellent | not done |
 | 06-geometric | 39.7 | warn TEXTURE_MEMORY | AUDIO_LINK SECTION_CONTRAST | 4 | 5 | 5 | 4 | 5 | 4 | 4.50 | excellent | not done |
 | 07-two-scenes | 80.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | not done |
 | 08-line-field | 46.3 | pass | AUDIO_LINK | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | not done |
-| 09-one-red | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | not done |
-| 10-dub-haze | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | not done |
+| 09-one-accent | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | not done |
+| 10-long-echoes | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | not done |
 
 - Good or better: 10 of 10
 - Pass `check`: 10 of 10

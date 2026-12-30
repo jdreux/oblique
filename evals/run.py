@@ -48,7 +48,7 @@ AUDIO_NOTES = {
     "none": "There is no sound: open no audio and give the picture phrasing of its own.",
 }
 JUDGE_NOTE = (
-    "The picture is judged on test:groove, a 47 s techno track with a breakdown, unless the brief names another."
+    "The picture is judged on test:groove, a 47 s track at 126 BPM with a breakdown, unless the brief names another."
 )
 
 

@@ -19,17 +19,17 @@ from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.params import numeric_fields
 from oblique.core.registry import discover_modules
 from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.audio_reactive.band_lines import BandLines, BandLinesParams
 from oblique.modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
 from oblique.modules.audio_reactive.broken_circles import BrokenCirclesModule, BrokenCirclesParams
 from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
 from oblique.modules.audio_reactive.grid_swap_module import GridSwapModule
-from oblique.modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
-from oblique.modules.audio_reactive.ikeda_tiny_barcode import IkedaTinyBarcodeModule, IkedaTinyBarcodeParams
 from oblique.modules.audio_reactive.mesh_shroud import MeshShroudModule, MeshShroudParams
 from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
-from oblique.modules.audio_reactive.pauric_squares_module import PauricSquaresModule
-from oblique.modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
+from oblique.modules.audio_reactive.noise_bars import NoiseBarsModule, NoiseBarsParams
 from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
+from oblique.modules.audio_reactive.spectrum_barcode import SpectrumBarcodeModule, SpectrumBarcodeParams
+from oblique.modules.audio_reactive.tile_module import TileModule
 from oblique.modules.audio_reactive.umbra import UmbraModule, UmbraParams
 from oblique.modules.experimental.protoplasm import ProtoplasmModule, ProtoplasmParams
 from oblique.processing.audio_features import AudioFeatures
@@ -79,12 +79,12 @@ def grid_swap(w, h, **values):
     return lines(w, h).to(GridSwapModule, **values)
 
 
-def ikeda_pattern(w, h):
-    return IkedaTestPatternModule(IkedaTestPatternParams(width=w, height=h))
+def noise_bars(w, h):
+    return NoiseBarsModule(NoiseBarsParams(width=w, height=h))
 
 
 def barcode(w, h, **values):
-    return IkedaTinyBarcodeModule(IkedaTinyBarcodeParams(width=w, height=h, fft_bands=spectrum(512).process, **values))
+    return SpectrumBarcodeModule(SpectrumBarcodeParams(width=w, height=h, fft_bands=spectrum(512).process, **values))
 
 
 def mesh(w, h, amplitude=1.0):
@@ -95,17 +95,17 @@ def particles(w, h, **values):
     return MITParticlesModule(MITParticlesParams(width=w, height=h, **values))
 
 
-def pauric(w, h, **values):
+def tile(w, h, **values):
     # A finished source: averaging light above 1 and then clipping it would depend on the size
-    return lines(w, h).finish().to(PauricSquaresModule, **values)
+    return lines(w, h).finish().to(TileModule, **values)
 
 
 def protoplasm(w, h):
     return ProtoplasmModule(ProtoplasmParams(width=w, height=h))
 
 
-def ryoji(w, h, **values):
-    return RyojiLines(RyojiLinesParams(width=w, height=h, **values), spectrum(512), Constant(0.6))
+def band_lines(w, h, **values):
+    return BandLines(BandLinesParams(width=w, height=h, **values), spectrum(512), Constant(0.6))
 
 
 def spectral(w, h, **values):
@@ -121,13 +121,13 @@ BUILDERS: dict[str, Callable] = {
     "BrokenCirclesModule": broken_circles,
     "CircleEcho": circle_echo,
     "GridSwapModule": grid_swap,
-    "IkedaTestPatternModule": ikeda_pattern,
-    "IkedaTinyBarcodeModule": barcode,
+    "NoiseBarsModule": noise_bars,
+    "SpectrumBarcodeModule": barcode,
     "MeshShroudModule": mesh,
     "MITParticlesModule": particles,
-    "PauricSquaresModule": pauric,
+    "TileModule": tile,
     "ProtoplasmModule": protoplasm,
-    "RyojiLines": ryoji,
+    "BandLines": band_lines,
     "SpectralVisualizerModule": spectral,
     "UmbraModule": umbra,
 }
@@ -174,7 +174,7 @@ def test_every_number_has_a_range_and_a_doc(name: str) -> None:
     assert discover_modules()[name].example
 
 
-# GridSwap, Pauric and the generators without a case of their own below pass the bar as it is.
+# GridSwap, Tile and the generators without a case of their own below pass the bar as it is.
 # MeshShroud: where its lines cross, light exceeds 1 and clipping depends on the size (see below).
 # Umbra: judged through finish(), as it is used. Protoplasm does not pass: docs/module-audit.md.
 @pytest.mark.parametrize("name", sorted(set(BUILDERS) - {"MeshShroudModule", "UmbraModule", "ProtoplasmModule"}))
@@ -218,9 +218,9 @@ EFFECTS = [
     (particles, "swirl_strength", 0.0, 400.0, {}),
     (particles, "noise_strength", 0.0, 400.0, {}),
     (particles, "particle_size", 2.0, 12.0, {}),
-    (pauric, "tile_size", 1, 6, {}),
-    (ryoji, "num_bands", 32, 512, {}),
-    (ryoji, "fade_rate", 0.0, 0.99, {}),
+    (tile, "tile_size", 1, 6, {}),
+    (band_lines, "num_bands", 32, 512, {}),
+    (band_lines, "fade_rate", 0.0, 0.99, {}),
     (spectral, "num_bands", 32, 512, {}),
     (umbra, "scene", 0.0, 1.0, {}),
     (umbra, "shot", 0.0, 1.0, {"scene": 0.0}),
@@ -239,13 +239,13 @@ def test_every_value_changes_the_picture(build, name, low, high, others) -> None
     assert np.abs(first - second).max() > 0.05
 
 
-def test_ryoji_lines_takes_its_analysers_from_its_params() -> None:
-    params = RyojiLinesParams(
+def test_band_lines_takes_its_analysers_from_its_params() -> None:
+    params = BandLinesParams(
         width=160, height=90, band_levels_processor=spectrum(512), spectral_centroid_processor=Constant(0.6)
     )
-    assert np.array_equal(picture(RyojiLines(params)), picture(ryoji(160, 90)))
+    assert np.array_equal(picture(BandLines(params)), picture(band_lines(160, 90)))
     with pytest.raises(ValueError, match="band_levels_processor"):
-        RyojiLines(RyojiLinesParams(width=160, height=90))
+        BandLines(BandLinesParams(width=160, height=90))
 
 
 def test_particles_orbit_the_same_at_30_and_60_fps() -> None:

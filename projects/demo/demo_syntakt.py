@@ -2,7 +2,7 @@ from oblique.core.errors import CliError, ExitCode
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.device.elektron.syntakt_device import SyntaktChannel, SyntaktDevice
 from oblique.modules.audio_reactive.broken_circles import BrokenCirclesModule, BrokenCirclesParams
-from oblique.modules.audio_reactive.pauric_squares_module import PauricSquaresModule
+from oblique.modules.audio_reactive.tile_module import TileModule
 from oblique.modules.composition.composite_module import CompositeOp
 from oblique.modules.core.base_av_module import BaseAVModule
 from oblique.modules.core.media_module import AspectMode, MediaModule, MediaParams
@@ -75,20 +75,20 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
     # --- Effect chains using .to() / .mix() ---
 
-    pauric_squares_module = broken_circles_module.to(PauricSquaresModule, tile_size=1)
+    tile_module = broken_circles_module.to(TileModule, tile_size=1)
 
-    level_module = pauric_squares_module.to(LevelModule)
+    level_module = tile_module.to(LevelModule)
 
     composite_module = level_module.mix(media_module, op=CompositeOp.ATOP)
 
-    feedback_module = pauric_squares_module.to(  # noqa: F841
+    feedback_module = tile_module.to(  # noqa: F841
         FeedbackModule, feedback_strength=0.5, direction=(-0.01, 0.010)
     )
 
-    blur_module = pauric_squares_module.to(BlurModule, blur_amount=10000)
+    blur_module = tile_module.to(BlurModule, blur_amount=10000)
 
     def tick_callback(t: float) -> BaseAVModule:
-        pauric_squares_module.params.tile_size = int(1 + 10 * max(a10.process(), a11.process()))
+        tile_module.params.tile_size = int(1 + 10 * max(a10.process(), a11.process()))
 
         if a8.process() > 0.001:
             level_module.params.invert = True

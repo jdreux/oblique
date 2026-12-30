@@ -1,6 +1,6 @@
 # Brief: the back wall for the late slot
 
-I play a live techno set at about 126 BPM and want one visual for a projector behind me. The room is
+I play a live set at about 126 BPM and want one visual for a projector behind me. The room is
 small and dark.
 
 - **Feel:** deep and patient, like looking into something. Not a screensaver and not a strobe.

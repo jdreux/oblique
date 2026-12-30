@@ -1,6 +1,6 @@
 #version 330
 /*
-ryoji-lines.frag
+band-lines.frag
 Description: Renders animated parallel lines representing FFT frequency bands.
 Each line corresponds to a frequency band and animates vertically based on amplitude.
 Lines are arranged horizontally with configurable spacing and thickness.

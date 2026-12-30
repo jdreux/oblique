@@ -1,4 +1,4 @@
-"""late_slot: the back wall for a late techno set.
+"""late_slot: the back wall for a late set.
 
 A dark eclipse you look into, in embers and deep red while the kick runs, and cold
 woven threads when it drops out. Every kick pushes the picture towards you.

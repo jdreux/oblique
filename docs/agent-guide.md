@@ -54,6 +54,8 @@ Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
 
 1. **Read the brief.** Write down, in a few lines, the mood, the colours, what must move on a hit,
    what changes slowly, and what changes between sections. Every later choice is checked against it.
+   If it names an artist or a work, write down the quality that is meant (pace, density, light) and work
+   from that. Do not rebuild the work.
 2. **Browse the catalogue.** [catalog/index.md](catalog/index.md) has a picture of every module
    (MCP: resource `oblique://catalog`, and `describe_module` returns the picture). Pick one or two
    sources and a few effects. `oblique describe CalabiYau` gives inputs and ranges.
@@ -226,8 +228,8 @@ Most sources take only their params. These need more:
 | `UmbraModule` | `UmbraParams(audio=AudioFeatures(audio))`; see `projects/umbra/patch.py` |
 | `CircleEcho` | `CircleEcho(params, FFTBands(audio, num_bands=16))` |
 | `SpectralVisualizerModule` | `SpectralVisualizerModule(params, FFTBands(audio, num_bands=512))` |
-| `RyojiLines` | `RyojiLines(params, FFTBands(audio, num_bands=512), SpectralCentroid(audio))` |
-| `IkedaTinyBarcodeModule` | `fft_bands=FFTBands(audio, num_bands=512)` in its params |
+| `BandLines` | `BandLines(params, FFTBands(audio, num_bands=512), SpectralCentroid(audio))` |
+| `SpectrumBarcodeModule` | `fft_bands=FFTBands(audio, num_bands=512)` in its params |
 | `MeshShroudModule` | `amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64)` in its params |
 | `MediaModule` | `file_path=` an image |
 

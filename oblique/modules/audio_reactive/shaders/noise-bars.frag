@@ -1,6 +1,6 @@
 #version 330
 /*
-Ikeda test pattern (adapted from a ShaderToy snippet): 32 rows of black and white bars, cut by
+Noise bars (adapted from a ShaderToy snippet): 32 rows of black and white bars, cut by
 slowly moving noise, each row underlined by a white divider.
 */
 uniform vec2 u_resolution;

@@ -1,12 +1,12 @@
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.modules.audio_reactive.band_lines import BandLines, BandLinesParams
 from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
 from oblique.modules.audio_reactive.grid_swap_module import GridSwapModule
-from oblique.modules.audio_reactive.ikeda_tiny_barcode import IkedaTinyBarcodeModule, IkedaTinyBarcodeParams
 from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
-from oblique.modules.audio_reactive.pauric_squares_module import PauricSquaresModule
-from oblique.modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
 from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
+from oblique.modules.audio_reactive.spectrum_barcode import SpectrumBarcodeModule, SpectrumBarcodeParams
+from oblique.modules.audio_reactive.tile_module import TileModule
 from oblique.modules.composition.composite_module import CompositeOp
 from oblique.modules.core.base_av_module import BaseAVModule
 from oblique.modules.core.media_module import AspectMode, MediaModule, MediaParams
@@ -34,14 +34,14 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
 
     # --- Source generators (take extra constructor args, not chainable targets) ---
 
-    ikeda_tiny_barcode_module = IkedaTinyBarcodeModule(  # noqa: F841
-        IkedaTinyBarcodeParams(fft_bands=fft_bands_processor512, width=width, height=height),
+    spectrum_barcode_module = SpectrumBarcodeModule(  # noqa: F841
+        SpectrumBarcodeParams(fft_bands=fft_bands_processor512, width=width, height=height),
     )
     spectral_visualizer_module = SpectralVisualizerModule(  # noqa: F841
         SpectralVisualizerParams(width=width, height=height), fft_bands_processor512
     )
-    ryoji_lines_module = RyojiLines(
-        RyojiLinesParams(width=width, height=height, num_bands=2**7),
+    band_lines_module = BandLines(
+        BandLinesParams(width=width, height=height, num_bands=2**7),
         fft_bands_processor512,
         spectral_centroid_processor,
     )
@@ -62,7 +62,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
     # --- Effect chain using .to() / .mix() ---
 
     composite_transform = (
-        ryoji_lines_module.to(PauricSquaresModule)
+        band_lines_module.to(TileModule)
         .to(TransformModule, transform_order="SRT")
         .to(BarrelDistortionModule)
         .to(GridSwapModule, grid_size=0, swap_frequency=2.0, swap_phase=0.0, num_swaps=128)

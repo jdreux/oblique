@@ -1,4 +1,4 @@
-"""late_slot: a back wall for a late techno set, from built-in modules only.
+"""late_slot: a back wall for a late set, from built-in modules only.
 
 With the kick: an ember corona around a dark horizon, and an amber wireframe cube opens in the
 dark on every kick. Without the kick: slow ultraviolet strata. Run it with::

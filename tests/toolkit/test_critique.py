@@ -86,7 +86,7 @@ def test_the_ugly_patch_fails_what_it_should(require_gpu, workdir):
     assert failed == {"TRUE_BLACK", "HIGHLIGHT_CLIP", "AUDIO_LINK"}
 
 
-def test_an_ambient_patch_has_bursts_and_no_audio_checks(require_gpu, workdir):
+def test_a_silent_patch_has_bursts_and_no_audio_checks(require_gpu, workdir):
     packet = critique(patch=SILENT, duration=2.0, **SMALL)
 
     found = statuses(packet)

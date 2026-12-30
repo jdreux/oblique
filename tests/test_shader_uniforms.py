@@ -144,7 +144,7 @@ _BUILDERS = {
     "BrokenCirclesModule": lambda cls, params_cls: cls(
         params_cls(width=64, height=64, modulators=[_ConstantProcessor(0.0) for _ in range(5)])
     ),
-    "RyojiLines": lambda cls, params_cls: cls(
+    "BandLines": lambda cls, params_cls: cls(
         params_cls(width=64, height=64), _ConstantProcessor([0.0]), _ConstantProcessor(0.0)
     ),
     "ShadertoyModule": lambda cls, params_cls: cls(

@@ -1,8 +1,8 @@
 #version 330
 /*
-Ikeda Tiny Barcode Pattern Shader for Oblique
+Spectrum barcode shader for Oblique
 Author: AI/Oblique (adapted from ShaderToy https://www.shadertoy.com/view/XtdcWS)
-Description: Generates a glitchy barcode pattern inspired by Ikeda's work
+Description: Fine-grained flickering barcode whose density follows the spectrum
 Inputs:
   uniform vec2 u_resolution; // Viewport resolution
   uniform float u_time; // Current time for animation

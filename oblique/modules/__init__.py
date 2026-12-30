@@ -1,8 +1,8 @@
+from .audio_reactive.band_lines import BandLines, BandLinesParams
 from .audio_reactive.grid_swap_module import GridSwapModule, GridSwapModuleParams
-from .audio_reactive.ikeda_tiny_barcode import IkedaTinyBarcodeModule, IkedaTinyBarcodeParams
-from .audio_reactive.pauric_squares_module import PauricSquaresModule, PauricSquaresParams
-from .audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
 from .audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
+from .audio_reactive.spectrum_barcode import SpectrumBarcodeModule, SpectrumBarcodeParams
+from .audio_reactive.tile_module import TileModule, TileParams
 from .composition.composite_module import CompositeModule, CompositeParams
 from .core.visual_noise import VisualNoiseModule, VisualNoiseParams
 from .effects.barrel_distortion import BarrelDistortionModule, BarrelDistortionParams
@@ -14,12 +14,12 @@ from .utility.transform import TransformModule, TransformParams
 __all__ = [
     "GridSwapModule",
     "GridSwapModuleParams",
-    "IkedaTinyBarcodeModule",
-    "IkedaTinyBarcodeParams",
-    "PauricSquaresModule",
-    "PauricSquaresParams",
-    "RyojiLines",
-    "RyojiLinesParams",
+    "SpectrumBarcodeModule",
+    "SpectrumBarcodeParams",
+    "TileModule",
+    "TileParams",
+    "BandLines",
+    "BandLinesParams",
     "SpectralVisualizerModule",
     "SpectralVisualizerParams",
     "CompositeModule",

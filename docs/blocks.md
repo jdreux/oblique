@@ -16,7 +16,7 @@ three together, then cut, place and time them for the piece at hand.
 | Weight and light: one lamp raking over a surface | `ReliefModule` | Umbra's silk and Morphogen's stone |
 | A place to stand: a horizon, black water, reflections | `WaterModule` | Halo |
 | A hit that travels, rather than a pulse that swells | `FrontsModule` | Sounding, Halo's water rings |
-| A break that holds and changes with each hit | `TearModule` | The glitch brief and Sounding |
+| A break that holds and changes with each hit | `TearModule` | The broken-signal brief and Sounding |
 | One picture inside, behind or cut out of another | `MatteModule` | Patches that blended with `MULTIPLY` and saw the back shine through |
 | Composition: what to look at, where it sits, how close | `FramingModule` | Seven patches that worked out negative, aspect-corrected offsets |
 | Two lights that add up as light does | `CompositeOp.LIGHT` | Patches that took square roots, as `ADD` weighs the top by its alpha |
