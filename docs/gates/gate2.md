@@ -11,7 +11,7 @@ module or shader, and the contact sheet answers the brief.
 ## Result
 
 Met in the Linux container on 2026-12-29, with one reservation: trial 2 did not use a native MCP
-client, so that run is still to be made (see the A10 section of [mac-checks.md](../mac-checks.md)).
+client, so that run is still to be made (number 8 in [mac-checks.md](../mac-checks.md#8-gate-2-with-a-native-mcp-client)).
 
 Both trials were run by fresh Sonnet agents on commit `9d6b9a4`, the A10 branch before the engine
 work (Phase 3) was merged into it. The check reports and sheets below were made again after the merge:

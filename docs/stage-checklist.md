@@ -4,6 +4,9 @@ Gate 4 is a 60-minute rehearsal on the Mac, with a sound card and a MIDI control
 ten items below. It is run in one sitting by `tools/rehearsal.py`, which measures item 2 itself and
 asks about the other nine. The results go to [docs/gates/gate4.md](gates/gate4.md).
 
+**Not run yet** (2026-12-30). None of the ten items has passed on a Mac. Try 10 to 13 of
+[mac-checks.md](mac-checks.md#still-to-do) and its trial of five minutes first.
+
 The script is a checklist, not a fix: a failure is reported against the package that owns it (in the
 results table) and is fixed there.
 
@@ -17,8 +20,9 @@ oblique list-monitors                   # the index or name of the second displa
 ```
 
 Plug in the sound card, the MIDI controller and the second display. Close other heavy applications.
-Have a patch that opens the sound card (the microphone patch in the Phase 1 section of
-[docs/mac-checks.md](mac-checks.md)) and a patch with scenes, such as `projects.demo.demo_scenes`
+Set the second display to 1920x1080 in System Settings: in fullscreen the show is drawn at the display's
+size, and at another size item 2 is recorded as `NOT RUN`. Have a patch that opens the sound card (Umbra with
+`UMBRA_DEVICE`, or the microphone patch, both in [mac-checks.md](mac-checks.md#10-live-sound)) and a patch with scenes, such as `projects.demo.demo_scenes`
 (or your own with the same keys). Umbra, `projects.umbra.patch`, has sliders and MIDI defaults for
 the rest.
 
@@ -37,8 +41,14 @@ oblique ctl --list                          # the process id of the show
 python tools/rehearsal.py --session <PID> --minutes 60
 ```
 
-The script prints items 1 and 3 to 10 when it starts. Do those during the run, then answer the
-questions when it asks for them at the end. It samples `stats.get` every 10 seconds into
+The script prints items 1 and 3 to 10 when it starts, and asks about them at the end. Some of them would spoil
+item 2, which allows no dropped frame and needs the same show to answer for the whole hour, so go in this order:
+
+1. **Before the hour, in shows of their own:** item 3 (another patch), item 4 (it restarts the show), item 6 (another
+   patch), item 7 (an edit of the patch may hold up a few frames) and the unplugging in items 1 and 9.
+2. **During the hour, on the running show:** items 5, 8 and 10.
+
+Answer for what you saw in both parts. It samples `stats.get` every 10 seconds into
 `.oblique/rehearsal/<time>/samples.csv` and writes `docs/gates/gate4.md`.
 
 Exit status: 0 when all ten items pass, 1 when one fails, 2 when none fails but one is not run.

@@ -57,5 +57,5 @@ oblique bench --suite --size 1920x1080 --output mac.json   # the p99 of each pat
 python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
 ```
 
-See the E8 section of [mac-checks.md](../mac-checks.md) for what to expect. Attach the soak's
+See number 17 in [mac-checks.md](../mac-checks.md#17-gate-3-the-60-minute-soak) for what to expect. Attach the soak's
 `samples.csv` and `summary.json`.
