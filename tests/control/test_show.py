@@ -148,6 +148,52 @@ def test_ctl_steers_a_show_in_another_process(running_show, capsys, tmp_path, mo
     assert capsys.readouterr().out == "No show is running.\n"
 
 
+@pytest.mark.parametrize(
+    "broken",
+    ["def oblique_patch(width, height)\n", "import sys\nsys.exit(3)\n", "raise RuntimeError('no')\n"],
+    ids=["syntax", "exit", "raises"],
+)
+def test_a_failed_reload_by_an_agent_keeps_the_show_and_its_roles(tmp_path, broken) -> None:
+    patch = tmp_path / "patch.py"
+    good = Path(CHAIN).read_text()
+    patch.write_text(good)
+    command = [sys.executable, "-m", "oblique.testing.headless_show", str(patch), "--size", "64x36", "--with-agent"]
+    process = subprocess.Popen([*command, "--seconds", "120"], cwd=ROOT, stdout=subprocess.DEVNULL)
+
+    def reload(client: ControlClient, text: str, outcome: str) -> None:
+        patch.write_text(text)
+        client.call("reload")
+        for event in client.events(timeout=20):
+            if event.data.get("reload", {}).get("state") == outcome:
+                return
+        raise AssertionError(f"the reload was never '{outcome}'")
+
+    try:
+        pid = sessions.wait_for_session(process).pid
+        with ControlClient.connect(pid, role="agent") as agent, ControlClient.connect(pid, role="artist") as artist:
+            agent.call("params.set", key="level.contrast", value=1.5)
+            agent.call("subscribe", events=["status"])
+            reload(agent, broken, "failed")
+
+            values = {entry["key"]: entry["value"] for entry in agent.call("params.list")}
+            assert values["level.contrast"] == 1.5
+            drawn = agent.call("frame.grab")["t"]
+            time.sleep(0.2)
+            assert agent.call("frame.grab")["t"] > drawn  # the old patch goes on
+            with pytest.raises(ObliqueError, match="may not call quit"):
+                agent.call("quit")
+            artist.call("blackout")
+
+            reload(agent, good, "ok")
+            with pytest.raises(ObliqueError, match="may not call quit"):
+                agent.call("quit")
+            artist.call("quit")
+        assert process.wait(timeout=20) == 0
+    finally:
+        process.kill()
+        process.wait()
+
+
 def test_the_files_of_a_dead_process_are_cleaned_up(running_show, capsys) -> None:
     pid = sessions.wait_for_session(running_show).pid
     client = ControlClient.connect(pid)

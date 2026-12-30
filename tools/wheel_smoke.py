@@ -24,7 +24,6 @@ LYGIA = "oblique/external/lygia/"
 # Runs inside the fresh environment: what the package reads at run time without a command that shows it.
 INSIDE = """
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import oblique
@@ -32,15 +31,14 @@ assert "site-packages" in oblique.__file__, oblique.__file__
 
 from oblique.core.paths import resolve_asset_path
 from oblique.core.registry import discover_modules
-from oblique.mcp_server import _RESOURCES, build_server
+from oblique.mcp_server import _RESOURCES, Worker, build_server
 from oblique.toolkit.critique import read_rubric
 from oblique.toolkit.modules import describe_module
 
 assert len(read_rubric()) > 500
-with ThreadPoolExecutor(1) as worker:
-    server = build_server(Path.cwd(), worker)
-    for uri in _RESOURCES:
-        assert asyncio.run(server.read_resource(uri)), uri
+server = build_server(Path.cwd(), Worker())
+for uri in _RESOURCES:
+    assert asyncio.run(server.read_resource(uri)), uri
 assert describe_module(module_name="CircleEcho").preview, "no preview picture"
 assert len(discover_modules()) > 20
 """
