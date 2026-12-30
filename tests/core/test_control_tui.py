@@ -85,7 +85,8 @@ async def until(pilot, done: Callable[[], object], seconds: float = 20.0) -> Non
     deadline = time.monotonic() + seconds
     while not done():
         assert time.monotonic() < deadline, "nothing came"
-        await pilot.pause(0.02)
+        # Not pilot.pause(), which waits for an idle process: on a loaded machine a state can pass by then.
+        await asyncio.sleep(0.02)
 
 
 def panel(**options) -> ControlTUI:
@@ -110,14 +111,15 @@ def test_any_key_renders_and_can_be_changed(start_show) -> None:
     app = panel()
 
     async def test(pilot) -> None:
-        await until(pilot, lambda: len(app.query(ParamBar)) == 4 and app.state.telemetry)
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4 and app.state.telemetry and app.focused_key)
         assert [header.group for header in app.query(GroupHeader)] == ["my group", "feedback", "test", "master"]
         assert app.focused_key == SPEED  # not master.level, though it is listed first
         assert SPEED in str(bar(app, SPEED).render())
         for key, expected in ((SPEED, 1.04), (DOTTED, 0.02)):
             bar(app, key).focus()
+            await until(pilot, lambda key=key: app.focused_key == key)
             await pilot.press("right")
-            assert app.focused_key == key
+            await until(pilot, lambda key=key: app.focused_key == key)
             await until(pilot, lambda key=key, expected=expected: value_in_show(pid, key) == pytest.approx(expected))
 
         # A drag on the bar, and a value set by someone else.
@@ -133,7 +135,8 @@ def test_any_key_renders_and_can_be_changed(start_show) -> None:
         assert all(upper.bottom <= lower.y for upper, lower in zip(rows, rows[1:]))
         assert rows[0].height > 5 and rows[2].height >= 1 and rows[3].bottom == pilot.app.size.height
         line = str(status_line(app.state))
-        assert all(part in line for part in ("connected", "fps", "p99", "dropped 0", "audio none"))
+        dropped = f"dropped {app.state.telemetry['dropped']}"  # 0 unless the machine is busy
+        assert all(part in line for part in ("connected", "fps", "p99", dropped, "audio none"))
         await pilot.press("r")
         await until(pilot, lambda: "reload ok" in str(status_line(app.state)))
         assert "chart" not in logged(app)
@@ -456,8 +459,9 @@ def test_learning_from_the_panel_reaches_the_show(start_show) -> None:
     app = panel()
 
     async def test(pilot) -> None:
-        await until(pilot, lambda: len(app.query(ParamBar)) == 4)
+        await until(pilot, lambda: len(app.query(ParamBar)) == 4 and app.focused_key)  # the panel's own focus first
         bar(app, DOTTED).focus()
+        await until(pilot, lambda: app.focused_key == DOTTED)
         await pilot.press("M")
         await until(pilot, lambda: f"MIDI learn {DOTTED}: move a control" in status_line(app.state).plain)
         with ControlClient.connect(pid) as show:

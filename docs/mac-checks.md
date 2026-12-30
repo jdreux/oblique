@@ -531,3 +531,21 @@ reports 0 dropped frames.
 
 Then `oblique live projects.demo.demo_scenes`: keys `1`, `2`, `3` in the panel fade between the
 scenes, the status line names the scene, and `ctrl+p` returns to the first one.
+
+## S9 · Rehearsal script and checklist
+
+From the repository root, in the environment from F6, with a sound card and a MIDI controller plugged
+in, and the second display connected. The full run is Gate 4: follow [docs/stage-checklist.md](stage-checklist.md).
+
+```bash
+oblique live projects.umbra.patch --width 1920 --height 1080 --fullscreen --monitor "<part of name>" --midi all
+oblique ctl --list                                  # in a second terminal: the PID of the show
+python tools/rehearsal.py --session <PID> --minutes 60
+```
+
+Expected: the script prints the nine manual items, runs for an hour, asks each one at the end with
+`[y]es / [n]o / [s]kip`, and writes `docs/gates/gate4.md` and `.oblique/rehearsal/<time>/samples.csv`.
+Gate 4 passes when all ten rows read PASS. A `NOT RUN` row was not checked; a `FAIL` row names the
+package that owns it. Commit the results file only from a run you watched.
+
+Expected for the script's own checks: `python -m pytest tests/test_rehearsal.py` passes on the Mac too.
