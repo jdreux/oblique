@@ -70,6 +70,7 @@ class LiveShow:
         self._trails: list[str] = []
         self._frame: dict[str, Any] | None = None
         self._number = 0  # of the frame, from 1
+        self._sheets: dict[str, tuple[int, dict[str, Any]]] = {}  # the newest of each name, with its frame's number
         self._status: dict[str, Any] = {}
         self._scenes: list[str] = []
         self._track: dict[str, Any] | None = None
@@ -112,17 +113,20 @@ class LiveShow:
     def newest(self, after: int) -> bytes:
         """The newest frame if it is not number *after*, waiting for one if need be, with the state of the show.
 
-        It is a JSON object after its length in four bytes, and then the JPEGs that its ``sheets`` name.
+        It is a JSON object after its length in four bytes, and then the JPEGs that its ``sheets`` name. Not every
+        frame has all of them. A sheet that came since *after* is added, or a page that sees every second frame
+        might never get it.
         """
         with self._changed:
             self._changed.wait_for(lambda: self._number != after or self.ended, _WAIT_S)
             number, frame = self._number, self._frame
             state = {name: self._status.get(name) for name in _STATUS}
+            newer = {name: sheet for name, (came, sheet) in self._sheets.items() if came > after}
             about = {"number": number, "ended": self.ended, "status": state, "trails": self._trails}
         pictures: list[bytes] = []
         if frame is not None and number != after:
             sheets = []
-            for name, sheet in frame["sheets"].items():
+            for name, sheet in newer.items():
                 pictures.append(base64.b64decode(sheet["jpeg"]))
                 parts = {"cell": sheet["cell"], "columns": sheet["columns"], "bytes": len(pictures[-1])}
                 sheets.append({"name": name, **parts})
@@ -155,8 +159,11 @@ class LiveShow:
                     if event.name == "status":
                         self._status |= event.data
                     else:
-                        self._frame = event.data
                         self._number += 1
+                        before, self._frame = self._frame, event.data
+                        if before is None or any(before[part] != self._frame[part] for part in ("version", "chosen")):
+                            self._sheets.clear()
+                        self._sheets |= {name: (self._number, sheet) for name, sheet in self._frame["sheets"].items()}
                         self._changed.notify_all()
         with self._changed:
             self._changed.notify_all()

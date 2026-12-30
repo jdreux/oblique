@@ -233,6 +233,9 @@ oblique path                                      # follow the running show
 oblique live projects.umbra.patch --path          # both at once
 oblique path projects.studies.skin --t 12 --no-browser   # begin there; only print the link
 
+# The same in a Mac app, with menus for the patch and the sound (macos/README.md)
+macos/build.sh
+
 # The tools, with the JSON Schema of their parameters
 oblique tools
 oblique tools --json

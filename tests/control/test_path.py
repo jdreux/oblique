@@ -5,8 +5,10 @@ from __future__ import annotations
 import base64
 import io
 import json
+import queue
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -166,3 +168,51 @@ def test_pictures_that_are_too_much_for_a_message_are_packed_harder(monkeypatch)
     frame = feature.PathFrame(1, 2, 3.0, ["a"], {}, {}, 3.0, None, {"path": (feature.Sheet((1, 1), 1, [[0]]), b"")})
     assert feature.pack(frame)["sheets"] == {}
     assert qualities == list(feature._QUALITIES)
+
+
+def test_a_page_that_sees_every_second_frame_gets_every_picture():
+    """The small pictures come with every second frame. A page at half the rate may see only the others."""
+    both, chosen = {"path": b"small", "chosen": b"large"}, {"chosen": b"large"}
+
+    def frame(sheets, version=1):
+        packed = {
+            name: {"cell": [1, 1], "columns": 1, "jpeg": base64.b64encode(jpeg).decode()}
+            for name, jpeg in sheets.items()
+        }
+        return SimpleNamespace(name="path.frame", data={"version": version, "chosen": ["ring"], "sheets": packed})
+
+    class Client:
+        closed = False
+
+        def __init__(self):
+            self.frames = queue.Queue()
+
+        def call(self, method, **params):
+            return {"patch": "patch"} if method == "hello" else None
+
+        def events(self):
+            return iter(self.frames.get, None)
+
+    def names(after):
+        body = show.newest(after)
+        length = int.from_bytes(body[:4], "big")
+        head = json.loads(body[4 : 4 + length])
+        return head["number"], {sheet["name"] for sheet in head.get("sheets", [])}
+
+    client = Client()
+    show = LiveShow(client)
+    after = 0
+    for _ in range(3):
+        client.frames.put(frame(both))
+        client.frames.put(frame(chosen))
+        wait_for(lambda: show._number == after + 2)
+        assert names(after) == (after + 2, {"path", "chosen"})
+        after += 2
+    client.frames.put(frame(chosen))
+    assert names(after) == (after + 1, {"chosen"})  # what the page has is not sent again
+    client.frames.put(frame(both))
+    client.frames.put(frame(chosen, version=2))
+    wait_for(lambda: show._number == after + 3)
+    assert names(after) == (after + 3, {"chosen"})  # and none of another path
+    client.frames.put(None)
+    show.wait()

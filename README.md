@@ -38,6 +38,9 @@ UMBRA_TRACK=/path/to/set.wav oblique live projects.umbra.patch
 UMBRA_DEVICE=Digitakt oblique live projects.umbra.patch      # a sound input, by part of its name
 ```
 
+On a Mac you can also play patches from an app, without the terminal: `macos/build.sh` builds `Oblique.app`
+([more](macos/README.md)).
+
 More to open:
 
 | Patch | What it is |
