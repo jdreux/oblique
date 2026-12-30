@@ -30,7 +30,7 @@ float corner(vec3 i, vec3 f, vec3 o) {
 }
 
 // Gradient noise, about -0.7 to 0.7. Value noise is cheaper but shows its square cells.
-float noise3(vec3 p) {
+float gnoise(vec3 p) {
     vec3 i = floor(p), f = p - i;
     vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     return mix(mix(mix(corner(i, f, vec3(0, 0, 0)), corner(i, f, vec3(1, 0, 0)), u.x),
@@ -66,13 +66,13 @@ float layers(vec2 p, float time, float per_pixel) {
         vec3 q = vec3(p + float(i) * 17.3, time * (1.0 + 0.35 * float(i)));
         float n;
         if (u_kind == 1) {
-            n = max(1.0 - abs(noise3(q)) * 3.0, 0.0);
+            n = max(1.0 - abs(gnoise(q)) * 3.0, 0.0);
             n *= n * n * carry;                   // finer ridges grow only on the coarser ones
             carry = clamp(n * 2.0, 0.0, 1.0);
         } else if (u_kind == 2) {
             n = cells(q.xy, q.z * 3.0);
         } else {
-            n = 0.5 + 0.85 * noise3(q);
+            n = 0.5 + 0.85 * gnoise(q);
         }
         sum += n * amp * keep;
         weight += amp * keep;
@@ -91,8 +91,8 @@ void main() {
     p.x /= u_stretch;
     p *= u_scale;
     if (u_warp > 0.0) {
-        vec2 bend = vec2(noise3(vec3(p * 0.8 + 3.1, u_phase * 0.7)), noise3(vec3(p * 0.8 + 41.7, u_phase * 0.7)));
-        bend += 0.5 * vec2(noise3(vec3((p + bend) * 1.7 + 11.9, u_phase)), noise3(vec3((p + bend) * 1.7 + 67.3, u_phase)));
+        vec2 bend = vec2(gnoise(vec3(p * 0.8 + 3.1, u_phase * 0.7)), gnoise(vec3(p * 0.8 + 41.7, u_phase * 0.7)));
+        bend += 0.5 * vec2(gnoise(vec3((p + bend) * 1.7 + 11.9, u_phase)), gnoise(vec3((p + bend) * 1.7 + 67.3, u_phase)));
         p += 1.6 * u_warp * bend;
     }
     float n = layers(p + 100.0, u_phase, u_scale * px);

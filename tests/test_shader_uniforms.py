@@ -14,6 +14,7 @@ A single standalone moderngl context is shared across all modules for speed.
 import dataclasses
 import importlib
 import inspect
+import re
 import warnings
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,7 @@ void main() {
 """
 
 # Vertex-shader attributes that appear in program iteration but are not uniforms.
-_VERTEX_ATTRS = {"in_vert", "in_uv"}
+_VERTEX_ATTRS = {"in_vert", "in_uv", "gl_VertexID", "gl_InstanceID"}
 
 # Auto-injected uniforms that the framework always supplies even when the shader
 # doesn't declare them — their absence is never a bug on the Python side.
@@ -68,7 +69,9 @@ def _program_uniform_names(program: moderngl.Program) -> set[str]:
 def _compile_shader(ctx: moderngl.Context, frag_path: str) -> moderngl.Program:
     resolved = str(resolve_asset_path(frag_path))
     source = preprocess_shader(resolved).source
-    return ctx.program(vertex_shader=_VERTEX_SHADER, fragment_shader=source)
+    own = Path(resolved).with_suffix(".vert")  # an instanced pass has one; Apple's linker insists that they fit
+    vertex = preprocess_shader(str(own)).source if own.is_file() else _VERTEX_SHADER
+    return ctx.program(vertex_shader=vertex, fragment_shader=source)
 
 
 def _build_minimal_params(params_cls: type) -> Any:  # noqa: C901
@@ -261,3 +264,13 @@ def test_shader_uniforms_match_python(module_name, ctx, all_modules):  # noqa: C
         f"  shader uniforms:  {sorted(shader_uniforms)}\n"
         f"  python uniforms:  {sorted(python_keys)}"
     )
+
+
+def test_no_shader_defines_a_function_that_glsl_has() -> None:
+    """Mesa lets a shader define ``noise3`` anew, Apple's driver does not."""
+    clash = re.compile(r"^\s*(?:float|vec[234])\s+noise[1-4]\s*\(", re.MULTILINE)
+    root = Path(__file__).resolve().parents[1]
+    folders = [root / name for name in ("oblique/modules", "oblique/shaders", "projects")]
+    files = [path for folder in folders for path in folder.rglob("*")]
+    shaders = [path for path in files if path.suffix in (".frag", ".vert", ".glsl")]
+    assert shaders and [path.name for path in shaders if clash.search(path.read_text())] == []
