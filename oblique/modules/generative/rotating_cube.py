@@ -17,8 +17,7 @@ class RotatingCubeParams(BaseAVParams):
 
 
 class RotatingCubeUniforms(Uniforms, total=True):
-    u_time: float
-    u_speed: float
+    u_phase: float
     u_edge_width: float
     u_cube_size: float
     u_amplitude: float
@@ -49,8 +48,7 @@ class RotatingCube(BaseAVModule[RotatingCubeParams, RotatingCubeUniforms]):
     def prepare_uniforms(self, t: float) -> RotatingCubeUniforms:
         return {
             "u_resolution": self._resolve_resolution(),
-            "u_time": t,
-            "u_speed": self.value("speed"),
+            "u_phase": self.phase("speed", t),
             "u_edge_width": self.value("edge_width"),
             "u_cube_size": self.value("cube_size"),
             "u_amplitude": self.value("amplitude"),

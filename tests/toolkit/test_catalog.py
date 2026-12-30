@@ -30,7 +30,7 @@ def known_failures() -> set[str]:
 def test_the_catalogue_shows_every_module(require_gpu, tmp_path):
     started = time.monotonic()
     result = catalog(out_dir=str(tmp_path))
-    assert time.monotonic() - started < 180
+    assert time.monotonic() - started < 240
 
     failed = {entry["name"] for entry in result.failed}
     errors = "\n".join(f"{entry['name']}: {entry['error']}" for entry in result.failed)

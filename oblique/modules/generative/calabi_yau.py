@@ -17,8 +17,7 @@ class CalabiYauParams(BaseAVParams):
 
 
 class CalabiYauUniforms(Uniforms, total=True):
-    u_time: float
-    u_speed: float
+    u_phase: float
     u_n_folds: float
     u_scale: float
     u_fold_depth: float
@@ -49,8 +48,7 @@ class CalabiYau(BaseAVModule[CalabiYauParams, CalabiYauUniforms]):
     def prepare_uniforms(self, t: float) -> CalabiYauUniforms:
         return {
             "u_resolution": self._resolve_resolution(),
-            "u_time": t,
-            "u_speed": self.value("speed"),
+            "u_phase": self.phase("speed", t),
             "u_n_folds": self.value("n_folds"),
             "u_scale": self.value("scale"),
             "u_fold_depth": self.value("fold_depth"),

@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from oblique.modules.composition.composite_module import CompositeOp
     from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, TexturePass
     from oblique.processing.audio_features import AudioFeatures
+    from oblique.processing.motion import Ease, breath, ramp, smooth
+    from oblique.processing.score import Score
 
 _EXPORTS = {
     "AudioDeviceInput": "oblique.inputs.audio.core.audio_device_input",
@@ -26,15 +28,20 @@ _EXPORTS = {
     "BaseAVModule": "oblique.modules.core.base_av_module",
     "BaseAVParams": "oblique.modules.core.base_av_module",
     "CompositeOp": "oblique.modules.composition.composite_module",
+    "Ease": "oblique.processing.motion",
     "ObliquePatch": "oblique.core.oblique_patch",
     "Scene": "oblique.core.scenes",
+    "Score": "oblique.processing.score",
     "TexturePass": "oblique.modules.core.base_av_module",
+    "breath": "oblique.processing.motion",
     "controls": "oblique.core.live_api",
     "go": "oblique.core.scenes",
     "midi_map": "oblique.core.live_api",
     "oblique_module": "oblique.core.registry",
     "param": "oblique.core.params",
+    "ramp": "oblique.processing.motion",
     "slider": "oblique.core.live_api",
+    "smooth": "oblique.processing.motion",
 }
 
 __all__ = [
@@ -44,15 +51,20 @@ __all__ = [
     "BaseAVModule",
     "BaseAVParams",
     "CompositeOp",
+    "Ease",
     "ObliquePatch",
     "Scene",
+    "Score",
     "TexturePass",
+    "breath",
     "controls",
     "go",
     "midi_map",
     "oblique_module",
     "param",
+    "ramp",
     "slider",
+    "smooth",
 ]
 
 

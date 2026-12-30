@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from projects.triptych import score as score_module
+from oblique.processing import score as score_module
+from oblique.processing.score import Score
 from projects.triptych import track
-from projects.triptych.score import Score
 from tests.conftest import create_gpu_context
 
 _PIECES = ("halo", "morphogen", "sounding")

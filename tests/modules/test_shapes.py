@@ -86,6 +86,7 @@ def test_glow_is_tight_and_ends_in_black() -> None:
 
 def test_every_number_accepts_a_function() -> None:
     values = dict(count=3, radius=0.3, spread=0.05, thickness_px=4.0, rotation=20.0, glow=0.5, intensity=2.0, sides=5)
+    values |= dict(center=(0.1, 0.05), fill=0.3)
     assert set(values) == {number.name for number in numeric_fields(ShapesParams)}
     called = {name: (lambda v=value: v) for name, value in values.items()}
     assert np.array_equal(light(shape="polygon", **called), light(shape="polygon", **values))

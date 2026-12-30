@@ -43,6 +43,6 @@ Scenes follow the kicks, not the clock, so other music works too: a run of kicks
 ## How it is built
 
 - `track.py` synthesises the track on first use and caches it beside the test audio.
-- `score.py` turns `AudioFeatures` into what a staged piece needs: drops, breaks, the age of each hit.
+- `oblique.Score` turns `AudioFeatures` into what a staged piece needs: drops, breaks, the age of each hit.
 - Each piece is one module, private to its folder, that ends in `.finish()`.
 - Morphogen keeps its pattern from frame to frame, so it has to be rendered from the start.

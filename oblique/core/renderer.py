@@ -10,6 +10,7 @@ Apple Silicon.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import moderngl
@@ -152,7 +153,7 @@ def drop_changed_shaders() -> None:
     """
     for path, entry in list(_shader_cache.items()):
         try:
-            unchanged = entry.error is None and preprocess_shader(path).source == entry.source
+            unchanged = entry.error is None and _source(path, {}) == entry.source
         except (OSError, ObliqueError):
             unchanged = False  # compiling it again reports what is wrong
         if not unchanged:
@@ -221,19 +222,39 @@ def _release_shader_cache_entry(entry: ShaderCacheEntry) -> None:
             warning(f"Failed to release {name}")
 
 
+def _vertex_path(path: str) -> str | None:
+    """The vertex shader of an instanced pass: the file of the same name ending in ``.vert``, if there is one."""
+    vertex = Path(path).with_suffix(".vert")
+    return str(vertex) if vertex.is_file() else None
+
+
+def _source(path: str, files: dict[str, Stamp | None]) -> str:
+    """The expanded source of the shader at *path*, after that of its vertex shader if it has its own."""
+    vertex = _vertex_path(path)
+    before = preprocess_shader(vertex, files).source if vertex else ""
+    return before + preprocess_shader(path, files).source
+
+
 def _compile(ctx: moderngl.Context, path: str) -> ShaderCacheEntry:
     """Compile the fragment shader at *path*. The entry holds the error if that fails."""
     files: dict[str, Stamp | None] = {}
+    vertex_path = _vertex_path(path)
     try:
+        vertex = preprocess_shader(vertex_path, files) if vertex_path else None
         shader = preprocess_shader(path, files)
         try:
-            program = ctx.program(vertex_shader=_VERTEX_SHADER, fragment_shader=shader.source)
+            program = ctx.program(
+                vertex_shader=vertex.source if vertex else _VERTEX_SHADER, fragment_shader=shader.source
+            )
         except moderngl.Error as exc:
-            raise compile_error(str(exc), shader) from exc
+            at_fault = vertex if vertex and "vertex_shader" in str(exc) else shader
+            raise compile_error(str(exc), at_fault) from exc
     except (ObliqueError, OSError, UnicodeError) as exc:
         if not isinstance(exc, ObliqueError):  # the file went away, or holds something else than text
             exc = ObliqueError("SHADER_COMPILE", f"Shader '{path}' could not be read: {exc}", "", path)
         return ShaderCacheEntry(None, None, None, files=files, error=exc)
+    if vertex:  # it makes its corners from gl_VertexID and gl_InstanceID
+        return ShaderCacheEntry(program, ctx.vertex_array(program, []), None, vertex.source + shader.source, files)
     vbo = ctx.buffer(_QUAD.tobytes())
     vao = ctx.simple_vertex_array(program, vbo, "in_vert", "in_uv")
     return ShaderCacheEntry(program, vao, vbo, shader.source, files)
@@ -276,13 +297,18 @@ def render_fullscreen_quad(  # noqa: C901
     uniforms: dict[str, Any],
     module_name: str | None = None,
     own: set[str] | None = None,
-) -> tuple[moderngl.Program, moderngl.VertexArray, moderngl.Buffer]:
+    instances: int | None = None,
+    brightest: bool = False,
+) -> tuple[moderngl.Program, moderngl.VertexArray, moderngl.Buffer | None]:
     """Draw a fullscreen quad with a stock vertex shader.
 
     The fragment shader is compiled and paired with a minimal vertex shader that
     outputs a fullscreen triangle strip—mirroring Shadertoy where all creative
     logic lives in the fragment shader.  Compiled programs and buffers are
     cached for reuse.
+
+    With *instances*, the shader's own vertex shader (the ``.vert`` file beside it) places that many
+    four-cornered strips. Their light adds up, or with *brightest* a pixel shows the strongest.
 
     Returns
     -------
@@ -292,13 +318,13 @@ def render_fullscreen_quad(  # noqa: C901
     resolved_path = str(resolve_asset_path(frag_shader_path))
     entry = _shader(ctx, resolved_path)
     program, vao, vbo = entry.program, entry.vao, entry.vbo
-    assert program is not None and vao is not None and vbo is not None
+    assert program is not None and vao is not None
 
     if _debug_mode:
         shader_uniforms = _program_binding_names(program)
         provided_uniforms = {str(name) for name in uniforms}
         extra = provided_uniforms - shader_uniforms
-        missing = shader_uniforms - provided_uniforms - {"in_vert", "in_uv"}
+        missing = shader_uniforms - provided_uniforms - {"in_vert", "in_uv", "gl_InstanceID", "gl_VertexID"}
         extra.discard("u_resolution")  # offered to every shader
         if own is not None:  # the rest was inherited, and the shader may ignore it
             extra &= own
@@ -320,7 +346,18 @@ def render_fullscreen_quad(  # noqa: C901
                 # Direct uniform assignment
                 program[name] = value
 
-    vao.render(moderngl.TRIANGLE_STRIP)
+    if instances is None:
+        vao.render(moderngl.TRIANGLE_STRIP)
+        return program, vao, vbo
+    ctx.enable(moderngl.BLEND)
+    ctx.blend_func = moderngl.ONE, moderngl.ONE
+    ctx.blend_equation = moderngl.MAX if brightest else moderngl.FUNC_ADD
+    try:
+        vao.render(moderngl.TRIANGLE_STRIP, vertices=4, instances=instances)
+    finally:
+        ctx.blend_equation = moderngl.FUNC_ADD
+        ctx.blend_func = moderngl.DEFAULT_BLENDING
+        ctx.disable(moderngl.BLEND)
     return program, vao, vbo
 
 
@@ -341,6 +378,8 @@ def render_to_texture(
     filter: int = moderngl.NEAREST,
     slot: str | None = None,
     fmt: str = DEFAULT_FORMAT,
+    instances: int | None = None,
+    brightest: bool = False,
 ) -> moderngl.Texture:
     """Render a module pass to an off‑screen texture.
 
@@ -351,6 +390,7 @@ def render_to_texture(
     Without *slot* the texture is leased until the frame ends. With one it is the
     target *module* keeps under that name, for reading in a later frame.
     *fmt* is the texture format: ``rgba8``, ``rgba16f`` or ``rgba32f``.
+    *instances* and *brightest* are for a pass with a vertex shader; see :func:`render_fullscreen_quad`.
     The framebuffer bound before the call is bound again afterwards.
     """
     if _ctx is None:
@@ -365,14 +405,14 @@ def render_to_texture(
     try:
         target.fbo.use()
         _ctx.viewport = (0, 0, width, height)
-        _ctx.clear(0.0, 0.0, 0.0, 1.0)
+        _ctx.clear(0.0, 0.0, 0.0, 1.0 if instances is None else 0.0)
 
         for draws in _draw_logs:
             draws.append((type(module).__name__, str(resolve_asset_path(frag_shader_path)), frozenset(uniforms)))
 
         # Render the shader to the texture
         own = uniforms.own if isinstance(uniforms, PassUniforms) else None
-        render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__, own)
+        render_fullscreen_quad(_ctx, frag_shader_path, dict(uniforms), type(module).__name__, own, instances, brightest)
     finally:
         _restore_framebuffer(_ctx, previous)
 

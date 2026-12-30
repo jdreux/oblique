@@ -15,6 +15,8 @@ uniform float u_rotation;   // degrees, counter-clockwise
 uniform float u_glow;
 uniform float u_intensity;
 uniform int u_sides;
+uniform vec2 u_center;
+uniform float u_fill;
 
 const float PI = 3.14159265;
 
@@ -50,9 +52,16 @@ float polygon(vec2 p, float radius) {
     return length(q - vec2(radius * cos(half_angle), min(q.y, radius * sin(half_angle))));
 }
 
+// How far p lies inside the polygon, from its nearest side
+float inside_polygon(vec2 p, float radius) {
+    float half_angle = PI / float(u_sides);
+    float a = mod(atan(p.x, p.y), 2.0 * half_angle) - half_angle;
+    return radius * cos(half_angle) - length(p) * cos(a);
+}
+
 void main() {
     px = 1.0 / u_resolution.y;
-    vec2 p = (gl_FragCoord.xy - 0.5 * u_resolution) * px;
+    vec2 p = (gl_FragCoord.xy - 0.5 * u_resolution) * px - u_center;
     float spread = max(u_spread, 1e-5);
     float middle = 0.5 * float(u_count - 1);
     float light = 0.0;
@@ -65,6 +74,10 @@ void main() {
             float d = u_shape == 0 ? abs(length(p) - radius)
                                    : polygon(turn(p, u_rotation * float(i + 1)), radius);
             light = max(light, line_light(d));
+            if (u_fill > 0.0 && i == 0) {  // all the others lie inside the first
+                float inside = u_shape == 0 ? radius - length(p) : inside_polygon(turn(p, u_rotation), radius);
+                light = max(light, u_fill * clamp(inside / px + 0.5, 0.0, 1.0));
+            }
         }
     } else {
         vec2 q = turn(p, u_rotation);

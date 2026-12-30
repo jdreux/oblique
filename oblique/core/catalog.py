@@ -25,14 +25,24 @@ from oblique.processing.normalized_amplitude import NormalizedAmplitudeOperator
 from oblique.processing.spectral_centroid import SpectralCentroid
 
 # Values that differ from the default, where the default would show nothing or take too long.
+_CORNERS = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+_CAGE = [(*a, *b, 5.0, 1.0) for a in _CORNERS for b in _CORNERS if a < b and sum(p != q for p, q in zip(a, b)) == 1]
 PREVIEW_VALUES: dict[str, dict[str, Any]] = {
     "BarrelDistortionModule": {"strength": 0.5},
     "BlurModule": {"blur_amount": 20.0},
+    "FieldModule": {"kind": "vein", "warp": 0.4},
+    "FramingModule": {"zoom": 1.8, "look_at": (0.2, 0.1), "place": (-0.3, 0.0), "angle": 15.0},
+    "FrontsModule": {"ages": [0.1, 0.45], "rest": 0.05, "intensity": 3.0},
+    "GrowthModule": {"speed": 30.0, "rows": 180},
     "LevelModule": {"contrast": 1.8, "gamma": 0.6},
     "MeshShroudModule": {"amplitude": 1.0},
+    "MatteModule": {"level": 0.4, "edge": 1.5},
     "ShapesModule": {"shape": "polygon", "count": 12, "spread": 0.028, "rotation": 5.0, "thickness_px": 3.5},
+    "StrokesModule": {"strokes": _CAGE, "distance": 4.5, "orbit": 28.0, "tilt": 22.0, "haze": 0.5},
+    "TearModule": {"amount": 0.25, "share": 0.5, "split": 0.02},
     "TransformModule": {"angle": 20.0, "scale": (0.75, 0.75)},
     "UmbraModule": {"sim_height": 270},
+    "WaterModule": {"drops": [0.7], "horizon": 0.0},
 }
 # Sources that draw linear light decoded from sRGB, which is shown encoded again.
 _ENCODED_SOURCES = {"MediaModule"}

@@ -19,7 +19,8 @@ from oblique import AudioFeatures, ObliquePatch
 from oblique.core.live_api import controls
 from oblique.core.params import param
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamInt, Uniforms
-from projects.triptych.score import NEVER, Ease, Score
+from oblique.processing.motion import Ease
+from oblique.processing.score import NEVER, Score
 from projects.triptych.track import audio_input
 
 ROOM = 21.0  # radius of the great room, in metres

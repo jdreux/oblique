@@ -44,11 +44,10 @@ class DisplaceParams(BaseAVParams):
 class DisplaceUniforms(Uniforms, total=True):
     u_input_texture: BaseAVModule
     u_map_texture: moderngl.Texture
-    u_time: float
+    u_phase: float
     u_mode: int
     u_amount: float
     u_scale: float
-    u_speed: float
 
 
 @oblique_module(
@@ -91,11 +90,10 @@ class DisplaceModule(BaseAVModule[DisplaceParams, DisplaceUniforms]):
             "u_resolution": self._resolve_resolution(),
             "u_input_texture": self.params.input_texture,
             "u_map_texture": warp_map,
-            "u_time": t,
+            "u_phase": self.phase("speed", t),
             "u_mode": _mode_index(self._resolve_param(self.params.mode)),
             "u_amount": self.value("amount"),
             "u_scale": self.value("scale"),
-            "u_speed": self.value("speed"),
         }
 
 

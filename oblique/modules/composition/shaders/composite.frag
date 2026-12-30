@@ -62,6 +62,11 @@ void main() {
         return;
     }
 
+    if (u_op == 27) { // LIGHT: the sum of both, whatever their alpha
+        fragColor = vec4(max(b + a * u_mix, 0.0), clamp(max(bottom.a, top.a * u_mix), 0.0, 1.0));
+        return;
+    }
+
     vec3 colour = a;
     if (u_op == 0) colour = a + b;  // ADD: sum
     else if (u_op == 1) colour = blendAverage(a, b);  // AVERAGE

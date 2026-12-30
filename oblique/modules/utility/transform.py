@@ -8,6 +8,8 @@ from oblique.core.params import param
 from oblique.core.registry import oblique_module
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamFloat, ParamTexture, Uniforms
 
+OUTSIDE = ("black", "mirror", "smear")  # in the order of the shader's u_outside
+
 
 @dataclass
 class TransformParams(BaseAVParams):
@@ -33,6 +35,13 @@ class TransformParams(BaseAVParams):
             "enum_values": ["SRT", "STR", "RST", "RTS", "TSR", "TRS"],
         },
     )
+    outside: str = field(
+        default="black",
+        metadata={
+            "description": "What shows beyond the edges of the input. smear draws its last pixels out.",
+            "enum_values": list(OUTSIDE),
+        },
+    )
 
 
 class TransformUniforms(Uniforms, total=True):
@@ -40,6 +49,7 @@ class TransformUniforms(Uniforms, total=True):
         Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]
     ]  # 3x3 matrix as mat3
     u_texture: moderngl.Texture
+    u_outside: int
 
 
 @oblique_module(
@@ -67,6 +77,7 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
             "pivot": "Tuple[float, float]",
             "translate": "Tuple[float, float]",
             "transform_order": "str",
+            "outside": "str",
         },
     }
     frag_shader_path: str = "modules/utility/shaders/transform.frag"
@@ -79,6 +90,8 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
         Args:
             params (TransformParams): Parameters for the transformation
         """
+        if params.outside not in OUTSIDE:
+            raise ValueError(f"Unknown outside '{params.outside}'. Use one of: {', '.join(OUTSIDE)}.")
         super().__init__(params)
 
     def _build_transform_matrix(self) -> np.ndarray:
@@ -138,6 +151,7 @@ class TransformModule(BaseAVModule[TransformParams, TransformUniforms]):
             "u_resolution": self._resolve_resolution(),
             "u_transform_matrix": matrix_flattened,
             "u_texture": self.params.input_texture,
+            "u_outside": OUTSIDE.index(self.params.outside),
         }
 
         return uniforms

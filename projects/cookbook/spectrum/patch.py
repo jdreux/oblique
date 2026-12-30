@@ -19,7 +19,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     # The spectrum is not shown: it is the height map. Green moves the picture up or down, red sideways.
     bars = SpectralVisualizerModule(SpectralVisualizerParams(width=width, height=height), FFTBands(audio, num_bands=96))
     heights = bars.to(BlurModule, blur_amount=34.0).to(PaletteModule, palette=["#00ff00", "#00ff00"])
-    heights = heights.to(TransformModule, scale=(0.7, 1.2), pivot=(0.5, 0.0), translate=(-0.5, 0.0))
+    heights = heights.to(TransformModule, scale=(0.7, 1.2), pivot=(0.5, 0.0), translate=(-0.5, 0.0), outside="smear")
     # One segment of a kaleidoscope is a mirror: the low notes stand in the middle, the high ones fall away
     heights = heights.to(SymmetryModule, segments=1)
 
