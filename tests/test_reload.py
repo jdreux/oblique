@@ -153,10 +153,10 @@ def show(gpu, tmp_path, monkeypatch) -> Iterator[Show]:
 
 
 @pytest.fixture
-def track(tmp_path) -> Callable[[str], str]:
-    def write(name: str) -> str:
+def track(tmp_path) -> Callable[..., str]:
+    def write(name: str, seconds: int = 2) -> str:
         path = tmp_path / name
-        sf.write(path, np.full((2000, 1), 0.5), 1000, subtype="FLOAT")
+        sf.write(path, np.full((seconds * 1000, 1), 0.5), 1000, subtype="FLOAT")
         return str(path)
 
     return write
@@ -680,7 +680,7 @@ def test_a_failure_in_the_swap_puts_everything_back(show, monkeypatch, fails_in)
 
 def test_a_second_copy_whose_audio_cannot_start_keeps_the_patch_and_its_sound(show, track, monkeypatch) -> None:
     monkeypatch.setattr(playback.sd, "OutputStream", Card)
-    _audio_patch(show, track("a.wav"))
+    _audio_patch(show, track("a.wav", seconds=3600))  # the card takes it fast, and it must not end by itself
     show.open(str(show.folder / "sound.py"), sound=True)
     playback.play(show.runner, show.runner.source)
     show.step(3)
