@@ -34,10 +34,10 @@ class Time:
         self.at += seconds
 
 
-def _swap_times(fps: float, vsync: bool, *, blocking: bool = False, draw: float = 0.003, frames: int = 300):
+def _swap_times(fps: float, vsync: bool, *, blocking: bool = False, draw: float = 0.003, frames: int = 300, refresh=0):
     """When the frames of a loop went out. A *blocking* swap returns at the next refresh."""
     time = Time()
-    limiter = FrameLimiter(fps, vsync, now=time.now, sleep=time.sleep)
+    limiter = FrameLimiter(fps, vsync, now=time.now, sleep=time.sleep, refresh=refresh)
     swaps = []
 
     def swap() -> None:
@@ -74,6 +74,14 @@ def test_with_vsync_a_slow_frame_is_not_held_back() -> None:
 def test_a_swap_that_does_not_block_leaves_the_loop_bounded(fps: int) -> None:
     swaps, _ = _swap_times(fps, vsync=True)
     assert np.allclose(np.diff(swaps), 0.9 / fps, atol=5e-5)
+
+
+@pytest.mark.parametrize(
+    "fps, refresh, share", [(60, 120, 1.0), (30, 120, 1.0), (60, 60, 0.9), (30, 60, 0.9), (120, 120, 0.9)]
+)
+def test_with_vsync_only_a_faster_display_is_paced_by_the_schedule(fps: int, refresh: int, share: float) -> None:
+    swaps, _ = _swap_times(fps, vsync=True, refresh=refresh)
+    assert np.allclose(np.diff(swaps), share / fps, atol=5e-5)
 
 
 def test_a_late_frame_is_not_followed_by_a_burst() -> None:

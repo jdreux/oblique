@@ -1,0 +1,44 @@
+{
+  "pass": false,
+  "rules": {
+    "memory": {
+      "passed": true,
+      "detail": "174.6 MB at 300 s, 178.5 MB at 1500 s: +2.23% (limit +5%)"
+    },
+    "targets": {
+      "passed": false,
+      "detail": "at most 10 up to 60 s, at most 15 after"
+    },
+    "errors": {
+      "passed": false,
+      "detail": "1 errors"
+    },
+    "reloads": {
+      "passed": true,
+      "detail": "25 touches, 25 reloads, 0 failed"
+    }
+  },
+  "patch": "projects.umbra.patch",
+  "headless": false,
+  "size": "1800x1080",
+  "renderer": "Apple M1 Pro",
+  "seconds": 3600.0,
+  "reload_every": 60.0,
+  "frames": 87671,
+  "errors": {
+    "The run ended early, after 1506 of 3600 s.": 1
+  },
+  "last_sample": {
+    "seconds": 1500.01,
+    "rss_bytes": 178454528,
+    "targets_alive": 10,
+    "target_bytes": 82937816,
+    "gl_objects_created": 466,
+    "frames": 87358,
+    "interval_p99_ms": 19.83,
+    "render_p99_ms": 5.06,
+    "errors": 0,
+    "reloads_ok": 24,
+    "reloads_failed": 0
+  }
+}

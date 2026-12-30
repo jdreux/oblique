@@ -1,0 +1,319 @@
+{
+  "patches": {
+    "ref_audio": {
+      "patch": "ref_audio",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 7.002,
+        "p95": 7.101,
+        "p99": 7.245,
+        "max": 7.357
+      },
+      "fps": 142.75,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.263
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 33177600,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_chain": {
+      "patch": "ref_chain",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 8.932,
+        "p95": 9.192,
+        "p99": 9.376,
+        "max": 10.591
+      },
+      "fps": 111.46,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.248
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 99532800,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_click": {
+      "patch": "ref_click",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 0.734,
+        "p95": 0.776,
+        "p99": 0.829,
+        "max": 0.986
+      },
+      "fps": 1359.01,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.189
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 33177600,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_displace": {
+      "patch": "ref_displace",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 2.805,
+        "p95": 2.945,
+        "p99": 3.133,
+        "max": 3.215
+      },
+      "fps": 354.39,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.418
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 85700164,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_echo": {
+      "patch": "ref_echo",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 2.721,
+        "p95": 2.785,
+        "p99": 3.008,
+        "max": 3.118
+      },
+      "fps": 367.83,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.465
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 351120964,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_feedback": {
+      "patch": "ref_feedback",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 1.474,
+        "p95": 1.544,
+        "p99": 1.63,
+        "max": 1.752
+      },
+      "fps": 675.07,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.092
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 66355200,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_finish": {
+      "patch": "ref_finish",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 1.976,
+        "p95": 2.327,
+        "p99": 2.434,
+        "max": 2.79
+      },
+      "fps": 495.4,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.391
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 69111360,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_flow": {
+      "patch": "ref_flow",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 2.275,
+        "p95": 2.331,
+        "p99": 2.378,
+        "max": 2.39
+      },
+      "fps": 438.54,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.439
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 81552964,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_generative": {
+      "patch": "ref_generative",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 5.313,
+        "p95": 5.446,
+        "p99": 6.779,
+        "max": 7.389
+      },
+      "fps": 187.02,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.052
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 33177600,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_nested": {
+      "patch": "ref_nested",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 2.712,
+        "p95": 2.756,
+        "p99": 2.786,
+        "max": 2.792
+      },
+      "fps": 368.17,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.245
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 55289760,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_palette": {
+      "patch": "ref_palette",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 4.653,
+        "p95": 4.74,
+        "p99": 4.831,
+        "max": 4.889
+      },
+      "fps": 214.38,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.568
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 135466560,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_shapes": {
+      "patch": "ref_shapes",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 4.79,
+        "p95": 4.861,
+        "p99": 4.953,
+        "max": 5.007
+      },
+      "fps": 208.41,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.809
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 201821760,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_shared": {
+      "patch": "ref_shared",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 9.41,
+        "p95": 9.683,
+        "p99": 9.733,
+        "max": 9.791
+      },
+      "fps": 106.35,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.157
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 82944000,
+      "renderer": "Apple M1 Pro"
+    },
+    "ref_symmetry": {
+      "patch": "ref_symmetry",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 3.111,
+        "p95": 3.282,
+        "p99": 3.547,
+        "max": 3.747
+      },
+      "fps": 318.99,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.442
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 85700160,
+      "renderer": "Apple M1 Pro"
+    },
+    "projects.umbra.patch": {
+      "patch": "projects.umbra.patch",
+      "size": "1920x1080",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 4.007,
+        "p95": 7.855,
+        "p99": 8.081,
+        "max": 8.757
+      },
+      "fps": 196.69,
+      "cpu_ms": {
+        "tick": 0.196,
+        "render": 0.361
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 88467360,
+      "renderer": "Apple M1 Pro"
+    }
+  }
+}

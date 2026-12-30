@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import threading
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -272,6 +273,35 @@ def _own_run_dir() -> Iterator[None]:
     """No test sees or touches the user's running shows. The path is short, as that of a socket must be."""
     with tempfile.TemporaryDirectory(prefix="oblique-", dir="/tmp") as folder, pytest.MonkeyPatch.context() as patch:
         patch.setenv("OBLIQUE_RUN_DIR", folder)
+        yield
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _released_contexts_hand_over() -> Iterator[None]:
+    """On a Mac, releasing a context leaves none current: go back to the thread's newest one still alive."""
+    if sys.platform != "darwin":
+        yield
+        return
+    import moderngl
+
+    alive: list[tuple[int, moderngl.Context]] = []
+    create, release = moderngl.create_context, moderngl.Context.release
+
+    def create_and_note(*args, **kwargs):
+        ctx = create(*args, **kwargs)
+        alive.append((threading.get_ident(), ctx))
+        return ctx
+
+    def release_and_hand_over(self) -> None:
+        release(self)
+        alive[:] = [(thread, ctx) for thread, ctx in alive if ctx is not self]
+        mine = [ctx for thread, ctx in alive if thread == threading.get_ident()]
+        if mine:
+            mine[-1].__enter__()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(moderngl, "create_context", create_and_note)
+        patch.setattr(moderngl.Context, "release", release_and_hand_over)
         yield
 
 
