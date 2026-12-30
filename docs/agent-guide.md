@@ -3,6 +3,10 @@
 A patch is a Python file that wires visual modules to music. You build one by editing that file
 and looking at what it renders. This guide is the loop and the things that are easy to get wrong.
 
+**Start from the [cookbook](cookbook/index.md).** It has twelve small patches that look good, with a
+picture of each. Pick the one nearest to the brief, copy its folder from `projects/cookbook/` to
+`projects/<your_patch>/`, and vary it. That beats starting from nothing.
+
 ## Two ways to use the tools
 
 With a shell, run the commands from the repository root. Over MCP (see [mcp.md](mcp.md)), call the
@@ -45,9 +49,10 @@ Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
    It does not name the params class: that is the class name, less a final `Module`, plus `Params`
    (`BlurModule` takes `BlurParams`). The exception is `GridSwapModuleParams`.
    Do not run `oblique catalog` to browse: it rewrites `docs/catalog/`.
-3. **Scaffold.** `oblique new patch my_patch --template audio` (templates: `basic`, `audio`,
-   `feedback`). It writes `projects/my_patch/patch.py`. Existing files are never overwritten.
-4. **Edit** `patch.py`. Start small: one source, then add one thing at a time.
+3. **Copy the nearest recipe** from the [cookbook](cookbook/index.md). If none is near, scaffold:
+   `oblique new patch my_patch --template audio` (templates: `basic`, `audio`, `feedback`). Existing
+   files are never overwritten.
+4. **Edit** `patch.py`. Change one thing at a time.
 5. **Check** after every edit: `oblique check projects.my_patch.patch --duration 24`. Fix errors
    first. `check` judges only the first 4 seconds by default, which in `test:groove` is a quiet
    intro, so give it a duration that reaches the first drop.
@@ -67,43 +72,45 @@ Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
 
 ## A patch
 
-This one has a quiet scene, a drop scene, a crossfade between them and a finishing pass.
+A quiet scene, a drop scene and a finishing step for each.
 
 <!-- runnable -->
 ```python
-from oblique import AudioFeatures, AudioFileInput, CompositeOp, ObliquePatch
+from oblique import AudioFeatures, AudioFileInput, ObliquePatch
 from oblique.inputs.audio.testsignals import ensure_test_audio
-from oblique.modules.effects.bloom_grade import BloomGradeModule
-from oblique.modules.effects.feedback import FeedbackModule
-from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.effects.displace import DisplaceModule
+from oblique.modules.effects.palette import PaletteModule
+from oblique.modules.generative.shapes import ShapesModule, ShapesParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     audio = AudioFileInput(str(ensure_test_audio("groove")))
     f = AudioFeatures(audio)
 
-    # No beat: a slow surface that swells with the music.
-    calm = CalabiYau(
-        CalabiYauParams(width=width, height=height, speed=lambda: 0.1 + 0.4 * f.energy, amplitude=lambda: f.mid)
+    # No beat: a few long threads, slowly bent. They swell with the music.
+    threads = ShapesModule(
+        ShapesParams(width=width, height=height, name="threads", shape="line", count=9, radius=1.0, spread=0.05)
     )
-    # Beat: a cube that bursts on each kick and leaves trails.
-    cube = RotatingCube(
-        RotatingCubeParams(
+    calm = threads.to(DisplaceModule, name="bend", amount=lambda: 0.05 + 0.2 * f.energy, scale=1.2, speed=0.1)
+    # Beat: nested squares, wound tighter and drawn thicker on each kick.
+    squares = ShapesModule(
+        ShapesParams(
             width=width,
             height=height,
-            speed=0.6,
-            explode=lambda: 0.6 * f.kick,
-            amplitude=lambda: f.kick,
-            bass=lambda: f.bass,
+            name="squares",
+            shape="polygon",
+            sides=4,
+            count=18,
+            radius=0.45,
+            spread=0.022,
+            rotation=lambda: 4.0 + 6.0 * f.kick,
+            thickness_px=lambda: 1.5 + 2.0 * f.kick,
         )
     )
-    drop = cube.to(FeedbackModule, feedback_strength=0.6, name="trails")
-
+    # One palette and one finishing step for each scene
+    pictures = [s.to(PaletteModule, palette="ice").finish(exposure=0.3) for s in (calm, squares)]
     # groove is near 1 while kicks are steady and near 0 otherwise.
-    scenes = drop.mix(calm, amount=lambda: f.groove, op=CompositeOp.PASSTHROUGH_TOP, name="scenes")
-    out = scenes.to(BloomGradeModule, exposure=0.9, bloom=0.8, name="grade")
-    return ObliquePatch(audio_output=audio, tick_callback=lambda t: out)
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: pictures[f.groove > 0.5])
 ```
 
 The parts:
@@ -111,16 +118,42 @@ The parts:
 - `oblique_patch(width, height)` returns an `ObliquePatch`. `tick_callback(t)` returns the module to
   draw each frame.
 - `audio_output=audio` is what gets played and what `--audio` replaces.
-- `a.to(Module, ...)` feeds `a` into an effect. `a.mix(b, amount=..., op=...)` blends two pictures;
-  with `CompositeOp.PASSTHROUGH_TOP`, amount 1 shows `a` and 0 shows `b`. Both take `name=`.
-- `name=` sets the start of the keys of a module's values (`grade.exposure`). Without it the key
-  comes from the class (`rotating_cube.speed`), and a second one gets `_2`.
-- Finish with `BloomGradeModule`, last in the chain: bloom, tone mapping, grain.
+- `a.to(Module, ...)` feeds `a` into an effect. `a.mix(b, amount=..., op=...)` blends two pictures.
+  Both take `name=`.
+- `name=` sets the start of the keys of a module's values (`squares.count`). Without it the key
+  comes from the class (`palette.shift`), and a second one gets `_2`.
+- End with `.finish()`: bloom, then tone mapping and grain ([colour.md](colour.md)). Its values are
+  keyed `bloom.*` and `grade.*`. `grade.exposure` is in stops.
+
+## What makes it look good
+
+Do:
+
+- Name one form you can say in a few words, and let black surround it. `ShapesModule` gives precise
+  rings, lines, grids, dots and polygons; `PaletteModule` colours them; `DisplaceModule`,
+  `EchoModule`, `FlowFieldModule` and `SymmetryModule` turn them into something else.
+- Break the centre: `TransformModule` with a `scale` under 1 magnifies about its `pivot`, so a form
+  sits off centre and leaves the frame.
+- Make sections differ in **form or density**: another shape, more or fewer lines, another scene.
+  `groove` and `section` are how.
+- Spend a hit on something small and sharp: a line width, a twist, a ripple, one bright edge.
+- Keep one slow change going (a twist, a drift, a horizon that rises) so minute two differs from one.
+- Use black and white, or one palette per scene.
+
+Don't:
+
+- Raise the brightness of the whole frame on each kick. It tires, and triggers `FLASH_RATE`.
+- Stack sources that ignore each other, or fill the frame evenly with detail.
+- Expect a slow trail (`FlowFieldModule`, `FeedbackModule`) to show a hit. Add the hit on top of it.
+- Blend two generators on black with `MULTIPLY`: where the top is transparent the bottom shows
+  through. `DIFFERENCE` of two near-equal line fields gives moire.
+- Trust the checks alone. `AUDIO_LINK` passes a flashing frame and can fail a good one whose hits
+  are small. Look at the `--bursts kicks` strips.
 
 ## Music to picture
 
-A value follows the music only if it is a function: `explode=lambda: f.kick`. Writing
-`explode=f.kick` reads it once, at build time, and it never changes again.
+A value follows the music only if it is a function: `rotation=lambda: f.kick`. Writing
+`rotation=f.kick` reads it once, at build time, and it never changes again.
 
 Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 
@@ -134,8 +167,8 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 - Give hits a small share of the picture. A big brightness jump on every kick is tiring and can
   trigger `FLASH_RATE`.
 - Keep a floor under slow values (`0.2 + 0.8 * f.energy`), so quiet parts are not black or frozen.
-- To change scene at once, return another module from the tick:
-  `tick_callback=lambda t: drop if f.groove > 0.5 else calm`.
+- To change scene at once, return another module from the tick, as above. To crossfade, use
+  `a.mix(b, amount=lambda: f.groove, op=CompositeOp.PASSTHROUGH_TOP)`: amount 1 shows `a`.
 - Modules get the time `t` themselves, so they move without audio.
 - Use nothing but the features and `t`: no wall clock, no unseeded random numbers. For randomness
   call `oblique.core.frame.rng()` inside the tick.

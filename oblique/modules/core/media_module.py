@@ -84,6 +84,11 @@ class MediaModule(BaseAVModule[MediaParams, MediaUniforms]):
             raise media_not_found("Media", self.params.file_path, searched)
 
         self.params.file_path = str(source_path)
+        mode = self.params.aspect_mode
+        if isinstance(mode, str):  # the names that `describe` lists
+            if mode.upper() not in AspectMode.__members__:
+                raise ValueError(f"Unknown aspect_mode '{mode}'. Use one of: stretch, preserve, cover, fill.")
+            self.params.aspect_mode = AspectMode[mode.upper()]
 
         self.image = Image.open(source_path).convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         self.img_width, self.img_height = self.image.size

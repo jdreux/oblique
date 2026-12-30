@@ -221,6 +221,15 @@ def test_media_aspect_modes(mode: AspectMode, tmp_path: Path) -> None:
     assert (left, right) == pytest.approx(expected, abs=0.1)
 
 
+def test_media_takes_the_aspect_mode_by_name() -> None:
+    """The names are what ``describe`` lists, and what a patch author types."""
+    path = str(resolve_asset_path("assets/catalog_image.png"))
+
+    assert media(64, 36, file_path=path, aspect_mode="cover").params.aspect_mode is AspectMode.COVER
+    with pytest.raises(ValueError, match="stretch, preserve, cover, fill"):
+        media(64, 36, file_path=path, aspect_mode="zoom")
+
+
 def test_media_is_linear_and_grading_it_gives_the_image_back() -> None:
     plain = {"tonemap": "none", "fringe": 0.0, "vignette": 0.0, "grain": 0.0, "dither": False}
     frame = render(lambda w, h: media(w, h).to(GradeModule, **plain), 320, 180)[::-1, :, :3]
