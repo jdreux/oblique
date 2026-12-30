@@ -138,32 +138,30 @@ The parts:
 
 ## What makes it look good
 
-Without another brief, aim for Oblique's own look. Ryoji Ikeda leads it, alongside Pauric Freeman: black and
-white, hard edges, dense detail under one rule, the picture locked to the sound. The [rubric](look/rubric.md) says it
-in short, [references.md](look/references.md) says how to work in it, and [`projects/precise`](../projects/precise/README.md)
-has four patches to read. What the artist or the brief asks for comes first.
+Oblique has no look of its own: the artist or the brief decides. The [rubric](look/rubric.md) judges how well a
+patch does what it sets out to do, and [references.md](look/references.md) says how to work from a direction, and
+which techniques suit hard-edged and soft pictures.
 
 Do:
 
 - Find the rule before the effect: what is one mark, what decides if it is lit, what does the sound change?
 - Make the picture out of the sound itself where you can: its samples, its spectrum, the count of its hits.
-- Draw such marks in one shader of the patch's own, in whole pixels, and return that module without `.finish()`:
-  its bloom, tone map and grain turn white to grey and soften edges. For library modules in this look, end with
+- For a picture of hard edges, draw in whole pixels and leave out `.finish()`: its bloom, tone map and grain turn
+  white to grey and soften edges ([`projects/precise`](../projects/precise/README.md)). For library modules, end with
   `.to(GradeModule, tonemap="none", fringe=0.0, vignette=0.0, grain=0.0)`.
 - Look at one frame at 1920x1080 and full size. On a sheet, fine lines turn grey.
-
 - Name one form you can say in a few words, and let black surround it. `ShapesModule` gives precise
   rings, lines, grids, dots and polygons; `PaletteModule` colours them; `DisplaceModule`,
   `EchoModule`, `FlowFieldModule` and `SymmetryModule` turn them into something else.
 - Break the centre: `FramingModule(look_at=..., place=..., zoom=...)` puts what matters off the middle and lets
   a form leave the frame.
-- For a softer brief, give it light and depth: `ReliefModule` lights a flat picture from the side, `StrokesModule` has a camera and
-  haze, `MatteModule` puts one thing in front of another.
+- Where the look wants light and depth, `ReliefModule` lights a flat picture from the side, `StrokesModule` has a
+  camera and haze, `MatteModule` puts one thing in front of another.
 - Make sections differ in **form or density**: another shape, more or fewer lines, another scene.
   `groove` and `section` are how.
 - Spend a hit on something small and sharp: a line width, a twist, a ripple, one bright edge.
 - Keep one slow change going (a twist, a drift, a horizon that rises) so minute two differs from one.
-- Use black and white with at most one accent, or one palette per scene if the brief wants colour.
+- Use black and white, or one palette per scene.
 
 Don't:
 

@@ -43,7 +43,7 @@ More to open:
 | Patch | What it is |
 | --- | --- |
 | `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
-| `projects.precise.bits` | The sound written out in binary. One of [four studies](projects/precise/README.md) in Oblique's leading look, best in full screen |
+| `projects.precise.bits` | The sound written out in binary. One of [four studies](projects/precise/README.md) drawn pixel by pixel, best in full screen |
 | `projects.studies.shore` | One of five studies of the [building blocks](docs/blocks.md) |
 | `projects.demo.demo_scenes` | A patch with several scenes, on keys `1` to `3` |
 

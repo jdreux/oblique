@@ -1,8 +1,7 @@
 # Precise
 
-Four studies in the direction set by Ryoji Ikeda's and Pauric Freeman's work: black and white, hard edges, dense
-detail, picture locked to sound. They are original pieces, not copies of theirs. Each is one shader drawn in one
-pass, without bloom, grain or grading, and is there to be judged. What holds up becomes a building block.
+Four studies in black and white, with hard edges, dense detail and the picture locked to the sound. Each is one
+shader drawn in one pass, without bloom, grain or grading.
 
 | Study | The idea | What the sound does |
 | --- | --- | --- |

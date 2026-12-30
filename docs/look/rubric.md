@@ -23,24 +23,9 @@ The labels, thin borders and sound strips are not part of the patch.
 5. Score the typical cell, not the best one. One good frame does not lift a score. If a quarter of
    the cells or more fail a criterion, it cannot get more than 3.
 6. Score each criterion alone. Lovely colour does not improve the motion.
-7. Judge a patch as what it sets out to be. Oblique has a look of its own, described next, and a patch
-   without another brief is judged by it. A brief or an artist who asks for something else comes first.
-   Quiet is not dull: ask if it is deliberate and precise.
-
-## The look
-
-Ryoji Ikeda leads, alongside Pauric Freeman: precise, modern, high resolution, and no more than one
-shader needs to be. In practice:
-
-- Black and white. Grey comes from how dense the marks are, not from dimming them. At most one accent, used
-  for one job.
-- Hard edges, whole pixels, no glow. Fine marks in great number, held by one large order.
-- One rule makes the whole picture, and it can be said in a sentence.
-- The picture is made of the sound or of numbers, and changes on the very frame of a hit, by a cut or a step.
-- Flat, and honest about it. Where there is depth, it comes from lines and repetition.
-
-Not this look: film lighting, lens effects, haze, fire and smoke, surfaces that imitate a material, 3D objects on
-show, a soft glow round everything.
+7. Judge a patch as what it sets out to be, by the brief or the artist's words when you have them. No look scores
+   higher than another: bright or dark, hard or soft, flat or deep, sparse or dense. Ask if it is deliberate, clear
+   and precise. Quiet is not dull.
 
 A patch is **good** when its mean is at least 3.5 and no criterion is under 3, and **excellent** when
 its mean is also at least 4.3.
@@ -130,9 +115,9 @@ Look at: the bursts, close up: thin lines, soft gradients and all four edges of 
 - **Even texture is not composition.** Detail everywhere is the same as detail nowhere: 2 at most for
   composition, unless the field has an order you can describe.
 - **Default primitives.** A plain cube, circle or grid with one line width and no rule behind it is a
-  test render: 3 at most for finish, however sharp. The same shape made of a thousand marks, or bent by a rule, is
-  another matter.
-- **Effects in place of an idea.** Bloom, fringe, vignette, grain and fake lighting on a simple shape do not make it
+  test render: 3 at most for finish, however sharp. The same shape with weight, depth or a
+  rule behind it is another matter.
+- **Effects in place of an idea.** Bloom, fringe, vignette, grain or lighting laid over a simple shape do not make it
   richer. If the piece would be weaker without them, composition gets 3 at most.
 - **Data as wallpaper.** Random figures and barcodes that stand for nothing and follow nothing are texture.
   Ask what they are figures of, and whether the sound moves them.
@@ -154,8 +139,7 @@ drop"). Do not suggest making the patch into a different piece.
 ## Worked examples
 
 `oblique critique` leaves this section out of the packet, so that a judge of these patches is not told
-the answer. They were scored by the rubric as it was before Ikeda's look came to lead it on 2026-12-30, and Umbra was made for the
-dark, cinematic look that led it then. Read them as examples of how to give reasons, not as the bar for a new patch.
+the answer. They were scored by an earlier wording of this rubric. Read them as examples of how to give reasons.
 The scores are the median of three passes (one for the middling patch) by a Claude Code
 agent session that read the packet's images on 2026-12-29, before this section was written. They are
 not from the API, and Julien has not confirmed them.

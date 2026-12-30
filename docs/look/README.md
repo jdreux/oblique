@@ -1,15 +1,14 @@
 # What looks good
 
-**Ryoji Ikeda leads, alongside Pauric Freeman.** Julien set this direction on 2026-12-30: modern, high
-resolution, precise, what a single shader can achieve, and no race with 3D. It replaces the dark, cinematic look of
-Umbra as what a patch without another brief should aim for. Patches made before keep their look.
+Oblique has no look of its own. The artist or the brief sets it, and these pages say how to tell whether a patch does
+it well: clear, precise, with contrast and rhythm, in step with the sound, and legible on a large screen.
 
-- [rubric.md](rubric.md): the look in short, six criteria from 1 to 5, and what makes a patch good or excellent.
-- [references.md](references.md): the looks that the rubric is drawn from, and how to work in them.
-- [`projects/precise`](../../projects/precise/README.md): four studies in this look, one shader each.
+- [rubric.md](rubric.md): six criteria from 1 to 5, and what makes a patch good or excellent.
+- [references.md](references.md): how to work from a direction, and techniques for different kinds of picture.
+- [`projects/precise`](../../projects/precise/README.md): four studies that are drawn pixel by pixel.
 
-**Sign-off by Julien: pending.** Julien named the references but has not read the rubric or confirmed
-the scores of its worked examples. Until then, treat both as a draft. After the sign-off, note the date here.
+**Sign-off by Julien: pending.** Until then, treat the rubric and the scores of its worked examples as a draft. After
+the sign-off, note the date here.
 
 ## Judging a patch
 
@@ -44,7 +43,7 @@ lighter grey.
 
 Hard-edged black and white fails `HIGHLIGHT_CLIP` by design, as white is one of its two colours. A pattern that
 changes on every hit at an even brightness can fail `AUDIO_LINK`. `FLASH_RATE` counts for every look, and most
-for this one: cut between patterns of equal brightness, and keep large white fields from blinking. It measures the
+where hard pictures follow each other: cut between patterns of equal brightness, and keep large white fields from blinking. It measures the
 mean of the frame only, so passing it does not make a fast flicker safe for everyone.
 
 | Code | Passes when | Notes |

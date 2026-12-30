@@ -21,8 +21,8 @@ scored.**
 | All 10 pass `oblique check` | 10 of 10; 4 with warnings |
 | Julien makes the same call as the judge on at least 8 of 10 | **Not done** |
 
-The scores are by the rubric as it stood that day. Later on 2026-12-30 it was rewritten around Ryoji Ikeda's look, so
-scores given from then on do not compare with these.
+The scores are by the rubric as it stood that day. Its wording changed later on 2026-12-30, so scores given from then
+on do not compare exactly with these.
 
 How far to trust the 10 of 10:
 
