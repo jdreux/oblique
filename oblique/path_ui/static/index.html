@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light path</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header>
+  <h1 id="patch">Light path</h1>
+  <label id="scene-label" hidden>Scene <select id="scene"></select></label>
+  <p id="state" role="status"></p>
+  <button id="again" type="button">Draw again</button>
+</header>
+<main>
+  <section id="path" aria-label="The path. Arrow keys follow the lines.">
+    <div id="field"><svg id="lines" aria-hidden="true"></svg></div>
+  </section>
+  <section id="step" aria-label="The chosen step"></section>
+</main>
+<footer>
+  <output id="time" for="moment"></output>
+  <div id="track">
+    <svg id="wave" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <input id="moment" type="range" min="0" max="60" step="0.05" value="0" aria-label="Moment in the track">
+  </div>
+  <output id="end"></output>
+</footer>
+<script src="page.js" type="module"></script>
+</body>
+</html>

@@ -35,6 +35,13 @@ version stays and the agent is told why.
 The status line shows the options with the one on screen marked, the loop and the take. Words in the
 chat with the agent do just as well as notes; notes are for when a moment goes by.
 
+## The light path in the browser
+
+`oblique path projects.my_patch.patch --t 12` opens a page with the picture of every module, joined by lines, so you
+see what each one adds and can name the one you mean. Choose a step to see it large, with its values, what goes into
+it and, in violet, what the sound moves. Click in the track to see another moment, and press **Draw again** after the
+files have changed. It draws stills beside the show and changes nothing in it.
+
 ## For the agent
 
 ### Before the first change

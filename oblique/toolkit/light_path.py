@@ -17,7 +17,9 @@ from oblique.toolkit.sheet import save_picture
 class LightPathResult(Result):
     path: ImagePath
     t: float
-    steps: list[dict[str, Any]]  # in the order of the light: name, module, output, inputs, empty_inputs, sound, moves
+    steps: list[
+        dict[str, Any]
+    ]  # in the order of the light: name, module, output, inputs, empty_inputs, sound, moves, values
     module_path: ImagePath | None = None  # the still of the module asked for
 
     def summary(self) -> str:
@@ -91,18 +93,7 @@ def light_path(
         )
     folder = output_folder("light_path", out_dir)
     image = draw_path(path, f"{_name(patch)} at {t:g} s", everything=everything)
-    steps = [
-        {
-            "name": step.name,
-            "module": step.module,
-            "output": step.output,
-            "inputs": [{"source": link.source, "field": link.field} for link in step.inputs],
-            "empty_inputs": step.empty_inputs,
-            "sound": [{"field": sound.field, "features": sound.features} for sound in step.sound],
-            "moves": step.moves,
-        }
-        for step in path.steps
-    ]
+    steps = [step.to_dict() for step in path.steps]
     return LightPathResult(
         save_picture(image, folder / "path.png"),
         t,

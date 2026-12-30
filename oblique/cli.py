@@ -1,6 +1,6 @@
 """The ``oblique`` command: parse the arguments, call a function, print its result.
 
-Every command but ``start``, ``live``, ``calibrate``, ``ctl``, ``panel`` and ``mcp`` comes from the table in
+Every command but ``start``, ``live``, ``calibrate``, ``ctl``, ``panel``, ``path`` and ``mcp`` comes from the table in
 :mod:`oblique.toolkit.registry`.
 Nothing here may import the graphics stack: a command loads what it needs when it runs.
 """
@@ -94,6 +94,19 @@ def run_panel(args: argparse.Namespace) -> None:
     from oblique.core import control_tui
 
     control_tui.run_panel(args.session)
+
+
+def run_path(args: argparse.Namespace) -> None:
+    """Run ``path``."""
+    from oblique.path_ui.moments import Moments
+    from oblique.path_ui.server import serve
+
+    if not args.t >= 0:
+        raise ObliqueError("USAGE_ERROR", f"--t must be >= 0, got {args.t}.")
+    configure_logging(level=args.log_level, log_to_file=False)
+    options = {"set": getattr(args, "set", None), "params": args.params, "preset": args.preset}
+    moments = Moments(args.patch, width=args.width, height=args.height, audio=args.audio, **options)
+    serve(moments, t=args.t, port=args.port, browser=args.browser)
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -203,6 +216,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Process id of the show (default: the one started last, and the next one when it ends)",
     )
     panel_parser.set_defaults(func=run_panel)
+
+    path_help = "Open the light path of a patch in the browser: what each module adds"
+    path_parser = add_parser(
+        "path",
+        help=path_help,
+        description=f"{path_help}. The page is served to this computer only, until Ctrl-C.",
+    )
+    path_parser.add_argument("patch", help=SHARED_DOCS["patch"])
+    path_parser.add_argument("--t", type=float, default=8.0, help="The moment shown first, in seconds (default: 8)")
+    path_parser.add_argument("--audio", default="patch", help=SHARED_DOCS["audio"])
+    path_parser.add_argument("--width", type=int, default=960, help=SHARED_DOCS["width"])
+    path_parser.add_argument("--height", type=int, default=540, help=SHARED_DOCS["height"])
+    path_parser.add_argument(
+        "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
+    )
+    path_parser.add_argument("--params", default=None, help=SHARED_DOCS["params"])
+    path_parser.add_argument("--preset", metavar="NAME", default=None, help=SHARED_DOCS["preset"])
+    path_parser.add_argument("--port", type=int, default=0, help="Port of the page (default: any that is free)")
+    path_parser.add_argument(
+        "--no-browser", dest="browser", action="store_false", help="Only print the link, do not open it"
+    )
+    path_parser.add_argument("--log-level", default="WARNING", help="Lowest level logged (default: WARNING)")
+    path_parser.set_defaults(func=run_path)
 
     mcp_parser = add_parser("mcp", help="Serve the tools to an MCP client on standard input and output")
     mcp_parser.add_argument(

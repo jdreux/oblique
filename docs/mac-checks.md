@@ -275,6 +275,18 @@ oblique light-path projects.umbra.patch --audio test:groove --t 12 --module umbr
 Expected: each prints the path of a picture. In it every module has its own still, none is black unless its module
 draws nothing at that moment, and violet lines show what the sound moves. Compare `skin` with the running patch.
 
+Then the page in the browser:
+
+```bash
+oblique path projects.umbra.patch --audio test:groove --t 12
+```
+
+1. Expected: the browser opens within a few seconds, with the finished picture chosen. Note how long the first
+   moment takes to draw, and one you then choose in the track. macOS does not ask about network connections.
+2. Click in the path, then use the arrow keys. Expected: the chosen step follows the lines and shows large.
+3. Open the link in Safari and in Chrome. Expected: the same page in both.
+4. Press Ctrl-C in the terminal. Expected: it ends within a second, and **Draw again** says that Oblique has stopped.
+
 ## 10. Live sound
 
 `UMBRA_DEVICE` and `TRIPTYCH_DEVICE` opened a named device on the Mac, but no sound has gone through it.
