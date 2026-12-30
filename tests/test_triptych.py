@@ -12,6 +12,7 @@ from oblique.processing import score as score_module
 from oblique.processing.score import Score
 from projects.triptych import track
 from tests.conftest import create_gpu_context
+from tests.utils.suites import core_only
 
 _PIECES = ("halo", "morphogen", "sounding")
 
@@ -21,7 +22,7 @@ def cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return tmp_path_factory.mktemp("cache")
 
 
-@pytest.mark.parametrize("name", _PIECES)
+@pytest.mark.parametrize("name", core_only(_PIECES, "sounding"))
 def test_piece_renders_and_reacts(name: str, cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from oblique.core.frame_analysis import analyze_frame
     from oblique.core.headless_renderer import HeadlessRenderer

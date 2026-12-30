@@ -343,6 +343,7 @@ def test_the_panel_key_fades_to_the_scene_of_that_number() -> None:
     assert {binding.key for binding in ControlTUI.BINDINGS if hasattr(binding, "key")} >= set("123456789")
 
 
+@pytest.mark.extended
 def test_a_scene_with_echo_or_flow_comes_back_after_its_targets_went(gpu) -> None:
     renderer.set_ctx(gpu)
     store = ParamStore()

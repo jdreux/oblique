@@ -28,7 +28,7 @@ tests=(
 pids=()
 for i in "${!tests[@]}"; do
     # Unquoted on purpose: each entry is a file and its pytest options.
-    "$PYTHON" -m pytest -q -p no:cacheprovider ${tests[$i]} >"$logs/$i.log" 2>&1 &
+    "$PYTHON" -m pytest --extended -q -p no:cacheprovider ${tests[$i]} >"$logs/$i.log" 2>&1 &
     pids[$i]=$!
 done
 

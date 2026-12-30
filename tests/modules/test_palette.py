@@ -46,6 +46,7 @@ def test_hue_follows_brightness() -> None:
     assert toned(0.3, mix=0.0, palette="ice") == pytest.approx(0.3, abs=1e-3)
 
 
+@pytest.mark.extended
 def test_shift_moves_smoothly_and_never_jumps() -> None:
     steps = np.array([toned(0.2, palette="ember", shift=lambda s=s: s)[4, 128] for s in np.linspace(-2, 2, 161)])
     assert np.abs(np.diff(steps, axis=0)).max() < 0.06

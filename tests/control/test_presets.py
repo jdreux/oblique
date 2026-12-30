@@ -192,6 +192,7 @@ def test_render_with_a_preset_writes_the_bytes_of_set(chain, tmp_path, capsys) -
     assert over == render("set-over", "--set", f"{A}=2", "--set", f"{B}=0.9")[0] != by_preset
 
 
+@pytest.mark.extended
 def test_sheet_and_check_take_a_preset(chain, tmp_path, capsys) -> None:
     create_gpu_context().release()
     write(chain, "look", {A: 2.0, "gone.value": 1.0})

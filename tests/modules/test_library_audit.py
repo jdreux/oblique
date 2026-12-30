@@ -107,6 +107,7 @@ def render(build: Build, width: int = 320, height: int = 180, count: int = 8, fp
         return pixels if texture.dtype == "f2" else pixels / 255.0
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize("name", sorted(MODULES))
 def test_module_bar(name: str) -> None:
     assert_module_bar(MODULES[name])
@@ -183,6 +184,7 @@ def _values() -> list[tuple[str, str]]:
     return sorted(found)
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize(("name", "value"), _values())
 def test_every_value_changes_the_picture(name: str, value: str) -> None:
     probe = _PROBES[name]
@@ -344,6 +346,7 @@ _CHAINS = {
 }
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize("chain", sorted(_CHAINS))
 def test_check_follows_pass_through_modules(chain: str, tmp_path: Path) -> None:
     expression, expected = _CHAINS[chain]

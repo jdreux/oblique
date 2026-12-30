@@ -15,9 +15,10 @@ _STUDIES = sorted(
 )
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize("name", _STUDIES)
-def test_study_renders(name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(tmp_path))
+def test_study_renders(name: str, monkeypatch: pytest.MonkeyPatch, audio_cache: Path) -> None:
+    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(audio_cache))
     create_gpu_context().release()
     study = importlib.import_module(f"projects.studies.{name}")
     with HeadlessRenderer(study.oblique_patch, 160, 90) as renderer:
