@@ -45,6 +45,7 @@ class LaunchPlan(Result):
     preset: str | None = None  # loaded before the values
     with_agent: bool = False  # an agent may change the show
     audio_required: bool = False  # a missing sound device ends the start
+    light_path: bool = False  # open the page of the light path
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
@@ -77,8 +78,8 @@ class LaunchPlan(Result):
             lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if not self.control:
             lines.append("Control socket: disabled")
-        if self.with_agent:
-            lines.append("Agent: may change the show")
+        flags = {"Agent: may change the show": self.with_agent, "Light path: opens in the browser": self.light_path}
+        lines += [line for line, on in flags.items() if on]
         if self.midi != "all":
             lines.append(f"MIDI inputs: {self.midi}")
         if self.audio_required:
@@ -164,7 +165,7 @@ def _run_engine(plan: LaunchPlan) -> None:
         plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
     )
     options = {"control": plan.control, "midi": plan.midi, "audio_required": plan.audio_required}
-    with Show(plan.patch, **options, agent=plan.with_agent) as show:
+    with Show(plan.patch, **options, agent=plan.with_agent, light_path=plan.light_path) as show:
         loaded = show.load(size, plan.values, plan.preset)
         engine = ObliqueEngine(
             patch=loaded.patch,
@@ -206,6 +207,7 @@ def _run_live(plan: LaunchPlan) -> None:
         arguments.append("--no-vsync")
     arguments += [] if plan.control else ["--no-control"]
     arguments += ["--with-agent"] if plan.with_agent else []
+    arguments += ["--path"] if plan.light_path else []
     arguments += ["--audio-required"] if plan.audio_required else []
     if plan.av_offset_ms is not None:
         arguments.append(f"--av-offset-ms={plan.av_offset_ms}")

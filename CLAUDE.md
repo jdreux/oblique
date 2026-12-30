@@ -221,10 +221,12 @@ oblique start projects.umbra.patch --preset warm    # also live, render, sheet a
 ### Other commands
 
 ```bash
-# The light path in the browser: every module's picture, its values and what moves it, at any moment of the
-# track. Served to this computer only, until Ctrl-C. Arrow keys follow the lines
-oblique path projects.umbra.patch --audio test:groove --t 12
-oblique path projects.studies.skin --no-browser   # only print the link
+# The light path in the browser, live: every module's picture, its values and what moves it. Served to this
+# computer only, until Ctrl-C. Arrow keys follow the lines, f shows the chosen module full screen
+oblique path projects.umbra.patch                 # play a patch without a window, with sound, drawn 640 wide
+oblique path                                      # follow the running show; also v in the panel
+oblique live projects.umbra.patch --path          # both at once
+oblique path projects.studies.skin --stills --t 12 --no-browser   # one moment at a time; only print the link
 
 # The tools, with the JSON Schema of their parameters
 oblique tools
@@ -587,8 +589,13 @@ it is named there. `light_path_layout.py` folds large patches
 and places the steps, for the picture (`light_path_picture.py`) and for the page. Nobody watches a
 running show, and watching does not change the frames.
 
-`oblique path` is the page, in `oblique/path_ui/`. `Moments` draws one moment at a time on the main thread, which owns
-the graphics context; the newest request ends the one before. `PathServer` answers on other threads, only on
+`LivePath` (`oblique/core/live_path.py`) reads a running patch, as `runner.observer`, a context around each live
+frame. It draws the pictures small into a few sheets inside the frame and picks up the copies before the next one.
+`control/features/path.py` packs them on threads and publishes `path.frame`, only while a client wants it.
+
+`oblique path` is the page, in `oblique/path_ui/`. It runs in a process of its own, `LiveShow`, a client of the
+control socket. `play_patch` plays a patch without a window and opens it. With `--stills`, `Moments` draws one moment
+at a time on the main thread, which owns the graphics context; the newest request ends the one before. `PathServer` answers on other threads, only on
 127.0.0.1, under a secret in the address, and refuses other hosts and sites: keep `_inside` in front of every
 answer. The page is plain HTML, CSS and JavaScript without a build, sets names and messages as text only, and uses
 violet for what the sound moves and nothing else.

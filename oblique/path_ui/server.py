@@ -13,6 +13,17 @@ site sent it.
 ``GET  /<secret>/moment/<id>/layout``   Where its stills and lines go, for ``?width=<pixels>``
 ``GET  /<secret>/moment/<id>/step/<n>`` The still of a step, and ``node/<n>`` that of a node
 ======================================  ==========================================================
+
+The page of a running show (:class:`~oblique.path_ui.live.LiveShow`) has no moments to ask for. A version of
+its path is served as a moment that is done, without stills, and the rest is this:
+
+======================================  ==========================================================
+``GET  /<secret>/live``                 The newest frame but ``?after=<number>``; waits up to a second
+``POST /<secret>/choose``               ``{"steps": ["water"], "alone": false}``: copy these large, or nothing else
+``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
+``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
+``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
+======================================  ==========================================================
 """
 
 from __future__ import annotations
@@ -21,11 +32,15 @@ import json
 import math
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from oblique.control.client import ControlClient
+from oblique.core.errors import ObliqueError
+from oblique.path_ui.live import LiveShow
 from oblique.path_ui.moments import Moment, Moments
 
 STATIC = Path(__file__).with_name("static")
@@ -43,6 +58,7 @@ _HEADERS = {
 }
 _MOST_BYTES = 10_000  # of a request's body
 _WIDTHS = (200.0, 10_000.0)
+_LAST_WORDS_S = 2.0  # for the page to hear that the show has ended
 
 
 class _Refused(Exception):
@@ -56,7 +72,7 @@ class PathServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, moments: Moments, start_t: float, port: int = 0) -> None:
+    def __init__(self, moments: Moments | LiveShow, start_t: float = 0.0, port: int = 0) -> None:
         super().__init__(("127.0.0.1", port), _Handler)
         self.moments, self.start_t = moments, start_t
         self.secret = secrets.token_urlsafe(24)
@@ -72,6 +88,7 @@ class PathServer(ThreadingHTTPServer):
 
 class _Handler(BaseHTTPRequestHandler):
     server: PathServer
+    protocol_version = "HTTP/1.1"  # a page that follows a show asks 60 times a second, on one connection
 
     def do_GET(self) -> None:
         self._answer(self._get)
@@ -86,6 +103,7 @@ class _Handler(BaseHTTPRequestHandler):
             status = 200
         except _Refused as refusal:
             status, kind, body = refusal.status, "application/json", _json({"message": str(refusal)})
+            self.close_connection = True  # what it sent may not have been read
         try:
             self.send_response(status)
             for name, value in {**_HEADERS, "Content-Type": kind, "Content-Length": str(len(body))}.items():
@@ -118,6 +136,8 @@ class _Handler(BaseHTTPRequestHandler):
             return kind, (STATIC / name).read_bytes()
         if parts == ["about"]:
             return "application/json", _json({**moments.about(), "t": self.server.start_t})
+        if parts == ["live"] and moments.live:
+            return "application/octet-stream", moments.newest(_number(query.get("after", ["0"])[0]))
         if parts[0] != "moment" or not 2 <= len(parts) <= 4:
             raise _Refused(404, "There is nothing here.")
         moment = moments.get(_number(parts[1]))
@@ -132,20 +152,39 @@ class _Handler(BaseHTTPRequestHandler):
         return "image/jpeg", _picture(moment, parts[2:])
 
     def _post(self, parts: list[str], query: dict[str, list[str]]) -> tuple[str, bytes]:
-        if parts != ["moment"]:
+        moments = self.server.moments
+        if len(parts) != 1 or parts[0] not in (("choose", "scale", "seek", "scene") if moments.live else ("moment",)):
             raise _Refused(404, "There is nothing here.")
         length = _number(self.headers.get("Content-Length", ""))
         if length > _MOST_BYTES:
             raise _Refused(413, "The request is too long.")
         try:
             asked = json.loads(self.rfile.read(length))
+            if moments.live:
+                return "application/json", _json(self._steer(moments, parts[0], asked))
             t, scene = float(asked["t"]), asked.get("scene")
         except (ValueError, TypeError, KeyError, AttributeError):
-            raise _Refused(400, "Send a time t in seconds.") from None
+            raise _Refused(400, "The request lacks something, or is no JSON object.") from None
         if not (math.isfinite(t) and t >= 0) or not isinstance(scene, (str, type(None))):
             raise _Refused(400, "Send a time t in seconds, from 0, and the name of a scene.")
-        moment = self.server.moments.ask(t, scene, again=asked.get("again") is True)
+        moment = moments.ask(t, scene, again=asked.get("again") is True)
         return "application/json", _json(moment.to_dict())
+
+    @staticmethod
+    def _steer(show: LiveShow, what: str, asked: dict[str, Any]) -> dict[str, Any]:
+        """Pass on what the page wants of the running show, which checks the values."""
+        try:
+            if what == "choose":
+                show.choose(asked["steps"], asked.get("alone", False))
+            elif what == "scale":
+                show.scale(asked["scale"])
+            elif what == "seek":
+                show.seek(asked["t"])
+            else:
+                show.go(asked["name"])
+        except ObliqueError as exc:
+            raise _Refused(409, exc.message) from exc
+        return {}
 
     def log_message(self, format: str, *args: Any) -> None:
         """Say nothing: the lines would hold the secret."""
@@ -195,4 +234,24 @@ def serve(moments: Moments, *, t: float, port: int, browser: bool) -> None:
         pass
     finally:
         moments.stop()
+        server.close()
+
+
+def serve_show(session: str, *, port: int, browser: bool) -> None:
+    """Serve the page of the running show *session* until that ends, or until Ctrl-C."""
+    show = LiveShow(ControlClient.connect(session))
+    server = PathServer(show, port=port)
+    server.start()
+    print(f"The light path of {show.patch}, live: {server.url}\nCtrl-C ends the page. The show goes on.", flush=True)
+    if browser:
+        import webbrowser
+
+        webbrowser.open(server.url)
+    try:
+        show.wait()
+        time.sleep(_LAST_WORDS_S)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        show.close()
         server.close()

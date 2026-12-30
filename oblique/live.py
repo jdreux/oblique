@@ -35,6 +35,7 @@ def main() -> None:  # noqa: C901
     parser.add_argument("--no-vsync", dest="vsync", action="store_false")
     parser.add_argument("--no-control", dest="control", action="store_false")
     parser.add_argument("--with-agent", action="store_true")
+    parser.add_argument("--path", dest="light_path", action="store_true")
     parser.add_argument("--midi", default="all")
     parser.add_argument("--audio-required", action="store_true")
     parser.add_argument("--av-offset-ms", type=float, default=None)
@@ -66,6 +67,7 @@ def main() -> None:  # noqa: C901
         midi=args.midi,
         audio_required=args.audio_required,
         agent=args.with_agent,
+        light_path=args.light_path,
     )
 
     # Save a tty fd for terminal reset on exit (before stdout gets redirected)

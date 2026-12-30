@@ -45,13 +45,31 @@ METHODS = (
     "seek",
     "loop.set",
     "loop.clear",
+    "path.get",
+    "path.choose",
+    "path.scale",
+    "path.open",
 )
 
 # Every event that a server may publish.
-EVENTS = ("telemetry", "param_changed", "params_list_changed", "status", "error", "log", "chart", "journal")
+EVENTS = (
+    "telemetry",
+    "param_changed",
+    "params_list_changed",
+    "status",
+    "error",
+    "log",
+    "chart",
+    "journal",
+    "path.changed",
+    "path.frame",
+)
 
 # Dropped first when a client does not keep up: the next one replaces them.
 EXPENDABLE_EVENTS = frozenset({"telemetry", "chart"})
+
+# Only the newest waits for a client: an older one that has not gone out is dropped.
+LATEST_EVENTS = frozenset({"path.frame"})
 
 
 def encode(message: dict[str, Any]) -> bytes:

@@ -327,6 +327,35 @@ Optional `name` (default: the one on screen) and `by`. Ends the offer with its v
 
 Optional `by`. Ends the offer with everything as it was. Returns `dropped`, the names.
 
+### Light path
+
+The pictures of the modules, for the page of `oblique path`. The show reads and copies them only while a
+client is subscribed to [`path.frame`](#pathframe).
+
+#### `path.get`
+
+No parameters. Returns the path as it is now, `null` while nobody is subscribed: `version` (goes up when the
+modules, their links or what moves them change), `aspect` (width over height), `steps`, `trails` (names of the
+steps that keep pictures from frame to frame) and `audio` (the file that is playing, or `null`). Each step comes
+after its inputs and the picture is last; it has the fields of a step of `oblique light-path --json`.
+
+#### `path.choose`
+
+`steps`, a list of names, and optional `alone` (default `false`). These steps are copied large: one, or those of
+a stack laid over each other. An empty list is the last one. With `alone` the patch is drawn at its full size and
+nothing else is copied. There is one choice for the show, whoever makes it. Returns both.
+
+#### `path.scale`
+
+Optional `scale` (0.1 to 1). Draws the patch, and so the output, at this part of its width and height until the
+last subscriber leaves; without it, at the size the show was started with. Returns `scale`. Trails begin again, as
+they are kept for each size.
+
+#### `path.open`
+
+Optional `browser` (default `true`). Starts the server of the page, if it does not run yet, and opens the page.
+Returns its `url`, which holds a secret. The server ends with the show.
+
 ## Events
 
 ### `telemetry`
@@ -362,6 +391,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `loop` | `start` and `end`, or `null` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
+| `drawing` | While the light path is watched: `size` (width and height drawn) and `scale` (of the full size), else `null`. Missing before that |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |
 
 ### `error`
@@ -381,3 +411,15 @@ An entry was added: what `journal.list` returns for it, without `picture`.
 ### `chart`
 
 `channel` and `value`, from `chart()` in a patch, at most 20 times a second per channel.
+
+### `path.changed`
+
+What [`path.get`](#pathget) returns, each time its `version` goes up. It comes before the frames of that version.
+
+### `path.frame`
+
+A frame that was drawn. A client that falls behind gets only the newest, and one is left out when packing
+does not keep up. `version`, `frame`, `t`, `fps` (over the last second), `chosen` (names), `values` (those of a
+single chosen step, by the name of the param) and `sheets`. A sheet is one JPEG with pictures of the same size
+in rows: `cell` (their width and height), `columns` and `jpeg` (base64). `chosen` has one picture and is in every
+frame; `path`, one picture for each step or stack, and `members`, those of the chosen stack, are in every second.

@@ -44,16 +44,25 @@ class Show:
     With *control* false ``server`` has no socket, and is otherwise the same. *midi* says which MIDI
     inputs are opened: ``all``, ``none`` or part of a name. A sound device that is not there is waited
     for, silently, unless *audio_required*. *agent* says that the artist lets an agent change the show.
+    *light_path* opens the page of ``oblique path`` with it.
     """
 
     def __init__(
-        self, patch: str, *, control: bool = True, midi: str = "none", audio_required: bool = False, agent: bool = False
+        self,
+        patch: str,
+        *,
+        control: bool = True,
+        midi: str = "none",
+        audio_required: bool = False,
+        agent: bool = False,
+        light_path: bool = False,
     ) -> None:
         self.patch = patch
         self.control = control
         self.midi_wanted = midi  # the inputs to open: all, none or part of a name
         self.audio_required = audio_required
         self.agent = agent  # the artist lets an agent change the show
+        self.light_path = light_path  # open its page with the show
         self._missing_ok_before = False
         self.store = ParamStore()
         # For the output stage; no module owns it, so it stays through reloads.

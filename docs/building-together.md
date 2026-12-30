@@ -37,10 +37,15 @@ chat with the agent do just as well as notes; notes are for when a moment goes b
 
 ## The light path in the browser
 
-`oblique path projects.my_patch.patch --t 12` opens a page with the picture of every module, joined by lines, so you
-see what each one adds and can name the one you mean. Choose a step to see it large, with its values, what goes into
-it and, in violet, what the sound moves. Click in the track to see another moment, and press **Draw again** after the
-files have changed. It draws stills beside the show and changes nothing in it.
+`v` in the panel opens a page with the picture of every module, live and joined by lines, so you see what each one
+adds and can name the one you mean. `oblique path projects.my_patch.patch` plays a patch that is not running, with
+its sound and without a window. Choose a step to see it large, with its values, what goes into it and, in violet,
+what the sound moves. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
+track to move the show there.
+
+The page takes some of the frame rate, and the show gets it back when the page is closed. If a patch is slow, choose
+a smaller size at **Drawn at**; the output window then draws at that size too. `--stills` draws single moments of a
+patch that is too slow to play.
 
 ## For the agent
 

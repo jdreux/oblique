@@ -98,6 +98,10 @@ class TargetPool:
             self._asking.add(owner)
         return target
 
+    def keeps_history(self, owner: int) -> bool:
+        """Whether *owner* has targets that stay from frame to frame."""
+        return any(key[0] == owner for key in self._persistent)
+
     def clear_persistent(self) -> None:
         """Zero every persistent target, as it was when first handed out."""
         for target in self._persistent.values():
