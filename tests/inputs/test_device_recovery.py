@@ -15,7 +15,6 @@ from oblique import cli, launch
 from oblique.control.audio import audio_state
 from oblique.control.show import Show
 from oblique.core import oblique_engine, playback
-from oblique.core.control_tui import PanelState, status_line
 from oblique.core.oblique_engine import ObliqueEngine
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.runner import AudioClock, LiveClock
@@ -418,11 +417,6 @@ def test_the_flag_reaches_live_and_start() -> None:
     assert plan.audio_required and "required" in plan.summary()
     options = cli.build_parser().parse_args(["live", "--audio-required"])
     assert options.audio_required
-
-
-def test_the_panel_says_what_is_lost() -> None:
-    state = PanelState(connected=True, status={"audio": "lost", "midi": {"lost": ["Knobs"]}})
-    assert "audio lost" in status_line(state).plain and "MIDI lost: Knobs" in status_line(state).plain
 
 
 def test_audio_required_wants_a_sound_output(monkeypatch) -> None:

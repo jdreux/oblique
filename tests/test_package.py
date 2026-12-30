@@ -20,10 +20,6 @@ def test_public_names_are_importable(tmp_path: Path) -> None:
     _run("import oblique\nfor name in oblique.__all__:\n    getattr(oblique, name)", tmp_path)
 
 
-def test_importing_the_tui_entry_point_loads_no_graphics_or_audio(tmp_path: Path) -> None:
-    _run(f"import sys, oblique.core.control_tui_main\nassert not set({_HEAVY!r}) & set(sys.modules)", tmp_path)
-
-
 def test_importing_the_control_client_loads_no_graphics_audio_or_toolkit(tmp_path: Path) -> None:
     unwanted = (*_HEAVY, "numpy", "oblique.toolkit")
     _run(f"import sys, oblique.control.client\nassert not set({unwanted!r}) & set(sys.modules)", tmp_path)

@@ -38,7 +38,7 @@ class ParamEntry:
     """One value: what it is, and what it is set to."""
 
     key: str
-    group: str  # heading in the control panel
+    group: str  # heading in a control surface
     name: str  # name under that heading
     default: float  # what the patch gives, or 1 for a bound value
     min: float
@@ -49,7 +49,7 @@ class ParamEntry:
     unit: str = ""
     doc: str = ""
     module: str | None = None  # name of the module it belongs to, None for a slider of the patch
-    shown: bool = True  # in the control panel
+    shown: bool = True  # as a slider in a control surface
     value: float = field(init=False)
     overridden: bool = field(default=False, init=False)  # set from outside the patch
 
@@ -172,7 +172,7 @@ class ParamStore:
             entry.set(earlier.value)
 
     def show(self, module: BaseAVModule, group: str | None = None) -> None:
-        """Show the values of *module* in the control panel, under *group* or the module's name."""
+        """Show the values of *module* as sliders in a control surface, under *group* or the module's name."""
         known = module.param_entries
         if known is None or any(self._entries.get(e.key) is not e for entries in known.values() for e in entries):
             self.add_module(module)  # it was built without a store, or with another one

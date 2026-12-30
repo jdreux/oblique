@@ -15,6 +15,7 @@ from oblique.core.targets import TargetPool, read_pixels
 from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
 from oblique.modules.effects.feedback import FeedbackModule
 from tests.conftest import create_gpu_context
+from tests.utils.suites import core_only
 
 RGBA32F = "rgba32f"
 
@@ -132,7 +133,9 @@ def test_passes_bind_the_previous_framebuffer_again(pool) -> None:
     assert pool.ctx.fbo is window
 
 
-@pytest.mark.parametrize("name", sorted(bench.suite_patches()))
+@pytest.mark.parametrize(
+    "name", core_only(sorted(bench.suite_patches()), "ref_audio", "ref_chain", "ref_feedback", "projects.umbra.patch")
+)
 def test_no_gl_objects_are_made_after_warmup(name, monkeypatch) -> None:
     made: list[str] = []
     for method in ("texture", "framebuffer", "buffer", "program", "vertex_array", "simple_vertex_array"):

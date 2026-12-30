@@ -1,6 +1,4 @@
-"""``controls()`` marks values as shown in the panel and leaves the modules alone."""
-
-from unittest.mock import Mock
+"""``controls()`` marks values as shown and leaves the modules alone."""
 
 import pytest
 
@@ -44,15 +42,13 @@ def test_two_number_fields_get_x_and_y(store):
 
 
 def test_group_is_the_heading_and_not_the_key(store):
-    window = Mock()
-    controls = make_controls_fn(store, window)
+    controls = make_controls_fn(store)
     one, two = (DebugModule(DebugParams()) for _ in range(2))
 
     controls(one, group="numbers")
     assert shown(store) == {"debug.number": "numbers"}
     controls(one, two, group="ignored for several")
     assert shown(store) == {"debug.number": "debug", "debug_2.number": "debug_2"}
-    assert window.mark_dirty.call_count == 2
 
 
 def test_a_module_built_without_a_store_is_added():
@@ -60,7 +56,7 @@ def test_a_module_built_without_a_store_is_added():
     assert module.param_entries is None
     store = ParamStore()
 
-    make_controls_fn(store, None)(module)
+    make_controls_fn(store)(module)
     store.set("debug.number", 3.0)
 
     assert module.value("number") == 3.0

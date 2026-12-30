@@ -145,7 +145,7 @@ def _open_window(
     glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
     glfw.window_hint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
     glfw.window_hint(glfw.VISIBLE, visible)
-    # A fullscreen output must stay up when the terminal takes the focus.
+    # A fullscreen output must stay up when another window takes the focus.
     glfw.window_hint(glfw.AUTO_ICONIFY, False)
 
     target = _find_monitor(monitor) if monitor is not None or fullscreen else None

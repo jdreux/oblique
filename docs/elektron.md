@@ -46,4 +46,4 @@ its clock comes in. `projects/demo/demo_clock.py` shows it at work.
   args='{"name": "warm"}'`, then change to the pattern. Such a mapping comes before the scenes.
 - **Too early or too late?** The offset of `oblique calibrate` moves the beat as it moves the sound.
 
-The status line of the panel and the [`gear`](control-protocol.md#status) entry show the tempo and the pattern.
+The light path page and the [`gear`](control-protocol.md#status) entry of the status show the tempo and the pattern.

@@ -15,7 +15,7 @@ Without gear, about an hour:
 - [ ] 2. [Dark gradients and sharpness](#2-dark-gradients-and-sharpness)
 - [ ] 3. [Sound sync](#3-sound-sync)
 - [ ] 4. [The studies in a window](#4-the-studies-in-a-window)
-- [ ] 5. [Panel, stage keys and scenes](#5-panel-stage-keys-and-scenes)
+- [ ] 5. [Values, stage keys and scenes](#5-values-stage-keys-and-scenes)
 - [ ] 6. [Editing while it plays](#6-editing-while-it-plays)
 
 With Claude Code on the Mac:
@@ -48,8 +48,8 @@ source .venv/bin/activate
 pip install -e '.[dev]'
 ```
 
-Plug the Mac in and close heavy applications. Sound on. `q` twice in the panel ends a show, and closing the
-window ends `oblique start`.
+Plug the Mac in and close heavy applications. Sound on. Closing the window, or `oblique ctl quit`
+from a second terminal, ends a show.
 
 ## 1. Judder and frame rate
 
@@ -109,32 +109,23 @@ oblique live projects.studies.monument --width 1920 --height 1080     # then sig
 oblique live projects.precise.bits --width 1920 --height 1080         # then ratio, shift, table: in full screen, are the lines sharp?
 ```
 
-Expected: each starts without an error and stays near 60 fps in the panel's status line. `colony` is the
+Expected: each starts without an error and stays near 60 fps (`oblique ctl stats.get`). `colony` is the
 heaviest, and did not start on a Mac before its shader was fixed. Look at them as [blocks](blocks.md) to build
 with, and note what looks wrong or cheap.
 
-## 5. Panel, stage keys and scenes
+## 5. Values, stage keys and scenes
 
-### Panel
-
-`a` shows a slider for every value.
+### Values
 
 ```bash
 oblique live projects.umbra.patch
 ```
 
-For 10 minutes move sliders with the arrows, shift+arrows and by dragging, filter with `/`, save the patch
-file a few times, once with a syntax error, and press `d`, `m` and `l`.
+For a few minutes, from a second terminal, set values with `oblique ctl params.set key=grade.exposure value=1.4` and with
+`ramp_s=2`, and save the patch file a few times, once with a syntax error.
 
-Expected: the sliders follow at once and the picture does not stutter. The status line shows `connected`,
-fps, p99, dropped, audio and reload, and names the file and line of the error until the next good save.
-The log stays readable. `q` twice ends the show and leaves the shell usable.
-
-Then run `oblique start projects.demo.demo_audio_file` in one terminal and `oblique panel` in a second.
-Close the window, then start it again.
-
-Expected: the panel shows `disconnected`, then `connected` within 2 seconds of the new window. `ctrl+q`
-closes only the panel. `kill -9` of an `oblique live` also ends its panel; `reset` if the terminal is left odd.
+Expected: the picture follows at once and does not stutter. The log names the file and line of the error, and the next
+good save is `Reloaded`. Ctrl-C, closing the window and `oblique ctl quit` each end the show.
 
 ### Stage keys
 
@@ -159,12 +150,6 @@ once, and `b` brings the patch back with its trails starting over. `master.level
 brightness, and the two blackouts return to that level. Repeat the keys on an AZERTY or other
 layout if one is used on stage.
 
-Then run `oblique live projects.demo.demo_audio_file` and, with the terminal focused, press `b`, `b`,
-`f`, `f`, `ctrl+p`, `b`, then `q` once, wait two seconds, and `q` twice.
-
-Expected: the picture does the same as with the window's keys, and the status line shows BLACKOUT and
-FROZEN while they last. The single `q` only logs a hint; the two in quick succession end the show.
-
 ### Scenes
 
 ```bash
@@ -176,8 +161,8 @@ Let it run for 5 minutes; it fades to the next scene every 10 seconds. Close the
 Expected: every fade is smooth, also the first into each scene, and the frame summary logged on exit
 reports 0 dropped frames.
 
-Then `oblique live projects.demo.demo_scenes`: keys `1`, `2`, `3` in the panel fade between the
-scenes, the status line names the scene, and `ctrl+p` returns to the first one.
+Then `oblique live projects.demo.demo_scenes`, and from a second terminal `oblique ctl scene.go name=drift`, `lattice` and
+`rings`. Expected: it fades between the scenes, and `ctrl+p` in the window returns to the first one.
 
 ## 6. Editing while it plays
 
@@ -187,15 +172,15 @@ cp oblique/modules/effects/shaders/bloom-grade.frag /tmp/bloom-before.frag
 oblique live projects.umbra.patch
 ```
 
-Move two sliders in the panel, then make 20 edits, saving after each: about ten in
+Set two values with `oblique ctl params.set`, then make 20 edits, saving after each: about ten in
 `projects/umbra/patch.py` (such as adding `trail=0.9` or `flow=2.0` to `UmbraParams(...)`) and ten in
 `oblique/modules/effects/shaders/bloom-grade.frag` (such as a factor on the final colour). Make one of
 the Python edits a syntax error and one of the shader edits a misspelt name, and fix each with the
 next edit.
 
 Expected: every edit shows within half a second. The music never stops, clicks or starts over. The
-sliders keep their values and the glowing trails go on through each reload; the flow under them may
-jump, as Umbra starts its own clock afresh. Each of the two errors appears once in the panel's log with
+set values stay and the glowing trails go on through each reload; the flow under them may
+jump, as Umbra starts its own clock afresh. Each of the two errors appears once in the log with
 its file and line, while the picture goes on. Note the times in `Reloaded in N ms` and the `dropped`
 count: a Python edit may hold up a few frames.
 
@@ -223,12 +208,12 @@ claude                                         # "Let's work on the patch that i
 
 1. Say what you want in your own words. Expected: the agent looks at the running show, asks for a direction if you
    gave none, and does not ask twice.
-2. Ask for options. Expected: `o` flips through them while the music plays, `k` keeps one, and the agent carries on
+2. Ask for options. Expected: `oblique ctl options.show step=1` goes through them while the music plays, `options.keep` keeps one, and the agent carries on
    from your choice without being told.
-3. Press `n` and write a note about a moment. Expected: the agent answers to that moment.
-4. Move a slider. Expected: the agent sees the value and writes it into the file, and the picture does not jump.
-5. Press `t` for a take, change something, then `[` and `]`. Expected: both versions come back, files too.
-6. Press `,` and some seconds later `.` to go round that passage; `c` ends it. **Listen to the turn**: the sound output
+3. Write a note about a moment: `oblique ctl note.add text="…"`. Expected: the agent answers to that moment.
+4. Set a value with `oblique ctl params.set`. Expected: the agent sees the value and writes it into the file, and the picture does not jump.
+5. Keep a take with `oblique ctl take.save`, change something, then `take.go step=-1` and `step=1`. Expected: both versions come back, files too.
+6. `oblique ctl loop.set start=30 end=38` goes round that passage; `loop.clear` ends it. **Listen to the turn**: the sound output
    is opened again each time, so a short gap is expected. Note how long it is, whether it clicks, and whether you
    could work with it. Expected: the picture turns with the sound.
 
@@ -290,8 +275,8 @@ oblique path projects.umbra.patch
    Choose **kick** there. Expected: the steps it drives get a violet outline.
 8. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 
-Then beside a show, `oblique live projects.umbra.patch --width 1920 --height 1080`: press `v` in the panel. Expected:
-the page opens. Close it. Expected: the frame rate in the panel is back where it was, and the picture never stopped.
+Then beside a show, `oblique live projects.umbra.patch --width 1920 --height 1080`: run `oblique path` in a second
+terminal. Expected: the page opens. Close it. Expected: the frame rate in `oblique ctl stats.get` is back where it was, and the picture never stopped.
 
 ## 10. Live sound
 
@@ -302,7 +287,7 @@ oblique list-devices
 UMBRA_DEVICE="<part of the interface's name>" oblique live projects.umbra.patch
 ```
 
-Expected: status `audio ok`, and the picture follows what you play into the interface with no visible delay. It
+Expected: `oblique ctl stats.get` says `audio` `ok`, and the picture follows what you play into the interface with no visible delay. It
 is played back to the default output, so turn that down or wear headphones.
 
 Without an interface, use the microphone patch. A live input needs a patch that opens one. Wear headphones, as `oblique live` plays what it
@@ -326,7 +311,7 @@ oblique live /tmp/mic_patch.py
 ```
 
 Expected: macOS asks once for microphone access, what the microphone hears comes out of the
-headphones, claps and music move the picture with no visible delay, and the panel shows no error.
+headphones, claps and music move the picture with no visible delay, and the log shows no error.
 
 ## 11. MIDI controller
 
@@ -351,18 +336,13 @@ current value, then moves it smoothly, without steps or jumps. After the restart
 work, and `projects/umbra/midi.json` holds them. Delete that file afterwards if the mappings are not
 wanted. `oblique start projects.umbra.patch --midi nosuch` warns, names the inputs, and runs.
 
-In `oblique live projects.umbra.patch`, focus a slider, press `M` (shift+m) and turn a knob within 10 s.
-Expected: the status line shows `MIDI learn <key>: move a control`, then `MIDI CC <n> → <key>`, and the
-slider follows the knob once the knob has passed its value. Press `M` again and wait: it shows
-`MIDI learn <key> timed out`.
-
 `projects.demo.demo_midi` needs no gear, only the Mac's own MIDI bus. Turn on `IAC Driver` in Audio MIDI Setup and run
 `oblique start projects.demo.demo_midi`. Expected: it opens; with the driver off it ends with an error that says to
 turn it on.
 
 ## 12. Second display
 
-Connect a projector or second display, leave the panel on the laptop, and from the repository root:
+Connect a projector or second display, leave the terminal on the laptop, and from the repository root:
 
 ```bash
 oblique list-monitors
@@ -377,7 +357,7 @@ Expected:
 3. `pgrep -fl "caffeinate -d"` lists one process. Left alone for 15 minutes with the display set to
    sleep sooner than that, it stays on. After quitting, `pgrep` lists none.
 4. Unplugging the display: the show goes on in a window on the laptop, with the pointer visible, and
-   the panel's log says `Monitor '<name>' was disconnected`. Sound does not stop.
+   the log says `Monitor '<name>' was disconnected`. Sound does not stop.
 5. `oblique start projects.demo.demo_audio_file --fullscreen --monitor nosuch` exits with
    `error[USAGE_ERROR]` and the names of the connected displays.
 
@@ -403,14 +383,15 @@ def patch(width, height):
 ```
 
 1. `oblique live /tmp/s8_patch.py`, play music into the interface and turn the output monitor down
-   (the input is played back to the default output). Expected: the picture moves, status `audio ok`.
-2. Pull the interface's cable. Expected within 1 s: `audio lost` in yellow, the picture keeps
+   (the input is played back to the default output). Expected: the picture moves, and `oblique ctl stats.get` says `audio` `ok`.
+2. With `oblique ctl subscribe events=status` in a second terminal, pull the interface's cable. Expected within
+   1 s: the `audio` entry says `lost`, the picture keeps
    drawing and settles; no traceback, no frozen window.
 3. Wait 30 s, plug it back in. Expected within 2 s (at most 10 s if a warning in the log shows that
-   another stream was working): `audio ok`, the picture follows the music again.
-4. Unplug the MIDI controller. Expected within 2 s: `MIDI lost: <name>`. Plug it in: the text goes,
+   another stream was working): `audio` says `ok`, the picture follows the music again.
+4. Unplug the MIDI controller. Expected within 2 s: the `midi` entry names it under `lost`. Plug it in: the name goes,
    and a mapped knob works again without learning.
-5. Quit, unplug both, start again. Expected: the show starts with `audio lost`, then both come back
+5. Quit, unplug both, start again. Expected: the show starts with `audio` `lost`, then both come back
    when plugged in. With `--audio-required` instead it exits with an error naming the pattern.
 6. `oblique live projects.demo.demo_audio_file` with the interface as the system's output. Pull it.
    Expected: sound moves to the built-in output within about 3 s and the picture never stops.
@@ -442,21 +423,21 @@ oblique list-devices                                 # its MIDI input is listed
 oblique live projects.demo.demo_clock --midi tonverk # or part of the name that is listed
 ```
 
-1. Press play. Expected: the panel's status line shows the device, about `126.0 BPM` and, after a pattern
+1. Press play. Expected: the `gear` entry of `oblique ctl subscribe events=status` shows the device, about `126.0 BPM` and, after a pattern
    change, the pattern. The rings and the lit step move with the metronome, and the first step falls on beat one.
 2. Change to A02, then A03, then A01. Expected: `steps`, `rounds`, `orbit`, each at the pattern change.
 3. Turn the tempo to 140. Expected: the picture is back on the beat within about a second.
 4. Stop, then play. Expected: the picture holds, then starts again from bar one.
 5. Pull the cable while it plays, and plug it in again. Expected: the picture goes on at the same tempo,
-   the panel says `clock lost`, and then it is on the beat again.
+   the `gear` entry says `synced` false, and then it is on the beat again.
 6. For the Tonverk: set `USB CONFIG` to `OVERBRIDGE` and note whether its MIDI input is still in `oblique list-devices`.
    If it is, take the second cable out of step 1 of elektron.md.
 7. With the Tonverk already playing, start the show. Expected: the picture is on the beat within a second. Bar one may be
    wrong until you press stop and play on the Tonverk.
 8. With `PROG CH SEND` on `ON TIME`, change pattern while it plays. Expected: the scene starts to change as the new pattern
    starts, not a bar early. Note any delay that you can see.
-9. Let one pattern (A02) play for 10 minutes. Expected: the lit step in `steps` is still on the beat, and the panel never
-   says `clock lost`.
+9. Let one pattern (A02) play for 10 minutes. Expected: the lit step in `steps` is still on the beat, and `gear`
+   never says `synced` false.
 10. Put a MIDI machine on a Bus or a Send FX track, with trigs on it, and its output on the USB port. Run
     `oblique ctl midi.learn action=blackout` and let a trig play. Expected: the note arrives and toggles the blackout, and
     the track's effects still sound. The manual says that both work together; nobody has tried it. `midi.list` shows the

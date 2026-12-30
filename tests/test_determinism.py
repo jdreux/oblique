@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 from oblique.testing.golden import reference_names
+from tests.utils.suites import core_only
 
 REPO = Path(__file__).resolve().parents[1]
 UMBRA = "projects.umbra.patch"
@@ -61,7 +62,7 @@ def assert_identical(first: list, second: list) -> None:
     assert any(frame[..., :3].any() for frame in first), "every frame is black, so the check proves nothing"
 
 
-@pytest.mark.parametrize("name", PATCHES)
+@pytest.mark.parametrize("name", core_only(PATCHES, "ref_audio", "ref_click", "ref_feedback", UMBRA))
 def test_two_renders_are_byte_identical(gpu, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     module = importlib.import_module("oblique.modules.core.base_av_module")
     ping_pong: list[str] = []
@@ -79,7 +80,7 @@ def test_two_renders_are_byte_identical(gpu, monkeypatch: pytest.MonkeyPatch, na
     assert bool(ping_pong) == (name in FEEDBACK), f"keep FEEDBACK in step with the patches: {set(ping_pong)}"
 
 
-@pytest.mark.parametrize("name", [name for name in PATCHES if name not in FEEDBACK])
+@pytest.mark.parametrize("name", core_only([p for p in PATCHES if p not in FEEDBACK], "ref_audio", "ref_click"))
 def test_30_and_60_fps_match_at_equal_times(gpu, name: str) -> None:
     golden = importlib.import_module("oblique.testing.golden")
     factory = factory_of(name)

@@ -200,6 +200,7 @@ def test_kick_times_do_not_depend_on_the_frame_rate() -> None:
     assert at_30 == _groove(60)[0] == _groove(120)[0]
 
 
+@pytest.mark.extended
 def test_it_costs_under_half_a_millisecond_a_frame() -> None:
     with override("test:groove"):
         audio = AudioFileInput("unused.wav")

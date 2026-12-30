@@ -7,7 +7,7 @@ Run it with the bundled test track, your own file, or a live input::
     UMBRA_DEVICE=Digitakt oblique live projects.umbra.patch
 
 Left alone, scenes follow the music: strata while there is no kick, then corona
-and lattice on alternate drops. The sliders in the live TUI override that.
+and lattice on alternate drops. Setting ``umbra.scene`` overrides that.
 """
 
 from __future__ import annotations

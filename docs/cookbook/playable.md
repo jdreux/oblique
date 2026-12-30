@@ -21,7 +21,7 @@ oblique live projects.cookbook.playable.patch
 | `groove` | points with drums; a mesh twisted into rings without | The break is another form. |
 | MIDI CC 20 to 25 | `dots.count`, `dots.spread`, `warp.amount`, `warp.scale`, `fold.segments`, `colour.shift` | Six knobs, each changing the picture in a different way. |
 
-`controls(...)` shows the values as sliders in `oblique live`. `midi_map(cc, key)` binds a knob by default; `M` in the panel learns another for the focused slider. Without MIDI hardware the presets and sliders do the same job.
+`controls(...)` marks the values worth playing, which `oblique ctl params.list` gives as `shown`. `midi_map(cc, key)` binds a knob by default; `oblique ctl midi.learn key=dots.count` learns another. Without MIDI hardware the presets and `oblique ctl params.set` do the same job.
 
 ## Presets
 
@@ -31,7 +31,7 @@ oblique render projects.cookbook.playable.patch --t 12 --preset swarm
 oblique ctl preset.load name=core morph_s=4    # in a running show, over 4 seconds
 ```
 
-In the panel, Shift with 1 to 4 loads a slot and `s` saves a new preset. The files are in `projects/cookbook/playable/presets/`.
+`oblique ctl preset.save name=<name>` saves a new preset. The files are in `projects/cookbook/playable/presets/`.
 
 | Slot | Preset | Picture |
 | --- | --- | --- |

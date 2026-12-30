@@ -1,4 +1,4 @@
-"""The other end of the control socket, for the panel, ``oblique ctl``, the MCP server and scripts."""
+"""The other end of the control socket, for the light path page, ``oblique ctl``, the MCP server and scripts."""
 
 from __future__ import annotations
 

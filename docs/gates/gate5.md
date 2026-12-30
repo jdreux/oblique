@@ -2,7 +2,7 @@
 
 A mid-tier agent builds a patch for each of the ten briefs in [evals/briefs/](../../evals/briefs/).
 
-Gate 5 is met when all of these hold:
+Gate 5 was to be met when all of these hold:
 
 - At least 8 of the 10 score “good” or better against [the rubric](../look/rubric.md) (mean at least
   3.5, no criterion under 3).
@@ -12,14 +12,16 @@ Gate 5 is met when all of these hold:
 
 ## Result
 
-**The part that needs no person passed on 2026-12-30; the gate is not met yet, because Julien has not
-scored.**
+**Dropped on 2026-12-30, by Julien's decision. The gate has not passed.** The part that needs no person was
+met, and Julien did not score. A patch that an agent builds from start to finish is not how Julien wants to work: the
+artist starts with an idea, looks at it in the editor, swaps a module, and builds on it together with the agent.
+Nothing waits for this gate any more.
 
 | Condition | Measured |
 | --- | --- |
 | At least 8 of 10 “good” or better | 10 of 10 (4 of them “excellent”) |
 | All 10 pass `oblique check` | 10 of 10; 4 with warnings |
-| Julien makes the same call as the judge on at least 8 of 10 | **Not done** |
+| Julien makes the same call as the judge on at least 8 of 10 | **Dropped**, not measured |
 
 The scores are by the rubric as it stood that day. Its wording changed later on 2026-12-30, so scores given from then
 on do not compare exactly with these.
@@ -29,14 +31,11 @@ How far to trust the 10 of 10:
 - Two scores have no margin. 01-mono-grid and 02-warm-ambient have a mean of exactly 3.50, and one of
   the three judges of 02 gave 3.33, which is not good. Without them it would be 8.
 - One patch was built per brief. A second run would give other patches and other scores.
-- Agents and judges are models of one family, and nobody has compared the judge with a person yet.
+- Agents and judges are models of one family, and nobody has compared the judge with a person.
   Three verdicts per brief mostly agreed to the point, which shows a steady judge, not a right one.
 - Only the first brief was built within the suite's 30 minutes. The agents ran five at a time on a
   machine with four cores and no graphics card, where a contact sheet takes minutes; no limit was
   enforced.
-
-To finish the gate, Julien scores from the run's `for_julien/` folder and runs `evals/agreement.py`:
-see [Scoring by hand](../../evals/README.md#scoring-by-hand-julien).
 
 ## How the run was made
 
@@ -59,20 +58,20 @@ delivered: no agent was asked for a second try, and no prompt, rubric or thresho
 
 | Brief | Minutes | `check` | Failed hard checks | Composition | Tonal range | Colour | Motion | Music | Finish | Mean | Judge | Julien |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 01-mono-grid | 14.9 | warn NOT_AUDIO_REACTIVE STATIC | SECTION_CONTRAST DEAD_AREA | 4 | 3 | 5 | 3 | 3 | 3 | 3.50 | good | not done |
-| 02-warm-ambient | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | not done |
-| 03-hard-techno | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | not done |
-| 04-glitch | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | not done |
-| 05-organic | 83.0 | warn TEXTURE_MEMORY | - | 4 | 4 | 5 | 5 | 5 | 4 | 4.50 | excellent | not done |
-| 06-geometric | 39.7 | warn TEXTURE_MEMORY | AUDIO_LINK SECTION_CONTRAST | 4 | 5 | 5 | 4 | 5 | 4 | 4.50 | excellent | not done |
-| 07-two-scenes | 80.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | not done |
-| 08-line-field | 46.3 | pass | AUDIO_LINK | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | not done |
-| 09-one-red | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | not done |
-| 10-dub-haze | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | not done |
+| 01-mono-grid | 14.9 | warn NOT_AUDIO_REACTIVE STATIC | SECTION_CONTRAST DEAD_AREA | 4 | 3 | 5 | 3 | 3 | 3 | 3.50 | good | - |
+| 02-warm-ambient | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | - |
+| 03-hard-techno | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | - |
+| 04-glitch | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | - |
+| 05-organic | 83.0 | warn TEXTURE_MEMORY | - | 4 | 4 | 5 | 5 | 5 | 4 | 4.50 | excellent | - |
+| 06-geometric | 39.7 | warn TEXTURE_MEMORY | AUDIO_LINK SECTION_CONTRAST | 4 | 5 | 5 | 4 | 5 | 4 | 4.50 | excellent | - |
+| 07-two-scenes | 80.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | - |
+| 08-line-field | 46.3 | pass | AUDIO_LINK | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | - |
+| 09-one-red | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | - |
+| 10-dub-haze | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | - |
 
 - Good or better: 10 of 10
 - Pass `check`: 10 of 10
-- Julien and the judge agree: not done
+- Julien and the judge agree: not measured, dropped
 
 ## Notes
 
