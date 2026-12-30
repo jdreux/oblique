@@ -197,7 +197,6 @@ oblique start my_project.live:build_patch   # custom factory (module:function)
 # Fill a display (start and live): --monitor takes an index or part of a name ('oblique list-monitors')
 oblique start projects.demo.demo_audio_file --fullscreen --monitor 1
 oblique live --fullscreen --monitor hdmi
-oblique start repl   # deprecated, redirects to `oblique live`
 
 # The terminal panel of a running start or live
 oblique panel                        # or --session PID
