@@ -22,7 +22,7 @@ from oblique.core.registry import output_of
 from oblique.core.targets import read_pixels
 from oblique.modules.core.base_av_module import BaseAVModule, record_feeds, texture_fields, watched_by
 
-STILL_WIDTH = 640  # stills are kept at most this wide
+STILL_WIDTH = 640  # stills are kept at most this wide, unless asked for wider
 
 Feeds = list[tuple[BaseAVModule | None, BaseAVModule]]
 
@@ -44,6 +44,20 @@ class Sound:
 
 
 @dataclasses.dataclass
+class Value:
+    """A number of a module, as it was in the frame."""
+
+    name: str  # the param, with .x or .y for a pair
+    value: float | None  # None if the patch works it out and the module did not ask for it
+    min: float
+    max: float
+    kind: str  # float, int or bool
+    unit: str
+    doc: str
+    bound: bool  # the patch works it out for every frame
+
+
+@dataclasses.dataclass
 class Step:
     """One module of the path."""
 
@@ -54,7 +68,15 @@ class Step:
     empty_inputs: list[str]  # params that take a picture and have none
     sound: list[Sound]
     moves: list[str]  # params that change for a reason that was not seen
+    values: list[Value]
     still: np.ndarray = dataclasses.field(repr=False)  # ``(H, W, 3)`` bytes, ready to show
+
+    def to_dict(self) -> dict[str, Any]:
+        """Everything but the still, as JSON data."""
+        parts = {field.name: getattr(self, field.name) for field in dataclasses.fields(self) if field.name != "still"}
+        for name in ("inputs", "sound", "values"):
+            parts[name] = [dataclasses.asdict(part) for part in parts[name]]
+        return parts
 
 
 @dataclasses.dataclass
@@ -70,7 +92,8 @@ class LightPath:
 class PathReader:
     """Reads the path of the frame at *at*, and what the sound moves in the *listen* seconds before it."""
 
-    def __init__(self, at: float, listen: float = 1.0) -> None:
+    def __init__(self, at: float, listen: float = 1.0, still_width: int = STILL_WIDTH) -> None:
+        self._still_width = still_width
         self._at = at - 1e-6
         self._from = at - listen - 1e-6
         self._textures: dict[int, tuple[BaseAVModule, np.ndarray]] = {}  # by uid, of the frame at `at`
@@ -79,6 +102,7 @@ class PathReader:
         self._bound: dict[int, dict[str, None]] = {}  # params that were worked out, by uid
         self._numbers: dict[tuple[int, str], Any] = {}
         self._changed: set[tuple[int, str]] = set()
+        self._results: dict[tuple[int, int], Any] = {}  # by module uid and id of the param
         self._feeds: Feeds = []
         self._frame: int | None = None
 
@@ -111,8 +135,8 @@ class PathReader:
         if texture is None or current_frame().t < self._at:
             return
         before = self._textures.get(module.uid)  # it may be drawn at several sizes
-        if before is None or before[1].shape[1] < min(texture.width, STILL_WIDTH):
-            self._textures[module.uid] = (module, _shrink(read_pixels(texture)[::-1, :, :3]))
+        if before is None or before[1].shape[1] < min(texture.width, self._still_width):
+            self._textures[module.uid] = (module, _shrink(read_pixels(texture)[::-1, :, :3], self._still_width))
 
     def resolve(self, module: BaseAVModule, param: Any, value: Callable[[], Any]) -> Any:
         field = _field_of(module, param)
@@ -120,7 +144,8 @@ class PathReader:
             self._bound.setdefault(module.uid, {})[field] = None
         self._scopes.append((module.uid, field))
         try:
-            return value()
+            result = self._results[module.uid, id(param)] = value()
+            return result
         finally:
             self._scopes.pop()
 
@@ -170,8 +195,21 @@ class PathReader:
             empty_inputs=[name for name in texture_fields(type(module.params)) if getattr(module.params, name) is None],
             sound=[Sound(field, heard[field]) for field in sorted(heard, key=lambda f: order.index(f) if f else -1)],
             moves=sorted({field for field in moving if field not in heard}, key=order.index),
+            values=self._values(module),
             still=to_bytes(self._textures[uid][1], develop=not last and output != "display"),
         )
+
+    def _values(self, module: BaseAVModule) -> list[Value]:
+        values = []
+        for field, entries in (module.param_entries or {}).items():
+            own = getattr(module.params, field)
+            for entry, part in zip(entries, own if len(entries) > 1 else [own]):
+                number = self._results.get((module.uid, id(part))) if entry.bound else part
+                if number is not None:
+                    number = float(entry.overlay(number))
+                about = (entry.min, entry.max, entry.kind, entry.unit, entry.doc, entry.bound)
+                values.append(Value(entry.name, number, *about))
+        return values
 
 
 def drawn_light(feeds: Feeds) -> Callable[[BaseAVModule], str | None]:
@@ -202,11 +240,11 @@ def to_bytes(pixels: np.ndarray, develop: bool) -> np.ndarray:
     return (np.clip(pixels, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
 
-def _shrink(pixels: np.ndarray) -> np.ndarray:
+def _shrink(pixels: np.ndarray, most: int) -> np.ndarray:
     height, width = pixels.shape[:2]
-    if width <= STILL_WIDTH:
+    if width <= most:
         return pixels.copy()
-    size = (STILL_WIDTH, max(1, round(height * STILL_WIDTH / width)))
+    size = (most, max(1, round(height * most / width)))
     channels = [Image.fromarray(np.ascontiguousarray(pixels[:, :, c], dtype=np.float32)) for c in range(3)]
     return np.stack([np.asarray(c.resize(size, Image.Resampling.BOX)) for c in channels], axis=2)
 

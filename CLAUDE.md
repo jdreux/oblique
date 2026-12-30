@@ -221,6 +221,11 @@ oblique start projects.umbra.patch --preset warm    # also live, render, sheet a
 ### Other commands
 
 ```bash
+# The light path in the browser: every module's picture, its values and what moves it, at any moment of the
+# track. Served to this computer only, until Ctrl-C. Arrow keys follow the lines
+oblique path projects.umbra.patch --audio test:groove --t 12
+oblique path projects.studies.skin --no-browser   # only print the link
+
 # The tools, with the JSON Schema of their parameters
 oblique tools
 oblique tools --json
@@ -578,8 +583,15 @@ A compiled shader is kept with the stamps of the files it was made from (`_shade
 reads it while the patch draws: `watched_by(watcher)` in `base_av_module.py` reports each module's texture and each
 param that is worked out, and `reporting_reads(tell)` in `oblique/core/listening.py` each feature of the sound that is
 read. A new musical signal of `AudioFeatures` or `Score` is declared with `@heard` instead of `@property`, so that
-it is named there. `light_path_picture.py` lays the steps out, folds large patches and draws them. Nobody watches a
+it is named there. `light_path_layout.py` folds large patches
+and places the steps, for the picture (`light_path_picture.py`) and for the page. Nobody watches a
 running show, and watching does not change the frames.
+
+`oblique path` is the page, in `oblique/path_ui/`. `Moments` draws one moment at a time on the main thread, which owns
+the graphics context; the newest request ends the one before. `PathServer` answers on other threads, only on
+127.0.0.1, under a secret in the address, and refuses other hosts and sites: keep `_inside` in front of every
+answer. The page is plain HTML, CSS and JavaScript without a build, sets names and messages as text only, and uses
+violet for what the sound moves and nothing else.
 
 ### Debug Mode
 

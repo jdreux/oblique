@@ -9,7 +9,8 @@ from PIL import Image
 from oblique import AudioFeatures, AudioFileInput
 from oblique.core.errors import ObliqueError
 from oblique.core.light_path import LightPath, Link, PathReader, Sound, Step
-from oblique.core.light_path_picture import FINISH, SOUND, _Picture, draw_path, fold
+from oblique.core.light_path_layout import FINISH, _Rows, fold, lay_out
+from oblique.core.light_path_picture import SOUND, draw_path
 from oblique.core.listening import reporting_reads
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.processing.score import Score
@@ -58,7 +59,7 @@ def patch(tmp_path, monkeypatch, require_gpu) -> str:
 
 
 def step(name: str, module: str, *sources: str, **kw) -> Step:
-    values = {"output": "linear", "empty_inputs": [], "sound": [], "moves": []} | kw
+    values = {"output": "linear", "empty_inputs": [], "sound": [], "moves": [], "values": []} | kw
     return Step(
         name, module, inputs=[Link(s, "input") for s in sources], still=np.zeros((9, 16, 3), np.uint8), **values
     )
@@ -75,6 +76,9 @@ def test_modules_links_and_sound_are_read(patch):
         {"source": "trail", "field": "top_texture"},
         {"source": "dot", "field": "bottom_texture"},
     ]
+    radius = {name: next(v for v in steps[name]["values"] if v["name"] == "radius") for name in ("ring", "dot")}
+    assert radius["ring"]["bound"] and 0.1 <= radius["ring"]["value"] <= 0.3
+    assert not radius["dot"]["bound"] and radius["dot"]["value"] == pytest.approx(0.06)  # as tick set it
     assert steps["level"]["output"] == "linear"
     assert steps["grade"]["output"] == "display"
     assert Image.open(result.path).height > 300
@@ -138,12 +142,19 @@ def test_a_large_patch_folds_steps_of_a_kind():
 
 @pytest.mark.parametrize("steps", [many(4), many(8)], ids=["small", "all"])
 def test_stills_never_overlap(steps):
-    picture = _Picture(fold(steps, everything=True), "")
-    place = picture._place()
-    for row in picture.rows:
+    rows = _Rows(fold(steps, everything=True), 16 / 9, 1500, None, 15)
+    middle = rows.place()
+    for row in rows.rows:
         for left, right in zip(row, row[1:]):
-            room = (picture.width_of(left) + picture.width_of(right)) / 2
-            assert place[right] - place[left] >= room
+            assert middle[right] - middle[left] >= (rows.width_of(left) + rows.width_of(right)) / 2
+
+
+def test_light_flows_down_and_the_picture_is_last_and_largest():
+    nodes = fold(many(6), everything=True)
+    layout = lay_out(nodes, 16 / 9, width=1000)
+    assert all(line.points[0][1] < line.points[-1][1] for line in layout.lines)
+    assert max(layout.boxes, key=lambda box: box.y) == max(layout.boxes, key=lambda box: box.width) == layout.boxes[-1]
+    assert sum(line.main for line in layout.lines) == sum(bool(node.inputs) for node in nodes)
 
 
 def test_violet_is_only_for_the_sound():
