@@ -102,7 +102,7 @@ oblique params projects.umbra.patch
 oblique profile projects.umbra.patch
 oblique profile tests/reference_patches/ref_chain.py --duration 2 --width 640 --height 360 --json
 
-# Scenes: patches with several looks (keys 1-3 in the panel; :auto_patch fades every 10 s)
+# Scenes: patches with several looks (oblique ctl scene.go name=drift; :auto_patch fades every 10 s)
 oblique live projects.demo.demo_scenes
 oblique render projects.demo.demo_scenes --scene drift --t 4 --output /tmp/drift.png
 oblique sheet projects.demo.demo_scenes --scenes all   # one row per scene; check takes --scene too
@@ -177,7 +177,7 @@ on standard error. `--debug` adds the traceback of a failure.
 ### Running a patch
 
 ```bash
-# Live mode: TUI control surface + file watching + hot reload (preferred)
+# Live mode: a window with file watching and hot reload (preferred)
 oblique live
 oblique live projects.demo.demo_audio_file
 oblique live --width 1920 --height 1080 --no-hot-reload-python
@@ -197,9 +197,6 @@ oblique start my_project.live:build_patch   # custom factory (module:function)
 # Fill a display (start and live): --monitor takes an index or part of a name ('oblique list-monitors')
 oblique start projects.demo.demo_audio_file --fullscreen --monitor 1
 oblique live --fullscreen --monitor hdmi
-
-# The terminal panel of a running start or live
-oblique panel                        # or --session PID
 
 # Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
 oblique ctl --list
@@ -224,7 +221,7 @@ oblique start projects.umbra.patch --preset warm    # also live, render, sheet a
 # The light path in the browser, live: every module's picture, its values and what moves it. Served to this
 # computer only, until Ctrl-C. Arrow keys follow the lines, f shows the chosen module full screen
 oblique path projects.umbra.patch                 # play a patch without a window, with sound, drawn 640 wide
-oblique path                                      # follow the running show; also v in the panel
+oblique path                                      # follow the running show
 oblique live projects.umbra.patch --path          # both at once
 oblique path projects.studies.skin --stills --t 12 --no-browser   # one moment at a time; only print the link
 
@@ -309,7 +306,7 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 
 ### Frame Pacing
 
-`oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and the `live` panel shows them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
+`oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and `stats.get` has them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
 
 ### Audio Latency
 
@@ -523,14 +520,14 @@ Without a declared range it is 0 to `max(1, 2 * default)`. `_resolve_param()` st
 
 ### Values Set from Outside
 
-Every numeric field of every module in a patch has a key, `<module name>.<field>`, that `--set`, `--params`, the control panel and MIDI use. `oblique params <patch>` lists them. The code is in `oblique/core/param_store.py`.
+Every numeric field of every module in a patch has a key, `<module name>.<field>`, that `--set`, `--params`, the control socket and MIDI use. `oblique params <patch>` lists them. The code is in `oblique/core/param_store.py`.
 
 - **Module name:** the `name` param (`LevelParams(name="grade", ...)`, `.to(LevelModule, name="grade")`, `.mix(other, name="blend")`), or the class name in snake case without `Module`. A name already taken gets `_2`, `_3` and so on, in creation order. Name modules whose keys matter.
 - **Field:** a two-number field has `.x` and `.y` keys. Booleans are 0 or 1. Strings, enums, lists, textures, `width` and `height` have none.
 - **Fixed value:** the set value replaces it, also if the patch writes it in every tick.
 - **Bound value** (a function or operator): it keeps following its source, multiplied by the set value, which goes from 0 to 2. `oblique params` shows it as `scales`, and `--json` as `"bound": true`.
 - `PARAM_UNKNOWN` names the three closest keys, and `PARAM_OUT_OF_RANGE` the range.
-- `controls(module, group=None)` shows a module's values in the live panel, under the heading `group`. It does not change the module, and keys do not depend on it.
+- `controls(module, group=None)` marks a module's values as worth showing, with the heading `group` (`shown` and `group` in `params.list`). It does not change the module, and keys do not depend on it.
 
 A `ParamStore` belongs to one run. Modules register with `active_store()` when they are built. Build a patch inside `with store.rebuild():` (`keep=False` to undo it afterwards in any case), which makes the store active, gives names out afresh, keeps the values that were set, and restores the old state if the block raises. Then call `store.apply(values)`, which raises for a bad key or number; `store.set()` clamps instead, and `store.clear(key)` gives a value back to the patch. Modules built while a frame is drawn get no keys, so build them in the patch factory.
 
@@ -644,24 +641,12 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 
 `python -m oblique.testing.headless_show <patch> --size 320x180 --seconds 120` is such a show without a window or sound, for containers and tests.
 
-### Live Mode (`oblique live`) and the Panel
+### Start and Live
 
-Two-process architecture for live performance:
-
-- **Process A (main thread):** GLFW render window + OpenGL, audio thread, file watchers, control server.
-- **Process B (subprocess):** the Textual panel in the terminal, an ordinary client of the [control socket](#control-socket). It never holds up the render loop.
-
-`oblique panel [--session PID]` attaches the same panel to any running `start` or `live`. Without `--session` it takes the show started last, and the next one when that ends. In it, `q` pressed twice within a second quits the show and `ctrl+q` closes only the panel; `b`, `f` and `ctrl+p` are blackout, freeze and panic; `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the preset in that slot (a terminal sends the shifted digit as a symbol; these are the ones of a US keyboard; give a slot with `oblique ctl preset.save name=warm slot=1`); `n`, `t`, `[`, `]`, `o`, `k`, `x`, `,`, `.`, `c` and `a` (a slider for every value) are for [building together](docs/building-together.md); `r` reloads, `/` filters by key, `d`, `m` and `l` list devices, monitors and modules, and `M` starts MIDI learn for the focused slider (the status line shows what it learns, or that it timed out). It has a slider for each value shown with `controls()` or `slider()`, a status line, charts and a log, which it also appends to `.oblique_tui.log`.
-
-Key files:
-- **`oblique/live.py`** — Entry point. Spawns the panel and runs a [`Show`](#control-socket). With `--no-control` there is no panel, and logs go to the console.
-- **`oblique/core/control_tui.py`** — `ControlTUI`, the Textual app. Its module docstring says where to add a key, a method call or a status entry.
-- **`oblique/core/control_tui_link.py`** — `PanelLink`: threads that connect, reconnect, listen and call.
-- **`oblique/core/control_tui_widgets.py`** — sliders, charts and the log, at most 20 lines a second. Keys, names and messages are never read as markup.
-- **`oblique/core/control_subprocess.py`** — `spawn_panel(pid)`. The child reopens the terminal so Textual can drive it.
-- **`oblique/core/param_store.py`** — `ParamStore`; see [Values Set from Outside](#values-set-from-outside).
-
-`oblique live` defaults: `--hot-reload-shaders` and `--hot-reload-python` are **on** by default (use `--no-hot-reload-*` to disable). Console logging is suppressed (TUI owns the terminal); parent stdout/stderr redirected to `/dev/null`.
+`oblique start` and `oblique live` are one function, `launch()` in `oblique/launch.py`: a [`Show`](#control-socket) in an
+`ObliqueEngine` window, with the log in the terminal. `live` differs in its defaults: it reloads shaders and Python when
+files change (`--no-hot-reload-*` turns that off), and without a patch it opens the sandbox `.oblique/repl_patch.py`.
+There is no control surface in the terminal: controls are clients of the [control socket](#control-socket).
 
 ### Blackout, Freeze and Panic
 
@@ -670,7 +655,7 @@ Key files:
 `frame.grab`) is not dimmed, and a freeze stops updates to it while the patch runs on.
 `runner.panic()` also clears every persistent target and calls `runner.to_initial_scene`. A running
 show has the methods and actions `blackout`, `freeze` and `panic`; in the output window
-(`oblique/core/window_keys.py`) and in the panel the keys are `b`, `f` and `ctrl+p`, and Escape does
+(`oblique/core/window_keys.py`) the keys are `b`, `f` and `ctrl+p`, and Escape does
 nothing to the output. Black itself needs no shader: if `output.frag` fails, a blackout is black at
 once, without its fade, and `master.level` between 0 and 1 is not applied (offline the error is raised).
 

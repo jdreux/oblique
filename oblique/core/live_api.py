@@ -73,10 +73,10 @@ _held: Optional[list[Callable[[], None]]] = None
 
 @contextmanager
 def hold() -> Iterator[list[Callable[[], None]]]:
-    """Hold back what a patch asks of the panel, the MIDI mapper and the log, for a patch that may yet fail.
+    """Hold back what a patch asks of the control clients, the MIDI mapper and the log, for a patch that may yet fail.
 
     Yields the calls, to be made once the patch is shown or else dropped. The store of values changes
-    at once. Points sent to a chart are lost, and the panel is not told about new sliders.
+    at once. Points sent to a chart are lost, and clients are not told about new sliders.
     """
     global _held
     previous, _held = _held, []
@@ -97,7 +97,7 @@ def _now_or_held(call: Callable[[], None]) -> None:
 
 
 def controls(*modules: "BaseAVModule", group: Optional[str] = None) -> None:
-    """Show the values of modules as sliders in the control panel, under *group* or each module's name.
+    """Show the values of modules as sliders in a control surface, under *group* or each module's name.
 
     Every value can be set without this too. The modules are not changed: a value that follows the
     music keeps doing so, and its slider scales it.
@@ -141,10 +141,10 @@ def midi_map(cc: int, param_key: str) -> None:
 
 
 def chart(channel: str, value: float) -> None:
-    """Send a data point to a named sparkline chart in the TUI, and to clients of the control socket.
+    """Send a data point of a named chart to the clients of the control socket.
 
     Call this every frame from your tick callback to visualize a value
-    over time without flooding the log panel::
+    over time without flooding the log::
 
         chart("amplitude", amplitude)
     """
@@ -153,7 +153,7 @@ def chart(channel: str, value: float) -> None:
 
 
 def log(*args: object) -> None:
-    """Print to the TUI log panel. Drop-in replacement for ``print()``."""
+    """Write to the log. Drop-in replacement for ``print()``."""
     from oblique.core.logger import info
 
     _now_or_held(partial(info, " ".join(str(a) for a in args)))

@@ -443,8 +443,8 @@ def live_stop(*, session: str) -> LiveStopped:
 def live_feedback(*, session: str, since: int = 0, wait_s: float = 0.0) -> LiveFeedback:
     """Read the patch's journal after an entry, and the values that differ from its files.
 
-    The artist writes into it from the panel: n for a note about what is on screen, k to keep an option
-    and x for none of them, t to keep a take. Their notes come with a picture of the moment. Values they
+    The artist writes into it with the control methods note.add, options.keep, options.drop and
+    take.save. Their notes come with a picture of the moment. Values they
     moved are in no file until you write them there; then call live_reset_params.
 
     Args:
@@ -533,9 +533,10 @@ def live_watch(*, session: str, seconds: float = 4.0, frames: int = 8, out_dir: 
 def live_offer(*, session: str, options: list[str], question: str = "") -> LiveCall:
     """Offer sets of values. The picture stays as it is until the artist shows one.
 
-    In the panel o goes to the next one, by way of how it was, k keeps the one on screen and x turns all
-    of them down. live_feedback tells which. For options that need other code, keep each as a take
-    (live_take_save) and let the artist step through them with [ and ].
+    The control method options.show step=1 goes to the next one, by way of how it was, options.keep keeps
+    the one on screen and options.drop turns all of them down. live_feedback tells which. For options that
+    need other code, keep each as a take (live_take_save) and let the artist step through them with
+    take.go step=1 or step=-1.
 
     Args:
         session: Handle of the show, from live_sessions or live_start.

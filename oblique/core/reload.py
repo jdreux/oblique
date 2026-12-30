@@ -271,7 +271,7 @@ class Candidate:
 
     ``files`` are the files it was made from, as far as it got, with their stamps from before they
     were read; *known* are those of the previous version. ``held_calls`` is what the patch asked of
-    the panel and the MIDI mapper, to be called once it is shown.
+    the control clients and the MIDI mapper, to be called once it is shown.
     """
 
     def __init__(

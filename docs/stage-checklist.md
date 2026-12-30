@@ -28,7 +28,7 @@ the rest.
 
 ## Running it
 
-In one terminal, start the show with the panel on the laptop and the picture on the second display:
+In one terminal, start the show with the terminal on the laptop and the picture on the second display:
 
 ```bash
 oblique live projects.umbra.patch --width 1920 --height 1080 --fullscreen --monitor "<part of name>" --midi all
@@ -60,13 +60,13 @@ Without a terminal on standard input the script asks nothing, and every manual i
 Each item says who checks it: **script** (measured by `tools/rehearsal.py`) or **you** (answered at
 the terminal, with the script's evidence in the results file).
 
-### 1. Fullscreen on the second display, panel on the laptop
+### 1. Fullscreen on the second display, terminal on the laptop
 
 **Checked by:** you.
 
 Start with `--fullscreen --monitor <index or part of name>` (see `oblique list-monitors`).
 
-- The picture fills the second display, and the panel is on the laptop.
+- The picture fills the second display, and the terminal is on the laptop.
 - Click in the terminal: the output window does not minimise (its `AUTO_ICONIFY` hint is off).
 - Unplug the display, then `oblique ctl subscribe events=status` prints a `display` entry with
   `lost`, and the picture carries on in a window on the primary display. Plug it back in and leave it.
@@ -109,8 +109,8 @@ Pass when the picture reacts to the sound with no visible delay, and the offset 
 **Checked by:** you. The script reads the learned mappings at the end.
 
 - With the controller plugged in, `oblique ctl midi.list` shows `devices` with its name.
-- For each of the eight knobs: `oblique ctl midi.learn key=<key>` (for example `grade.exposure`), or
-  press `M` in the panel on the focused slider, then move the knob within 10 seconds. The status
+- For each of the eight knobs: `oblique ctl midi.learn key=<key>` (for example `grade.exposure`),
+  then move the knob within 10 seconds. The status
   `midi` entry shows `learned` with the mapping.
 - `oblique ctl midi.list` shows eight mappings with `source` `file`. They are kept in `midi.json`
   beside the patch.
@@ -135,19 +135,17 @@ oblique ctl preset.load name=verse morph_s=4        # a morph of four seconds
 oblique ctl preset.list                             # the four, with their slots
 ```
 
-In the panel, `s` saves a preset under the name it asks for, and Shift with 1 to 9 loads the slot.
-
 Pass when each of the four recalls its values, and the two morphs run over their time and not at once.
 
-### 6. Three scenes reached by key and by MIDI note, with fades
+### 6. Three scenes reached by command and by MIDI note, with fades
 
 **Checked by:** you. The script counts the scenes at the end. Use a patch with three scenes, such as
 `projects.demo.demo_scenes` (scenes `rings`, `drift`, `lattice`).
 
 - `oblique ctl scene.list` shows three scenes, with one `current`.
-- By key: in the panel, keys `1`, `2` and `3` fade to each scene in turn.
+- By command: `oblique ctl scene.go name=rings`, then `drift` and `lattice`, fades to each scene in turn.
 - By MIDI note: `oblique ctl midi.learn action=scene.go args='{"name": "drift"}'`, then press the note.
-  Learn the note with the key or the action, as item 4.
+  Each note is learned like a knob in item 4.
 - Each change fades (the picture crosses over, not a cut) and `oblique ctl subscribe events=status`
   shows `scene` changing with `fading_from` set during the fade.
 
@@ -165,7 +163,7 @@ them deliberate errors (a syntax error, and an exception in `tick`).
 - The output keeps its last good picture through a broken edit: no black or white flash. Fix the edit
   and the picture follows again, with no restart.
 
-Pass when all ten edits end as the patch should, and the two errors show in the panel and do not blank
+Pass when all ten edits end as the patch should, and the two errors show in the log and do not blank
 the output.
 
 ### 8. Blackout, freeze and panic from the output window

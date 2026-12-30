@@ -34,7 +34,6 @@ class LaunchPlan(Result):
     hot_reload_python: bool
     log_level: str
     log_file: str | None
-    live: bool  # the control surface of 'oblique live'
     vsync: bool = True
     av_offset_ms: float | None = None  # None: what is stored for the sound output
     pixel_density: int | str = 1
@@ -50,28 +49,18 @@ class LaunchPlan(Result):
 
     def summary(self) -> str:
         shaders = "enabled" if self.hot_reload_shaders else "disabled"
+        python = "enabled" if self.hot_reload_python else "disabled"
         vsync = "" if self.vsync else ", vsync off"
-        size = f"Pixel density: {self.pixel_density}, render scale: {self.render_scale}"
-        if self.live:
-            lines = [
-                f"Patch module: {self.patch}",
-                f"Resolution: {self.width}x{self.height}",
-                size,
-                f"FPS: {self.fps}{vsync}",
-                f"Shader hot reload: {shaders}",
-                f"Python hot reload: {'enabled' if self.hot_reload_python else 'disabled'}",
-                "TUI control surface: enabled",
-            ]
-        else:
-            log_file = f" file={self.log_file}" if self.log_file else ""
-            lines = [
-                f"Patch: {self.patch}",
-                f"Window: {self.width}x{self.height} @ {self.fps} fps{vsync}",
-                size,
-                f"Monitor: {self.monitor if self.monitor is not None else 'default'}",
-                f"Logging: level={self.log_level}{log_file}",
-                f"Shader hot reload: {shaders}",
-            ]
+        log_file = f" file={self.log_file}" if self.log_file else ""
+        lines = [
+            f"Patch: {self.patch}",
+            f"Window: {self.width}x{self.height} @ {self.fps} fps{vsync}",
+            f"Pixel density: {self.pixel_density}, render scale: {self.render_scale}",
+            f"Monitor: {self.monitor if self.monitor is not None else 'default'}",
+            f"Logging: level={self.log_level}{log_file}",
+            f"Shader hot reload: {shaders}",
+            f"Python hot reload: {python}",
+        ]
         if self.fullscreen:
             where = self.monitor if self.monitor is not None else "primary"
             lines.append(f"Fullscreen: monitor {where}")
@@ -114,7 +103,7 @@ def plan_start(target: str | None, *, hot_reload_python: bool, **options) -> Lau
             "'oblique start' cannot reload Python.",
             "Use 'oblique live <patch>'.",
         )
-    return _plan(patch=target, hot_reload_python=False, live=False, **options)
+    return _plan(patch=target, hot_reload_python=False, **options)
 
 
 def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
@@ -126,17 +115,9 @@ def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-u
         patch = f"{module}:{SANDBOX_FUNCTION}"
     else:
         reference = parse_patch_reference(target)
-        load_module(reference)  # fail here, before the control surface takes the terminal
+        load_module(reference)  # a patch that is not there fails here, also with --dry-run
         patch = f"{reference.source}:{reference.function_name}"
-    return _plan(patch=patch, live=True, **options)
-
-
-def launch(plan: LaunchPlan) -> None:
-    """Open the window and run until it closes."""
-    if plan.live:
-        _run_live(plan)
-    else:
-        _run_engine(plan)
+    return _plan(patch=patch, **options)
 
 
 def calibrate(monitor: int | None, log_level: str) -> CalibrationResult:
@@ -147,7 +128,8 @@ def calibrate(monitor: int | None, log_level: str) -> CalibrationResult:
     return run_calibration(monitor)
 
 
-def _run_engine(plan: LaunchPlan) -> None:
+def launch(plan: LaunchPlan) -> None:
+    """Open the window and run until it closes."""
     from oblique.control.show import Show
     from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
 
@@ -172,47 +154,9 @@ def _run_engine(plan: LaunchPlan) -> None:
             fullscreen=plan.fullscreen,
         )
         try:
-            show.run(engine, shaders=plan.hot_reload_shaders)
+            show.run(engine, python=plan.hot_reload_python, shaders=plan.hot_reload_shaders)
         except KeyboardInterrupt:
             info("Shutting down…")
-
-
-def _run_live(plan: LaunchPlan) -> None:
-    from oblique import live
-
-    module, _, function = plan.patch.rpartition(":")
-    arguments = ["live", module, function]
-    arguments += ["--width", str(plan.width), "--height", str(plan.height), "--fps", str(plan.fps)]
-    arguments += ["--pixel-density", str(plan.pixel_density), "--render-scale", str(plan.render_scale)]
-    arguments += ["--log-level", plan.log_level, f"--midi={plan.midi}"]
-    if plan.log_file:
-        arguments += ["--log-file", plan.log_file]
-    if plan.monitor is not None:
-        arguments += ["--monitor", str(plan.monitor)]
-    if plan.fullscreen:
-        arguments.append("--fullscreen")
-    if not plan.hot_reload_shaders:
-        arguments.append("--no-hot-reload-shaders")
-    if not plan.hot_reload_python:
-        arguments.append("--no-hot-reload-python")
-    if not plan.vsync:
-        arguments.append("--no-vsync")
-    arguments += [] if plan.control else ["--no-control"]
-    arguments += ["--with-agent"] if plan.with_agent else []
-    arguments += ["--path"] if plan.light_path else []
-    arguments += ["--audio-required"] if plan.audio_required else []
-    if plan.av_offset_ms is not None:
-        arguments.append(f"--av-offset-ms={plan.av_offset_ms}")
-    arguments += [] if plan.preset is None else [f"--preset={plan.preset}"]
-    for key, value in plan.values.items():
-        arguments += ["--set", f"{key}={value!r}"]
-
-    original = sys.argv
-    sys.argv = arguments
-    try:
-        live.main()
-    finally:
-        sys.argv = original
 
 
 def ensure_sandbox() -> tuple[str, Path, bool]:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import mido
@@ -378,19 +377,12 @@ def test_a_show_opens_the_ports_and_answers_the_methods(tmp_path, monkeypatch) -
 
 
 @pytest.mark.parametrize("command", ["start", "live"])
-def test_the_midi_flag(command, capsys, monkeypatch) -> None:
-    from oblique import live
-
+def test_the_midi_flag(command, capsys) -> None:
     patch = str(Path(__file__).resolve().parents[1] / "reference_patches/ref_chain.py")
     assert cli.main([command, patch, "--dry-run", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["midi"] == "all"
     assert cli.main([command, patch, "--midi", "launch", "--dry-run"]) == 0
     assert "MIDI inputs: launch" in capsys.readouterr().out
-    if command == "live":
-        seen: list[list[str]] = []
-        monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
-        assert cli.main(["live", patch, "--midi", "none"]) == 0
-        assert "--midi=none" in seen[0]
 
 
 def test_controls_tell_what_moved_and_what_it_does() -> None:

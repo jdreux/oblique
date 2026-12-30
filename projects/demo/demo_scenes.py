@@ -1,7 +1,7 @@
 """Three scenes that fade into one another, on the test groove.
 
-In the panel of ``oblique live projects.demo.demo_scenes`` the keys 1 to 3 change the scene, and so
-does ``oblique ctl scene.go name=drift``. ``projects.demo.demo_scenes:auto_patch`` also fades to the
+While ``oblique live projects.demo.demo_scenes`` runs, ``oblique ctl scene.go name=drift`` changes the
+scene, and so does the list on the light path page. ``projects.demo.demo_scenes:auto_patch`` also fades to the
 next scene by itself every ten seconds.
 """
 
