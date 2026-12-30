@@ -61,7 +61,7 @@ WRITES = {
     "live_take_save": {},
     "live_loop": {"start": 1.0, "end": 2.0},
 }
-READS = ("live_get_params", "live_grab_frame", "live_stats", "live_watch", "live_feedback")
+READS = ("live_get_params", "live_grab_frame", "live_stats", "live_machines", "live_watch", "live_feedback")
 
 
 @pytest.fixture

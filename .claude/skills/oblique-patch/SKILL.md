@@ -15,7 +15,8 @@ The short form, from the repository root:
 
 1. Write down what the brief asks for: mood, colours, hits, slow change, section changes.
 2. Pick the nearest recipe in `docs/cookbook/index.md` and copy its folder from `projects/cookbook/`
-   to `projects/<name>/`. If none is near, `oblique new patch <name> --template audio`.
+   to `projects/<name>/`. If none is near, `oblique new patch <name> --template audio`, or `--template elektron` for
+   the tracks of an Elektron machine by name.
 3. Edit `projects/<name>/patch.py`. Pick modules from `docs/catalog/index.md`;
    `oblique describe <Name>`. End the chain with `.finish()`.
 4. `oblique check projects.<name>.patch --duration 24`

@@ -52,6 +52,8 @@ class Stream:
             t = (np.arange(n, n + BLOCK) / self.rate).astype(np.float32)
             n += BLOCK
             block = np.repeat((0.5 * np.sin(2 * np.pi * 60 * t))[:, None], self.channels, axis=1)
+            if self.card.playing is not None:
+                block[:, [i for i in range(self.channels) if i not in self.card.playing]] = 0.0
             status = SimpleNamespace(input_overflow=True) if self.card.overflow else None
             self.callback(block.astype(np.float32), BLOCK, None, status)
 
@@ -65,9 +67,11 @@ class Stream:
 class Card(types.ModuleType):
     """``sounddevice`` with one box. As PortAudio does, it lists devices anew only on a restart."""
 
-    def __init__(self, plugged: bool = True) -> None:
+    def __init__(self, plugged: bool = True, name: str = "Fake Box", inputs: int = 2) -> None:
         super().__init__("sounddevice")
         self.plugged = plugged
+        self.box, self.inputs = name, inputs
+        self.playing: set[int] | None = None  # the channels with sound, None for all
         self.overflow = False
         self.restarts = 0
         self.streams: list[Stream] = []
@@ -82,7 +86,7 @@ class Card(types.ModuleType):
         self._listed = self.plugged
 
     def query_devices(self, device=None, kind=None):
-        box = {"name": "Fake Box", "max_input_channels": 2, "default_samplerate": float(RATE), "hostapi": 0}
+        box = {"name": self.box, "max_input_channels": self.inputs, "default_samplerate": float(RATE), "hostapi": 0}
         if not self._listed:
             if kind:
                 raise OSError("no such device")

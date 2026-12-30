@@ -102,6 +102,10 @@ oblique describe CircleEcho --json
 oblique light-path projects.studies.skin
 oblique light-path projects.umbra.patch --audio test:groove --t 12 --module umbra --json
 
+# list_machines: List the Elektron machines and the names of their channels.
+oblique list-machines
+oblique list-machines --machine tonverk --json
+
 # list_modules: List the available visual modules.
 oblique list-modules
 oblique list-modules --all   # also the experimental modules, hidden otherwise
@@ -139,7 +143,7 @@ oblique render projects.demo.demo_audio_file --duration 3 --fps 10 --output-dir 
 oblique render projects.demo.demo_audio_file --start 28 --duration 2 --audio test:groove --output-dir /tmp/frames/
 
 # scaffold: Make a patch or a module from a template that already passes the checks.
-# Templates: basic, audio, feedback. Existing files are never overwritten. A module goes to
+# Templates: basic, audio, elektron, feedback. Existing files are never overwritten. A module goes to
 # oblique/modules/<category>/, a patch to projects/
 oblique new patch my_patch --template audio
 oblique new module Halo --category generative
@@ -169,6 +173,7 @@ that live_sessions or live_start returns. The write tools need a show opened wit
 # live_get_params: List the values of a running show.
 # live_grab_frame: See the picture of a running show.
 # live_stats: Read the frame times and audio state of a running show.
+# live_machines: List the Elektron channels that a running show hears.
 # live_set_param: Set a value of a running show. Needs the artist's leave.
 # live_reload: Make a running show load its files again. Needs the artist's leave.
 # live_scene_go: Change the scene of a running show. Needs the artist's leave.
@@ -367,6 +372,15 @@ the `scene.go` action fade to another one; they call `runner.go(name, fade_s=1.0
 A scene left for 30 s frees its history; a module that keeps pool targets between frames must forget
 them in `release_history()`. `render`, `sheet` and `check` take `--scene NAME`.
 See `projects/demo/demo_scenes.py`.
+
+### Elektron Machines
+
+`elektron(machine=None, names=None)` (`oblique/inputs/device/elektron/`) is an audio input whose channels have names:
+`box["track 1"].hit`, `box["kick"]` with `names={"kick": "track 1"}`; `box` itself is the main mix. `machines.py` holds the
+channels of every machine, from Elektron's manual; `tested` says whether one was heard on hardware. Without a name it
+is whichever machine is plugged in. In a show it waits for the machine, offline it is silent without `--audio`.
+`Hits(audio_input)` (`oblique/processing/hits.py`) finds the hits of a sound that is alone on its input.
+`machine.list` on the control socket lists the channels of a running show. See [docs/elektron.md](docs/elektron.md).
 
 ### Gear Clock
 

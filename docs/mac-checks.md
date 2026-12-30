@@ -35,7 +35,7 @@ With an audio interface, a MIDI controller and a second display:
 With Elektron machines:
 
 - [ ] 15. [Tonverk: clock, patterns, MIDI and Overbridge](#elektron-machine-clock-and-patterns)
-- [ ] 16. [Syntakt](#16-syntakt)
+- [ ] 16. [Any machine: its tracks by name](#16-elektron-machine-tracks-by-name)
 
 If time is short, do 1, 3, 7, 14 and 15: they can change what gets built or stop a show.
 
@@ -444,16 +444,28 @@ oblique live projects.demo.demo_clock --midi tonverk # or part of the name that 
 
 Note for step 1: `tonverk` is a guess at the name of the MIDI input. Write down the name that `oblique list-devices` shows.
 
-## 16. Syntakt
+## 16. Elektron machine: tracks by name
 
-Only with a Syntakt, in Overbridge mode:
+With any Elektron machine, Overbridge installed and `USB CONFIG` on `OVERBRIDGE`, set up as
+[elektron.md](elektron.md#tracks-by-name) says:
 
 ```bash
-oblique start projects.demo.demo_syntakt
+oblique list-devices                       # the machine is in the last column, with its number of inputs
+oblique list-machines                      # it says "plugged in as", and lists its channels
+oblique new patch machine_check --template elektron
+oblique live projects.machine_check.patch
+oblique ctl machine.list --json            # in a second terminal: the channels with their loudness now
 ```
 
-Expected: it opens the machine by itself, and the circles follow its separate tracks. Without one it ends with
-`No Syntakt available`.
+1. Compare the number of inputs with the manual's: 36 for a Tonverk, 42 for a Digitakt II or Digitone II, 20 for a
+   Syntakt, 12 for a Digitakt or Rytm MKII, 8 for a Digitone or Analog Four. Write down the device's name.
+2. Play one track at a time. Expected: only that track and `main` have a `level` in `machine.list`. The rings of the first
+   four tracks flash on their hits, the inmost for track 1. If a channel is off, note which.
+3. Play a bus, a send effect and an external input. Expected: each shows up under its own name.
+4. Pull the cable, wait, and plug it in again. Expected: the picture never stops, and the tracks are back by themselves.
+5. While it plays, change `"kick"` to another name in the patch and save. Expected: no gap.
+
+When all of it is right, set `tested=True` for the machine in `oblique/inputs/device/elektron/machines.py`.
 
 ## Done on the Mac
 

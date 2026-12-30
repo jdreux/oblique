@@ -34,6 +34,7 @@ EXAMPLES = {
     "critique": {"patch": CHAIN, "duration": 0.5, "out_dir": "critique", **SMALL},
     "describe_module": {"module_name": "FeedbackModule"},
     "light_path": {"patch": AUDIO, "t": 0.2, "out_dir": "path", **SMALL},
+    "list_machines": {"machine": "tonverk"},
     "list_modules": {"tag": ["audio-reactive"], "category": "effects"},
     "list_params": {"patch": CHAIN},
     "profile": {"patch": AUDIO, "duration": 0.05, **SMALL},

@@ -369,4 +369,4 @@ def _no_leftover_audio_threads():
     devices = sys.modules.get("oblique.inputs.audio.devices")
     if devices is not None and hasattr(devices, "stop_all"):
         devices.stop_all()
-        devices.set_missing_ok(False)
+        devices.set_missing_ok(None)

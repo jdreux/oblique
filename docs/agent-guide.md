@@ -37,6 +37,7 @@ shell form and names the tool.
 | Several options, side by side | `oblique variations` | `variations` (`options`) |
 | Where the time goes | `oblique profile`, `oblique bench` | `profile`, `bench` |
 | Watch a running show | `oblique ctl --as watch` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_watch`, `live_stats` |
+| Name the tracks of an Elektron machine | `oblique list-machines` | `list_machines`, `live_machines` (in a running show) |
 
 A running show may be a performance. Look as much as you like, but change one (`live_set_param` and
 the other write tools) only when the person opened it to you with `--with-agent`, or asked you to.
@@ -61,7 +62,7 @@ Pictures go to `.oblique/out/` unless you give `--out-dir`; the path is printed.
    (`BlurModule` takes `BlurParams`). The exception is `GridSwapModuleParams`.
    Do not run `oblique catalog` to browse: it rewrites `docs/catalog/`.
 3. **Copy the nearest recipe** from the [cookbook](cookbook/index.md). If none is near, scaffold:
-   `oblique new patch my_patch --template audio` (templates: `basic`, `audio`, `feedback`). Existing
+   `oblique new patch my_patch --template audio` (templates: `basic`, `audio`, `elektron`, `feedback`). Existing
    files are never overwritten.
 4. **Edit** `patch.py`. Change one thing at a time.
 5. **Check** after every edit: `oblique check projects.my_patch.patch --duration 24`. Fix errors
@@ -173,6 +174,7 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 | Music | Feature | Use it for |
 | --- | --- | --- |
 | Hits | `kick`, `hat` (1 at the hit, fading in about 0.1 s) | Short impulses: a burst, a flash, a size jump |
+| One track of an Elektron machine | `box = elektron(); box["track 1"].hit`, `.level`, `.hits`, `.age` | Each sound its own part of the picture ([elektron.md](elektron.md#tracks-by-name)) |
 | Weight and loudness | `energy`, `bass`, `mid`, `high` (smoothed) | Slow change: speed, size, brightness, trail length |
 | Sections | `groove` (near 1 while kicks are steady), `section` (a count that goes up at each change) | Scene changes: swap or crossfade modules, palettes |
 | Beats and bars | `BeatClock(bpm=126)`: `bar_phase`, `pulse()`, `over(16)`; follows the machine that plays, else counts at `bpm` | Movement in time with a sequencer ([elektron.md](elektron.md)) |

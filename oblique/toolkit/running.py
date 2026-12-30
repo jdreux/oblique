@@ -280,6 +280,31 @@ def live_stats(*, session: str) -> LiveStats:
     return LiveStats(session, _call(session, "stats.get"))
 
 
+@dataclass
+class LiveMachines(Result):
+    session: str
+    machines: list[dict[str, Any]]  # machine, label, device, state and channels, as in ``machine.list``
+
+    def summary(self) -> str:
+        lines = []
+        for machine in self.machines:
+            lines.append(f"{machine['label'] or 'Elektron machine'}: {machine['state']}")
+            for channel in machine["channels"]:
+                own = f" ({', '.join(channel['names'])})" if channel["names"] else ""
+                lines.append(f"  {channel['name']}{own}: level {channel['level']}")
+        return "\n".join(lines) or "The patch listens to no Elektron machine."
+
+
+@tool("live_machines", "List the Elektron channels that a running show hears.")
+def live_machines(*, session: str) -> LiveMachines:
+    """List each Elektron machine of the patch: its named channels with their loudness now, and whether it is there.
+
+    Args:
+        session: Handle of the show, from live_sessions or live_start.
+    """
+    return LiveMachines(session, _call(session, "machine.list"))
+
+
 @tool("live_set_param", "Set a value of a running show. Needs the artist's leave.")
 def live_set_param(*, session: str, key: str, value: float, ramp_s: float = 0.0) -> LiveCall:
     """Set one value; the audience sees it from the next frame.

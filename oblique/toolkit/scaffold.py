@@ -17,7 +17,7 @@ from oblique.toolkit.registry import tool
 from oblique.toolkit.results import Result
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "assets" / "templates"
-PATCH_TEMPLATES = ("basic", "audio", "feedback")
+PATCH_TEMPLATES = ("basic", "audio", "elektron", "feedback")
 CATEGORY_WITH_TEXTURE = "effects"  # modules of this category take the texture of the module before them
 _PATCH_NAME = re.compile(r"[a-z][a-z0-9_]*")
 _CLASS_NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
@@ -63,7 +63,8 @@ def scaffold(
         kind: What to make: a patch, or a module (a visual unit of the registry).
         name: A patch name in snake case, such as my_patch; or a module class name in CamelCase, such as Halo.
         category: The folder of the module under oblique/modules, such as effects or generative. Needed for a module.
-        template: For a patch: basic (one module), audio (follows the music) or feedback (trails).
+        template: For a patch: basic (one module), audio (follows the music), elektron (follows a machine's
+            tracks) or feedback (trails).
         dest: The folder that holds projects/, oblique/ and tests/. The working directory when not given.
     """
     root = Path(dest) if dest else Path.cwd()

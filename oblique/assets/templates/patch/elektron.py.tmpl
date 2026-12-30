@@ -1,0 +1,41 @@
+"""$name: a patch that follows the tracks of an Elektron machine.
+
+Plug in a Tonverk, Digitakt, Digitone, Syntakt or Analog machine, set its USB CONFIG to OVERBRIDGE, and run::
+
+    oblique live projects.$name.patch
+
+Without a machine it waits for one. ``oblique list-machines`` shows the names of the channels, and
+``--audio test:groove`` stands in for the machine in a render.
+
+One ring for each of the first four tracks: it widens with the loudness and flashes on every hit.
+"""
+
+from __future__ import annotations
+
+from oblique import CompositeOp, ObliquePatch, elektron
+from oblique.modules.generative.shapes import ShapesModule, ShapesParams
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    """Build the patch. Its values read the machine at every frame."""
+    # Name the machine, such as elektron("tonverk"), or leave it out to take the one that is plugged in.
+    # Your own names for its channels go here; the rest of the patch uses them.
+    box = elektron(names={"kick": "track 1", "snare": "track 2", "hats": "track 3", "bass": "track 4"})
+
+    picture = None
+    for number, name in enumerate(box.names):
+        ring = ShapesModule(
+            ShapesParams(
+                width=width,
+                height=height,
+                name=name,
+                shape="ring",
+                count=1,
+                radius=lambda track=box[name], size=0.1 + 0.09 * number: size + 0.05 * track.level,
+                intensity=lambda track=box[name]: 0.15 + 0.6 * track.level + 2.0 * track.hit,
+            )
+        )
+        picture = ring if picture is None else picture.mix(ring, amount=1.0, op=CompositeOp.LIGHT)
+
+    finished = picture.finish()
+    return ObliquePatch(audio_output=box, tick_callback=lambda t: finished)

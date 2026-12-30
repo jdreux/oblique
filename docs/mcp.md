@@ -46,6 +46,7 @@ text. There is no current show: take the handle from `live_sessions` or `live_st
 | `live_get_params` | read | `params.list` | `session` |
 | `live_grab_frame` | read | `frame.grab`, returned as an image | `session`, `max_width`, `out_dir` |
 | `live_stats` | read | `stats.get` | `session` |
+| `live_machines` | read | `machine.list`: the named channels of the Elektron machine in use | `session` |
 | `live_watch` | read | A strip of frames over the next seconds | `session`, `seconds`, `frames` |
 | `live_feedback` | read | What the artist said, chose and set since an entry; can wait for it | `session`, `since`, `wait_s` |
 | `live_offer` | write | `options.offer`: options the artist flips through | `session`, `options`, `question` |

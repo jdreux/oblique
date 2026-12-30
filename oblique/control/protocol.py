@@ -45,6 +45,7 @@ METHODS = (
     "seek",
     "loop.set",
     "loop.clear",
+    "machine.list",
     "path.get",
     "path.choose",
     "path.scale",
@@ -56,7 +57,7 @@ ROLES = ("watch", "agent", "artist")
 
 _WATCH = frozenset(
     {"hello", "subscribe", "params.list", "stats.get", "frame.grab", "path.get", "journal.list"}
-    | {"midi.list", "preset.list", "scene.list", "take.list"}
+    | {"machine.list", "midi.list", "preset.list", "scene.list", "take.list"}
 )
 _AGENT = _WATCH | {
     "params.set",

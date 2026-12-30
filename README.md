@@ -181,6 +181,9 @@ def digitakt_input():
 
 ### MIDI and Elektron machines
 
+`elektron()` hears an Elektron machine with its channels already named: `box["track 1"].hit` flashes with the first
+track. `oblique new patch my_patch --template elektron` makes a patch that does.
+
 A running show listens to every MIDI input, or only to those you name with `--midi`. Controls can be mapped to
 values, and the clock and pattern changes of an Elektron machine, or of any sequencer that sends them, can drive the
 beat and the scenes. See [Playing with an Elektron machine](docs/elektron.md).

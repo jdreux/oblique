@@ -63,7 +63,7 @@ class Show:
         self.audio_required = audio_required
         self.agent = agent  # the artist lets an agent change the show
         self.light_path = light_path  # open its page with the show
-        self._missing_ok_before = False
+        self._missing_ok_before: bool | None = None
         self.store = ParamStore()
         # For the output stage; no module owns it, so it stays through reloads.
         self.store.register("level", group="master", default=1.0, min=0.0, max=1.0, description="Output level")
