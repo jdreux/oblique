@@ -13,7 +13,7 @@ finished picture.*
 - **Edit while it plays.** Save a patch or shader and it is on screen within a second. If the edit is broken, the
   last good version stays.
 - **Start from 44 modules** and a [cookbook](docs/cookbook/index.md) of twelve small patches.
-- **Play it.** Sliders, MIDI mapping, presets, scenes, blackout and freeze.
+- **Play it.** MIDI mapping, presets, scenes, blackout and freeze.
 - **Render it.** Frames and videos with sound, in time with the music, without opening a window.
 - **Work with an agent.** Every tool is also served over MCP.
 
@@ -30,8 +30,8 @@ pip install --editable .
 oblique live projects.umbra.patch
 ```
 
-That opens the picture in a window and the panel in your terminal, with a test track made on first use. Press `v` in the panel
-for the light path, and `q` twice to end the show. To play your own music:
+That opens the picture in a window, with a test track made on first use, and the log in your terminal. Add `--path`
+for the light path in your browser. Close the window to end the show. To play your own music:
 
 ```bash
 UMBRA_TRACK=/path/to/set.wav oblique live projects.umbra.patch
@@ -44,30 +44,29 @@ More to open:
 | --- | --- |
 | `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
 | `projects.studies.shore` | One of five studies of the [building blocks](docs/blocks.md) |
-| `projects.demo.demo_scenes` | A patch with several scenes, on keys `1` to `3` |
+| `projects.demo.demo_scenes` | A patch with several scenes, to choose from on its light path |
 
-## The panel
+## While it plays
 
-![The terminal panel: sliders for the values of a patch, charts of the kick and the energy, the log, and a status line](docs/readme/panel.png)
+In the output window, `b` is blackout, `f` freezes the picture and `ctrl+p` is panic. Everything else goes through
+`oblique ctl` from a second shell, or a MIDI controller:
 
-`oblique live` opens the panel in the terminal, and `oblique panel` opens it for a show that is already running. It has a
-slider for each value the patch exposes, charts of what it hears, the log, and the frame rate and sound at the
-bottom.
+```bash
+oblique ctl params.list                                       # every value of the patch, such as Umbra's below
+oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
+oblique ctl midi.learn key=grade.exposure                     # then move a knob
+oblique ctl scene.go name=drift                               # in a patch with scenes
+oblique ctl preset.save name=warm
+oblique ctl note.add text="colder, more empty space"
+oblique ctl quit
+```
 
-| Key | Does |
-| --- | --- |
-| arrows, mouse | Move a value; hold `shift` for larger steps |
-| `/`, `a` | Filter the sliders; show every value of the patch |
-| `v` | Open the light path in the browser |
-| `b`, `f`, `ctrl+p` | Blackout, freeze, panic |
-| `n`, `t` | Write a note about this moment; keep a take of the patch as it is |
-| `1` to `9`, `s`, `M` | Go to a scene; save a preset; teach a MIDI control to a value |
-| `q` twice | End the show |
+[The control protocol](docs/control-protocol.md) describes every method.
 
 ## The light path
 
 `oblique path projects.studies.shore` plays a patch without a window and opens its light path. For a running show,
-press `v` in the panel. Light flows down the page, from the first module to the finished picture.
+run `oblique path` without naming a patch. Light flows down the page, from the first module to the finished picture.
 
 **Choose a module** to see it large, with its values, what goes into it and where it goes. **Full screen**, or `f`,
 shows it alone at the full size of the patch.
@@ -86,8 +85,8 @@ close the page.
 
 ## Build with an agent
 
-You direct, and the agent does the work while the music plays. It puts up options that you flip through in the
-window. You mark moments with a note, loop a passage, and step back and forth between the takes you kept.
+You direct, and the agent does the work while the music plays. It puts up options that you flip through on
+the picture. You mark moments with a note, loop a passage, and step back and forth between the takes you kept.
 
 ```bash
 pip install --editable '.[mcp]'
@@ -143,7 +142,7 @@ checks with `oblique new patch my_patch --template audio`.
 *The studies in `projects/studies/`, made of the building blocks.*
 
 A module is a Python class with a fragment shader. The [catalogue](docs/catalog/index.md) shows them all in pictures,
-and [building blocks](docs/blocks.md) says which one to reach for. In the terminal:
+and [building blocks](docs/blocks.md) says which one to reach for. From a shell:
 
 ```bash
 oblique list-modules
@@ -208,13 +207,6 @@ oblique profile projects.umbra.patch
 `--audio` takes a sound file or `test:groove` and replaces the patch's own sound, so a patch made for a live input renders
 too. `oblique --help` lists every command, and [CLAUDE.md](CLAUDE.md#commands) shows each with examples.
 
-To steer a running show from another shell, use `oblique ctl`
-([control protocol](docs/control-protocol.md)):
-
-```bash
-oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
-```
-
 ## Where it stands
 
 - On an M1 Pro, Umbra and the three triptych pieces held about 60 fps at 1080p for a minute each.
@@ -236,7 +228,7 @@ python tools/checks.py --extended   # and the slow ones, before a major release
 
 | Folder | Holds |
 | --- | --- |
-| `oblique/` | The package: engine, modules, inputs, processing, toolkit, panel and light path |
+| `oblique/` | The package: engine, modules, inputs, processing, toolkit, control socket and light path |
 | `projects/` | Patches: Umbra, the triptych, studies, cookbook and demos |
 | `docs/` | Guides, module catalogue and cookbook |
 | `tests/`, `evals/` | The test suite; briefs for judging what agents build |

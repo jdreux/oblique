@@ -152,13 +152,6 @@ class ObliqueLogger:
 
         self._logger.log(level, formatted_message)
 
-        # Forward to external sink (e.g. TUI log panel)
-        if _log_sink is not None:
-            level_name = logging.getLevelName(level)
-            try:
-                _log_sink(level_name, formatted_message)
-            except Exception:
-                pass
         for sink in tuple(_log_sinks):
             try:
                 sink(logging.getLevelName(level), formatted_message)
@@ -169,16 +162,8 @@ class ObliqueLogger:
 # Global logger instance
 logger = ObliqueLogger()
 
-# External log sink (e.g. for forwarding to TUI subprocess)
-_log_sink: Optional[Callable[[str, str], None]] = None
-# Further ones, for the control socket
+# Called for every message, for the control socket
 _log_sinks: list[Callable[[str, str], None]] = []
-
-
-def set_log_sink(callback: Optional[Callable[[str, str], None]]) -> None:
-    """Set an external log sink that receives (level_name, message) for every log call."""
-    global _log_sink
-    _log_sink = callback
 
 
 def add_log_sink(callback: Callable[[str, str], None]) -> None:
@@ -197,11 +182,9 @@ def get_logger() -> logging.Logger:
     return logger.get_logger()
 
 
-def configure_logging(
-    level: str = "INFO", log_to_file: bool = True, log_file_path: Optional[str] = None, log_to_console: bool = True
-) -> None:
+def configure_logging(level: str = "INFO", log_to_file: bool = True, log_file_path: Optional[str] = None) -> None:
     """Configure the global logging system."""
-    logger.configure(level=level, log_to_file=log_to_file, log_file_path=log_file_path, log_to_console=log_to_console)
+    logger.configure(level=level, log_to_file=log_to_file, log_file_path=log_file_path)
 
 
 # Convenience functions for direct logging

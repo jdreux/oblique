@@ -23,9 +23,9 @@ Without a track or device it plays the 47-second `groove` test track, which
 
 ## Play it
 
-Everything runs by itself. The sliders below take over when you want them.
+Everything runs by itself. The values below take over when you set them, with `oblique ctl params.set` or a knob.
 
-| Slider | MIDI CC | What it does |
+| Value | MIDI CC | What it does |
 | --- | --- | --- |
 | `umbra.scene` | 20 | 0 corona, 1 strata, 2 lattice, fractions blend. Below 0 follows the music |
 | `umbra.intensity` | 21 | How much light the music puts in |

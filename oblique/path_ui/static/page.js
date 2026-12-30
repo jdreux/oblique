@@ -620,7 +620,7 @@ function drawInput() {
   const none = {
     control: input.control?.action ? `It runs ${input.control.action}.`
       : input.control?.key ? `${input.control.key} is not in the picture now.`
-        : "Nothing is mapped to it. Choose a slider in the panel and press M to map it.",
+        : "Nothing is mapped to it. To map it, run: oblique ctl midi.learn key=<value>",
     clock: "No module reads it directly.",
   }[input.kind] ?? "The patch works with it in its own code, so the page cannot tell which values it moves.";
   $("step").replaceChildren(

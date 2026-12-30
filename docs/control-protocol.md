@@ -3,7 +3,7 @@
 Every `oblique start` and `oblique live` opens a socket that local programs of the same user can
 connect to, to read and steer the show. `--no-control` turns it off. There is no network listener.
 
-The terminal panel (`oblique panel`, and the one `oblique live` opens) is a client like any other. From a
+The light path page (`oblique path`) is a client like any other. From a
 shell, `oblique ctl` speaks it, as the artist unless you add `--as agent` or `--as watch`; an MCP client has the [`live_*` tools](mcp.md#running-shows). From Python, `oblique.control.client.ControlClient` does:
 
 ```bash
@@ -49,7 +49,7 @@ starts as `watch`. [`hello`](#hello) with one of the show's keys changes that.
 |---|---|---|
 | `watch` | `hello`, `subscribe`, `params.list`, `stats.get` (without `profile`), `frame.grab`, `path.get`, `journal.list`, `midi.list`, `preset.list`, `scene.list`, `take.list` | Any connection; `ControlClient.connect()` |
 | `agent` | Also `params.set`, `params.reset`, `reload`, `scene.go`, `preset.load`, `take.save`, `take.go`, `options.offer`, `loop.set`, `loop.clear` and `profile` | `oblique mcp` on a show opened with `--with-agent`; `oblique ctl --as agent` |
-| `artist` | Everything, such as `quit`, `panic`, `blackout`, `preset.save` and `midi.learn` | `oblique ctl`, the panel, the page of `oblique path`; `oblique mcp --allow-live-control` |
+| `artist` | Everything, such as `quit`, `panic`, `blackout`, `preset.save` and `midi.learn` | `oblique ctl`, the page of `oblique path`; `oblique mcp --allow-live-control` |
 
 A method that is in none of these lists is the artist's. With `frame.grab`, only the artist's connection replaces
 a file or makes a folder. Takes of an agent's connection are always signed `agent`.
@@ -123,7 +123,7 @@ No parameters. Returns a list with one object per value:
 | `step`, `unit`, `doc` | `step` may be `null`, the others empty |
 | `bound` | The patch computes it for every frame, and the value multiplies that; 1 leaves it alone |
 | `set` | Whether the value was set from outside, and so hides the one in the patch file |
-| `group`, `shown` | Heading in the panel, and whether the patch asked for it with `controls()` or `slider()` |
+| `group`, `shown` | Heading for a control surface, and whether the patch asked for it with `controls()` or `slider()` |
 
 ### `params.set`
 
@@ -232,8 +232,8 @@ parameters: `run_action("preset.load", name="warm", morph_s=2)`.
 
 ### Scenes
 
-A patch with scenes has several looks, and shows one of them or fades from one to another. In the
-panel the keys `1` to `9` fade to the scenes in the order of `scene.list`.
+A patch with scenes has several looks, and shows one of them or fades from one to another. The
+light path page has a list of them.
 
 #### `scene.list`
 
@@ -258,7 +258,7 @@ Between the last good picture and the screen sits the output stage. It multiplie
 value `master.level` (0 to 1, default 1; set it with `params.set`) and by the blackout. `frame.grab`
 takes the picture before this stage, so neither shows in it, and a freeze does.
 
-In the output window and in the panel `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
+In the output window `b` is `blackout`, `f` is `freeze` and `ctrl+p` is `panic`.
 
 #### `blackout`
 

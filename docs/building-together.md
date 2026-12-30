@@ -21,26 +21,28 @@ and what it does not. In a client that knows MCP prompts,
 Every edit of the patch or its shaders is on screen within a second. If it is broken, the last good
 version stays and the agent is told why.
 
-## In the panel
+## What the artist does
 
-| Key | Does |
+The artist can say all of this in the chat with the agent. Beside a running show the same things are commands, from
+a second shell:
+
+| Command | Does |
 | --- | --- |
-| `n` | A note about this moment. The picture, the time and the values are those of when you pressed it, not of when you finished typing |
-| `o` | The next option on offer, by way of how it was. `O` goes back |
-| `k`, `x` | Keep the option on screen; turn all of them down |
-| `t` | Keep a take: files, values and picture |
-| `[`, `]` | The take before, the take after. What was on screen is kept first |
-| `,`, `.` | Go round the passage between the two presses; `c` ends that |
-| `a` | Sliders for every value of the patch, or only for those it shows with `controls()`; `/` filters them |
-| arrows, mouse | Move a value. The agent sees what you set and writes it into the patch |
+| `oblique ctl note.add text="colder"` | A note about this moment, with the picture, the time and the values |
+| `oblique ctl options.show step=1` | The next option on offer, by way of how it was. `step=-1` goes back |
+| `oblique ctl options.keep`, `options.drop` | Keep the option on screen; turn all of them down |
+| `oblique ctl take.save` | Keep a take: files, values and picture |
+| `oblique ctl take.go step=-1`, `step=1` | The take before, the take after. What was on screen is kept first |
+| `oblique ctl loop.set start=30 end=45` | Go round that passage of the track, in seconds; `loop.clear` ends that |
+| `oblique ctl params.set key=grade.exposure value=1.4` | Set a value. The agent sees what you set and writes it into the patch |
 
-The status line shows the options with the one on screen marked, the loop and the take. Words in the
-chat with the agent do just as well as notes; notes are for when a moment goes by.
+`oblique ctl subscribe events=status` prints the options with the one on screen, the loop and the take as they
+change. A MIDI knob moves a value too: `oblique ctl midi.learn key=grade.exposure`, then turn it.
 
 ## The light path in the browser
 
-`v` in the panel opens a page with the picture of every module, live and joined by lines, so you see what each one
-adds and can name the one you mean. `oblique path projects.my_patch.patch` plays a patch that is not running, with
+`oblique path` opens a page with the picture of every module, live and joined by lines, so you see what each one
+adds and can name the one you mean. With a patch, `oblique path projects.my_patch.patch` plays a patch that is not running, with
 its sound and without a window. Choose a step to see it large, with its values, what goes into it and, in violet,
 what the sound moves. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
 track to move the show there.
@@ -71,16 +73,16 @@ patch that is too slow to play.
 2. **Loop the passage** it is about with `live_loop`, so that nobody waits for the drop.
 3. **Show, do not describe.** When the way is open, offer options. When the artist said exactly what they
    want, do that and nothing else.
-   - Values: `live_offer` with 2 to 4 options and a question. They flip through them in the window, in time
+   - Values: `live_offer` with 2 to 4 options and a question. They flip through them on the picture, in time
      with the music.
-   - Other code: keep each version with `live_take_save` and a name, and let them step with `[` and `]`.
+   - Other code: keep each version with `live_take_save` and a name, and let them step with `take.go`.
    - No show running: `variations` renders the options at the same moments, one row each. `compare` does two.
 4. **Wait for them.** `live_feedback` with `wait_s` returns when they choose, note something or keep a take.
    Pass `last` as `since` the next time. If they are answering in the chat, listen there.
 5. **Settle it.** Write what they chose or moved into the patch file. Then call `live_reset_params` with
    those keys: a value that was set hides the one in the file until you do. `live_reload` names any that
    still hide something. For a value with `multiplies`, put the factor into the function.
-   While something is being tuned, put `controls(module)` for it in the patch, so that its sliders are there.
+   While something is being tuned, put `controls(module)` for it in the patch, which marks its values as `shown`.
 6. **Keep a take** with a note in their words, and go on with the next thing.
 
 ### What makes options worth looking at
@@ -109,7 +111,7 @@ patch that is too slow to play.
 
 - Small and often. An edit that takes ten minutes to write shows nothing for ten minutes: get a rough
   version up first.
-- `live_take_go`, and the artist's `[` and `]`, write the patch's files. Read them again before you edit.
+- `live_take_go`, and the artist's `take.go`, write the patch's files. Read them again before you edit.
 - Do not touch a show without `with_agent` in `live_sessions`, and do not start one in the artist's place.
 
 ## The sketchbook

@@ -1,6 +1,6 @@
 """The ``oblique`` command: parse the arguments, call a function, print its result.
 
-Every command but ``start``, ``live``, ``calibrate``, ``ctl``, ``panel``, ``path`` and ``mcp`` comes from the table in
+Every command but ``start``, ``live``, ``calibrate``, ``ctl``, ``path`` and ``mcp`` comes from the table in
 :mod:`oblique.toolkit.registry`.
 Nothing here may import the graphics stack: a command loads what it needs when it runs.
 """
@@ -91,13 +91,6 @@ def run_ctl(args: argparse.Namespace) -> None:
     )
 
 
-def run_panel(args: argparse.Namespace) -> None:
-    """Run ``panel``."""
-    from oblique.core import control_tui
-
-    control_tui.run_panel(args.session)
-
-
 def run_path(args: argparse.Namespace) -> None:
     """Run ``path``."""
     from oblique.path_ui.moments import Moments
@@ -136,9 +129,7 @@ def run_path(args: argparse.Namespace) -> None:
 def run_window(args: argparse.Namespace) -> None:
     """Run ``start`` or ``live``."""
     options = {name: value for name, value in vars(args).items() if name not in _NOT_FOR_LAUNCH}
-    # The control surface of live needs the real standard output.
-    guard = args.json and (args.dry_run or args.command == "start")
-    with contextlib.redirect_stdout(sys.stderr) if guard else contextlib.nullcontext():
+    with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
         plan = launch.plan_start(**options) if args.command == "start" else launch.plan_live(**options)
         if not args.dry_run:
             if args.debug:
@@ -192,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     start_parser.add_argument("target", nargs="?", help="Patch module path or patch file")
     _add_window_arguments(start_parser, hot_reload=False)
 
-    live_parser = add_parser("live", help="Launch a patch with TUI control surface, file watching, and hot reload")
+    live_parser = add_parser("live", help="Launch a patch in a window and reload it when its files change")
     live_parser.add_argument("target", nargs="?", help="Patch module path or file (defaults to .oblique/repl_patch.py)")
     _add_window_arguments(live_parser, hot_reload=True)
 
@@ -230,21 +221,6 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: artist, who may do everything)",
     )
     ctl_parser.set_defaults(func=run_ctl)
-
-    panel_help = "Open the terminal panel of a running show"
-    panel_parser = add_parser(
-        "panel",
-        help=panel_help,
-        description=f"{panel_help}: sliders, status and log of an 'oblique start' or 'oblique live'. "
-        "Keys: q quits the show, ctrl+q only the panel, r reloads, / filters.",
-    )
-    panel_parser.add_argument(
-        "--session",
-        metavar="PID",
-        default="latest",
-        help="Process id of the show (default: the one started last, and the next one when it ends)",
-    )
-    panel_parser.set_defaults(func=run_panel)
 
     path_help = "Open the light path of a patch in the browser: what each module adds"
     path_parser = add_parser(

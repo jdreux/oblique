@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -322,25 +321,6 @@ def test_render_check_and_sheet_take_a_scene(patch_file, tmp_path, capsys) -> No
     assert [frame["scene"] for frame in sheet.frames] == ["one"] * 3 + ["two"] * 3 + ["three"] * 3
     one = contact_sheet(patch=patch, scene="two", columns=3, rows=1, duration=1.0, width=64, height=36, warmup=0)
     assert one.scenes == [] and sheet.height == 3 * one.height
-
-
-def test_the_panel_key_fades_to_the_scene_of_that_number() -> None:
-    from oblique.core.control_tui import ControlTUI
-
-    sent = []
-    panel = SimpleNamespace(logs=SimpleNamespace(add=lambda *a: sent.append(a)))
-
-    def send(method: str, on_result=None, **params) -> None:
-        sent.append((method, params))
-        if on_result is not None:
-            on_result([{"name": "one"}, {"name": "two"}])
-
-    panel.send = send
-    ControlTUI.action_scene(panel, 2)
-    assert sent == [("scene.list", {}), ("scene.go", {"name": "two"})]
-    ControlTUI.action_scene(panel, 3)
-    assert sent[-1][0] == "WARNING"
-    assert {binding.key for binding in ControlTUI.BINDINGS if hasattr(binding, "key")} >= set("123456789")
 
 
 @pytest.mark.extended
