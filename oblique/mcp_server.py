@@ -25,10 +25,12 @@ from typing import TYPE_CHECKING, Any
 from oblique.core.errors import ObliqueError, as_oblique_error
 from oblique.core.logger import configure_logging
 from oblique.core.patch_loader import parse_patch_reference
+from oblique.core.sketchbook import patch_path
 from oblique.toolkit import all_tools, session
 from oblique.toolkit.registry import ToolSpec, call
 from oblique.toolkit.results import image_paths, to_json
 from oblique.toolkit.running import allow_control
+from oblique.toolkit.sketchbook import parse_option
 
 if TYPE_CHECKING:
     from mcp.server import MCPServer
@@ -37,6 +39,8 @@ if TYPE_CHECKING:
 # Arguments by name that name a patch or a file, wherever a tool has them.
 _PATCH_ARGUMENTS = ("patch", "a", "b")
 _PATH_ARGUMENTS = ("out_dir", "output", "params", "dest", "compare", "record")
+_WRITE_BESIDE_PATCH = ("note", "take_save", "take_restore")  # tools
+_OPTIONS_ARGUMENT = "options"  # of variations: some name a patch
 _AUDIO_ARGUMENT = "audio"
 
 MAX_EDGE = 1568  # longest side of an image that is sent
@@ -46,8 +50,26 @@ _LINE = 300  # longest text line of a result
 
 _RESOURCES = {
     "oblique://guide": ("guide", "docs/agent-guide.md", "text/markdown", "How to build a patch with these tools."),
+    "oblique://building-together": (
+        "building-together",
+        "docs/building-together.md",
+        "text/markdown",
+        "How an artist and an agent build a patch round by round. Read it before you change a patch with someone.",
+    ),
     "oblique://catalog": ("catalog", "docs/catalog/catalog.json", "application/json", "Every module and its values."),
 }
+
+_INSTRUCTIONS = """\
+Oblique draws patches, Python files that turn music into pictures. The artist directs, and you do the work and \
+show it. Read oblique://building-together before you build with someone, and oblique://guide for how patches work. \
+Start with live_sessions and sketchbook: they say what is on the artist's screen and what was already decided."""
+
+_BUILD_TOGETHER = """\
+Build the Oblique patch {patch} together with me. I direct: you bring ideas, do the work and show me.{idea}
+
+Read the resource oblique://building-together first and follow it. Then call sketchbook for this patch, if it \
+exists, and live_sessions, and tell me in two or three lines where we are. If no direction is noted yet, ask me \
+for it before you change anything."""
 
 
 def refuse_outside(arguments: dict[str, Any], root: Path) -> None:
@@ -56,12 +78,13 @@ def refuse_outside(arguments: dict[str, Any], root: Path) -> None:
     Module references such as ``package.module`` are names that Python looks up, not paths.
     """
     paths = [arguments[name] for name in _PATH_ARGUMENTS if arguments.get(name)]
-    for name in _PATCH_ARGUMENTS:
-        reference = arguments.get(name)
+    references = [arguments.get(name) for name in _PATCH_ARGUMENTS]
+    references += [parse_option(option, "")[1] for option in arguments.get(_OPTIONS_ARGUMENT) or ()]
+    for reference in references:
         if not reference:
             continue
-        if reference.startswith("git:"):
-            reference = reference[len("git:") :].partition(":")[2]
+        if reference.startswith(("git:", "take:")):
+            reference = reference.split(":", 2)[-1]
         parsed = parse_patch_reference(reference)
         if parsed.kind == "file":
             paths.append(parsed.source)
@@ -135,6 +158,8 @@ def run_tool(spec: ToolSpec, arguments: dict[str, Any], root: Path) -> CallToolR
             importlib.invalidate_caches()  # so that files written since the last call are found
             arguments = read_arguments(spec, arguments)
             refuse_outside(arguments, root)
+            if spec.name in _WRITE_BESIDE_PATCH:  # so a module's name is not enough here
+                refuse_outside({"patch": str(patch_path(arguments["patch"]))}, root)
             outcome = call(spec.func, arguments)
             result = outcome.result
             images = [encode_image(path) for path in image_paths(result)]
@@ -196,7 +221,12 @@ def build_server(root: Path, worker: ThreadPoolExecutor) -> MCPServer:
                 return CallToolResult(content=[TextContent(type="text", text=text)], is_error=True)
             return await asyncio.get_running_loop().run_in_executor(worker, run_tool, spec, arguments, root)
 
-    server = ObliqueServer("oblique", log_level="WARNING")
+    server = ObliqueServer("oblique", log_level="WARNING", instructions=_INSTRUCTIONS)
+
+    @server.prompt(name="build_together", description="Build a patch round by round, with you directing.")
+    def build_together(patch: str, idea: str = "") -> str:
+        return _BUILD_TOGETHER.format(patch=patch, idea=f"\n\nWhat I have in mind: {idea}" if idea.strip() else "")
+
     for uri, (name, relative, mime_type, description) in _RESOURCES.items():
         read = _reader(root, relative)
         server.resource(uri, name=name, mime_type=mime_type, description=description)(read)

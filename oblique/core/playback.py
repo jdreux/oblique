@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 import sounddevice as sd
 
+from oblique.core.errors import ObliqueError
 from oblique.core.logger import debug, error, info, warning
 from oblique.core.runner import AudioClock, FrameRunner, LiveClock
 from oblique.inputs.audio import devices
@@ -42,14 +43,41 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
         return
     if not audio_input.is_started:
         audio_input.start()
-    player = runner.playback = AudioPlayback(audio_input)
+    _play_from(runner, audio_input, 0.0)
+
+
+def seek(runner: FrameRunner, t: float) -> None:
+    """Go to *t* seconds of the track, or of patch time without one. The frame after this is at *t*.
+
+    A track that had ended plays again. Raises :class:`~oblique.core.errors.ObliqueError` when the
+    sound comes from a device, which has no other time than now.
+    """
+    source, player = runner.source, runner.playback
+    if source is not None and source.is_live:
+        message = "The sound comes from a device, so there is no track to move in."
+        raise ObliqueError("USAGE_ERROR", message, "Start the show with a patch that plays a file.")
+    if player is not None:
+        player.stop()
+    if source is not None:
+        source.advance_to(t)
+        runner.source = source  # what is heard may go back once
+    if player is not None and not player.lost:
+        _play_from(runner, source, t)
+    else:
+        runner.playback = None
+        runner.clock = LiveClock(runner.clock.fps, first=t)
+
+
+def _play_from(runner: FrameRunner, audio_input: BaseAudioInput, start: float) -> None:
+    drawn_before = runner.last  # at times that say nothing about this playback
+    player = runner.playback = AudioPlayback(audio_input, start=start)
     if not audio_input.is_live:
         runner.clock = AudioClock(player.position, runner.clock.fps)
 
         def silent(position: float) -> None:
             """No output is left: real time keeps the time from here."""
             if runner.playback is player:
-                last = runner.last.frame.t if runner.last is not None else 0.0
+                last = runner.last.frame.t if runner.last is not drawn_before else 0.0
                 runner.clock = LiveClock(runner.clock.fps, first=max(position, last))
 
         player.on_silent = silent
@@ -59,7 +87,8 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
 class AudioPlayback:
     """
     Sends the chunks of *audio_input* to the default sound card, from :meth:`start` to :meth:`stop`,
-    the end of the input or a failure of the sound card.
+    the end of the input or a failure of the sound card. *start* is where in the audio its cursor is,
+    in seconds.
 
     The input should be started. It learns of each chunk through ``played()`` once it is out.
 
@@ -67,8 +96,11 @@ class AudioPlayback:
     :attr:`lost` is True and :attr:`on_silent` is called with the position it had reached.
     """
 
-    def __init__(self, audio_input: BaseAudioInput, now: Callable[[], float] = time.perf_counter) -> None:
+    def __init__(
+        self, audio_input: BaseAudioInput, now: Callable[[], float] = time.perf_counter, start: float = 0.0
+    ) -> None:
         self.audio_input = audio_input
+        self._start = start
         self._now = now
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -138,7 +170,7 @@ class AudioPlayback:
     def _played_to(self) -> float:
         anchor = self._anchor
         if anchor is None:
-            return 0.0
+            return self._start
         handed_out, chunk, at = anchor
         return handed_out - chunk + min(self._now() - at, chunk)
 
@@ -155,7 +187,7 @@ class AudioPlayback:
             return self.position()
         anchor = self._anchor
         if anchor is None:
-            return _NOTHING_HEARD_YET
+            return self._start or _NOTHING_HEARD_YET
         handed_out, chunk, at = anchor
         return handed_out + min(self._now() - at, chunk) - self.latency
 
@@ -267,7 +299,7 @@ class AudioPlayback:
         buffer_underruns = 0
         consecutive_underruns = 0
         chunks_processed = 0
-        samples_out = 0
+        samples_out = round(self._start * samplerate)
         failures = 0
         moves = 0
         # The input's timeline moves only once a chunk has gone out.

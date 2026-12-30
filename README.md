@@ -126,6 +126,14 @@ Patches written before the code moved into the `oblique` package import `core`, 
 `inputs` or `processing` directly. Convert them with
 `python tools/migrate_imports.py <file or directory>`.
 
+## Building a Patch with an Agent
+
+You direct, and an agent does the work while the music plays. Open the patch with
+`oblique live projects.umbra.patch --with-agent` and connect the agent with
+`claude mcp add oblique -- oblique mcp`. It puts up options that you flip through in the window, you mark
+moments with a note, go round one passage, and step back and forth between kept versions.
+See [docs/building-together.md](docs/building-together.md).
+
 ## Current Limitations
 
 - Optimised for Apple Silicon with Metal-backed OpenGL

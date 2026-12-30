@@ -33,7 +33,7 @@ The files are in `~/.oblique/run/` (mode 0700). `$OBLIQUE_RUN_DIR` replaces the 
 | File | Holds |
 |---|---|
 | `<pid>.sock` | The Unix domain socket (mode 0600) of the show with that process id |
-| `<pid>.json` | `pid`, `patch`, `started` (seconds since 1970), `socket` (path) and `protocol` (1) |
+| `<pid>.json` | `pid`, `patch`, `started` (seconds since 1970), `socket` (path), `protocol` (1) and `agent` (`true` for `--with-agent`: the artist lets an agent change the show) |
 
 The description appears once the socket accepts connections, and both go when the show ends. The files of
 a process that is gone are removed when the next show starts or the shows are listed.
@@ -77,7 +77,8 @@ show, the connection ends or no answer comes in time.
 ### `hello`
 
 No parameters. Returns `protocol` (1), `version` (of Oblique), `patch`, `pid`, `size` (width and height
-drawn, in pixels) and `fps` (the target; telemetry has the measured rate).
+drawn, in pixels), `fps` (the target; telemetry has the measured rate) and `agent` (whether the show was
+started with `--with-agent`; clients that act for an agent respect it, and the show does not enforce it).
 
 ### `subscribe`
 
@@ -96,6 +97,7 @@ No parameters. Returns a list with one object per value:
 | `value`, `default`, `min`, `max` | Numbers |
 | `step`, `unit`, `doc` | `step` may be `null`, the others empty |
 | `bound` | The patch computes it for every frame, and the value multiplies that; 1 leaves it alone |
+| `set` | Whether the value was set from outside, and so hides the one in the patch file |
 | `group`, `shown` | Heading in the panel, and whether the patch asked for it with `controls()` or `slider()` |
 
 ### `params.set`
@@ -105,6 +107,11 @@ value applied: moved into the range and, for an `int` or `bool`, rounded.
 
 With `ramp_s` the value moves there linearly in patch time, and the target is returned. An `int` or `bool`
 switches halfway. Setting the value again, by any means, ends the ramp.
+
+### `params.reset`
+
+`keys`, a list. Takes back what was set, so that the patch's own values count again. Returns `values`, those
+values by key. An unknown key changes nothing.
 
 ### `reload`
 
@@ -116,7 +123,7 @@ Returns nothing: the outcome is in the `reload` entry of the [`status`](#status)
 
 Optional `path` (ends in `.png`; `oblique ctl` takes it from the shell's folder, the socket from the
 show's) and `max_width` in pixels. Writes the last good picture as a PNG and returns `path` (absolute),
-`width` and `height`. Without `path` it goes into a new folder under `.oblique/out/grab/` where the show
+`width`, `height` and `t` (its patch time). Without `path` it goes into a new folder under `.oblique/out/grab/` where the show
 was started. An existing file is replaced.
 
 ### `stats.get`
@@ -244,6 +251,82 @@ No parameters. Blacks out at once, clears every trail and feedback buffer, ends 
 to the initial scene. The sound goes on. The blackout stays until it is released. Returns `blackout`
 and `frozen`.
 
+### Moving in the track
+
+`t` in patch time is the place in the track while a file plays. With a sound device all of these fail with
+`USAGE_ERROR`, except `loop.clear`. Without sound they move patch time alone.
+
+#### `seek`
+
+`t` (seconds). The next frame is at `t`, and the sound goes on from there, also after the track has ended.
+Returns `t`. Audio analysis warms up on the 2 seconds before; feedback trails go on. It is an action too.
+
+#### `loop.set`
+
+`start` and `end` (seconds, at least 0.5 apart). Goes round this passage, and to its start at once if the show
+is outside it. Sound pauses for a moment at each turn. Returns both.
+
+#### `loop.clear`
+
+No parameters. The track goes on from where it is.
+
+### Notes, takes and options
+
+For an artist and an agent who build a patch together: see [building-together.md](building-together.md), also
+for the files these write. `by` is `artist` (the default) or `agent`.
+
+#### `note.mark`
+
+No parameters. Holds on to the picture, time and values of now for a note that is still to be written.
+Returns `mark` and `t`. Only the last mark is held.
+
+#### `note.add`
+
+`text`, optional `mark` and `by`. Writes a note about the marked moment, or about now, and its picture.
+Returns the journal entry.
+
+#### `journal.list`
+
+Optional `since` (an entry's `id`). Returns the entries after it, the oldest first. Each has `id`, `kind`
+(`note`, `kept`, `dropped`, `take` or `restored`), `by`, `created`, `text`, and mostly `t`, `values` (those that
+were set), `take` and `picture` (a path). `kept` has `question` and `chosen`, the option's values as kept.
+
+#### `take.list`
+
+No parameters. Returns the takes, the oldest first: `number`, `note`, `by`, `created`, `values`, `picture` and
+`current`, true for the one that is on screen unchanged.
+
+#### `take.save`
+
+Optional `note` and `by`. Keeps the patch's files, the values that are set and a picture. Returns `number`,
+`note`, `path` and `picture`.
+
+#### `take.go`
+
+`number`, or `step` (-1 for the take before, 1 for the one after), and optional `by`. Writes the take's files,
+reloads, and sets its values in place of those set now. What was there is kept as a take first, unless it is
+in one. Returns `number`, `note`, `saved` (the take just kept, or `null`) and `files` (those that changed). How
+the reload went is in the [`status`](#status) event. Error: `TAKE_NOT_FOUND`.
+
+#### `options.offer`
+
+`options`, a list of 1 to 9 objects with `name` and `values` (keys and numbers), and optional `question`. The
+picture stays as it is. Replaces an earlier offer. A bad key or number refuses all of it.
+
+#### `options.show`
+
+`name`, or `step` (1 or -1) to go round the options by way of how it was, or neither for how it was. Returns
+`showing`, `null` for how it was. This and the two below fail with `OPTIONS_NOT_FOUND` without an offer.
+
+#### `options.keep`
+
+Optional `name` (default: the one on screen) and `by`. Ends the offer with its values set. Returns `kept` and
+`values`.
+
+#### `options.drop`
+
+Optional `by`. Ends the offer with everything as it was. Returns `dropped`, the names.
+
 ## Events
 
 ### `telemetry`
@@ -273,6 +356,9 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `blackout` | `true` while blacked out or fading to it |
 | `frozen` | `true` while the picture is frozen |
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
+| `take` | `number` of the take on screen, or the one it was changed from (`null` if in none), and `changed` |
+| `options` | `question`, `names` and `showing` (`null` for how it was) while options are on offer, else `null` |
+| `loop` | `start` and `end`, or `null` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |
@@ -286,6 +372,10 @@ A failure of the patch to draw, once until a good frame, or of a reload: `code`,
 
 `level` (`DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`) and `message`, at most 10,000 characters. Every
 message, whatever `--log-level` is.
+
+### `journal`
+
+An entry was added: what `journal.list` returns for it, without `picture`.
 
 ### `chart`
 

@@ -16,6 +16,7 @@ METHODS = (
     "subscribe",
     "params.list",
     "params.set",
+    "params.reset",
     "reload",
     "frame.grab",
     "stats.get",
@@ -31,10 +32,23 @@ METHODS = (
     "blackout",
     "freeze",
     "panic",
+    "note.mark",
+    "note.add",
+    "journal.list",
+    "take.list",
+    "take.save",
+    "take.go",
+    "options.offer",
+    "options.show",
+    "options.keep",
+    "options.drop",
+    "seek",
+    "loop.set",
+    "loop.clear",
 )
 
 # Every event that a server may publish.
-EVENTS = ("telemetry", "param_changed", "params_list_changed", "status", "error", "log", "chart")
+EVENTS = ("telemetry", "param_changed", "params_list_changed", "status", "error", "log", "chart", "journal")
 
 # Dropped first when a client does not keep up: the next one replaces them.
 EXPENDABLE_EVENTS = frozenset({"telemetry", "chart"})

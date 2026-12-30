@@ -46,6 +46,13 @@ text. There is no current show: take the handle from `live_sessions` or `live_st
 | `live_get_params` | read | `params.list` | `session` |
 | `live_grab_frame` | read | `frame.grab`, returned as an image | `session`, `max_width`, `out_dir` |
 | `live_stats` | read | `stats.get` | `session` |
+| `live_watch` | read | A strip of frames over the next seconds | `session`, `seconds`, `frames` |
+| `live_feedback` | read | What the artist said, chose and set since an entry; can wait for it | `session`, `since`, `wait_s` |
+| `live_take_save` | read | `take.save`: keeps files, values and a picture beside the patch | `session`, `note` |
+| `live_offer` | write | `options.offer`: options the artist flips through | `session`, `options`, `question` |
+| `live_reset_params` | write | `params.reset`: lets the files decide again | `session`, `keys` |
+| `live_take_go` | write | `take.go`: goes to a take, and writes the patch's files | `session`, `number` |
+| `live_loop` | write | `loop.set`, or `loop.clear` without times | `session`, `start`, `end` |
 | `live_set_param` | write | `params.set` | `session`, `key`, `value`, `ramp_s` |
 | `live_reload` | write | `reload`, and reports `ok` or `failed` with the errors | `session` |
 | `live_scene_go` | write | `scene.go` | `session`, `name`, `fade_s` |
@@ -53,8 +60,12 @@ text. There is no current show: take the handle from `live_sessions` or `live_st
 | `live_start` | write | Runs `oblique start` as a process of its own | `patch`, `width`, `height`, `fps` |
 | `live_stop` | write | Stops a show this server started | `session` |
 
-The write tools answer `LIVE_CONTROL_DISABLED` unless the server was started with
-`--allow-live-control`. Give it only when the performer agrees, since the audience sees every change:
+The write tools work on a show that the artist opened to an agent, with `oblique live <patch> --with-agent`
+(`with_agent` in `live_sessions`). That is the way to [build a patch together](building-together.md).
+
+For any other show they answer `LIVE_CONTROL_DISABLED`, unless the server was started with
+`--allow-live-control`. `live_start` always needs it. Give it only when the performer agrees, since the
+audience sees every change:
 
 ```bash
 claude mcp add oblique -- oblique mcp --allow-live-control
@@ -83,17 +94,24 @@ images, score them, write the verdict to a file in the working directory and cal
 
 ## Resources
 
+- `oblique://building-together`: `docs/building-together.md`
 - `oblique://guide`: `docs/agent-guide.md`
 - `oblique://catalog`: `docs/catalog/catalog.json`
 
 Each is read from the working directory, or else from the Oblique repository.
 
+## Prompts
+
+`build_together` (`patch`, and `idea` if there is one) starts a session in which the artist directs. In Claude
+Code it is `/mcp__oblique__build_together`.
+
 ## Working directory
 
 Relative paths are resolved against `--workdir` (the current directory by default). A call that names
-a path outside it is refused: patch files, `git:<rev>:<file>`, audio files, `out_dir`, `output`,
+a path outside it is refused: patch files, `git:<rev>:<file>` and `take:<number>:<file>`, also in the `options` of `variations`, audio files, `out_dir`, `output`,
 `params`, `record`, `dest` and the `compare` file of `bench`. Module references such as `projects.umbra.patch`
-are looked up by Python and are not restricted.
+are looked up by Python and are not restricted, except where a tool writes beside the patch (`note`,
+`take_save`, `take_restore`): there the file has to be inside too.
 
 This keeps a client's arguments inside the folder. It is not a sandbox: a patch is Python code and
 runs with your permissions.

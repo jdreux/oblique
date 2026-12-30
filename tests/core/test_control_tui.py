@@ -273,6 +273,57 @@ def test_blackout_freeze_and_panic_keys(start_show) -> None:
     drive(test, app)
 
 
+def test_keys_for_building_together(start_show, tmp_path) -> None:
+    pid = start_show().pid
+    app = panel()
+
+    def line() -> str:
+        return str(status_line(app.state))
+
+    async def test(pilot) -> None:
+        await until(pilot, lambda: app.query(ParamBar) and "take" in app.state.status)
+        with ControlClient.connect(pid) as agent:
+            agent.call("options.offer", question="Which?", options=[{"name": "fast [x]", "values": {SPEED: 3.0}}])
+            await until(pilot, lambda: "Which?" in line() and "fast [x]" in line())
+            await pilot.press("o")
+            await until(pilot, lambda: app.state.status["options"]["showing"] == "fast [x]")
+            await pilot.press("k")
+            await until(pilot, lambda: app.state.status["options"] is None)
+            assert value_in_show(pid, SPEED) == 3.0
+
+            await pilot.press("n", "o", "k", "enter")  # typed there they are words
+            await until(pilot, lambda: "Noted" in logged(app))
+            await pilot.press("t")
+            await until(pilot, lambda: "Kept take 1" in logged(app) and "take 1" in line())
+            agent.call("params.set", key=SPEED, value=1.0)
+            await until(pilot, lambda: "take 1 + changes" in line())
+            await pilot.press("left_square_bracket")
+            await until(pilot, lambda: "Take 1: no note; what was on screen is take 2" in logged(app))
+            assert value_in_show(pid, SPEED) == 3.0
+
+            shown = len(app.query(ParamBar))
+            await pilot.press("a")
+            await until(pilot, lambda: len(app.query(ParamBar)) > shown)
+            bar(app, "rotating_cube.speed")
+            await pilot.press("a")
+            await until(pilot, lambda: len(app.query(ParamBar)) == shown)
+
+            await pilot.press("comma")
+            start = app.state.telemetry["t"]
+            await until(pilot, lambda: app.state.telemetry["t"] > start + 0.8)
+            await pilot.press("full_stop")
+            await until(pilot, lambda: "loop " in line())
+            await pilot.press("c")
+            await until(pilot, lambda: "loop " not in line())
+
+            agent.call("note.add", text="look [here]", by="agent")
+            await until(pilot, lambda: "Agent, note: look [here]" in logged(app))
+            kinds = [entry["kind"] for entry in agent.call("journal.list")]
+            assert kinds == ["kept", "note", "take", "take", "restored", "note"]
+
+    drive(test, app)
+
+
 def test_a_flood_of_log_lines_leaves_the_panel_responsive(start_show) -> None:
     pid = start_show().pid
     app = panel()

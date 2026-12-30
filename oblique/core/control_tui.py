@@ -126,6 +126,30 @@ def _scene(state: PanelState) -> Text | None:
     return Text(f"scene {scene.get('name')}")
 
 
+def _loop(state: PanelState) -> str | None:
+    loop = state.status.get("loop")
+    return f"loop {number(loop.get('start'), 0):.1f}\u2013{number(loop.get('end'), 0):.1f} s" if loop else None
+
+
+def _take(state: PanelState) -> str | None:
+    take = state.status.get("take")
+    if not take or take.get("number") is None:
+        return None
+    return f"take {take['number']}" + (" + changes" if take.get("changed") else "")
+
+
+def _options(state: PanelState) -> Text | None:
+    offer = state.status.get("options")
+    if not offer:
+        return None
+    names, showing = [str(name) for name in offer.get("names", [])], offer.get("showing")
+    text = Text(f"{offer.get('question') or 'Options'} ", style="bold")
+    for name in ("as it was", *names):
+        shown = name == (showing if showing is not None else "as it was")
+        text.append(f" {name} ", style="reverse" if shown else "not bold")
+    return text.append(" o: next, k: keep, x: none of them", style="not bold dim")
+
+
 def _display(state: PanelState) -> Text | None:
     return Text("display lost", style="bold yellow") if state.status.get("display") else None
 
@@ -172,7 +196,10 @@ STATUS_ENTRIES: list[Callable[[PanelState], str | Text | None]] = [
     _display,
     _midi_lost,
     _midi,
+    _loop,
+    _take,
     _error,
+    _options,
 ]
 
 
@@ -200,7 +227,7 @@ class ControlTUI(App):
     AUTO_FOCUS = None  # a slider takes it, once there is one
 
     CSS = """
-    #status { height: auto; max-height: 3; background: $primary-background; padding: 0 1; }
+    #status { height: auto; max-height: 5; background: $primary-background; padding: 0 1; }
     #sliders { height: 1fr; }
     """
 
@@ -210,6 +237,19 @@ class ControlTUI(App):
         ("f", "call('freeze')", "Freeze"),
         # Panic works wherever the focus is.
         Binding("ctrl+p", "call('panic')", "Panic", priority=True),
+        # Building together: docs/building-together.md
+        ("n", "note", "Note"),
+        ("t", "take", "Keep take"),
+        Binding("left_square_bracket", "step_take(-1)", "Earlier take", key_display="["),
+        Binding("right_square_bracket", "step_take(1)", "Later take", key_display="]"),
+        ("o", "option(1)", "Next option"),
+        Binding("O", "option(-1)", "Previous option", show=False),
+        Binding("k", "call('options.keep')", "Keep option", show=False),  # the status line names these two
+        Binding("x", "call('options.drop')", "No option", show=False),
+        Binding("comma", "loop_start", "Loop from", key_display=","),
+        Binding("full_stop", "loop_end", "Loop to", key_display="."),
+        ("c", "call('loop.clear')", "No loop"),
+        ("a", "all_values", "All values"),
         ("r", "reload", "Reload"),
         ("slash", "filter", "Filter"),
         Binding("escape", "close_filter", "Close filter", show=False),
@@ -235,6 +275,8 @@ class ControlTUI(App):
         self._log_file = log_file
         self._layout: list[tuple[Any, ...]] = []  # of the sliders that are mounted
         self._filter = ""
+        self._show_all = False  # also the values the patch did not ask to show
+        self._loop_start = 0.0  # where "," was pressed
         self._quitting = False
         self._q_pressed = float("-inf")  # when q was last pressed once
         self._listing = False  # params.list is on its way
@@ -356,6 +398,43 @@ class ControlTUI(App):
 
         self.push_screen(NameQuestion("Save the values as a preset named; escape cancels"), save)
 
+    def action_note(self) -> None:
+        """Ask for words about what is on screen now, not once they are typed."""
+        marks: list[int] = []
+        self.send("note.mark", on_result=lambda marked: marks.append(marked["mark"]))
+
+        def add(text: str | None) -> None:
+            if text is not None:
+                mark = {"mark": marks[0]} if marks else {}
+                self.send("note.add", on_result=lambda note: self.logs.add("INFO", "Noted"), text=text, **mark)
+
+        self.push_screen(NameQuestion("What about this moment? Enter keeps it, escape cancels"), add)
+
+    def action_take(self) -> None:
+        self.send("take.save", on_result=lambda take: self.logs.add("INFO", f"Kept take {take['number']}"))
+
+    def action_step_take(self, step: int) -> None:
+        def gone(take: dict[str, Any]) -> None:
+            kept = f"; what was on screen is take {take['saved']}" if take.get("saved") else ""
+            self.logs.add("INFO", f"Take {take['number']}: {take.get('note') or 'no note'}{kept}")
+
+        self.send("take.go", on_result=gone, step=step)
+
+    def action_option(self, step: int) -> None:
+        self.send("options.show", step=step)
+
+    def action_loop_start(self) -> None:
+        self._loop_start = number(self.state.telemetry.get("t"), 0.0)
+        self.logs.add("INFO", f"The loop starts at {self._loop_start:.1f} s: press . where it ends")
+
+    def action_loop_end(self) -> None:
+        self.send("loop.set", start=self._loop_start, end=number(self.state.telemetry.get("t"), 0.0))
+
+    def action_all_values(self) -> None:
+        """Show every value of the patch, or again only those it asks to show."""
+        self._show_all = not self._show_all
+        self._list_params()
+
     def action_scene(self, number: int) -> None:
         """Fade to the *number*-th scene of the patch."""
 
@@ -439,7 +518,12 @@ class ControlTUI(App):
             if self._quitting:
                 self.exit()
 
-    async def _take_event(self, name: str, data: dict[str, Any]) -> None:
+    def _take_journal(self, entry: dict[str, Any]) -> None:
+        """Say what the agent did. The artist knows what they did."""
+        if entry.get("by") == "agent" and entry.get("text"):
+            self.logs.add("INFO", f"Agent, {entry.get('kind')}: {entry['text']}")
+
+    async def _take_event(self, name: str, data: dict[str, Any]) -> None:  # noqa: C901
         if name == "telemetry":
             self.state.telemetry = data
         elif name == "param_changed":
@@ -455,6 +539,8 @@ class ControlTUI(App):
                 self.state.error_over = True
         elif name == "error":
             self.state.error, self.state.error_over = data, False
+        elif name == "journal":
+            self._take_journal(data)
         elif name == "chart":
             self._charts.add_point(str(data.get("channel")), number(data.get("value"), 0.0))
 
@@ -492,7 +578,7 @@ class ControlTUI(App):
 
     async def show_params(self, entries: list[dict[str, Any]]) -> None:
         """Make the sliders match *entries*, the result of ``params.list``."""
-        self.params = [entry for entry in entries if entry.get("shown")]
+        self.params = [entry for entry in entries if entry.get("shown") or self._show_all]
         layout = [
             tuple(entry.get(name) for name in ("key", "group", "min", "max", "step", "kind", "bound"))
             for entry in self.params

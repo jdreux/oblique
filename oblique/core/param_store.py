@@ -227,6 +227,17 @@ class ParamStore:
             for watcher in tuple(self._watchers):
                 watcher(key, entry.value)
 
+    def clear(self, key: str) -> None:
+        """Take back what was set, so that the patch's own value counts again."""
+        entry = self.entry(key)
+        if not entry.overridden:
+            return
+        entry.value, entry.overridden = entry.default, False
+        if self._on_change is not None:
+            self._on_change(key, entry.value)
+        for watcher in tuple(self._watchers):
+            watcher(key, entry.value)
+
     def watch(self, callback: Callable[[str, float], None]) -> Callable[[], None]:
         """Call *callback* with the key and value of every :meth:`set`. Returns a function that stops it."""
         self._watchers.append(callback)
@@ -237,10 +248,14 @@ class ParamStore:
 
         Raises :class:`~oblique.core.errors.ObliqueError` with ``PARAM_UNKNOWN`` or ``PARAM_OUT_OF_RANGE``.
         """
-        for key, value in values.items():
-            self._check(key, value)
+        self.check(values)
         for key, value in values.items():
             self.set(key, value)
+
+    def check(self, values: Mapping[str, float]) -> None:
+        """Raise what :meth:`apply` would for *values*, and set nothing."""
+        for key, value in values.items():
+            self._check(key, value)
 
     def entry(self, key: str) -> ParamEntry:
         """The entry of *key*. Raises :class:`~oblique.core.errors.ObliqueError` with ``PARAM_UNKNOWN``."""

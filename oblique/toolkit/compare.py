@@ -51,9 +51,10 @@ def compare(
 
     Both are rendered with the same size, audio, seed and times. git:<rev>:<patch> takes the patch and
     the project's own files from that git revision; the engine and built-in modules stay as they are now.
+    take:<number>:<patch> takes the files and values of a take.
 
     Args:
-        a: The patch before the change: a patch reference, or git:<rev>:<patch>.
+        a: The patch before the change: a patch reference, git:<rev>:<patch> or take:<number>:<patch>.
         b: The patch after the change, in the same forms.
         start: Time of the first frame in seconds.
         duration: Length of the span in seconds. By default the rest of a's audio, at most 60,
@@ -72,13 +73,16 @@ def compare(
         raise ObliqueError("USAGE_ERROR", f"start must be >= 0, got {start}.")
 
     from oblique.core import contact_sheet as sheet
-    from oblique.core.git_revision import checkout
+    from oblique.core.sketchbook import opened
 
     options = {"width": width, "height": height, "audio": audio, "seed": seed, "warmup": warmup}
     runs = []
     with session():
         for patch, values in ((a, set_a), (b, set_b)):
-            with checkout(patch) as local, open_renderer(local, set=values, **options) as renderer:
+            with (
+                opened(patch) as (local, own),
+                open_renderer(local, set={**own, **(values or {})}, **options) as renderer,
+            ):
                 if duration is None:  # a's span is b's span too
                     duration = sheet.default_duration(renderer, start)
                 runs.append(

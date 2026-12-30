@@ -22,7 +22,7 @@ from oblique.core.registry import discover_modules
 from oblique.toolkit import all_tools
 from oblique.toolkit.registry import command_line
 from tests.conftest import create_gpu_context
-from tests.toolkit.test_toolkit_tools import AUDIO, CHAIN, EXAMPLES, PATCH, ROOT, SHADER, SMALL, steady
+from tests.toolkit.test_toolkit_tools import AUDIO, CHAIN, EXAMPLES, PATCH, ROOT, SHADER, SMALL, own_patch, steady
 
 # The server of a test builds a catalogue of two modules: test_catalog.py builds all of it.
 FEW = ("DebugModule", "LevelModule")
@@ -49,6 +49,7 @@ def workdir(tmp_path, monkeypatch) -> Path:
     folder.mkdir()
     for patch in (CHAIN, AUDIO):
         shutil.copy(patch, folder)
+    own_patch(folder)
     monkeypatch.chdir(folder)
     return folder
 
@@ -71,7 +72,10 @@ def serve(workdir: Path, script, *, timeout: float = 120.0, flags: tuple[str, ..
 
 def local(arguments: dict) -> dict:
     """The arguments of an example, with its reference patches taken from the working directory."""
-    return {key: Path(value).name if value in (CHAIN, AUDIO) else value for key, value in arguments.items()}
+    inside = {key: Path(value).name if value in (CHAIN, AUDIO) else value for key, value in arguments.items()}
+    if "options" in inside:
+        inside["options"] = [option.replace(CHAIN, Path(CHAIN).name) for option in inside["options"]]
+    return inside
 
 
 def comparable(result: dict) -> dict:
@@ -176,6 +180,30 @@ def test_faults_are_results_and_edits_are_picked_up(require_gpu, workdir):
         assert results[name].structured_content["metrics"]["mean_color_rgb"][0] == pytest.approx(red, abs=0.01)
 
 
+def test_nothing_is_written_beside_a_module_outside_the_folder(workdir):
+    async def script(client):
+        note = {"patch": "projects.umbra.patch", "text": "colder"}
+        return await client.call_tool("note", note), await client.call_tool("sketchbook", {"patch": note["patch"]})
+
+    refused, read = serve(workdir, script)
+
+    assert refused.is_error and refused.structured_content["code"] == "USAGE_ERROR"
+    assert not read.is_error
+    assert not (ROOT / "projects/umbra/sketchbook").exists()
+
+
+def test_the_prompt_to_build_together(workdir):
+    async def script(client):
+        with_idea = await client.get_prompt("build_together", {"patch": "mine/patch.py", "idea": "cold and slow"})
+        without = await client.get_prompt("build_together", {"patch": "mine/patch.py"})
+        return [prompt.messages[0].content.text for prompt in (with_idea, without)]
+
+    with_idea, without = serve(workdir, script)
+
+    assert "mine/patch.py" in with_idea and "cold and slow" in with_idea and "in mind" not in without
+    assert "oblique://building-together" in without
+
+
 def test_resources(workdir):
     (workdir / "docs").mkdir()
     (workdir / "docs/agent-guide.md").write_text("# Guide\n")
@@ -198,6 +226,9 @@ def test_resources(workdir):
         {"patch": "../patch.py"},
         {"patch": "/elsewhere/patch.py:build"},
         {"a": "git:HEAD:../patch.py"},
+        {"a": "take:1:../patch.py"},
+        {"options": ["fine: level.contrast=2", "sly: take:1:/elsewhere/patch.py"]},
+        {"options": ["sly: ../patch.py"]},
         {"b": "link/patch.py"},
         {"audio": "../track.wav"},
         {"out_dir": ".."},
@@ -233,7 +264,7 @@ def test_paths_inside_and_names_are_accepted(workdir):
 def test_every_text_argument_is_known_to_be_a_path_or_not():
     paths = {*mcp_server._PATCH_ARGUMENTS, *mcp_server._PATH_ARGUMENTS, mcp_server._AUDIO_ARGUMENT}
     names = {"bursts", "category", "format", "key", "kind", "module_name", "name", "preset", "session", "size"}
-    names |= {"scene", "scenes", "tag", "template"}
+    names |= {"scene", "scenes", "tag", "template", "keys", "note", "options", "question", "text"}
     text = {param.name for spec in all_tools() for param in spec.params if param.hint in (str, list[str])}
 
     assert not text - paths - names, "add a new path argument to mcp_server, or its name here"

@@ -109,6 +109,8 @@ class ControlServer:
         Ends the show, for the ``quit`` method.
     listen:
         With False there is no socket. Everything else works, so that features need not ask.
+    agent:
+        Whether the artist lets an agent change this show. Clients are told, and nothing is enforced here.
     now:
         Real time in seconds, for the pace of events.
     """
@@ -122,6 +124,7 @@ class ControlServer:
         patch: str | None = None,
         quit: Callable[[], None] | None = None,
         listen: bool = True,
+        agent: bool = False,
         now: Callable[[], float] = time.monotonic,
     ) -> None:
         self.runner = runner
@@ -130,6 +133,7 @@ class ControlServer:
         self.patch = patch or (reloader.patch.ref if reloader is not None else "")
         self.ramps = Ramps(store)
         self._quit = quit
+        self.agent = agent
         self._now = now
         self._methods: dict[str, Handler] = {}
 
@@ -371,6 +375,7 @@ class ControlServer:
         self.register("subscribe", self._subscribe)
         self.register("params.list", self._params_list)
         self.register("params.set", self._params_set)
+        self.register("params.reset", self._params_reset)
         self.register("frame.grab", self._frame_grab)
         self.register("stats.get", self._stats_get)
         if self.reloader is not None:
@@ -390,6 +395,7 @@ class ControlServer:
             "pid": os.getpid(),
             "size": self.runner.size,
             "fps": self.runner.clock.fps,
+            "agent": self.agent,
         }
 
     def _subscribe(self, events: list[str]) -> None:
@@ -412,6 +418,7 @@ class ControlServer:
 
         return [
             {**asdict(ParamInfo.of(entry)), "step": entry.step, "group": entry.group, "shown": entry.shown}
+            | {"set": entry.overridden}
             for entry in self.store.all_entries()
         ]
 
@@ -422,6 +429,15 @@ class ControlServer:
         if ramp_s > 0:
             value = max(entry.min, min(entry.max, value))
         return {"key": key, "value": entry.value if ramp_s == 0 else value}
+
+    def _params_reset(self, keys: list[str]) -> dict[str, Any]:
+        if not isinstance(keys, list) or not all(isinstance(key, str) for key in keys):
+            raise ObliqueError("USAGE_ERROR", "keys must be a list of keys.")
+        entries = [self.store.entry(key) for key in keys]
+        with self.tell_all():  # the client does not know the patch's own values
+            for entry in entries:
+                self.store.clear(entry.key)
+        return {"values": {entry.key: entry.value for entry in entries}}
 
     def _reload(self) -> None:
         self.reloader.request()
@@ -438,7 +454,8 @@ class ControlServer:
             raise ObliqueError("USAGE_ERROR", f"path must be a string that ends in .png, got {path!r}.")
         target = output_file("grab", None, "frame.png", path)
         picture = self.runner.present
-        return self.defer(_write_png, picture.read(), picture.size, picture.dtype, target, max_width)
+        t = self.runner.last.frame.t if self.runner.last is not None else 0.0
+        return self.defer(write_png, picture.read(), picture.size, picture.dtype, target, max_width, t)
 
     def _stats_get(self, profile: bool | None = None) -> dict[str, Any]:
         profiler = self.runner.profiler
@@ -506,7 +523,7 @@ class ControlServer:
             os.chmod(path, 0o600)
             listener.listen(64)
             listener.setblocking(False)
-            sessions.write_session(sessions.Session(pid, self.patch, time.time(), path, PROTOCOL_VERSION))
+            sessions.write_session(sessions.Session(pid, self.patch, time.time(), path, PROTOCOL_VERSION, self.agent))
         except BaseException:
             listener.close()
             sessions.remove_session(pid)
@@ -681,7 +698,9 @@ def number(name: str, value: Any, *, minimum: float = -math.inf) -> float:
     return float(value)
 
 
-def _write_png(data: bytes, size: tuple[int, int], dtype: str, path: Path, max_width: int | None) -> dict[str, Any]:
+def write_png(
+    data: bytes, size: tuple[int, int], dtype: str, path: Path, max_width: int | None, t: float = 0.0
+) -> dict[str, Any]:
     from oblique.core.targets import unpack_pixels
     from oblique.toolkit.session import save_image
 
@@ -690,7 +709,7 @@ def _write_png(data: bytes, size: tuple[int, int], dtype: str, path: Path, max_w
         save_image(pixels, path)
     else:
         size = _save_smaller(pixels, path, max_width)
-    return {"path": str(path), "width": size[0], "height": size[1]}
+    return {"path": str(path), "width": size[0], "height": size[1], "t": t}
 
 
 def _save_smaller(pixels: Any, path: Path, width: int) -> tuple[int, int]:

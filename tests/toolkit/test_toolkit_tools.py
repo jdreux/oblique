@@ -45,6 +45,18 @@ EXAMPLES = {
         **SMALL,
     },
     "render_video": {"patch": AUDIO, "start": 1.0, "duration": 0.2, "output": "out.gif", **SMALL},
+    "sketchbook": {"patch": CHAIN},
+    "note": {"patch": "mine/patch.py", "text": "colder"},
+    "take_save": {"patch": "mine/patch.py", "note": "first", "t": 0.1, **SMALL},
+    "take_restore": {"patch": "mine/patch.py", "number": 1},
+    "variations": {
+        "patch": CHAIN,
+        "options": ["hard: level.contrast=2", f"same: {CHAIN}"],
+        "duration": 0.2,
+        "columns": 2,
+        "out_dir": "variations",
+        **SMALL,
+    },
     "scaffold": {"kind": "patch", "name": "parity_probe", "template": "audio"},
 }
 # Results that differ between two runs of the same call.
@@ -89,7 +101,20 @@ def red(patch: Path) -> float:
     return render_frame(patch=str(patch), save=False, warmup=0.0, **SMALL).metrics["mean_color_rgb"][0]
 
 
+def own_patch(folder: Path) -> None:
+    """A patch in *folder* that may be written to, with one take."""
+    from oblique.core import sketchbook
+
+    (folder / "mine").mkdir()
+    patch = Path(shutil.copy(CHAIN, folder / "mine/patch.py"))
+    sketchbook.save_take(patch, sketchbook.own_files(patch, []), {}, "before")
+
+
 def steady(result: dict) -> dict:
+    if "entry" in result:  # of the journal
+        return {"entry": {key: value for key, value in result["entry"].items() if key not in ("id", "created")}}
+    if "picture" in result and "number" in result:  # a new take each time
+        return {key: value for key, value in result.items() if key not in ("number", "path", "picture")}
     if "patches" in result:
         runs = result["patches"].items()
         patches = {name: {key: run[key] for key in run if key not in _MEASURED} for name, run in runs}
@@ -112,6 +137,7 @@ def test_command_and_function_agree(spec, require_gpu, workdir, capsys, monkeypa
         few = [found for name, found in discover_modules().items() if name in ("DebugModule", "LevelModule")]
         monkeypatch.setattr(catalog, "module_specs", lambda: few)
     arguments = EXAMPLES[spec.name]
+    own_patch(workdir)
 
     assert cli.main([*command_line(spec, arguments), "--json"]) == 0
     envelope = json.loads(capsys.readouterr().out)

@@ -43,6 +43,7 @@ class LaunchPlan(Result):
     fullscreen: bool = False
     midi: str = "all"  # the MIDI inputs: all, none or part of a name
     preset: str | None = None  # loaded before the values
+    with_agent: bool = False  # an agent may change the show
     audio_required: bool = False  # a missing sound device ends the start
 
     def summary(self) -> str:
@@ -76,6 +77,8 @@ class LaunchPlan(Result):
             lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
         if not self.control:
             lines.append("Control socket: disabled")
+        if self.with_agent:
+            lines.append("Agent: may change the show")
         if self.midi != "all":
             lines.append(f"MIDI inputs: {self.midi}")
         if self.audio_required:
@@ -160,7 +163,8 @@ def _run_engine(plan: LaunchPlan) -> None:
     size = startup_render_size(
         plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
     )
-    with Show(plan.patch, control=plan.control, midi=plan.midi, audio_required=plan.audio_required) as show:
+    options = {"control": plan.control, "midi": plan.midi, "audio_required": plan.audio_required}
+    with Show(plan.patch, **options, agent=plan.with_agent) as show:
         loaded = show.load(size, plan.values, plan.preset)
         engine = ObliqueEngine(
             patch=loaded.patch,
@@ -201,6 +205,7 @@ def _run_live(plan: LaunchPlan) -> None:
     if not plan.vsync:
         arguments.append("--no-vsync")
     arguments += [] if plan.control else ["--no-control"]
+    arguments += ["--with-agent"] if plan.with_agent else []
     arguments += ["--audio-required"] if plan.audio_required else []
     if plan.av_offset_ms is not None:
         arguments.append(f"--av-offset-ms={plan.av_offset_ms}")
