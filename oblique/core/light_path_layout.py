@@ -34,13 +34,16 @@ class Node:
     inputs: list[int] = field(default_factory=list)  # places in the list of nodes, the main one first
 
     @property
-    def still(self) -> np.ndarray:
-        """The last picture of steps in a chain, or all the pictures of steps side by side, laid over each other."""
+    def shown(self) -> list[Step]:
+        """The steps whose pictures are its face, laid over each other: the last of a chain, or all side by side."""
         names = {step.name for step in self.steps}
         chained = any(link.source in names for step in self.steps for link in step.inputs)
-        if chained or len({step.still.shape for step in self.steps}) > 1:
-            return self.steps[-1].still
-        return np.max([step.still for step in self.steps], axis=0)
+        return self.steps[-1:] if chained else self.steps
+
+    @property
+    def still(self) -> np.ndarray:
+        stills = [step.still for step in self.shown]
+        return stills[-1] if len({still.shape for still in stills}) > 1 else np.max(stills, axis=0)
 
     @property
     def kind(self) -> str:

@@ -32,6 +32,7 @@ from oblique.control.audio import audio_state, audio_status
 from oblique.control.protocol import (
     EVENTS,
     EXPENDABLE_EVENTS,
+    LATEST_EVENTS,
     MAX_LINE,
     METHODS,
     PROTOCOL_VERSION,
@@ -82,6 +83,8 @@ class _Client:
 
     def put(self, event: str | None, line: bytes) -> None:
         """Queue a message. When the queue is full, the oldest telemetry goes, or else the oldest event."""
+        if event in LATEST_EVENTS:
+            self.queue = deque(waiting for waiting in self.queue if waiting[0] != event)
         if len(self.queue) >= _MAX_QUEUED:
             for droppable in (lambda name: name in EXPENDABLE_EVENTS, lambda name: name is not None):
                 oldest = next((i for i, (name, _) in enumerate(self.queue) if droppable(name)), None)
@@ -224,6 +227,10 @@ class ControlServer:
             raise ValueError(f"'{event}' is missing from oblique.control.protocol.EVENTS.")
         self._send(event, data or {}, [client for client in self._clients if event in client.events])
 
+    def wanted(self, event: str) -> bool:
+        """Whether a client that is connected has subscribed to *event*."""
+        return any(event in client.events for client in self._clients)
+
     def set_status(self, name: str, value: Any) -> None:
         """Set one entry of the show's status, such as ``audio``. Any thread may.
 
@@ -259,7 +266,7 @@ class ControlServer:
         if now - self._telemetry_sent >= _TELEMETRY_SECONDS:
             self._telemetry_sent = now
             self.set_status("audio", audio_state(self.runner))
-            if any("telemetry" in client.events for client in self._clients):
+            if self.wanted("telemetry"):
                 self.publish("telemetry", self._telemetry())
 
     def _answer(self, client: _Client, request: dict[str, Any]) -> None:
@@ -365,7 +372,7 @@ class ControlServer:
             self.set_status("error", None)
 
     def _on_log(self, level: str, message: str) -> None:
-        if any("log" in client.events for client in self._clients):
+        if self.wanted("log"):
             self.publish("log", {"level": level, "message": message[:_MAX_LOG]})
 
     # -- The methods of this package ------------------------------------------

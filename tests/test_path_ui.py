@@ -3,11 +3,12 @@
 import json
 import threading
 import time
+from contextlib import contextmanager
 from http.client import HTTPConnection
 
 import pytest
 
-from oblique.cli import build_parser
+from oblique.cli import build_parser, main
 from oblique.path_ui import server as server_module
 from oblique.path_ui.moments import Moments
 from oblique.path_ui.server import STATIC, PathServer
@@ -53,6 +54,18 @@ def drawing(served, monkeypatch, tmp_path):
     yield served
     served.moments.stop()
     thread.join(20)
+
+
+@contextmanager
+def served_by(show):
+    """The page of a running show, a :class:`~oblique.path_ui.live.LiveShow`."""
+    server = PathServer(show)
+    server.start()
+    try:
+        yield server
+    finally:
+        show.close()
+        server.close()
 
 
 def request(server, path="", body=None, headers=None, secret=None):
@@ -163,5 +176,14 @@ def test_a_broken_patch_is_reported_and_drawn_again_once_it_is_mended(drawing, t
 
 
 def test_the_command_line():
-    args = build_parser().parse_args(["path", "projects.umbra.patch", "--t", "3", "--no-browser", "--set", "a.b=1"])
+    args = build_parser().parse_args(
+        ["path", "projects.umbra.patch", "--t", "3", "--no-browser", "--set", "a.b=1", "--stills"]
+    )
     assert (args.patch, args.t, args.browser, args.set) == ("projects.umbra.patch", 3.0, False, {"a.b": 1.0})
+
+
+def test_what_the_path_command_does_without_a_patch():
+    args = build_parser().parse_args(["path"])
+    assert args.patch is None and args.session is None and not args.stills
+    assert main(["path", "projects.umbra.patch", "--session", "1"]) == 2
+    assert main(["path", "--t", "-1"]) == 2

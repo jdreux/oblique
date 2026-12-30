@@ -32,6 +32,7 @@ from oblique.core.param_store import ParamStore
 
 SLEW_SECONDS = 0.03  # to hide the 7-bit steps
 LEARN_SECONDS = 10.0
+_RECENT, _REMEMBERED = 12, 48  # controls: shown without a mapping, and kept in all
 _PRESSED = 64  # a controller value from here on is a pressed button
 
 
@@ -131,6 +132,7 @@ class MidiMapper:
         self._writing = False
         self._generation = 0
         self._made_in: dict[Control, int] = {}
+        self._seen: dict[tuple[Optional[str], int, str, int], tuple[int, float]] = {}  # last value and when
         self.listeners: list[Callable[[], None]] = []  # told when a learn starts or ends
         self.outcome: Optional[dict[str, Any]] = None  # of the last learn
         # Called with the device and number of a program change that nothing is mapped to
@@ -170,6 +172,32 @@ class MidiMapper:
             if binding.key not in learned and (binding.control.number, binding.key) not in self._removed
         ]
         return [("file", binding) for binding in self._file.values()] + defaults
+
+    def controls(self) -> list[dict[str, Any]]:
+        """Every mapped control, and those without a mapping that moved last, with what they do.
+
+        ``value`` is the last one received, 0 to 127, and ``age`` the seconds since then; both are ``None``
+        for a control that has not moved.
+        """
+        now, moved, free = self._now(), {}, []
+        for place, (value, at) in self._seen.items():
+            device, channel, kind, number = place
+            binding = self._find(*place)
+            told = {"device": device, "channel": channel, kind: number, "value": value, "age": round(now - at, 2)}
+            if binding is None:
+                free.append(told)
+            elif id(binding) not in moved or moved[id(binding)]["age"] > told["age"]:
+                moved[id(binding)] = told
+        still = {"value": None, "age": None}
+        mapped = [{**binding.to_dict(), **(moved.get(id(binding)) or still)} for _, binding in self.bindings()]
+        free = sorted(free, key=lambda control: control["age"])[:_RECENT]
+        return mapped + sorted(free, key=str)  # so that they keep their places
+
+    def _notice(self, place: tuple[Optional[str], int, str, int], value: int) -> None:
+        self._seen.pop(place, None)
+        self._seen[place] = value, self._now()
+        if len(self._seen) > _REMEMBERED:
+            del self._seen[next(iter(self._seen))]
 
     @property
     def mappings(self) -> dict[int, str]:
@@ -278,6 +306,7 @@ class MidiMapper:
         else:
             return
         channel = message.channel
+        self._notice((device, channel, kind, number), value)
         if self._learning is not None and self._teaches(self._learning, kind, value):
             binding = self._bind(Control(device, channel, kind, number))
             if binding.action is not None:

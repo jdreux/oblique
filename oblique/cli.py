@@ -99,14 +99,36 @@ def run_panel(args: argparse.Namespace) -> None:
 def run_path(args: argparse.Namespace) -> None:
     """Run ``path``."""
     from oblique.path_ui.moments import Moments
-    from oblique.path_ui.server import serve
+    from oblique.path_ui.server import serve, serve_show
 
-    if not args.t >= 0:
+    if args.patch is None:
+        configure_logging(level=args.log_level, log_to_file=False)
+        serve_show(args.session or "latest", port=args.port, browser=args.browser)
+        return
+    if args.session is not None:
+        raise ObliqueError("USAGE_ERROR", "Give a patch or --session, not both.", "Without a patch it follows a show.")
+    if args.t is not None and not args.t >= 0:
         raise ObliqueError("USAGE_ERROR", f"--t must be >= 0, got {args.t}.")
     configure_logging(level=args.log_level, log_to_file=False)
-    options = {"set": getattr(args, "set", None), "params": args.params, "preset": args.preset}
-    moments = Moments(args.patch, width=args.width, height=args.height, audio=args.audio, **options)
-    serve(moments, t=args.t, port=args.port, browser=args.browser)
+    values = getattr(args, "set", None)
+    if args.stills:
+        size = {"width": args.width or 960, "height": args.height or 540}
+        moments = Moments(args.patch, **size, audio=args.audio, set=values, params=args.params, preset=args.preset)
+        serve(moments, t=8.0 if args.t is None else args.t, port=args.port, browser=args.browser)
+        return
+    from oblique.core.param_store import merge_values
+    from oblique.path_ui.play import play_patch
+
+    play_patch(
+        args.patch,
+        size=(args.width or 1920, args.height or 1080),
+        t=args.t or 0.0,
+        audio=args.audio,
+        values=merge_values(values, args.params),
+        preset=args.preset,
+        midi=args.midi,
+        browser=args.browser,
+    )
 
 
 def run_window(args: argparse.Namespace) -> None:
@@ -220,17 +242,35 @@ def build_parser() -> argparse.ArgumentParser:
         help=path_help,
         description=f"{path_help}. The page is served to this computer only, until Ctrl-C.",
     )
-    path_parser.add_argument("patch", help=SHARED_DOCS["patch"])
-    path_parser.add_argument("--t", type=float, default=8.0, help="The moment shown first, in seconds (default: 8)")
+    path_parser.add_argument(
+        "patch", nargs="?", help="The patch to play, without a window (default: follow the running show)"
+    )
+    path_parser.add_argument(
+        "--session", metavar="PID", default=None, help="Process id of the show to follow (default: the last started)"
+    )
+    path_parser.add_argument(
+        "--stills", action="store_true", help="Do not play the patch: draw one moment at a time, however slow it is"
+    )
+    path_parser.add_argument("--t", type=float, default=None, help="Where to begin, in seconds (default: 0; stills: 8)")
     path_parser.add_argument("--audio", default="patch", help=SHARED_DOCS["audio"])
-    path_parser.add_argument("--width", type=int, default=960, help=SHARED_DOCS["width"])
-    path_parser.add_argument("--height", type=int, default=540, help=SHARED_DOCS["height"])
+    path_parser.add_argument(
+        "--width", type=int, default=None, help="Full width of the patch, in pixels (default: 1920; stills: 960)"
+    )
+    path_parser.add_argument(
+        "--height", type=int, default=None, help="Full height of the patch, in pixels (default: 1080; stills: 540)"
+    )
+    path_parser.add_argument("--midi", metavar="NAME", default="all", help="MIDI inputs: part of a name, all or none")
     path_parser.add_argument(
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
     )
     path_parser.add_argument("--params", default=None, help=SHARED_DOCS["params"])
     path_parser.add_argument("--preset", metavar="NAME", default=None, help=SHARED_DOCS["preset"])
-    path_parser.add_argument("--port", type=int, default=0, help="Port of the page (default: any that is free)")
+    path_parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Port of the page, with --stills or a running show (default: any that is free)",
+    )
     path_parser.add_argument(
         "--no-browser", dest="browser", action="store_false", help="Only print the link, do not open it"
     )
@@ -336,6 +376,9 @@ def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> 
         dest="control",
         action="store_false",
         help="Do not open the local control socket that 'oblique ctl' connects to",
+    )
+    parser.add_argument(
+        "--path", dest="light_path", action="store_true", help="Open the light path page of the show in the browser"
     )
     parser.add_argument(
         "--with-agent",

@@ -78,6 +78,15 @@ class Step:
             parts[name] = [dataclasses.asdict(part) for part in parts[name]]
         return parts
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Step:
+        """A step from what :meth:`to_dict` gave, with a black still."""
+        kinds = {"inputs": Link, "sound": Sound, "values": Value}
+        parts = {
+            name: [kinds[name](**part) for part in value] if name in kinds else value for name, value in data.items()
+        }
+        return cls(**parts, still=np.zeros((1, 1, 3), np.uint8))
+
 
 @dataclasses.dataclass
 class LightPath:
@@ -96,7 +105,7 @@ class PathReader:
         self._still_width = still_width
         self._at = at - 1e-6
         self._from = at - listen - 1e-6
-        self._textures: dict[int, tuple[BaseAVModule, np.ndarray]] = {}  # by uid, of the frame at `at`
+        self._textures: dict[int, Any] = {}  # by uid: what end() keeps of each picture of the frame at `at`
         self._scopes: list[tuple[int, str | None]] = []  # who reads now: module uid and param
         self._heard: dict[tuple[int, str | None], dict[str, None]] = {}
         self._bound: dict[int, dict[str, None]] = {}  # params that were worked out, by uid
@@ -135,8 +144,8 @@ class PathReader:
         if texture is None or current_frame().t < self._at:
             return
         before = self._textures.get(module.uid)  # it may be drawn at several sizes
-        if before is None or before[1].shape[1] < min(texture.width, self._still_width):
-            self._textures[module.uid] = (module, _shrink(read_pixels(texture)[::-1, :, :3], self._still_width))
+        if before is None or before.shape[1] < min(texture.width, self._still_width):
+            self._textures[module.uid] = _shrink(read_pixels(texture)[::-1, :, :3], self._still_width)
 
     def resolve(self, module: BaseAVModule, param: Any, value: Callable[[], Any]) -> Any:
         field = _field_of(module, param)
@@ -149,7 +158,7 @@ class PathReader:
         finally:
             self._scopes.pop()
 
-    def _hear(self, feature: str) -> None:
+    def _hear(self, feature: str, value: Any) -> None:
         if self._scopes and current_frame().t >= self._from:
             self._heard.setdefault(self._scopes[-1], {})[feature] = None
 
@@ -157,9 +166,13 @@ class PathReader:
 
     def path(self) -> LightPath:
         """The path of the frame that was read."""
+        return LightPath([step for _, step in self._read()])
+
+    def _read(self) -> list[tuple[BaseAVModule, Step]]:
+        """Each module of the path with its step."""
         feeds = [(parent, module) for parent, module in self._feeds if module.uid in self._textures]
         if not feeds:
-            return LightPath([])
+            return []
         light = drawn_light(feeds)
         root = [module for parent, module in feeds if parent is None][-1]
         order = _inputs_first(root, feeds)
@@ -170,7 +183,7 @@ class PathReader:
                 count += 1
                 name = f"{module.name}_{count}"
             names[module.uid] = name
-        return LightPath([self._step(module, module is root, light, names, feeds) for module in order])
+        return [(module, self._step(module, module is root, light, names, feeds)) for module in order]
 
     def _step(
         self,
@@ -196,8 +209,11 @@ class PathReader:
             sound=[Sound(field, heard[field]) for field in sorted(heard, key=lambda f: order.index(f) if f else -1)],
             moves=sorted({field for field in moving if field not in heard}, key=order.index),
             values=self._values(module),
-            still=to_bytes(self._textures[uid][1], develop=not last and output != "display"),
+            still=self._still(uid, develop=not last and output != "display"),
         )
+
+    def _still(self, uid: int, develop: bool) -> np.ndarray:
+        return to_bytes(self._textures[uid], develop)
 
     def _values(self, module: BaseAVModule) -> list[Value]:
         values = []

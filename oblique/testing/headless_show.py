@@ -18,6 +18,7 @@ from oblique.core.gl_context import create_headless_context
 from oblique.core.logger import configure_logging
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.core.pacing import FrameLimiter
+from oblique.core.playback import play
 from oblique.core.runner import Clock, FrameRunner, LiveClock, StepResult
 
 
@@ -25,7 +26,8 @@ class HeadlessEngine:
     """Stands in for :class:`~oblique.core.oblique_engine.ObliqueEngine` in :meth:`Show.run`.
 
     *clock* is real time by default. With *paced* false, frames are drawn as fast as they can be.
-    It stops by itself after *seconds* of real time, if given.
+    It stops by itself after *seconds* of real time, if given. With *sound* it plays the patch's audio, and the
+    picture follows that. ``render_scale`` makes the frames smaller, also while it runs.
     """
 
     def __init__(
@@ -38,12 +40,16 @@ class HeadlessEngine:
         clock: Clock | None = None,
         paced: bool = True,
         seconds: float | None = None,
+        sound: bool = False,
+        render_scale: float = 1.0,
     ) -> None:
         self.patch = patch
         self.size = (width, height)
         self.clock = clock or LiveClock(fps)
         self.limiter = FrameLimiter(fps, vsync=False) if paced else None
         self.seconds = seconds
+        self.sound = sound
+        self.render_scale = render_scale
         self.running = False
         self.runner: FrameRunner | None = None
 
@@ -55,9 +61,11 @@ class HeadlessEngine:
         ctx = create_headless_context()
         renderer.set_ctx(ctx)
         source = self.patch.audio_output
-        if source is not None and not source.is_started:
+        if source is not None and not source.is_started and not self.sound:
             source.start()
-        self.runner = FrameRunner(self.patch, self.clock, source, ctx=ctx, size=self.size)
+        self.runner = FrameRunner(self.patch, self.clock, source, ctx=ctx, size=self._scaled())
+        if self.sound:
+            play(self.runner, source)
         self.running = True
         ends = None if self.seconds is None else time.monotonic() + self.seconds
         try:
@@ -66,6 +74,7 @@ class HeadlessEngine:
                     before_frame()
                 if not self.running:
                     break
+                self.runner.size = self._scaled()
                 result = self.runner.step()
                 if self.limiter is not None:
                     self.limiter.present(ctx.finish)
@@ -74,6 +83,8 @@ class HeadlessEngine:
                     after_frame(result)
         finally:
             self.running = False
+            if self.runner.playback is not None:
+                self.runner.playback.stop()
             if self.runner.source is not None:
                 self.runner.source.stop()
             self.runner.release()
@@ -81,6 +92,10 @@ class HeadlessEngine:
             renderer.cleanup_texture_cache()
             renderer.cleanup_shader_cache()
             ctx.release()
+
+    def _scaled(self) -> tuple[int, int]:
+        width, height = (max(1, round(side * self.render_scale)) for side in self.size)
+        return width, height
 
     def stop(self) -> None:
         self.running = False

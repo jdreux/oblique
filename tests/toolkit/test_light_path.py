@@ -108,7 +108,7 @@ def test_only_the_feature_that_was_asked_for_is_reported():
     heard: list[str] = []
     features = AudioFeatures(AudioFileInput(str(ensure_test_audio("groove"))))
     score = Score(features)
-    with reporting_reads(heard.append):
+    with reporting_reads(lambda name, value: heard.append(name)):
         _ = features.kick, features.beat_phase, score.chord
     _ = features.bass
     assert heard == ["kick", "beat_phase", "chord"]

@@ -16,6 +16,7 @@ import sysconfig
 import time
 import traceback
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -174,6 +175,7 @@ class FrameRunner:
     the steps once it is enabled. Live, ``playback`` is what plays the source, if anything, and
     ``av_offset`` (seconds) shifts what frames hear: positive makes the picture react earlier.
     ``gear`` is the musical time that the next frame gets, from whoever follows a MIDI clock.
+    ``observer``, if set, makes a context that each live frame is drawn in, after it is opened.
     ``last`` is the result of the last step, ``None`` before the first. ``stage`` holds blackout and
     freeze; ``to_initial_scene``, if set, is called by :meth:`panic`. ``scenes`` is where
     :meth:`go` has got to; ``scene_ramps``, if set, morphs a scene's preset and is advanced by
@@ -221,6 +223,7 @@ class FrameRunner:
         self.av_offset = 0.0
         self.gear: GearTime | None = None
         self.scene_ramps: Ramps | None = None
+        self.observer: Callable[[], AbstractContextManager[None]] | None = None
         self._own_ramps: tuple[ParamStore, Ramps] | None = None
         self._still: Target | None = None  # what a fade starts from when it interrupted another
         self.store = store
@@ -367,7 +370,8 @@ class FrameRunner:
             self._advance_scenes(dt)
             begin_frame(frame)
             try:
-                with self.profiler.frame(), scenes.running(self):
+                observed = nullcontext() if self.observer is None else self.observer()
+                with self.profiler.frame(), scenes.running(self), observed:
                     tick_ms, render_ms = self._draw(t)
             finally:
                 end_frame()

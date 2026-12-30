@@ -7,7 +7,7 @@ import io
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from PIL import Image
@@ -17,6 +17,9 @@ from oblique.core.errors import ObliqueError, as_oblique_error
 from oblique.core.light_path import LightPath, PathReader
 from oblique.core.light_path_layout import Node, fold, lay_out, sound_lines
 from oblique.toolkit.session import open_renderer, session
+
+if TYPE_CHECKING:
+    from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
 KEPT = 12  # moments, so that going back to one takes no time
 LISTENED_S = 600.0  # of the track, from its start
@@ -75,6 +78,8 @@ class Moment:
 class Moments:
     """Draws what :meth:`ask` was asked for, in :meth:`run`. Only the newest request counts."""
 
+    live = False
+
     def __init__(self, patch: str, *, width: int, height: int, audio: str, seed: int = 0, **options: Any) -> None:
         self.patch = patch
         self._size = {"width": width, "height": height}
@@ -85,7 +90,13 @@ class Moments:
         self._stopped = False
         self._next = 1
         # What the page shows around the path. The track is None until it has been listened to.
-        self._about: dict[str, Any] = {"patch": patch, "scenes": [], "initial_scene": None, "track": None}
+        self._about: dict[str, Any] = {
+            "patch": patch,
+            "live": False,
+            "scenes": [],
+            "initial_scene": None,
+            "track": None,
+        }
 
     # From any thread
 
@@ -174,21 +185,24 @@ class Moments:
             moment.state = "failed"
 
     def _listen(self) -> None:
-        track: dict[str, Any] = {"duration": WITHOUT_AUDIO_S, "levels": [], "kicks": []}
         try:
             with open_renderer(self.patch, **self._size, **self._options) as renderer:
-                audio = renderer.patch.audio_output
-                length = None if audio is None or audio.is_live else getattr(audio.source, "length", None)
-                if length:
-                    duration = min(LISTENED_S, length / audio.timeline.samplerate)
-                    heard = analyse_audio(audio, list(np.arange(0.0, duration, 0.25)), duration)
-                    levels = [round(float(level), 3) for level in heard.rms(0.0, duration, LEVELS)]
-                    kicks = [round(kick, 3) for kick in heard.kicks]
-                    track = {"duration": duration, "levels": levels, "kicks": kicks}
+                track = listen_to(renderer.patch.audio_output)
         except ObliqueError:
-            pass  # the moment that failed for the same reason says why
+            track = listen_to(None)  # the moment that failed for the same reason says why
         with self._changed:
             self._about["track"] = track
+
+
+def listen_to(audio: BaseAudioInput | None) -> dict[str, Any]:
+    """Loudness and kicks of *audio*, for the line along the bottom of the page. This moves its head."""
+    length = None if audio is None or audio.is_live else getattr(audio.source, "length", None)
+    if not length:
+        return {"duration": WITHOUT_AUDIO_S, "levels": [], "kicks": []}
+    duration = min(LISTENED_S, length / audio.timeline.samplerate)
+    heard = analyse_audio(audio, list(np.arange(0.0, duration, 0.25)), duration)
+    levels = [round(float(level), 3) for level in heard.rms(0.0, duration, LEVELS)]
+    return {"duration": duration, "levels": levels, "kicks": [round(kick, 3) for kick in heard.kicks]}
 
 
 def _fill(moment: Moment, path: LightPath) -> None:

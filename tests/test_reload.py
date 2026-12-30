@@ -264,6 +264,18 @@ def test_a_helper_module_imported_before_the_patch_is_reloaded_too(show) -> None
     assert show.step() == 0.25
 
 
+def test_a_folder_inside_a_package_does_not_stop_a_reload(show) -> None:
+    (show.folder / "outer" / "inner").mkdir(parents=True)
+    (show.folder / "outer" / "inner" / "levels.py").write_text("LEVEL = 0.5\n")
+    show.edit("patch.py", "LEVEL = 0.25", "from outer.inner.levels import LEVEL")
+    show.open()
+    show.edit("outer/inner/levels.py", "0.5", "0.75")
+    assert show.step() == 0.75 and show.said() == ["started", "ok"]
+    show.edit("outer/inner/levels.py", "LEVEL = 0.75", "LEVEL 0.25")
+    assert show.step() == 0.75
+    assert {"outer", "outer.inner", "outer.inner.levels"} <= sys.modules.keys()
+
+
 def test_a_module_written_after_the_patch_that_imports_it_is_found(show) -> None:
     show.open()
     show.edit("patch.py", "LEVEL = 0.25", "from written_later import LEVEL")

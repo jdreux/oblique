@@ -268,6 +268,7 @@ class ControlTUI(App):
         Binding("full_stop", "loop_end", "Loop to", key_display="."),
         ("c", "call('loop.clear')", "No loop"),
         ("a", "all_values", "All values"),
+        ("v", "call('path.open')", "Light path"),
         ("r", "reload", "Reload"),
         ("slash", "filter", "Filter"),
         Binding("escape", "close_filter", "Close filter", show=False),
