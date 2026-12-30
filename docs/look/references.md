@@ -1,6 +1,6 @@
 # Reference looks
 
-**Ryoji Ikeda leads, with Pauric Freeman beside him.** Julien chose both on 2026-12-30: what counts is how far a single
+**Ryoji Ikeda leads, alongside Pauric Freeman.** Julien chose both on 2026-12-30: what counts is how far a single
 shader can go, not a race with the best 3D. This replaces the earlier default, the dark, cinematic look
 of Umbra. Max Cooper, Rendah Mag and Umbra, further down, still help where they agree.
 

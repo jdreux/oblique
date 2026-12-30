@@ -138,7 +138,7 @@ The parts:
 
 ## What makes it look good
 
-Without another brief, aim for Oblique's own look. Ryoji Ikeda leads it, with Pauric Freeman beside him: black and
+Without another brief, aim for Oblique's own look. Ryoji Ikeda leads it, alongside Pauric Freeman: black and
 white, hard edges, dense detail under one rule, the picture locked to the sound. The [rubric](look/rubric.md) says it
 in short, [references.md](look/references.md) says how to work in it, and [`projects/precise`](../projects/precise/README.md)
 has four patches to read. What the artist or the brief asks for comes first.

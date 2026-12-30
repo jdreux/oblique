@@ -1,6 +1,6 @@
 # What looks good
 
-**Ryoji Ikeda leads, with Pauric Freeman beside him.** Julien set this direction on 2026-12-30: modern, high
+**Ryoji Ikeda leads, alongside Pauric Freeman.** Julien set this direction on 2026-12-30: modern, high
 resolution, precise, what a single shader can achieve, and no race with 3D. It replaces the dark, cinematic look of
 Umbra as what a patch without another brief should aim for. Patches made before keep their look.
 

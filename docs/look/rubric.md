@@ -29,7 +29,7 @@ The labels, thin borders and sound strips are not part of the patch.
 
 ## The look
 
-Ryoji Ikeda leads, with Pauric Freeman beside him: precise, modern, high resolution, and no more than one
+Ryoji Ikeda leads, alongside Pauric Freeman: precise, modern, high resolution, and no more than one
 shader needs to be. In practice:
 
 - Black and white. Grey comes from how dense the marks are, not from dimming them. At most one accent, used
