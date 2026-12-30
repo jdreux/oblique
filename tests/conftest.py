@@ -13,11 +13,36 @@ import pytest
 from tests.utils.stubs import load_module
 
 _ROOT = Path(__file__).resolve().parents[1]
+_SUITES_NOTE = "extended tests left out: they are for major releases, and run with --extended"
+_LEFT_OUT = pytest.StashKey[int]()
 _PROJECT_PACKAGES = {"oblique", "projects"}
 
 
 def _project_modules() -> list[str]:
     return [name for name in sys.modules if name.partition(".")[0] in _PROJECT_PACKAGES]
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--extended", action="store_true", help="run the extended suite too, for a major release")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "extended: slow or exhaustive; runs only with --extended")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if config.getoption("--extended"):
+        return
+    left_out = [item for item in items if item.get_closest_marker("extended")]
+    if left_out:
+        items[:] = [item for item in items if not item.get_closest_marker("extended")]
+        config.hook.pytest_deselected(items=left_out)
+        config.stash[_LEFT_OUT] = len(left_out)
+
+
+def pytest_terminal_summary(terminalreporter, config: pytest.Config) -> None:
+    if config.stash.get(_LEFT_OUT, 0):
+        terminalreporter.write_line(f"{config.stash[_LEFT_OUT]} {_SUITES_NOTE}")
 
 
 class DummyTexture:
@@ -260,6 +285,12 @@ def stubbed_deps(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     yield
     for name in _project_modules():
         del sys.modules[name]
+
+
+@pytest.fixture(scope="session")
+def audio_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """An ``OBLIQUE_CACHE_DIR`` that tests share, as making the test track takes seconds."""
+    return tmp_path_factory.mktemp("audio_cache")
 
 
 @pytest.fixture(autouse=True)

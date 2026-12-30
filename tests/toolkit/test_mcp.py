@@ -92,6 +92,7 @@ def pictures(result) -> list[Image.Image]:
     return decoded
 
 
+@pytest.mark.extended
 def test_every_tool_returns_what_its_command_prints(require_gpu, workdir, monkeypatch):
     served = [spec for spec in all_tools() if spec.mcp]
     specs = [spec for spec in served if spec.cli]  # the rest, live_*, are in test_mcp_live.py
@@ -350,6 +351,7 @@ def test_ordinary_calls_are_within_the_limits():
         mcp_server.read_arguments(specs[name], arguments)
 
 
+@pytest.mark.extended
 def test_a_patch_that_never_ends_costs_one_call(require_gpu, workdir):
     (workdir / "part.glsl").write_text("#define LEVEL 0.5\n")
     (workdir / "plain.frag").write_text(SHADER)

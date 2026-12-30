@@ -62,6 +62,7 @@ def statuses(packet) -> dict[str, str]:
     return {check.code: check.status for check in packet.hard_checks}
 
 
+@pytest.mark.extended
 def test_a_packet_for_umbra(require_gpu, workdir):
     packet = critique(patch=UMBRA, out_dir="packet", **SMALL)
 
@@ -95,6 +96,7 @@ def test_a_silent_patch_has_bursts_and_no_audio_checks(require_gpu, workdir):
     assert packet.audio == "none" and len(packet.burst_paths) == 2
 
 
+@pytest.mark.extended
 def test_sections_are_judged_on_the_groove_whatever_was_heard(require_gpu, workdir):
     whole = critique(patch=AUDIO, **SMALL)
     short = critique(patch=AUDIO, audio="test:silence", duration=1.0, **SMALL)

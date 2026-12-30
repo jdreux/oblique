@@ -226,6 +226,7 @@ def test_centroid_follows_the_sweep_at_48_khz(seconds) -> None:
     assert centroid.centroid_hz == pytest.approx(20 * np.exp(rate * seconds), rel=0.1)
 
 
+@pytest.mark.extended
 def test_64_bands_cost_under_1_ms_a_frame() -> None:
     audio = groove()
     bands = FFTBands(audio, num_bands=64)

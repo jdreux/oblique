@@ -345,6 +345,7 @@ def test_a_flood_of_log_lines_leaves_the_panel_responsive(start_show) -> None:
     drive(test, app)
 
 
+@pytest.mark.extended
 def test_two_hundred_values_build_in_under_200_ms() -> None:
     app = panel(session=1)  # no show
     entries = [entry(f"module_{number // 10}.field_{number}") for number in range(200)]
