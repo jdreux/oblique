@@ -248,6 +248,9 @@ python -m pytest --cov
 # Gate 1: determinism, click sync, video sound, no wall clock (run in the virtual environment)
 tools/gate1.sh
 
+# Packaging: build the wheel, install it in a fresh environment and use it outside the checkout
+python tools/wheel_smoke.py                      # --python python3.11 for another interpreter
+
 # Eval suite (by hand, costs model usage): agents build ten briefs, a judge scores them; evals/README.md
 python evals/run.py --stage prepare --out evals/results/gate5   # or --agent-cmd '... {prompt}'
 python evals/run.py --stage score --out evals/results/gate5 --video

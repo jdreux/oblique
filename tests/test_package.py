@@ -39,6 +39,16 @@ def test_relative_asset_paths_resolve(path: str) -> None:
     assert resolve_asset_path(path).is_file()
 
 
+def test_an_installed_package_reads_the_docs_it_carries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from oblique.core import paths
+
+    assert paths.bundled_doc("agent-guide.md") == _ROOT / "docs/agent-guide.md"
+    # site-packages: no pyproject.toml, and a docs folder there belongs to somebody else.
+    (tmp_path / "docs").mkdir()
+    monkeypatch.setattr(paths, "_PACKAGE_ROOT", tmp_path / "oblique")
+    assert paths.bundled_doc("agent-guide.md") == tmp_path / "oblique/docs/agent-guide.md"
+
+
 @pytest.mark.parametrize(
     ("old", "new"),
     [

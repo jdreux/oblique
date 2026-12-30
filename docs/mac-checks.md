@@ -46,8 +46,8 @@ If time is short, do 1, 3, 7, 14 and 15: they can change what gets built or stop
 ## Before you start
 
 ```bash
-cd ~/Documents/dev/oblique-rework          # or your checkout of the rework branch
-git switch rework && git pull
+cd ~/Documents/dev/oblique                 # or your checkout
+git switch main && git pull                # `rework` until it is merged into `main`
 source .venv/bin/activate
 pip install -e '.[dev]'
 ```

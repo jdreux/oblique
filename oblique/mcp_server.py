@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from oblique.core.errors import ObliqueError, as_oblique_error
 from oblique.core.logger import configure_logging
 from oblique.core.patch_loader import parse_patch_reference
+from oblique.core.paths import bundled_doc
 from oblique.core.sketchbook import patch_path
 from oblique.toolkit import all_tools, session
 from oblique.toolkit.registry import ToolSpec, call
@@ -49,14 +50,14 @@ JPEG_QUALITY = 85
 _LINE = 300  # longest text line of a result
 
 _RESOURCES = {
-    "oblique://guide": ("guide", "docs/agent-guide.md", "text/markdown", "How to build a patch with these tools."),
+    "oblique://guide": ("guide", "agent-guide.md", "text/markdown", "How to build a patch with these tools."),
     "oblique://building-together": (
         "building-together",
-        "docs/building-together.md",
+        "building-together.md",
         "text/markdown",
         "How an artist and an agent build a patch round by round. Read it before you change a patch with someone.",
     ),
-    "oblique://catalog": ("catalog", "docs/catalog/catalog.json", "application/json", "Every module and its values."),
+    "oblique://catalog": ("catalog", "catalog/catalog.json", "application/json", "Every module and its values."),
 }
 
 _INSTRUCTIONS = """\
@@ -189,14 +190,16 @@ def _describe(spec: ToolSpec) -> str:
 
 
 def _read_document(root: Path, relative: str) -> str:
-    """A file of the working directory's docs, or else of the Oblique repository's."""
-    for folder in (root, Path(__file__).resolve().parents[1]):
-        path = folder / relative
-        if path.is_file() and (folder != root or path.resolve().is_relative_to(root)):
-            return path.read_text(encoding="utf-8")
+    """A file of the working directory's docs, or else of Oblique's own."""
+    path = root / "docs" / relative
+    if path.is_file() and path.resolve().is_relative_to(root):
+        return path.read_text(encoding="utf-8")
+    path = bundled_doc(relative)
+    if path.is_file():
+        return path.read_text(encoding="utf-8")
     from mcp.server.mcpserver.exceptions import ResourceError
 
-    raise ResourceError(f"{relative} does not exist in the working directory or the Oblique repository.")
+    raise ResourceError(f"docs/{relative} does not exist in the working directory or in Oblique's own docs.")
 
 
 def build_server(root: Path, worker: ThreadPoolExecutor) -> MCPServer:
