@@ -16,7 +16,7 @@ from oblique.path_ui.moments import Moment, listen_to
 
 _KEPT = 4  # paths, for requests that were on their way when the path changed
 _WAIT_S = 1.0  # for a new frame, before the page is told that there is none
-_STATUS = ("error", "scene", "reload", "audio", "frozen", "drawing")  # the entries that the page shows
+_STATUS = ("error", "scene", "reload", "audio", "frozen", "drawing", "midi", "gear")  # the entries that the page shows
 
 
 class LiveShow:

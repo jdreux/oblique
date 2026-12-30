@@ -43,6 +43,10 @@ its sound and without a window. Choose a step to see it large, with its values, 
 what the sound moves. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
 track to move the show there.
 
+The row at the top shows the inputs: the sound, each feature of it that the patch reads, the clock of your gear and
+the MIDI controls. Choose one to light up the steps it drives and list the values. A grey control is mapped to
+nothing. A feature that the patch works with in its own code shows, but not what it moves.
+
 The page takes some of the frame rate, and the show gets it back when the page is closed. If a patch is slow, choose
 a smaller size at **Drawn at**; the output window then draws at that size too. `--stills` draws single moments of a
 patch that is too slow to play.

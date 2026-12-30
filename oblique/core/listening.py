@@ -10,12 +10,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-_tell: Callable[[str], None] | None = None
+_tell: Callable[[str, Any], None] | None = None
 
 
 @contextmanager
-def reporting_reads(tell: Callable[[str], None]) -> Iterator[None]:
-    """Call *tell* with the name of each feature that is read inside the block.
+def reporting_reads(tell: Callable[[str, Any], None]) -> Iterator[None]:
+    """Call *tell* with the name and the value of each feature that is read inside the block.
 
     What a feature reads to work itself out is not reported.
     """
@@ -33,12 +33,13 @@ def read_as(name: str, read: Callable[[], Any]) -> Any:
     tell = _tell
     if tell is None:
         return read()
-    tell(name)
     _tell = None
     try:
-        return read()
+        value = read()
     finally:
         _tell = tell
+    tell(name, value)
+    return value
 
 
 class heard(property):

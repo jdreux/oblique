@@ -289,7 +289,9 @@ oblique path projects.umbra.patch
 4. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
 5. Click in the track. Expected: picture and sound go there together.
 6. Open the link in Safari and in Chrome. Expected: the same page in both.
-7. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
+7. With a controller connected, turn a knob. Expected: it appears in the row of inputs at the top and its line moves.
+   Choose **kick** there. Expected: the steps it drives get a violet outline.
+8. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 
 Then beside a show, `oblique live projects.umbra.patch --width 1920 --height 1080`: press `v` in the panel. Expected:
 the page opens. Close it. Expected: the frame rate in the panel is back where it was, and the picture never stopped.

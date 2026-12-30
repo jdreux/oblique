@@ -132,6 +132,9 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             assert request(server, "choose", {"steps": ["ring"]})[0].status == 200
             wait_for(lambda: read(server, 0)["chosen"] == ["ring"])
             assert 0.1 <= read(server, 0)["values"]["radius"] <= 0.3
+            inputs = read(server, 0)["inputs"]
+            assert "kick" in inputs["features"] and len(inputs["sound"]["bands"]) == 32
+            assert inputs["controls"] == [] and inputs["gear"] is None
             assert request(server, "seek", {"t": 5.0})[0].status == 200
             wait_for(lambda: read(server, 0)["t"] >= 5.0)
             assert request(server, "scene", {"name": "two"})[0].status == 200
@@ -160,6 +163,6 @@ def test_only_the_newest_frame_waits_for_a_client():
 def test_pictures_that_are_too_much_for_a_message_are_packed_harder(monkeypatch):
     qualities = []
     monkeypatch.setattr(feature, "_jpeg", lambda sheet, pixels, quality: qualities.append(quality) or "x" * 10**6)
-    frame = feature.PathFrame(1, 2, 3.0, ["a"], {}, {"path": (feature.Sheet((1, 1), 1, [[0]]), b"")})
+    frame = feature.PathFrame(1, 2, 3.0, ["a"], {}, {}, 3.0, None, {"path": (feature.Sheet((1, 1), 1, [[0]]), b"")})
     assert feature.pack(frame)["sheets"] == {}
     assert qualities == list(feature._QUALITIES)

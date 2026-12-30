@@ -158,7 +158,7 @@ class PathReader:
         finally:
             self._scopes.pop()
 
-    def _hear(self, feature: str) -> None:
+    def _hear(self, feature: str, value: Any) -> None:
         if self._scopes and current_frame().t >= self._from:
             self._heard.setdefault(self._scopes[-1], {})[feature] = None
 

@@ -18,7 +18,8 @@ import numpy as np
 
 from oblique.core import renderer
 from oblique.core.errors import as_oblique_error, format_error
-from oblique.core.frame import current_frame
+from oblique.core.frame import GearTime, current_frame
+from oblique.core.inputs_view import as_number
 from oblique.core.light_path import PathReader, Step
 from oblique.core.light_path_layout import fold
 from oblique.core.logger import error
@@ -56,6 +57,9 @@ class PathFrame:
     t: float
     chosen: list[str]
     values: dict[str, float | None]  # of the chosen step, by the name of the param
+    features: dict[str, float | None]  # of the sound, that the patch read
+    audio_time: float
+    gear: GearTime | None
     sheets: dict[str, tuple[Sheet, bytes]] = field(default_factory=dict)  # RGBA rows, the top one first
 
 
@@ -82,11 +86,13 @@ class LivePath(PathReader):
         self._targets: dict[str, tuple[Target, moderngl.Buffer]] = {}
         self._waiting: tuple[PathFrame, dict[str, Sheet]] | None = None
         self._failed = False
+        self._features: dict[str, Any] = {}  # as they were read last
 
     @contextmanager
     def frame(self) -> Iterator[None]:
         """Read the frame drawn inside the block. A failure of the copying is logged once and harms nothing."""
         self._textures.clear()
+        self._features.clear()
         self._results.clear()
         self._scopes.clear()
         with self.reading():
@@ -105,6 +111,10 @@ class LivePath(PathReader):
             before = self._textures.get(module.uid)  # it may be drawn at several sizes
             if before is None or before.width < texture.width:
                 self._textures[module.uid] = texture
+
+    def _hear(self, feature: str, value: Any) -> None:
+        super()._hear(feature, value)
+        self._features[feature] = value
 
     def _still(self, uid: int, develop: bool) -> np.ndarray:
         self._develop[uid] = develop
@@ -169,7 +179,9 @@ class LivePath(PathReader):
             sheets = {"chosen": sheets["chosen"]}
         for name, sheet in sheets.items():
             self._draw(name, sheet)
-        self._waiting = PathFrame(self.version, frame.index, frame.t, chosen, values), sheets
+        features = {name: as_number(name, value, frame.audio_time) for name, value in self._features.items()}
+        about = self.version, frame.index, frame.t, chosen, values, features, frame.audio_time, frame.gear
+        self._waiting = PathFrame(*about), sheets
 
     def _plan(self, chosen: list[int]) -> dict[str, Sheet]:
         steps = self.steps

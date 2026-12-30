@@ -593,6 +593,9 @@ running show, and watching does not change the frames.
 frame. It draws the pictures small into a few sheets inside the frame and picks up the copies before the next one.
 `control/features/path.py` packs them on threads and publishes `path.frame`, only while a client wants it.
 
+Each frame also carries the inputs: the sound (`core/inputs_view.py`), the features that were read, with their values
+from `reporting_reads`, and `MidiMapper.controls()`.
+
 `oblique path` is the page, in `oblique/path_ui/`. It runs in a process of its own, `LiveShow`, a client of the
 control socket. `play_patch` plays a patch without a window and opens it. With `--stills`, `Moments` draws one moment
 at a time on the main thread, which owns the graphics context; the newest request ends the one before. `PathServer` answers on other threads, only on

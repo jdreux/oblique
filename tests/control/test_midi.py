@@ -391,3 +391,18 @@ def test_the_midi_flag(command, capsys, monkeypatch) -> None:
         monkeypatch.setattr(live, "main", lambda: seen.append(sys.argv))
         assert cli.main(["live", patch, "--midi", "none"]) == 0
         assert "--midi=none" in seen[0]
+
+
+def test_controls_tell_what_moved_and_what_it_does() -> None:
+    rig = Rig()
+    rig.mapper.map(7, "a")
+    assert [(c["cc"], c["key"], c["value"]) for c in rig.mapper.controls()] == [(7, "a", None)]
+    rig.turn(100)
+    rig.time = 2.0
+    rig.turn(30, number=9)
+    mapped, free = rig.mapper.controls()
+    assert (mapped["key"], mapped["value"], mapped["age"]) == ("a", 100, 2.0)
+    assert free == {"device": "Knobs", "channel": 0, "cc": 9, "value": 30, "age": 0.0}
+    for number in range(20, 100):
+        rig.turn(1, number=number)
+    assert len(rig.mapper.controls()) == 13  # the mapped one is still there

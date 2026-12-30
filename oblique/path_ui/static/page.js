@@ -11,6 +11,7 @@ const state = {
   chosen: null, // its name, to choose it again in the next moment
   live: false, // follows a running show; the moments are then versions of its path
   frame: null, // live: what came with the last one
+  input: null, // live: the key of the chosen input, while the right side shows that and not the step
 };
 
 async function ask(address, body) {
@@ -95,7 +96,8 @@ async function show(moment) {
   const { steps } = moment.nodes[state.node];
   if (state.step !== null) state.step = steps.find((step) => moment.steps[step].name === state.chosen) ?? null;
   await drawPath();
-  drawStep();
+  if (state.input) drawInput();
+  else drawStep();
 }
 
 function stale(old) {
@@ -171,15 +173,17 @@ const nodeAt = (index) => $("field").querySelector(`[data-node="${index}"]`);
 function mark() {
   $("field").querySelectorAll(".node").forEach((button) => {
     const chosen = Number(button.dataset.node) === state.node;
-    button.setAttribute("aria-pressed", chosen);
+    button.setAttribute("aria-pressed", chosen && !state.input);
     button.tabIndex = chosen ? 0 : -1; // Tab reaches the path once, the arrows move in it
   });
   $("lines").querySelectorAll("path").forEach((line) => {
-    line.classList.toggle("near", line.dataset.ends.split(" ").includes(String(state.node)));
+    line.classList.toggle("near", !state.input && line.dataset.ends.split(" ").includes(String(state.node)));
   });
+  markInputs();
 }
 
 function choose(index, step = null) {
+  state.input = null;
   state.node = index;
   state.step = step;
   const { nodes, steps } = state.moment;
@@ -437,6 +441,7 @@ function drawFrame(frame) {
     document.querySelectorAll(`canvas[data-sheet="${sheet.name}"]`)
       .forEach((canvas) => paint(canvas, sheet.name, Number(canvas.dataset.cell)));
   }
+  drawInputs(frame);
   if (current) rows.forEach((row, name) => drawValue(row, frame.values[name], frame.t));
   if (!moving) {
     $("moment").value = frame.t;
@@ -450,17 +455,203 @@ function drawValue({ about, row, middle, past }, value, t) {
   if (past.length && t < past.at(-1)[0]) past.length = 0; // the show moved back
   past.push([t, value]);
   while (past[0][0] < t - TRACE_S) past.shift();
-  const numbers = past.map(([, number_]) => number_);
-  const [low, high] = [Math.min(about.min, ...numbers), Math.max(about.max, ...numbers)];
-  const pen = middle.getContext("2d");
-  pen.clearRect(0, 0, middle.width, middle.height);
-  pen.strokeStyle = getComputedStyle(row).getPropertyValue(row.classList.contains("heard") ? "--sound" : "--text");
+  trace(middle, past, t, about.min, about.max, row.classList.contains("heard"));
+}
+
+// Draw what a number did over the last seconds. The range grows to hold it.
+function trace(canvas, past, t, min, max, heard) {
+  const numbers = past.map(([, value]) => value);
+  const [low, high] = [Math.min(min, ...numbers), Math.max(max, ...numbers)];
+  const pen = canvas.getContext("2d");
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.strokeStyle = getComputedStyle(canvas).getPropertyValue(heard ? "--sound" : "--text");
   pen.lineWidth = 2.5;
   pen.beginPath();
-  for (const [when, number_] of past) {
-    pen.lineTo(middle.width * (1 - (t - when) / TRACE_S), 45 - 42 * ((number_ - low) / (high - low || 1)));
+  for (const [when, value] of past) {
+    const y = canvas.height - 3 - (canvas.height - 6) * ((value - low) / (high - low || 1));
+    pen.lineTo(canvas.width * (1 - (t - when) / TRACE_S), y);
   }
   pen.stroke();
+}
+
+// -- the inputs of a running show ------------------------------------------
+
+const inputs = new Map(); // by key: what it is, its button and its past
+const CLOCK = "BeatClock"; // the feature by which a patch reads the gear, or its own tempo
+
+const controlName = (control) => {
+  const [word, kind] = [["CC", "cc"], ["Note", "note"], ["Program", "program"]].find(([, name]) => name in control);
+  return `${word} ${control[kind]}`;
+};
+
+// What comes in, by key. A control that is mapped keeps its key while it is still.
+function inputsOf({ sound, features, controls, gear }) {
+  const found = new Map();
+  if (sound) found.set("sound", { kind: "sound", title: "Sound" });
+  const read = state.moment.steps.flatMap((step) => step.sound.flatMap((one) => one.features));
+  for (const name of new Set([...read, ...Object.keys(features)])) {
+    if (name !== CLOCK) found.set(`feature ${name}`, { kind: "feature", name, title: name.replaceAll("_", " ") });
+  }
+  if (gear || read.includes(CLOCK) || CLOCK in features) found.set("clock", { kind: "clock", name: CLOCK, title: "Clock" });
+  for (const control of controls) {
+    const target = control.key ?? control.action;
+    const title = controlName(control);
+    const key = `control ${title} ${control.device} ${control.channel} ${target} ${JSON.stringify(control.args ?? "")}`;
+    found.set(key, { kind: "control", title, control });
+  }
+  return found;
+}
+
+// The values that an input drives, as [step, field]. A step that listens itself has no field.
+function drives({ kind, name, control }) {
+  const { steps } = state.moment;
+  if (kind === "control") {
+    if (!control.key) return [];
+    const at = control.key.indexOf(".");
+    const step = steps.findIndex((other) => other.name === control.key.slice(0, at));
+    return step < 0 ? [] : [[step, control.key.slice(at + 1)]];
+  }
+  return steps.flatMap((step, index) => step.sound
+    .filter(({ features }) => kind === "sound" ? features.some((feature) => feature !== CLOCK) : features.includes(name))
+    .map(({ field }) => [index, field]));
+}
+
+function drawInputs({ inputs: now, t, status }) {
+  const found = inputsOf(now);
+  if ([...found.keys()].join("\n") !== [...inputs.keys()].join("\n")) {
+    for (const key of inputs.keys()) if (!found.has(key)) inputs.delete(key);
+    const known = new Map(inputs);
+    inputs.clear();
+    found.forEach((about, key) => inputs.set(key, known.get(key) ?? { past: [], button: inputButton(key, about) }));
+    const focused = document.activeElement;
+    $("inputs").replaceChildren(...[...inputs.values()].map(({ button }) => button));
+    if ($("inputs").contains(focused)) focused.focus();
+    $("inputs").hidden = !inputs.size;
+    marked = false;
+    if (state.input && !inputs.has(state.input)) {
+      state.input = null;
+      drawStep();
+    }
+  }
+  found.forEach((about, key) => {
+    const input = Object.assign(inputs.get(key), about);
+    const value = numberOf(about, now);
+    if (value !== null && value !== undefined) {
+      if (input.past.length && t < input.past.at(-1)[0]) input.past.length = 0;
+      input.past.push([t, value]);
+      while (input.past[0][0] < t - TRACE_S) input.past.shift();
+    }
+    drawInputPicture(input, input.button.querySelector("canvas"), now, t);
+    const words = inputWords(input, now, status);
+    const line = input.button.lastChild;
+    if (line.textContent !== words) line.textContent = words;
+  });
+  const chosen = inputs.get(state.input);
+  const long = $("step").querySelector(".long");
+  if (chosen && long) {
+    drawInputPicture(chosen, long, now, t);
+    $("input-words").textContent = aboutInput(chosen, now, status);
+  }
+  if (!marked) markInputs();
+}
+
+function numberOf({ kind, name, control }, { sound, features, gear }) {
+  if (kind === "sound") return sound.level;
+  if (kind === "control") return control.value;
+  if (kind === "clock") return gear ? gear.beat % 1 : features[name];
+  return features[name];
+}
+
+function drawInputPicture({ kind, past }, canvas, { sound }, t) {
+  const top = { control: 127, sound: 0.3 }[kind] ?? 0.001;
+  if (kind !== "sound") return trace(canvas, past, t, 0, top, kind === "feature");
+  const pen = canvas.getContext("2d");
+  pen.clearRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--sound");
+  const step = canvas.width / sound.bands.length;
+  sound.bands.forEach((band, index) => {
+    const height = Math.max(1, band * canvas.height);
+    pen.fillRect(index * step, canvas.height - height, step - 1.5, height);
+  });
+}
+
+function inputWords(input, now, status) {
+  if (input.kind === "sound") return status.audio === "lost" ? "lost" : now.sound.level < 0.0005 ? "silent" : "playing";
+  if (input.kind === "control") return input.control.key ?? input.control.action ?? "not mapped";
+  if (input.kind === "clock") return now.gear ? `${now.gear.bpm.toFixed(1)} bpm` : "own tempo";
+  const count = drives(input).length;
+  return count ? `${count} ${count === 1 ? "value" : "values"}` : "in the code";
+}
+
+function aboutInput({ kind, control }, now, { gear, audio }) {
+  if (kind === "sound") return `Low to high, now. ${audio === "lost" ? "The device or sound card is lost." : ""}`;
+  if (kind === "feature") return "Heard in the sound, over the last 4 seconds.";
+  if (kind === "clock") {
+    if (!now.gear) return "No gear sends a clock, so the patch counts at its own tempo.";
+    const pattern = gear?.pattern ? ` Pattern ${gear.pattern}.` : "";
+    const lost = gear && !gear.synced ? " Its clock no longer comes in." : "";
+    return `${gear?.device ?? "The gear"}, ${now.gear.bpm.toFixed(1)} bpm, beat ${Math.floor(now.gear.beat) + 1}.${pattern}${lost}`;
+  }
+  const from = `${control.device ?? "Any device"}${control.channel === null ? "" : `, channel ${control.channel + 1}`}`;
+  return control.value === null ? `${from}. It has not moved yet.` : `${from}. Now at ${control.value} of 127.`;
+}
+
+function inputButton(key, { kind, title }) {
+  return make("button", { type: "button", class: "input", onclick: () => chooseInput(key) },
+    make("canvas", { width: 200, height: 52, "aria-hidden": true }),
+    make("span", { class: kind === "feature" ? "heard" : null, title }, title), make("span", { class: "quiet" }));
+}
+
+function chooseInput(key) {
+  state.input = state.input === key ? null : key;
+  mark();
+  if (state.input) drawInput();
+  else drawStep();
+}
+
+function drawInput() {
+  const input = inputs.get(state.input);
+  rows.clear();
+  const by = new Map(); // fields, by step
+  for (const [step, field] of drives(input)) by.set(step, [...(by.get(step) ?? []), field]);
+  const { steps } = state.moment;
+  const list = [...by].map(([step, fields]) => make("li", {}, link(steps[step].name, () => chooseName(steps[step].name)), " ",
+    make("span", { class: "quiet" }, fields.filter(Boolean).join(", ") || "listens itself")));
+  const none = {
+    control: input.control?.action ? `It runs ${input.control.action}.`
+      : input.control?.key ? `${input.control.key} is not in the picture now.`
+        : "Nothing is mapped to it. Choose a slider in the panel and press M to map it.",
+    clock: "No module reads it directly.",
+  }[input.kind] ?? "The patch works with it in its own code, so the page cannot tell which values it moves.";
+  $("step").replaceChildren(
+    make("h2", {}, input.title),
+    make("p", { class: "quiet", id: "input-words" }),
+    make("canvas", { class: "long", width: 1280, height: 240, "aria-hidden": true }),
+    make("h3", {}, "Drives"),
+    list.length ? make("ul", {}, ...list) : make("p", { class: "quiet" }, none),
+  );
+  $("step").scrollTop = 0;
+}
+
+// Light up what the chosen input drives, or the inputs of the chosen step.
+let marked = false;
+function markInputs() {
+  marked = inputs.size > 0;
+  if (!state.live || !state.moment) return;
+  const { nodes } = state.moment;
+  const input = inputs.get(state.input);
+  const driven = new Set(input ? drives(input).map(([step]) => step) : []);
+  $("field").querySelectorAll(".node").forEach((button) => {
+    button.classList.toggle("driven", nodes[button.dataset.node].steps.some((step) => driven.has(step)));
+    button.classList.toggle("by-sound", ["sound", "feature"].includes(input?.kind));
+  });
+  const own = new Set(state.step === null ? nodes[state.node].steps : [state.step]);
+  inputs.forEach((other, key) => {
+    const to = drives(other);
+    other.button.setAttribute("aria-pressed", key === state.input);
+    other.button.classList.toggle("feeds", !input && other.kind !== "sound" && to.some(([step]) => own.has(step)));
+    other.button.classList.toggle("unused", other.kind === "control" && !other.control.key && !other.control.action);
+  });
 }
 
 let told = 0;

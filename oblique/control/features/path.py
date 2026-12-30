@@ -23,6 +23,7 @@ from PIL import Image
 from oblique.control.protocol import MAX_LINE
 from oblique.control.server import number
 from oblique.core.errors import ObliqueError
+from oblique.core.inputs_view import sound
 from oblique.core.live_path import LivePath, PathFrame, Sheet
 from oblique.core.logger import warning
 from oblique.core.renderer import target_pool
@@ -127,7 +128,7 @@ class _Path:
         self._server.set_status("drawing", {"size": self._runner.size, "scale": self._show.engine.render_scale})
         self._packing = [job for job in self._packing if not job.done()]
         if frame is not None and len(self._packing) < _PACKERS:
-            self._packing.append(self._packers.submit(self._send, frame, fps))
+            self._packing.append(self._packers.submit(self._send, frame, {"fps": fps, "inputs": self._inputs(frame)}))
 
     def _stop(self) -> None:
         if self._path is not None:
@@ -137,8 +138,17 @@ class _Path:
             self._server.set_status("drawing", None)
             self._apply()
 
-    def _send(self, frame: PathFrame, fps: float) -> None:
-        data = pack(frame) | {"fps": fps}
+    def _inputs(self, frame: PathFrame) -> dict[str, Any]:
+        gear = frame.gear and {"beat": round(frame.gear.beat, 3), "bpm": round(frame.gear.bpm, 1)}
+        return {
+            "sound": sound(self._runner.source, frame.audio_time),
+            "features": frame.features,
+            "controls": self._show.midi.controls(),
+            "gear": gear,
+        }
+
+    def _send(self, frame: PathFrame, about: dict[str, Any]) -> None:
+        data = pack(frame) | about
         with self._sending:
             if frame.index > self._sent:
                 self._sent = frame.index

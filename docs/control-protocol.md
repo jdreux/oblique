@@ -420,6 +420,12 @@ What [`path.get`](#pathget) returns, each time its `version` goes up. It comes b
 
 A frame that was drawn. A client that falls behind gets only the newest, and one is left out when packing
 does not keep up. `version`, `frame`, `t`, `fps` (over the last second), `chosen` (names), `values` (those of a
-single chosen step, by the name of the param) and `sheets`. A sheet is one JPEG with pictures of the same size
+single chosen step, by the name of the param), `inputs` and `sheets`. A sheet is one JPEG with pictures of the same size
 in rows: `cell` (their width and height), `columns` and `jpeg` (base64). `chosen` has one picture and is in every
 frame; `path`, one picture for each step or stack, and `members`, those of the chosen stack, are in every second.
+
+`inputs` is what comes in: `sound` (`level`, and 32 `bands` from 40 Hz to 16 kHz, 0 to 1; `null` without audio),
+`features` (those the patch read in this frame, each as one number; lists of hits become a flash at each hit),
+`controls` (MIDI: every mapping with the last `value` received, 0 to 127, and its `age` in seconds, both `null`
+if it has not moved; then up to 12 controls without a mapping that moved last) and `gear` (`beat` and `bpm`, or
+`null`).
