@@ -14,7 +14,7 @@ These apply to every work package of the rework.
 
 1. Read `CLAUDE.md`, `AGENTS.md`, the package spec, and every file the spec names.
 2. Confirm every package in “Needs” is merged into `main`. If one is not, stop.
-3. Branch from the latest `main` as `rework-<id>-<short-name>`, for example `rework-t2-audio-timeline`.
+3. Branch from the latest `main` as `rework/<id>-<short-name>`, for example `rework/t2-audio-timeline`.
 
 **Environment (Linux container)**
 
@@ -51,4 +51,12 @@ Always run `python -m pytest`, never a bare `pytest` from the system path.
 - The spec contradicts the code, or names a file or function that is not there.
 - A check cannot pass without work the spec lists as out of scope.
 - The same check has failed after two different fixes. The package moves up one model tier.
-- The package needs a Mac. Finish everything that can be proven in the container, then add the check to [docs/mac-checks.md](docs/mac-checks.md) with exact commands and expected results. It merges after that check is run.
+- The package needs a Mac. Finish everything that can be proven in the container, then write the “Mac check” section with exact commands and expected results. It merges after that check is run.
+
+## Until the rework is merged
+
+This section is an addition to the rules above, and takes precedence over them while it applies.
+
+- The branch `rework` stands in for `main`.
+- Package branches are named `rework-<id>-<short-name>`, for example `rework-t2-audio-timeline`.
+- Mac checks are recorded in [docs/mac-checks.md](docs/mac-checks.md) instead of blocking the merge.

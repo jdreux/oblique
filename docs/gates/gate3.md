@@ -1,7 +1,7 @@
 # Gate 3: Engine
 
 > On the Mac at 1080p, the six reference patches and Umbra hold 60 fps with a 99th-percentile frame
-> time under 16.7 ms. A 60-minute soak grows memory by under 5%. 100 reloads leave the texture count
+> time under 16.7 ms. A 20-minute soak grows memory by under 5%. 100 reloads leave the texture count
 > flat. A patch that throws never blanks the output.
 
 `tools/gate3.sh` checks this: in a container as it is, and on the Mac with `--mac`.
@@ -9,8 +9,11 @@
 ## Results
 
 Container: Linux, 4 cores, software renderer (llvmpipe, LLVM 20.1.2), 2026-12-29. Mac: M1 Pro, macOS 26.5.2,
-built-in 120 Hz display, on mains power, 2026-12-30. **The Mac soak was stopped after 25 of its 60 minutes,
-so Gate 3 has not passed on the Mac.**
+built-in 120 Hz display, on mains power, 2026-12-30.
+
+**Passed on 2026-12-30, by Julien's decision.** The soak was first set at 60 minutes, and the Mac run was stopped
+after 25. Julien then shortened the requirement to 20 minutes and counted that run as meeting it. The script itself
+did not report a pass: its `errors` rule counts the early stop, and its `targets` rule failed on one sample (below).
 
 | Check | Container | Mac |
 |---|---|---|
@@ -18,7 +21,7 @@ so Gate 3 has not passed on the Mac.**
 | Bench suite: p99 under 16.7 ms at 1920x1080 | not measured (software renderer) | PASS: worst is `ref_shared` at 9.7 ms; Umbra 8.1 ms |
 | 100 reloads leave the targets as they were | PASS | PASS |
 | A patch that throws keeps the last good picture | PASS | PASS |
-| Soak of Umbra | PASS: 60 s headless, 320x180 | NOT PASSED: stopped at 25 min; see below |
+| Soak of Umbra | PASS: 60 s headless, 320x180 | Accepted by Julien: 25 min; see below |
 
 A longer headless soak in the container, 10 minutes of Umbra at 320x180 with the patch file touched
 every 10 seconds, passed every rule:
@@ -33,7 +36,7 @@ every 10 seconds, passed every rule:
 
 ## The shortened Mac soak
 
-Umbra in a window with music, a reload every minute, stopped by hand after 1506 of 3600 seconds. The
+Umbra in a window with music, a reload every minute, stopped by hand after 1506 of the 3600 seconds then asked for. The
 data is in [gate3-mac/](gate3-mac/).
 
 | Measure | Value |
@@ -47,15 +50,25 @@ data is in [gate3-mac/](gate3-mac/).
 | Interval between frames, p99 | 20.0 ms median over the samples, 36.7 ms at worst |
 
 The `targets` rule failed on the one sample of 15. The first reload comes at 60 s, when the rule's
-baseline ends, so a full run could fail in the same way.
+baseline ends, so another run could fail in the same way.
 
-## Filling in the Mac column
+## Running it again on the Mac
+
+From the repository root, on a display of at least 1920x1080 points, with sound on and the Mac plugged in:
 
 ```bash
-caffeinate -dims tools/gate3.sh --mac                  # all five lines, a little over an hour
+caffeinate -dims tools/gate3.sh --mac                  # all five lines, about half an hour
 oblique bench --suite --size 1920x1080 --output mac.json   # the p99 of each patch
-python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+python tools/soak.py --patch projects.umbra.patch --minutes 20 --size 1920x1080 --reload-every 60
 ```
 
-See number 17 in [mac-checks.md](../mac-checks.md#17-gate-3-the-60-minute-soak) for what to expect. Attach the soak's
-`samples.csv` and `summary.json`.
+Keep the window visible. Expected: five `PASS` lines and exit status 0, and the music never stops. In the soak's
+`summary.json` (in `soak/` under the folder printed last) `size` is `1920x1080`, `errors` is empty and `frames` is
+about 72,000 at 60 fps.
+
+- On a built-in display 1800 points wide, macOS shrinks the window. For `1920x1080`, make a second display the main one
+  first (System Settings, Displays).
+- If `targets` is the only FAIL and `samples.csv` goes back to 10, it is the spike described above.
+- Look whether `samples.csv` shows a dip in speed again.
+
+Record the lines and numbers here and attach `samples.csv` and `summary.json`.

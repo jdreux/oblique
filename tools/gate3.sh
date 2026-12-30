@@ -2,7 +2,7 @@
 # Gate 3 of the rework, "Engine": one PASS or FAIL line per check; exits 1 if any fails.
 #
 #   tools/gate3.sh          in a container, a few minutes: bench at 640x360, a 60 s headless soak
-#   tools/gate3.sh --mac    on the Mac, over an hour: bench at 1920x1080, a 60 minute soak of Umbra
+#   tools/gate3.sh --mac    on the Mac, about half an hour: bench at 1920x1080, a 20 minute soak of Umbra
 #                           with a window and music
 #
 # Run it from anywhere, with the project's virtual environment active. PYTHON picks another
@@ -21,7 +21,7 @@ case "$*" in
     ;;
 --mac)
     size=1920x1080 frames=300
-    soak=(--minutes 60 --size 1920x1080 --reload-every 60)
+    soak=(--minutes 20 --size 1920x1080 --reload-every 60)
     ;;
 *)
     echo "usage: tools/gate3.sh [--mac]" >&2

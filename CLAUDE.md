@@ -256,12 +256,12 @@ python evals/run.py --stage prepare --out evals/results/gate5   # or --agent-cmd
 python evals/run.py --stage score --out evals/results/gate5 --video
 python evals/agreement.py evals/results/gate5                    # Julien's calls against the judge's
 
-# Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the hour-long one
+# Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the 20-minute one
 tools/gate3.sh
 
 # Soak: run a patch for long, reloading it, and judge memory, render targets and errors
 # (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
-python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+python tools/soak.py --patch projects.umbra.patch --minutes 20 --size 1920x1080 --reload-every 60
 python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
 
 # Gate 4: the stage checklist (docs/stage-checklist.md) against a running show. Samples stats.get every
