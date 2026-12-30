@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 import numpy as np
 
-from oblique.core import profiler
+from oblique.core import listening, profiler
 from oblique.core.frame import FrameContext, current_frame, frame_serial, unframed_context
 from oblique.inputs.audio.timeline import sample_index
 
@@ -68,6 +68,11 @@ class BaseProcessingOperator(ABC, Generic[T]):
         All readers in a frame share the returned object, so do not modify it. Outside a frame
         every call computes.
         """
+        if listening._tell is not None:
+            return listening.read_as(type(self).__name__, self._process)
+        return self._process()
+
+    def _process(self) -> T:
         serial = frame_serial()
         if serial is None:
             return self.compute(unframed_context())

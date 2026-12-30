@@ -193,20 +193,9 @@ def _graph(renderer: HeadlessRenderer, fps: int, stats: CheckStats) -> list[Find
 
 def _colour_findings(feeds: list) -> list[Finding]:
     """Whether the picture is finished once: see docs/colour.md."""
-    from oblique.core.registry import output_of
+    from oblique.core.light_path import drawn_light
 
-    inputs: dict[int, list] = {}
-    for parent, module in feeds:
-        if parent is not None:
-            inputs.setdefault(id(parent), []).append(module)
-
-    def light(module) -> str | None:
-        """What *module* draws; for one that passes light through, what its inputs draw."""
-        if not module.passes_light:
-            return output_of(type(module))
-        seen = {light(source) for source in inputs.get(id(module), [])}
-        return "display" if "display" in seen else "linear" if "linear" in seen else None
-
+    light = drawn_light(feeds)
     findings: dict[str, Finding] = {}
     roots = [module for parent, module in feeds if parent is None]
     if roots and light(roots[-1]) == "linear":

@@ -27,6 +27,7 @@ shell form and names the tool.
 | Start a patch | `oblique new patch my_patch --template audio` | `scaffold` (`kind="patch"`, `name`, `template`) |
 | Is it sound? | `oblique check projects.my_patch.patch` | `check_patch` |
 | See it over the music | `oblique sheet projects.my_patch.patch` | `contact_sheet` |
+| See what each module adds, to find the one to change | `oblique light-path projects.my_patch.patch --t 12` | `light_path` |
 | Does it look good? | `oblique critique projects.my_patch.patch` | `critique` |
 | See one moment, or a clip | `oblique render projects.my_patch.patch --t 12` | `render_frame`, `render_video` |
 | See what can be tweaked | `oblique params projects.my_patch.patch` | `list_params` |

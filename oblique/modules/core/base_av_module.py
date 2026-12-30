@@ -18,6 +18,7 @@ from typing import (
     Any,
     Callable,
     Generic,
+    Protocol,
     TypedDict,
     TypeVar,
     Union,
@@ -72,6 +73,32 @@ def record_feeds() -> Iterator[list[tuple["BaseAVModule | None", "BaseAVModule"]
         yield feeds
     finally:
         _feed_logs.pop()
+
+
+class Watcher(Protocol):
+    """Told what modules do while they draw. See :func:`watched_by`."""
+
+    def begin(self, module: "BaseAVModule") -> None: ...
+
+    def end(self, module: "BaseAVModule", texture: moderngl.Texture | None) -> None:
+        """*module* has drawn *texture*, which is valid until this returns, or has failed."""
+
+    def resolve(self, module: "BaseAVModule", param: Any, value: Callable[[], Any]) -> Any:
+        """Return ``value()``, which works *param* of *module* out."""
+
+
+_watcher: Watcher | None = None
+
+
+@contextmanager
+def watched_by(watcher: Watcher) -> Iterator[None]:
+    """Tell *watcher* what the modules drawn inside the block do."""
+    global _watcher
+    before, _watcher = _watcher, watcher
+    try:
+        yield
+    finally:
+        _watcher = before
 
 
 @dataclass
@@ -326,10 +353,16 @@ class BaseAVModule(ABC, Generic[P, U]):
         self, ctx: moderngl.Context, width: int, height: int, t: float, filter: int
     ) -> moderngl.Texture:
         _rendering.append(self)
+        texture = None
+        if _watcher is not None:
+            _watcher.begin(self)
         try:
-            return self._render(ctx, width, height, t, filter)
+            texture = self._render(ctx, width, height, t, filter)
+            return texture
         finally:
             _rendering.pop()
+            if _watcher is not None:
+                _watcher.end(self, texture)
 
     def _render(self, ctx: moderngl.Context, width: int, height: int, t: float, filter: int) -> moderngl.Texture:
         serial = frame_serial()
@@ -618,11 +651,12 @@ class BaseAVModule(ABC, Generic[P, U]):
         | ParamStrList,
     ) -> int | float | bool | str | list[int] | list[float] | list[bool] | list[str]:
         if isinstance(param, BaseProcessingOperator):
-            return param.process()
+            work_out = param.process
         elif isinstance(param, Callable):
-            return param()
+            work_out = param
         else:
             return param
+        return work_out() if _watcher is None else _watcher.resolve(self, param, work_out)
 
     @overload
     def _resolve_texture_param(
@@ -787,19 +821,21 @@ def _get_params_class(module_cls: type[BaseAVModule]) -> type[BaseAVParams]:
 
 def _find_texture_input_field(params_cls: type[BaseAVParams]) -> str | None:
     """Return the name of the first ``ParamTexture`` / ``BaseAVModule`` field."""
+    return next(iter(texture_fields(params_cls)), None)
+
+
+def texture_fields(params_cls: type[BaseAVParams]) -> list[str]:
+    """The names of the ``ParamTexture`` / ``BaseAVModule`` fields."""
     try:
         hints = get_type_hints(params_cls)
     except Exception:
         hints = {}
 
-    for f in dataclasses.fields(params_cls):
-        if f.name in STRUCTURAL_FIELDS:
-            continue
-        hint = hints.get(f.name, f.type)
-        if _hint_contains_base_av_module(hint):
-            return f.name
-
-    return None
+    return [
+        f.name
+        for f in dataclasses.fields(params_cls)
+        if f.name not in STRUCTURAL_FIELDS and _hint_contains_base_av_module(hints.get(f.name, f.type))
+    ]
 
 
 def _hint_contains_base_av_module(hint: Any) -> bool:
