@@ -238,7 +238,6 @@ def test_resources(workdir):
         {"params": "link/look.json"},
         {"dest": "~"},
         {"compare": "../bench.json"},
-        {"record": "../verdict.json"},
     ],
     ids=str,
 )

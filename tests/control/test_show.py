@@ -1,4 +1,4 @@
-"""What ``start`` and ``live`` share, ``oblique ctl``, and finding a show in another process."""
+"""A show, ``oblique ctl``, and finding a show in another process."""
 
 from __future__ import annotations
 
@@ -26,17 +26,14 @@ from tests.conftest import create_gpu_context
 ROOT = Path(__file__).resolve().parents[2]
 CHAIN = str(ROOT / "tests/reference_patches/ref_chain.py")
 SLIDER = """from oblique import ObliquePatch
-from oblique.core.live_api import chart, midi_map, slider
+from oblique.core.live_api import midi_map, slider
 from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
 
 def oblique_patch(width, height):
     speed = slider("speed", max=4.0, default=1.0, group="mine")
     midi_map(20, "mine.speed")
     cube = RotatingCube(RotatingCubeParams(width=width, height=height, speed=speed.bind("mine.speed")))
-    def tick(t):
-        chart("speed", speed.get("mine.speed"))
-        return cube
-    return ObliquePatch(tick_callback=tick)
+    return ObliquePatch(tick_callback=lambda t: cube)
 """
 
 
@@ -73,14 +70,11 @@ def test_hooks_run_before_each_frame_and_a_failing_one_does_not_stop_the_show() 
     assert active_store() is None and live_api._slider_fn is None
 
 
-def test_sliders_charts_and_midi_maps_of_the_patch_work(tmp_path) -> None:
+def test_sliders_and_midi_maps_of_the_patch_work(tmp_path) -> None:
     (tmp_path / "patch.py").write_text(SLIDER)
     with Show(str(tmp_path / "patch.py")) as show:
-        published = []
-        show.on_frame(lambda dt: setattr(show.server, "publish", lambda name, data=None: published.append(name)))
         run(show, frames=3)
         assert "mine.speed" in show.store and show.midi.mappings == {20: "mine.speed"}
-        assert "chart" in published
 
 
 def test_a_show_goes_on_without_its_socket(tmp_path, monkeypatch) -> None:
@@ -250,11 +244,10 @@ def test_ctl_without_a_method(capsys) -> None:
     assert ctl(capsys)["code"] == "USAGE_ERROR"
 
 
-@pytest.mark.parametrize("command", ["start", "live"])
-def test_no_control(command, capsys) -> None:
-    assert cli.main([command, CHAIN, "--no-control", "--dry-run", "--json"]) == 0
+def test_no_control(capsys) -> None:
+    assert cli.main(["live", CHAIN, "--no-control", "--dry-run", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["control"] is False
-    assert cli.main([command, CHAIN, "--no-control", "--dry-run"]) == 0
+    assert cli.main(["live", CHAIN, "--no-control", "--dry-run"]) == 0
     assert "Control socket: disabled" in capsys.readouterr().out
 
 

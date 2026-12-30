@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from oblique import cli, launch
+from oblique import cli
 from oblique.control.audio import audio_state
 from oblique.control.show import Show
 from oblique.core import oblique_engine, playback
@@ -401,22 +401,9 @@ def test_audio_required_makes_a_missing_device_an_error(card, tmp_path) -> None:
             show.load((32, 18))
 
 
-def test_the_flag_reaches_live_and_start() -> None:
-    plan = launch.plan_start(
-        "projects.demo.demo_audio_file",
-        hot_reload_python=False,
-        audio_required=True,
-        width=8,
-        height=8,
-        fps=60,
-        monitor=None,
-        hot_reload_shaders=False,
-        log_level="INFO",
-        log_file=None,
-    )
-    assert plan.audio_required and "required" in plan.summary()
-    options = cli.build_parser().parse_args(["live", "--audio-required"])
-    assert options.audio_required
+def test_the_flag_reaches_the_plan(capsys) -> None:
+    assert cli.main(["live", "projects.demo.demo_audio_file", "--audio-required", "--dry-run"]) == 0
+    assert "Audio device: required" in capsys.readouterr().out
 
 
 def test_audio_required_wants_a_sound_output(monkeypatch) -> None:

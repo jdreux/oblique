@@ -1,10 +1,11 @@
 # Gate 5: ten briefs
 
-A mid-tier agent builds a patch for each of the ten briefs in [evals/briefs/](../../evals/briefs/).
+A mid-tier agent builds a patch for each of ten briefs. The eval suite, its briefs and the rubric
+are removed since; they are in [the repository's history](https://github.com/jdreux/oblique/tree/77043a3/evals).
 
 Gate 5 was to be met when all of these hold:
 
-- At least 8 of the 10 score “good” or better against [the rubric](../look/rubric.md) (mean at least
+- At least 8 of the 10 score “good” or better against the rubric (mean at least
   3.5, no criterion under 3).
 - All 10 pass `oblique check`.
 - Julien, scoring without seeing the judge's scores, makes the same good or not-good call as the judge
@@ -36,7 +37,7 @@ How far to trust the 10 of 10:
 
 ## How the run was made
 
-By hand, as in [evals/README.md](../../evals/README.md), as no signed-in headless agent or API key was
+By hand, as in `evals/README.md`, as no signed-in headless agent or API key was
 available: `--stage prepare`, one fresh agent per prompt, `--stage score`, three fresh judges per brief
 who saw only the images and the rubric, then `--stage score` again. Every patch was scored as first
 delivered: no agent was asked for a second try, and no prompt, rubric or threshold was changed.

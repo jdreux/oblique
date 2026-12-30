@@ -376,12 +376,11 @@ def test_a_show_opens_the_ports_and_answers_the_methods(tmp_path, monkeypatch) -
     assert backend.ports["Knobs"].closed
 
 
-@pytest.mark.parametrize("command", ["start", "live"])
-def test_the_midi_flag(command, capsys) -> None:
+def test_the_midi_flag(capsys) -> None:
     patch = str(Path(__file__).resolve().parents[1] / "reference_patches/ref_chain.py")
-    assert cli.main([command, patch, "--dry-run", "--json"]) == 0
+    assert cli.main(["live", patch, "--dry-run", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["midi"] == "all"
-    assert cli.main([command, patch, "--midi", "launch", "--dry-run"]) == 0
+    assert cli.main(["live", patch, "--midi", "launch", "--dry-run"]) == 0
     assert "MIDI inputs: launch" in capsys.readouterr().out
 
 

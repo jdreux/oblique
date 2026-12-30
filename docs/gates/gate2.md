@@ -1,7 +1,8 @@
 # Gate 2: a fresh agent builds a patch
 
 A fresh agent session, with only the repository's docs and tools and no scripts of its own, builds a
-patch from [evals/gate2/brief.md](../../evals/gate2/brief.md) using existing modules. Trial 1 has a
+patch from a written brief using existing modules. The brief and both patches are no longer kept; they are in
+[the repository's history](https://github.com/jdreux/oblique/tree/77043a3/evals). Trial 1 has a
 shell. Trial 2 uses the MCP server alone for every Oblique action, and its client's file editor to
 write the patch.
 
@@ -11,7 +12,8 @@ module or shader, and the contact sheet answers the brief.
 ## Result
 
 Met in the Linux container on 2026-12-29, with one reservation: trial 2 did not use a native MCP
-client, so that run is still to be made (number 8 in [mac-checks.md](../mac-checks.md#8-gate-2-with-a-native-mcp-client)).
+client. That run is dropped: agents no longer build patches from a brief. A session with a native client is number 7 in
+[mac-checks.md](../mac-checks.md#7-building-a-patch-together).
 
 Both trials were run by fresh Sonnet agents on commit `9d6b9a4`, the A10 branch before the engine
 work (Phase 3) was merged into it. The check reports and sheets below were made again after the merge:
@@ -21,7 +23,7 @@ Frame rate at 1920x1080, which the brief asks for, was not measured (software re
 ## Trial 1: shell
 
 - Date, model and commit: 2026-12-29, Sonnet, `9d6b9a4`. A shell, the repository's docs and tools.
-- Patch: [evals/gate2/shell/patch.py](../../evals/gate2/shell/patch.py).
+- Patch: `evals/gate2/shell/patch.py`.
 - Check report: status `warn`, no errors. Two `UNIFORM_EXTRA` warnings, both from built-in shaders:
   `UmbraModule` (`u_energy`, `u_time`) and `BloomGradeModule` (`u_bloom`, `u_exposure`, `u_fringe`,
   `u_grain`, `u_time`). Modules: Umbra, Transform, BloomGrade; 9 passes.
@@ -44,8 +46,7 @@ Frame rate at 1920x1080, which the brief asks for, was not measured (software re
 - First attempt: rejected. It added its own module and shader inside its project, which breaks the
   rule that only existing modules are used. The prompt had not said so. Once told, the same agent
   made the patch again from built-in modules and a 2x2 colour image.
-- Patch: [evals/gate2/mcp/patch.py](../../evals/gate2/mcp/patch.py) with
-  [amber.ppm](../../evals/gate2/mcp/amber.ppm).
+- Patch: `evals/gate2/mcp/patch.py` with `amber.ppm`.
 - Check report: status `warn`, no errors. Five `UNIFORM_EXTRA` warnings, all from built-in shaders:
   `MediaModule` (`u_img_resolution`), `LevelModule` (`u_time`), `FeedbackModule` (`u_time`),
   `UmbraModule` (`u_energy`, `u_time`) and `BloomGradeModule` (`u_bloom`, `u_exposure`, `u_fringe`,

@@ -1,17 +1,15 @@
-// The light path page: on stills of a patch that is not running, or live beside a running show.
+// The light path page, live beside a running show.
 // It draws what the server read from the patch and changes nothing in it.
 // Names and messages come from the patch, so they are only ever set as text.
 
 const $ = (id) => document.getElementById(id);
 const state = {
-  moment: null, // the one shown: steps and nodes
-  asked: 0, // id of the one asked for last
+  path: null, // the version shown: steps and nodes
   node: null, // the chosen node, and in a pile the chosen step
   step: null,
-  chosen: null, // its name, to choose it again in the next moment
-  live: false, // follows a running show; the moments are then versions of its path
-  frame: null, // live: what came with the last one
-  input: null, // live: the key of the chosen input, while the right side shows that and not the step
+  chosen: null, // its name, to choose it again in the next version
+  frame: null, // what came with the last one
+  input: null, // the key of the chosen input, while the right side shows that and not the step
 };
 
 async function ask(address, body) {
@@ -39,16 +37,14 @@ function make(tag, attributes = {}, ...children) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
-// A picture of the moment: that of a node, or of a step in the chosen one. Live it is a canvas, which
-// drawFrame fills from the sheet it names.
+// A picture: that of a node, or of a step in the chosen one. drawFrame fills it from the sheet it names.
 function picture(kind, index, alt = "") {
-  if (!state.live) return make("img", { src: `moment/${state.moment.id}/${kind}/${index}`, alt });
-  const { nodes } = state.moment;
+  const { nodes } = state.path;
   const node = nodes[state.node];
   const [sheet, cell] = kind === "node" && !alt ? ["path", index]
     : alt ? ["chosen", 0] : ["members", node.steps.indexOf(index)];
   const canvas = make("canvas", { "data-sheet": sheet, "data-cell": cell, "aria-label": alt || null, role: alt ? "img" : null });
-  canvas.style.aspectRatio = state.moment.aspect;
+  canvas.style.aspectRatio = state.path.aspect;
   if (sheet === "chosen") paint(canvas, "path", kind === "node" ? index : state.node); // until its own has come
   return canvas;
 }
@@ -59,42 +55,15 @@ function number(value) {
   return Math.abs(value) >= 100 ? value.toFixed(0) : String(Number(value.toPrecision(3)));
 }
 
-// -- moments ---------------------------------------------------------------
+// -- versions of the path --------------------------------------------------
 
-async function go(again = false) {
-  const t = Number($("moment").value);
-  const scene = $("scene").value || null;
-  let moment;
-  try {
-    moment = await ask("moment", { t, scene, again });
-    state.asked = moment.id;
-    while (moment.state === "waiting" || moment.state === "drawing") {
-      stale(true);
-      const share = moment.total ? ` ${Math.floor((100 * moment.done) / moment.total)}%` : "";
-      $("state").textContent = `Drawing ${clock(t)}${share}`;
-      await pause(150);
-      if (state.asked !== moment.id) return;
-      moment = await ask(`moment/${moment.id}`);
-    }
-  } catch (error) {
-    $("state").textContent = error instanceof TypeError ? "Oblique has stopped. Run oblique path again." : error.message;
-    return;
-  }
-  if (state.asked !== moment.id || moment.state === "dropped") return;
-  if (moment.state === "failed") return failed(moment);
-  await show(moment);
-  stale(false);
-  const count = moment.steps.length;
-  $("state").textContent = `${clock(moment.t)}, ${count} ${count === 1 ? "module" : "modules"}`;
-}
-
-// Draw another moment, with the step that was chosen before if it is still there.
-async function show(moment) {
-  state.moment = moment;
-  const found = moment.nodes.findIndex((node) => node.steps.some((step) => moment.steps[step].name === state.chosen));
-  state.node = found >= 0 ? found : moment.nodes.length - 1;
-  const { steps } = moment.nodes[state.node];
-  if (state.step !== null) state.step = steps.find((step) => moment.steps[step].name === state.chosen) ?? null;
+// Draw another version, with the step that was chosen before if it is still there.
+async function show(path) {
+  state.path = path;
+  const found = path.nodes.findIndex((node) => node.steps.some((step) => path.steps[step].name === state.chosen));
+  state.node = found >= 0 ? found : path.nodes.length - 1;
+  const { steps } = path.nodes[state.node];
+  if (state.step !== null) state.step = steps.find((step) => path.steps[step].name === state.chosen) ?? null;
   await drawPath();
   if (state.input) drawInput();
   else drawStep();
@@ -105,29 +74,15 @@ function stale(old) {
   $("step").classList.toggle("old", old);
 }
 
-function failed(moment) {
-  const { message, hint, file, line } = moment.error;
-  $("state").textContent = `${clock(moment.t)} could not be drawn`;
-  $("step").classList.remove("old");
-  $("step").replaceChildren(
-    make("div", { class: "problem", role: "alert" },
-      make("h2", {}, "The patch could not be drawn"),
-      make("pre", {}, message),
-      ...(file ? [make("p", { class: "quiet" }, line ? `${file}, line ${line}` : file)] : []),
-      ...(hint ? [make("p", {}, hint)] : []),
-      make("p", {}, "Correct the file, then press Draw again.")),
-  );
-}
-
 // -- the path --------------------------------------------------------------
 
 async function drawPath() {
-  const { moment } = state;
+  const { path } = state;
   const pane = $("path");
   const style = getComputedStyle(pane);
   const room = pane.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  const layout = await ask(`moment/${moment.id}/layout?width=${Math.max(200, room)}`);
-  if (moment !== state.moment) return;
+  const layout = await ask(`path/${path.id}/layout?width=${Math.max(200, room)}`);
+  if (path !== state.path) return;
   const field = $("field");
   const focused = field.contains(document.activeElement);
   field.style.width = `${layout.width}px`;
@@ -148,12 +103,12 @@ async function drawPath() {
   }));
   field.querySelectorAll(".node").forEach((old) => old.remove());
   layout.boxes.forEach((box, index) => {
-    const node = moment.nodes[index];
+    const node = path.nodes[index];
     const button = nodeButton(node.title, node.kind, picture("node", index), node.words, () => choose(index));
     button.dataset.node = index;
     button.classList.toggle("pile", node.steps.length > 1 && node.title !== "finish");
     Object.assign(button.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px` });
-    button.querySelector("img, canvas").style.height = `${box.height}px`;
+    button.querySelector("canvas").style.height = `${box.height}px`;
     field.append(button);
   });
   mark();
@@ -186,7 +141,7 @@ function choose(index, step = null) {
   state.input = null;
   state.node = index;
   state.step = step;
-  const { nodes, steps } = state.moment;
+  const { nodes, steps } = state.path;
   state.chosen = steps[step ?? nodes[index].steps.at(-1)].name;
   mark();
   drawStep();
@@ -195,7 +150,7 @@ function choose(index, step = null) {
 }
 
 $("field").addEventListener("keydown", (event) => {
-  const { nodes } = state.moment ?? {};
+  const { nodes } = state.path ?? {};
   if (!nodes || event.altKey || event.ctrlKey || event.metaKey) return;
   const place = (index) => nodeAt(index).getBoundingClientRect();
   const here = place(state.node);
@@ -219,8 +174,8 @@ $("field").addEventListener("keydown", (event) => {
 // -- the chosen step -------------------------------------------------------
 
 function drawStep() {
-  const { moment, node: index } = state;
-  const node = moment.nodes[index];
+  const { path, node: index } = state;
+  const node = path.nodes[index];
   const pile = node.steps.length > 1;
   rows.clear();
   const only = pile ? state.step : node.steps[0];
@@ -229,7 +184,7 @@ function drawStep() {
 }
 
 function aboutPile(node, index) {
-  const { steps } = state.moment;
+  const { steps } = state.path;
   const kinds = node.title === "finish" ? "Bloom and grade, which make the picture" : `${node.steps.length} modules drawn as one step`;
   return [
     picture("node", index, `Picture of ${node.title}`),
@@ -247,17 +202,15 @@ function aboutPile(node, index) {
 }
 
 function heading(title) {
-  const words = make("h2", {}, title);
-  if (!state.live) return words;
-  return make("div", { class: "heading" }, words, make("button", { type: "button", onclick: fill }, "Full screen"));
+  return make("div", { class: "heading" }, make("h2", {}, title), make("button", { type: "button", onclick: fill }, "Full screen"));
 }
 
 const soundWords = (field, features) =>
   (field ? `${features.join(", ")}: ${field}` : `hears ${features.join(", ")}`).replaceAll("_", " ");
 
 function aboutStep(number_, pile, index) {
-  const { moment } = state;
-  const step = moment.steps[number_];
+  const { path } = state;
+  const step = path.steps[number_];
   const parts = [picture("step", number_, `Picture of ${step.name}`)];
   if (pile) {
     parts.push(make("p", {}, link(`Back to ${pile.title}`, () => {
@@ -267,7 +220,7 @@ function aboutStep(number_, pile, index) {
   }
   parts.push(
     heading(step.name),
-    make("p", { class: "quiet" }, `${step.module.replace(/Module$/, "")}, module ${number_ + 1} of ${moment.steps.length}`),
+    make("p", { class: "quiet" }, `${step.module.replace(/Module$/, "")}, module ${number_ + 1} of ${path.steps.length}`),
   );
 
   const left = make("div");
@@ -280,7 +233,7 @@ function aboutStep(number_, pile, index) {
     left.append(make("h3", {}, "Takes in"), make("ul", {}, ...step.inputs.map(({ source, field }) =>
       make("li", {}, link(source, () => chooseName(source)), ...(field ? [" ", make("span", { class: "quiet" }, `as ${field}`)] : [])))));
   }
-  const users = moment.steps.filter((other) => other.inputs.some(({ source }) => source === step.name));
+  const users = path.steps.filter((other) => other.inputs.some(({ source }) => source === step.name));
   if (users.length) {
     left.append(make("h3", {}, "Goes into"), make("ul", {}, ...users.map(({ name }) =>
       make("li", {}, link(name, () => chooseName(name))))));
@@ -307,11 +260,11 @@ function valueRow(about, heard) {
     bar.append(dot);
   }
   const moved = heard.has(name.replace(/\.[xy]$/, ""));
-  const middle = bound && state.live && kind !== "bool" ? make("canvas", { class: "trace", width: 240, height: 48 })
+  const middle = bound && kind !== "bool" ? make("canvas", { class: "trace", width: 240, height: 48 })
     : bound || kind === "bool" ? make("span") : bar;
   const row = make("div", { class: moved ? "value heard" : "value", title: doc || null },
     make("dt", {}, name), middle, make("dd", {}, valueWords(about, value)));
-  if (state.live) rows.set(name, { about, row, middle, past: [] });
+  rows.set(name, { about, row, middle, past: [] });
   return row;
 }
 
@@ -324,7 +277,7 @@ function valueWords({ kind, unit }, value) {
 const link = (words, onclick) => make("button", { type: "button", class: "link", onclick }, words);
 
 function chooseName(name) {
-  const { steps, nodes } = state.moment;
+  const { steps, nodes } = state.path;
   const step = steps.findIndex((other) => other.name === name);
   const index = nodes.findIndex((node) => node.steps.includes(step));
   choose(index, nodes[index].steps.length > 1 ? step : null);
@@ -338,7 +291,7 @@ const sheets = new Map(); // the last pictures, by the name of their sheet
 const TRACE_S = 4;
 
 const chosenNames = () => {
-  const { steps, nodes } = state.moment;
+  const { steps, nodes } = state.path;
   return (state.step === null ? nodes[state.node].steps : [state.step]).map((step) => steps[step].name);
 };
 
@@ -346,7 +299,7 @@ const chosenNames = () => {
 let alone = false;
 
 function tellChosen() {
-  if (state.live) ask("choose", { steps: chosenNames(), alone }).catch(() => {}); // the frames say when the show is gone
+  ask("choose", { steps: chosenNames(), alone }).catch(() => {}); // the frames say when the show is gone
 }
 
 async function fill() {
@@ -361,7 +314,7 @@ document.addEventListener("fullscreenchange", () => {
 });
 $("alone").addEventListener("click", () => document.exitFullscreen());
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "f" || !state.live || !state.moment || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key !== "f" || !state.path || event.ctrlKey || event.metaKey || event.altKey) return;
   if (document.fullscreenElement) document.exitFullscreen();
   else fill();
 });
@@ -411,17 +364,17 @@ async function follow() {
       return ended();
     }
     if (frame.ended) return ended();
-    if (frame.number !== number_ && frame.version !== state.moment?.id) {
-      const moment = await ask(`moment/${frame.version}`).catch(() => null); // it may have changed again
-      if (moment) {
-        await show(moment);
+    if (frame.number !== number_ && frame.version !== state.path?.id) {
+      const path = await ask(`path/${frame.version}`).catch(() => null); // it may have changed again
+      if (path) {
+        await show(path);
         tellChosen();
         await refresh();
       }
     }
     if (document.hidden) await pause(500); // nobody looks
     else await new Promise(requestAnimationFrame);
-    if (frame.number !== number_ && frame.version === state.moment?.id) drawFrame(frame);
+    if (frame.number !== number_ && frame.version === state.path?.id) drawFrame(frame);
     number_ = frame.number;
     drawState(frame);
   }
@@ -474,7 +427,7 @@ function trace(canvas, past, t, min, max, heard) {
   pen.stroke();
 }
 
-// -- the inputs of a running show ------------------------------------------
+// -- the inputs ------------------------------------------
 
 const inputs = new Map(); // by key: what it is, its button and its past
 const CLOCK = "BeatClock"; // the feature by which a patch reads the gear, or its own tempo
@@ -488,7 +441,7 @@ const controlName = (control) => {
 function inputsOf({ sound, features, controls, gear }) {
   const found = new Map();
   if (sound) found.set("sound", { kind: "sound", title: "Sound" });
-  const read = state.moment.steps.flatMap((step) => step.sound.flatMap((one) => one.features));
+  const read = state.path.steps.flatMap((step) => step.sound.flatMap((one) => one.features));
   for (const name of new Set([...read, ...Object.keys(features)])) {
     if (name !== CLOCK) found.set(`feature ${name}`, { kind: "feature", name, title: name.replaceAll("_", " ") });
   }
@@ -504,7 +457,7 @@ function inputsOf({ sound, features, controls, gear }) {
 
 // The values that an input drives, as [step, field]. A step that listens itself has no field.
 function drives({ kind, name, control }) {
-  const { steps } = state.moment;
+  const { steps } = state.path;
   if (kind === "control") {
     if (!control.key) return [];
     const at = control.key.indexOf(".");
@@ -614,7 +567,7 @@ function drawInput() {
   rows.clear();
   const by = new Map(); // fields, by step
   for (const [step, field] of drives(input)) by.set(step, [...(by.get(step) ?? []), field]);
-  const { steps } = state.moment;
+  const { steps } = state.path;
   const list = [...by].map(([step, fields]) => make("li", {}, link(steps[step].name, () => chooseName(steps[step].name)), " ",
     make("span", { class: "quiet" }, fields.filter(Boolean).join(", ") || "listens itself")));
   const none = {
@@ -637,8 +590,8 @@ function drawInput() {
 let marked = false;
 function markInputs() {
   marked = inputs.size > 0;
-  if (!state.live || !state.moment) return;
-  const { nodes } = state.moment;
+  if (!state.path) return;
+  const { nodes } = state.path;
   const input = inputs.get(state.input);
   const driven = new Set(input ? drives(input).map(([step]) => step) : []);
   $("field").querySelectorAll(".node").forEach((button) => {
@@ -666,7 +619,7 @@ function drawState({ status, trails, fps }) {
   if (performance.now() - told < 500) return;
   told = performance.now();
   if (fps === undefined) {
-    if (!state.moment) $("state").textContent = "Waiting for the show";
+    if (!state.path) $("state").textContent = "Waiting for the show";
     return;
   }
   const words = [`Live, ${fps.toFixed(0)} frames a second`];
@@ -683,7 +636,7 @@ function ended() {
   $("state").textContent = "The show has ended";
 }
 
-// What the page shows around the path of a running show. The track takes a while to listen to.
+// What the page shows around the path. The track takes a while to listen to.
 let refreshing = 0;
 async function refresh() {
   const turn = ++refreshing;
@@ -736,44 +689,24 @@ $("moment").addEventListener("input", () => {
   $("time").textContent = clock(Number($("moment").value));
 });
 $("moment").addEventListener("change", async () => {
-  if (state.live) await steer("seek", { t: Number($("moment").value) });
-  else go();
+  await steer("seek", { t: Number($("moment").value) });
   moving = false;
 });
-$("scene").addEventListener("change", () => (state.live ? steer("scene", { name: $("scene").value }) : go()));
+$("scene").addEventListener("change", () => steer("scene", { name: $("scene").value }));
 $("size").addEventListener("change", () => steer("scale", { scale: Number($("size").value) }));
-$("again").addEventListener("click", () => go(true));
 
 let width = 0;
 new ResizeObserver(() => {
   const now = $("path").clientWidth;
-  if (now === width || !state.moment) return;
+  if (now === width || !state.path) return;
   width = now;
   drawPath();
 }).observe($("path"));
 
 async function start() {
-  let about = await ask("about");
-  document.title = `${about.patch}, light path`;
-  $("patch").textContent = about.patch;
-  state.live = about.live;
-  if (state.live) {
-    $("again").hidden = true;
-    $("state").removeAttribute("role"); // it changes twice a second
-    return follow();
-  }
-  $("moment").max = Math.max(60, about.t);
-  $("moment").value = about.t;
-  $("time").textContent = clock(about.t);
-  const first = go();
-  let scenes = false;
-  while (!about.track || !scenes) {
-    await pause(500);
-    about = await ask("about");
-    if (!scenes) drawScenes(about);
-    scenes = scenes || about.scenes.length > 0 || Boolean(about.track);
-  }
-  drawTrack(about.track);
-  await first;
+  const { patch } = await ask("about");
+  document.title = `${patch}, light path`;
+  $("patch").textContent = patch;
+  return follow();
 }
 start().catch(() => { $("state").textContent = "Oblique has stopped. Run oblique path again."; });

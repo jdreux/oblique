@@ -135,12 +135,12 @@ def find_session(wanted: int | str | None = None) -> Session:
                 return session
         message = f"No running show has the process id '{wanted}'."
     listed = ", ".join(f"{session.pid} ({session.patch})" for session in running)
-    hint = f"Running: {listed}." if running else "Start one with 'oblique start <patch>' or 'oblique live <patch>'."
+    hint = f"Running: {listed}." if running else "Start one with 'oblique live <patch>'."
     raise ObliqueError("SESSION_NOT_FOUND", message, hint, details={"sessions": [s.pid for s in running]})
 
 
 def wait_for_session(process: subprocess.Popen, timeout: float = 30.0) -> Session:
-    """The show that *process*, an ``oblique start`` run directly by this Python, opens. It opens with the window.
+    """The show that *process*, an ``oblique live`` run directly by this Python, opens. It opens with the window.
 
     Raises :class:`~oblique.core.errors.ObliqueError` with ``SESSION_NOT_FOUND`` if the process ends
     first, or after *timeout* seconds.

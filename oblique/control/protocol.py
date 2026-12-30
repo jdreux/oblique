@@ -85,14 +85,13 @@ EVENTS = (
     "status",
     "error",
     "log",
-    "chart",
     "journal",
     "path.changed",
     "path.frame",
 )
 
 # Dropped first when a client does not keep up: the next one replaces them.
-EXPENDABLE_EVENTS = frozenset({"telemetry", "chart"})
+EXPENDABLE_EVENTS = frozenset({"telemetry"})
 
 # Only the newest waits for a client: an older one that has not gone out is dropped.
 LATEST_EVENTS = frozenset({"path.frame"})

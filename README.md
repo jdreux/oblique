@@ -96,7 +96,7 @@ oblique live projects.umbra.patch --with-agent
 ```
 
 [Building a patch together](docs/building-together.md) explains the way of working, [the MCP page](docs/mcp.md) covers
-other clients, and [the agent guide](docs/agent-guide.md) is for an agent that works from a written brief.
+other clients, and [the agent guide](docs/agent-guide.md) tells your agent how patches work.
 
 ## Write a patch
 
@@ -231,7 +231,7 @@ python tools/checks.py --extended   # and the slow ones, before a major release
 | `oblique/` | The package: engine, modules, inputs, processing, toolkit, control socket and light path |
 | `projects/` | Patches: Umbra, the triptych, studies, cookbook and demos |
 | `docs/` | Guides, module catalogue and cookbook |
-| `tests/`, `evals/` | The test suite; briefs for judging what agents build |
+| `tests/` | The test suite |
 | `tools/` | Developer scripts |
 
 [CLAUDE.md](CLAUDE.md) has the architecture, the conventions and the checklist for a new module.
