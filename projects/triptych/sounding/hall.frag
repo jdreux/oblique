@@ -120,14 +120,17 @@ float seam(float x, float wide) {
     return smoothstep(w, w * 0.2, abs(x)) * min(0.014 / w * 2.0, 1.0);
 }
 
+// By place and not by normal: where the hall twists, the floor leans
+bool on_floor(vec3 on, float wide) { return on.y < 0.01 + wide; }
+
 // Lines along everything that turns or steps in the hall, and in y the way up along the stone
-vec2 drawing(vec3 on, vec3 m, float wide) {
+vec2 drawing(vec3 on, float wide) {
     float bay = u_hall.z * 2.0;
     vec2 c = on.xz - bay * floor(on.xz / bay + 0.5);
     float a = tunnel(c.x, on.y, u_hall.x, u_hall.y), b = tunnel(c.y, on.y, u_hall.x, u_hall.y);
     float side = a < b ? c.x : c.y;  // the tunnel this stone belongs to
     float up = on.y > u_hall.y ? u_hall.y + u_hall.x * atan(on.y - u_hall.y, max(abs(side), 1e-3)) : on.y;
-    if (m.y > 0.9 && on.y < 0.1) return vec2(seam(ribs(min(a, b), c), wide), 0.0);
+    if (on_floor(on, wide)) return vec2(seam(ribs(min(a, b), c), wide), 0.0);
     float rim = u_hall.z - max(abs(c.x), abs(c.y));
     float wall = min(a, b), cut = ribs(wall, c), high = abs(on.y - u_hall.y) - 0.14;
     // Both corners of each step
@@ -183,10 +186,10 @@ vec3 shade_at(vec2 uv) {
             contour = lines(o.y, 0.055 * u_body.z, wide);
             edge = seam(min(b.x, min(b.y, b.z)) * u_body.z, wide * 1.6);
         } else {
-            vec2 drawn = drawing(on, m, wide);
+            vec2 drawn = drawing(on, wide);
             edge = drawn.x * smoothstep(60.0, 20.0, t);
             if (u_dome.y > 0.1 && length(at - vec3(0.0, 0.0, u_dome.x)) < u_dome.y * 0.97) edge = 0.0;
-            contour = m.y > 0.9 && on.y < 0.1 ? lines(on.z, 0.5, wide * 1.5) : lines(drawn.y, 0.125, wide);
+            contour = on_floor(on, wide) ? lines(on.z, 0.5, wide * 1.5) : lines(drawn.y, 0.125, wide);
         }
         contour *= smoothstep(0.125, 0.04, wide);
 
