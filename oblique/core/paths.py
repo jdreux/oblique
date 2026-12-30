@@ -43,6 +43,14 @@ def resolve_asset_path(relative_path: str | Path) -> Path:
     return _PACKAGE_ROOT / path
 
 
+def bundled_doc(relative_path: str) -> Path:
+    """The path of a file under ``docs/``: in the source checkout, else the copy that ``setup.py`` puts in a wheel."""
+    checkout = _PACKAGE_ROOT.parent / "docs"
+    # An installed package sits in site-packages, where another project may own a "docs" folder.
+    in_checkout = (_PACKAGE_ROOT.parent / "pyproject.toml").is_file()
+    return (checkout if in_checkout else _PACKAGE_ROOT / "docs") / relative_path
+
+
 def file_stamp(path: str | Path) -> Stamp | None:
     """What differs after a file was written or replaced: its time, size and inode. ``None`` if it is missing."""
     try:

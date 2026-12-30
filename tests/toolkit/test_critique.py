@@ -106,7 +106,7 @@ def test_sections_are_judged_on_the_groove_whatever_was_heard(require_gpu, workd
 
 
 def test_the_rubric_names_every_criterion_and_hides_its_examples():
-    full = (ROOT / RUBRIC).read_text(encoding="utf-8")
+    full = (ROOT / "docs" / RUBRIC).read_text(encoding="utf-8")
     shown = read_rubric()
 
     for name in CRITERIA:

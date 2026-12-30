@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from oblique.core.errors import ObliqueError
+from oblique.core.paths import bundled_doc
 from oblique.core.registry import ModuleSpec, ParamSpec
 from oblique.toolkit.registry import tool
 from oblique.toolkit.results import ImagePath, Result
@@ -101,9 +102,9 @@ def describe_module(*, module_name: str) -> ModuleInfo:
 
 
 def _preview(name: str) -> ImagePath | None:
-    """The module's picture in docs/catalog, of the working directory or else of the Oblique repository."""
-    for root in (Path(), Path(__file__).resolve().parents[2]):
-        picture = (root / "docs/catalog" / f"{name}.png").resolve()
+    """The module's picture in docs/catalog, of the working directory or else of Oblique's own docs."""
+    for folder in (Path("docs/catalog"), bundled_doc("catalog")):
+        picture = (folder / f"{name}.png").resolve()
         if picture.is_file():
             return ImagePath(picture)
     return None

@@ -250,17 +250,20 @@ python -m pytest --cov
 # Gate 1: determinism, click sync, video sound, no wall clock (run in the virtual environment)
 tools/gate1.sh
 
+# Packaging: build the wheel, install it in a fresh environment and use it outside the checkout
+python tools/wheel_smoke.py                      # --python python3.11 for another interpreter
+
 # Eval suite (by hand, costs model usage): agents build ten briefs, a judge scores them; evals/README.md
 python evals/run.py --stage prepare --out evals/results/gate5   # or --agent-cmd '... {prompt}'
 python evals/run.py --stage score --out evals/results/gate5 --video
 python evals/agreement.py evals/results/gate5                    # Julien's calls against the judge's
 
-# Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the hour-long one
+# Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the 20-minute one
 tools/gate3.sh
 
 # Soak: run a patch for long, reloading it, and judge memory, render targets and errors
 # (CSV and summary.json in .oblique/soak/<date-time>/). --headless: off screen, without sound
-python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
+python tools/soak.py --patch projects.umbra.patch --minutes 20 --size 1920x1080 --reload-every 60
 python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
 
 # Gate 4: the stage checklist (docs/stage-checklist.md) against a running show. Samples stats.get every

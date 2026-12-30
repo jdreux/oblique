@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from oblique.core.errors import ObliqueError
+from oblique.core.paths import bundled_doc
 from oblique.toolkit.registry import tool
 from oblique.toolkit.results import ImagePath, Result
 from oblique.toolkit.session import open_renderer, output_folder, session
@@ -25,7 +26,7 @@ from oblique.toolkit.session import open_renderer, output_folder, session
 if TYPE_CHECKING:
     from oblique.core.look import HardCheck, SectionHashes
 
-RUBRIC = "docs/look/rubric.md"
+RUBRIC = "look/rubric.md"  # under docs/
 CRITIQUES = Path(".oblique/critiques")
 CRITERIA = ("composition", "tonal_range", "colour", "motion", "music", "finish")
 GOOD = 3.5  # the mean, with no criterion under FLOOR
@@ -273,11 +274,11 @@ def _sections(patch: str, fps: int, options: dict[str, Any]) -> SectionHashes:
 
 def read_rubric() -> str:
     """The rubric without its worked examples, so that the judge of one of those is not told the answer."""
-    path = Path(__file__).resolve().parents[2] / RUBRIC
+    path = bundled_doc(RUBRIC)
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
-        hint = "Run oblique from a source checkout, which has the docs folder."
+        hint = "Install Oblique again: the file belongs to it."
         raise ObliqueError("IO_ERROR", f"Cannot read the rubric '{path}': {exc.strerror}.", hint) from exc
     return text.partition(_NOT_JUDGED)[0].rstrip() + "\n"
 

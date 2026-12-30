@@ -37,10 +37,6 @@ With Elektron machines:
 - [ ] 15. [Tonverk: clock, patterns, MIDI and Overbridge](#elektron-machine-clock-and-patterns)
 - [ ] 16. [Syntakt](#16-syntakt)
 
-Leaving the Mac alone for a little over an hour:
-
-- [ ] 17. [Gate 3: the 60-minute soak](#17-gate-3-the-60-minute-soak)
-
 If time is short, do 1, 3, 7, 14 and 15: they can change what gets built or stop a show.
 
 ## Before you start
@@ -478,38 +474,6 @@ oblique start projects.demo.demo_syntakt
 Expected: it opens the machine by itself, and the circles follow its separate tracks. Without one it ends with
 `No Syntakt available`.
 
-## 17. Gate 3: the 60-minute soak
-
-From the repository root, with the packages up to date (`pip install -e '.[dev]'`),
-on a display of at least 1920x1080 points, with sound on, the Mac plugged in and kept awake:
-
-```bash
-caffeinate -dims tools/gate3.sh --mac
-```
-
-It takes a little over an hour: the bench suite at 1920x1080, the 100-reload and faulty-patch tests,
-then 60 minutes of Umbra in a window, its test track repeating (`UMBRA_TRACK=<file>` plays another),
-reloading once a minute. Keep the window visible.
-
-Expected: five `PASS` lines and exit status 0. The music never stops. In the soak's
-`summary.json` (in `soak/` under the folder printed last) `size` is `1920x1080`, `errors` is empty and `frames` is
-about 216,000 at 60 fps. Record the lines and the numbers in [gates/gate3.md](gates/gate3.md) and
-attach `samples.csv`.
-
-The soak alone:
-
-```bash
-python tools/soak.py --patch projects.umbra.patch --minutes 60 --size 1920x1080 --reload-every 60
-```
-
-What the first try showed (25 of 60 minutes, [gates/gate3.md](gates/gate3.md)):
-
-- The built-in display is 1800 points wide, so macOS shrank the window and `size` was `1800x1080`. For `1920x1080` make a
-  second display the main one first (System Settings, Displays).
-- The `targets` rule failed on one sample during the first reload, with 15 targets for a moment and 10 before and after.
-  It may do so again. If it is the only FAIL and `samples.csv` goes back to 10, note that: it is a fault of the rule.
-- Speed fell to 33 to 44 fps for 20 seconds, cause unknown. Look whether `samples.csv` shows such a dip again.
-
 ## Done on the Mac
 
 On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again only when the code behind it changes.
@@ -522,6 +486,7 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | Bench at 1080p | Every reference patch and Umbra under 10 ms at p99; taken before the fixes of [PR 72](https://github.com/jdreux/oblique/pull/72) | `oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json` |
 | Studies at 1080p, off screen | 3.2 to 10.4 ms a frame | `oblique bench projects.studies.colony --size 1920x1080` |
 | 100 reloads, and a patch that throws | Both pass | `tools/gate3.sh --mac` |
+| Gate 3: the soak of Umbra | 25 minutes at 1800x1080, 58 fps, memory +2.2%. Accepted by Julien, who shortened the requirement from 60 to 20 minutes. One dip to 33 to 44 fps for 20 seconds, cause unknown, and one spike of render targets at the first reload ([gate3.md](gates/gate3.md)) | `caffeinate -dims tools/gate3.sh --mac` |
 | Frame timing at 120 Hz | `ref_pan` holds about 60 fps, p99 about 18 ms. By eye: number 1 | `oblique start tests/reference_patches/ref_pan.py` |
 | A named sound device | Opens (BlackHole), silent. With sound: number 10 | `UMBRA_DEVICE=BlackHole oblique live projects.umbra.patch` |
 | Video export, errors in a running patch, remote control, profiler | Reported as working, no figures kept | `oblique profile projects.umbra.patch` |

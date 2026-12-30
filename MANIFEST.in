@@ -1,4 +1,7 @@
 include requirements.txt
+# setup.py copies these into the package
+include docs/agent-guide.md docs/building-together.md docs/look/rubric.md
+recursive-include docs/catalog *.md *.json *.png
 recursive-include oblique *.frag *.vert *.glsl
 recursive-include oblique/external *.md *.json *.txt
 recursive-include projects *.py *.frag *.glsl *.png *.wav *.ogg *.json *.md
