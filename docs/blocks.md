@@ -47,6 +47,10 @@ oblique render projects.studies.monument --t 13 --set stone.haze=2 --output /tmp
 The tower takes 17 passes a frame, where the patch it was learnt from took 133. On software rendering at
 640x360 a frame went from 764 ms to 104 ms.
 
+Skin, colony and shore came before Ikeda's look led Oblique ([look/README.md](look/README.md)). Their relief, water
+and glow are for a brief that asks for them. `projects/precise/` has studies in the leading look. What holds up
+there will be added here.
+
 ## How they go together
 
 - **Form, material, light, cut, place, colour, finish.** That order works: strokes or growth, a field for the

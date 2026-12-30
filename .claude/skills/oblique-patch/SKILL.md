@@ -8,8 +8,9 @@ description: Build or change an Oblique patch (audio-reactive visuals) from a br
 Read [docs/agent-guide.md](../../../docs/agent-guide.md) and follow its loop. It has the commands and
 MCP tool names, how to read a contact sheet, how to map music to picture and the usual fixes.
 
-What makes it look good: true black around one form you can name, one palette, sections that differ
-in form or density, hits spent on something small and sharp, and one slow change.
+The look, unless the brief says otherwise: after Ryoji Ikeda and Pauric Freeman, so black and white, hard
+edges, dense detail under one rule, and the picture locked to the sound (`docs/look/references.md`,
+`projects/precise/`). In any look: true black, sections that differ in form or density, and hits you see at once.
 
 The short form, from the repository root:
 

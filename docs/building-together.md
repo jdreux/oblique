@@ -63,7 +63,8 @@ patch that is too slow to play.
 3. Without a direction, ask for one, in one message: what it should feel like, a reference (an artist, a
    film, a photograph, a place), what must be in it, and what must not. Ask what the set is for.
    Then say in a few lines how you read it, in terms of form, space, movement, colour and what the music
-   does. Write the artist's words down with `note` (`by="artist"`).
+   does. With nothing to go on, start from Oblique's own look ([look/references.md](look/references.md)) and say so.
+   Write the artist's words down with `note` (`by="artist"`).
 
 ### A round
 

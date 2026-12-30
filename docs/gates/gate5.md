@@ -21,6 +21,9 @@ scored.**
 | All 10 pass `oblique check` | 10 of 10; 4 with warnings |
 | Julien makes the same call as the judge on at least 8 of 10 | **Not done** |
 
+The scores are by the rubric as it stood that day. Later on 2026-12-30 it was rewritten around Ryoji Ikeda's look, so
+scores given from then on do not compare with these.
+
 How far to trust the 10 of 10:
 
 - Two scores have no margin. 01-mono-grid and 02-warm-ambient have a mean of exactly 3.50, and one of

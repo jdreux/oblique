@@ -106,6 +106,7 @@ They were measured off screen only (3 to 10 ms a frame at 1080p). Give each a mi
 
 ```bash
 oblique live projects.studies.monument --width 1920 --height 1080     # then signal, shore, skin, colony
+oblique live projects.precise.bits --width 1920 --height 1080         # then ratio, shift, table: in full screen, are the lines sharp?
 ```
 
 Expected: each starts without an error and stays near 60 fps in the panel's status line. `colony` is the

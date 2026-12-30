@@ -38,6 +38,10 @@ picture = source.to(BloomModule, threshold=1.0).to(GradeModule, tonemap="reinhar
 `DOUBLE_FINISH` when a registered `display` module feeds `BloomModule`, `GradeModule` or
 `BloomGradeModule`. A module without `@oblique_module` raises neither.
 
+A picture of hard black and white has no use for this step: the tone map brings white down to grey, and bloom and
+grain soften edges. Draw it in one module that outputs display-ready values, tag it `display`, and return it as it is.
+See `projects/precise/`.
+
 ## In shaders
 
 `oblique/shaders/colour.glsl` has `srgb_to_linear`, `linear_to_srgb`, `luma` and `tonemap_aces`.

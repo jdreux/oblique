@@ -1,11 +1,15 @@
 # What looks good
 
-- [rubric.md](rubric.md): six criteria from 1 to 5, and what makes a patch good or excellent.
-- [references.md](references.md): the looks that the rubric is drawn from.
+**Ryoji Ikeda leads, with Pauric Freeman beside him.** Julien set this direction on 2026-12-30: modern, high
+resolution, precise, what a single shader can achieve, and no race with 3D. It replaces the dark, cinematic look of
+Umbra as what a patch without another brief should aim for. Patches made before keep their look.
 
-**Sign-off by Julien: pending.** He named the references but has not read the rubric or confirmed
-the scores of its worked examples. Until he does, treat both as a draft. When he signs off, note the
-date here.
+- [rubric.md](rubric.md): the look in short, six criteria from 1 to 5, and what makes a patch good or excellent.
+- [references.md](references.md): the looks that the rubric is drawn from, and how to work in them.
+- [`projects/precise`](../../projects/precise/README.md): four studies in this look, one shader each.
+
+**Sign-off by Julien: pending.** Julien named the references but has not read the rubric or confirmed
+the scores of its worked examples. Until then, treat both as a draft. After the sign-off, note the date here.
 
 ## Judging a patch
 
@@ -37,6 +41,11 @@ They need no model and do not change the scores. A failed one is a question, not
 command still exits with 0. Values are measured on the frames as shown (display-encoded, 0 to 1), with
 the luminance of `frame_analysis`; 0.02 is 5 of 255. In linear light the same number would be a much
 lighter grey.
+
+Hard-edged black and white fails `HIGHLIGHT_CLIP` by design, as white is one of its two colours. A pattern that
+changes on every hit at an even brightness can fail `AUDIO_LINK`. `FLASH_RATE` counts for every look, and most
+for this one: cut between patterns of equal brightness, and keep large white fields from blinking. It measures the
+mean of the frame only, so passing it does not make a fast flicker safe for everyone.
 
 | Code | Passes when | Notes |
 | --- | --- | --- |
