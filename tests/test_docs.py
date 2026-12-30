@@ -38,8 +38,8 @@ def test_doc_has_a_renderable_patch(doc: str) -> None:
 
 
 @pytest.mark.parametrize("source", _BLOCKS)
-def test_example_runs(source: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(tmp_path))
+def test_example_runs(source: str, monkeypatch: pytest.MonkeyPatch, audio_cache: Path) -> None:
+    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(audio_cache))
     namespace: dict[str, object] = {"__name__": "doc_example"}
     exec(compile(source, "<doc example>", "exec"), namespace)
 

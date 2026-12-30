@@ -230,8 +230,8 @@ oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2
 
 ```bash
 pip install --editable '.[dev]'
-python -m pytest
-ruff check .
+python tools/checks.py              # lint, format and the core tests
+python tools/checks.py --extended   # and the slow ones, before a major release
 ```
 
 | Folder | Holds |

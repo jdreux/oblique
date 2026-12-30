@@ -20,6 +20,7 @@ def test_no_source_is_black(gpu) -> None:
     assert not frame[..., :3].any()
 
 
+@pytest.mark.extended
 def test_30_and_60_fps_match_after_2_seconds(gpu) -> None:
     def build(width, height):
         return lines(width, height).to(FlowFieldModule)
@@ -31,6 +32,7 @@ def test_30_and_60_fps_match_after_2_seconds(gpu) -> None:
     assert result.mean_abs <= 3 * MAX_MEAN_ABS and result.pct_over < 3 * MAX_PCT_OVER, result
 
 
+@pytest.mark.extended
 def test_trails_taper_to_true_black(gpu) -> None:
     def build(width, height):
         flash = Disc(width, height, color=lambda t: (4.0, 2.0, 1.0) if t < 0.5 else (0.0, 0.0, 0.0), radius=0.2)
@@ -41,6 +43,7 @@ def test_trails_taper_to_true_black(gpu) -> None:
     assert gone[..., :3].max() == 0.0
 
 
+@pytest.mark.extended
 def test_a_static_source_does_not_blow_out(gpu) -> None:
     def build(width, height):
         return Disc(width, height, radius=0.25).to(FlowFieldModule, sim_scale=0.25)
@@ -62,6 +65,7 @@ def test_velocity_is_in_frame_heights_per_second(gpu, velocity, expected) -> Non
     assert moved == pytest.approx(expected, abs=0.012)
 
 
+@pytest.mark.extended
 def test_dye_fades_at_the_frame_edge(gpu) -> None:
     def build(width, height):
         return Disc(width, height, radius=-1.0).to(FlowFieldModule, flow=4.0)

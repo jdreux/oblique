@@ -25,12 +25,25 @@ sudo apt-get install -y libasound2-dev libportaudio2 libegl1 libgl1-mesa-dri xvf
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
 export LIBGL_ALWAYS_SOFTWARE=1 OBLIQUE_REQUIRE_GPU=1
-xvfb-run -a python -m pytest
+python tools/checks.py
 ```
 
 `libasound2-dev` is needed to build `python-rtmidi`. `oblique render` and the graphics tests
 also work without a display (EGL); `xvfb-run` is needed for windowed commands.
 `OBLIQUE_REQUIRE_GPU=1` turns a missing GPU context into a test failure instead of a skip.
+
+## Tests
+
+There are two suites. **Core** is the default, and is what to run before a commit or a merge: rendering
+and golden frames, sound sync, reload, live control, the panel, the toolkit and errors. **Extended** adds
+the slow and the exhaustive: every reference patch, recipe, study and catalogue picture, every value of
+every module, the minute of soak and the speed limits. It runs only before a major release, such as
+`rework` becoming `main`. A run of the core suite says how many extended tests it left out.
+
+A new test is core unless it takes more than about 3 seconds in a container, repeats for every module or
+patch what one case already shows, or measures speed. Then mark it `@pytest.mark.extended`, or name the
+cases that stay in core with `core_only` from `tests/utils/suites.py`. A test that alone guards a running
+show stays in core however long it takes.
 
 ## Commands
 
@@ -242,8 +255,13 @@ oblique mcp --allow-live-control   # the live_* tools may change running shows, 
 oblique list-devices
 oblique list-monitors
 
+# Lint, format and the core tests, over several processes: before every commit and merge
+python tools/checks.py
+python tools/checks.py --extended   # and the extended tests: before a major release
+
 # Tests. Always `python -m pytest`, never a bare `pytest` from the system path
-python -m pytest
+python -m pytest              # the core suite, in one process
+python -m pytest --extended   # core and extended
 python -m pytest tests/test_headless_renderer.py -v   # GPU/headless tests only
 python -m pytest --cov
 

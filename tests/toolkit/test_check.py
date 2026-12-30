@@ -11,10 +11,12 @@ from oblique.core.errors import ObliqueError, collect_warnings
 from oblique.core.logger import set_log_sink
 from oblique.toolkit import check, check_patch
 from tests.conftest import create_gpu_context
+from tests.utils.suites import core_only
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/check_fixtures"
 REFERENCES = sorted(path for path in (ROOT / "tests/reference_patches").glob("ref_*.py") if path.stem != "ref_faulty")
+CORE = {"ref_click", "ref_feedback"}  # the other references are for the extended suite
 SMALL = {"width": 160, "height": 90, "duration": 2.0}
 ERRORS = {
     "frame_blank",
@@ -84,7 +86,13 @@ def test_strict_turns_warnings_into_a_failure(require_gpu):
     assert (report.status, report.findings[0].severity) == ("fail", "warn")
 
 
-@pytest.mark.parametrize("patch", [*map(str, REFERENCES), "projects.umbra.patch"], ids=lambda p: Path(p).stem)
+@pytest.mark.parametrize(
+    "patch",
+    core_only(
+        [*map(str, REFERENCES), "projects.umbra.patch"], *(str(path) for path in REFERENCES if path.stem in CORE)
+    ),
+    ids=lambda p: Path(p).stem,
+)
 def test_reference_patches_have_no_errors(patch, require_gpu):
     report = check_patch(patch=patch)
 

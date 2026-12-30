@@ -72,6 +72,7 @@ def test_a_looped_file_starts_over_and_is_silent_before_zero_and_past_the_head(s
     assert timeline.read_samples(-2, 14)[:, 0].tolist() == [0, 0, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 2, 0, 0]
 
 
+@pytest.mark.extended
 def test_a_minute_of_reloads_neither_leaks_nor_fails(gpu, tmp_path) -> None:
     patch = tmp_path / "patch.py"  # Umbra: feedback and audio. A copy, as the soak touches its file.
     patch.write_bytes((ROOT / "projects" / "umbra" / "patch.py").read_bytes())

@@ -35,12 +35,13 @@ def test_recipe_has_a_page_and_a_thumbnail(name: str) -> None:
     assert f"({name}.jpg)" in page
 
 
+@pytest.mark.extended
 @pytest.mark.parametrize("name", _NAMES)
-def test_recipe_renders_a_frame(name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_recipe_renders_a_frame(name: str, monkeypatch: pytest.MonkeyPatch, audio_cache: Path) -> None:
     from oblique.core.frame_analysis import analyze_frame
     from oblique.core.headless_renderer import HeadlessRenderer
 
-    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(audio_cache))
     create_gpu_context().release()
     patch = importlib.import_module(f"projects.cookbook.{name}.patch").oblique_patch(_WIDTH, _HEIGHT)
     with HeadlessRenderer(patch, _WIDTH, _HEIGHT) as renderer:
@@ -49,10 +50,10 @@ def test_recipe_renders_a_frame(name: str, monkeypatch: pytest.MonkeyPatch, tmp_
     assert not analyze_frame(frame)["is_blank"]
 
 
-def test_presets_of_playable_name_its_knobs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_presets_of_playable_name_its_knobs(monkeypatch: pytest.MonkeyPatch, audio_cache: Path) -> None:
     from oblique.toolkit import list_params
 
-    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(audio_cache))
     create_gpu_context().release()
     ranges = {p.key: (p.min, p.max) for p in list_params(patch="projects.cookbook.playable.patch").params}
     knobs = importlib.import_module("projects.cookbook.playable.patch").KNOBS.values()

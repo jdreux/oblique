@@ -23,15 +23,19 @@ sudo apt-get install -y libasound2-dev libportaudio2 xvfb ffmpeg
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
 export LIBGL_ALWAYS_SOFTWARE=1 OBLIQUE_REQUIRE_GPU=1
-xvfb-run -a python -m pytest
+python tools/checks.py
 ```
 
-Always run `python -m pytest`, never a bare `pytest` from the system path.
+`tools/checks.py` runs lint, the format check and the core tests, over several processes. Run it before every commit and
+merge. The extended tests (`python tools/checks.py --extended`) are only for a major release, such as `rework` becoming
+`main`: do not run them for a package or a fix. "Tests" in `CLAUDE.md` says which suite a new test belongs in.
+
+To run some of the tests, use `python -m pytest <file>`, never a bare `pytest` from the system path.
 
 **Definition of done**
 
 1. Every “Accept when” check in the spec passes, and the pull request shows the command and its output for each.
-2. The full test suite passes with no failures and no skipped graphics tests.
+2. `python tools/checks.py` passes: the core tests with no failures and no skipped graphics tests, lint and format.
 3. Golden frames are unchanged, unless the spec says “goldens change”. Then the pull request shows before and after images.
 4. `ruff check` is clean on every file the package touched.
 5. New behaviour has tests. A changed command updates `CLAUDE.md` and `--help`.

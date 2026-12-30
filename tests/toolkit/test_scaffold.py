@@ -12,6 +12,7 @@ from oblique.core.errors import ObliqueError
 from oblique.toolkit.check import check_patch
 from oblique.toolkit.scaffold import PATCH_TEMPLATES, scaffold
 from tests.conftest import create_gpu_context
+from tests.utils.suites import core_only
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBE = "ScaffoldProbe"  # the module that is made in the real tree, and removed again
@@ -23,7 +24,7 @@ def require_gpu() -> None:
     create_gpu_context().release()
 
 
-@pytest.mark.parametrize("template", PATCH_TEMPLATES)
+@pytest.mark.parametrize("template", core_only(PATCH_TEMPLATES, "audio"))
 def test_each_patch_template_passes_the_check(template, require_gpu, tmp_path):
     result = scaffold(kind="patch", name=f"probe_{template}", template=template, dest=str(tmp_path))
     patch = tmp_path / "projects" / f"probe_{template}" / "patch.py"
