@@ -1,6 +1,67 @@
 {
   "modules": [
     {
+      "name": "BandLines",
+      "category": "audio_reactive",
+      "tags": [
+        "minimal",
+        "audio-reactive",
+        "frequency-split",
+        "rhythmic",
+        "monochrome"
+      ],
+      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bands drawn."
+        },
+        {
+          "name": "fade_rate",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 0.99,
+          "unit": "",
+          "choices": null,
+          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
+        },
+        {
+          "name": "band_levels_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "FFT processor supplying band amplitudes, if not given to the module."
+        },
+        {
+          "name": "spectral_centroid_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid that sets the speed, if not given to the module."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
+      "preview_values": {},
+      "ms_per_frame": 291.3,
+      "preview": "BandLines.png"
+    },
+    {
       "name": "BarrelDistortionModule",
       "category": "effects",
       "tags": [
@@ -1263,7 +1324,7 @@
       "category": "audio_reactive",
       "tags": [
         "geometric",
-        "glitch",
+        "fragmented",
         "rhythmic"
       ],
       "description": "Cuts its input into a grid and swaps cells around on a timer.",
@@ -1400,99 +1461,6 @@
       },
       "ms_per_frame": 350.9,
       "preview": "GrowthModule.png"
-    },
-    {
-      "name": "NoiseBarsModule",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "minimal",
-        "glitch",
-        "monochrome"
-      ],
-      "description": "Flickering rows of black and white bars, in the manner of a data test pattern.",
-      "values": [],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
-      "preview_values": {},
-      "ms_per_frame": 37.1,
-      "preview": "NoiseBarsModule.png"
-    },
-    {
-      "name": "SpectrumBarcodeModule",
-      "category": "audio_reactive",
-      "tags": [
-        "glitch",
-        "geometric",
-        "audio-reactive",
-        "rhythmic",
-        "monochrome",
-        "dense"
-      ],
-      "description": "Fine-grained flickering barcode whose density follows 512 FFT bands.",
-      "values": [
-        {
-          "name": "speed_scale",
-          "type": "number",
-          "default": 1.0,
-          "min": 0.0,
-          "max": 4.0,
-          "unit": "",
-          "choices": null,
-          "description": "Time multiplier controlling pattern animation speed."
-        },
-        {
-          "name": "pattern_intensity",
-          "type": "number",
-          "default": 1.0,
-          "min": 0.0,
-          "max": 4.0,
-          "unit": "",
-          "choices": null,
-          "description": "Brightness multiplier applied to the final binary pattern."
-        },
-        {
-          "name": "barcode_width",
-          "type": "number",
-          "default": 32.0,
-          "min": 1.0,
-          "max": 512.0,
-          "unit": "",
-          "choices": null,
-          "description": "Horizontal scaling factor for barcode element width."
-        },
-        {
-          "name": "noise_scale",
-          "type": "number",
-          "default": 512.0,
-          "min": 8.0,
-          "max": 2048.0,
-          "unit": "",
-          "choices": null,
-          "description": "Vertical quantization scale used by the hash noise function."
-        },
-        {
-          "name": "threshold",
-          "type": "number",
-          "default": 0.1,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "Threshold subtracted from FFT values before pattern gating."
-        }
-      ],
-      "inputs": [
-        "fft_bands"
-      ],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "barcode = SpectrumBarcodeModule(\n    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n)",
-      "preview_values": {},
-      "ms_per_frame": 34.9,
-      "preview": "SpectrumBarcodeModule.png"
     },
     {
       "name": "LevelModule",
@@ -1826,6 +1794,25 @@
       "preview": "MeshShroudModule.png"
     },
     {
+      "name": "NoiseBarsModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "fragmented",
+        "monochrome"
+      ],
+      "description": "Flickering rows of black and white bars, cut by slowly moving noise.",
+      "values": [],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
+      "preview_values": {},
+      "ms_per_frame": 37.1,
+      "preview": "NoiseBarsModule.png"
+    },
+    {
       "name": "PaletteModule",
       "category": "effects",
       "tags": [
@@ -1891,37 +1878,6 @@
       "preview_values": {},
       "ms_per_frame": 18.0,
       "preview": "PaletteModule.png"
-    },
-    {
-      "name": "TileModule",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "minimal",
-        "dense"
-      ],
-      "description": "Repeats its input in a grid of small squares.",
-      "values": [
-        {
-          "name": "tile_size",
-          "type": "number",
-          "default": 8,
-          "min": 1,
-          "max": 128,
-          "unit": "",
-          "choices": null,
-          "description": "Copies of the input per axis."
-        }
-      ],
-      "inputs": [
-        "motif_texture"
-      ],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "tiled = source.to(TileModule, tile_size=8)",
-      "preview_values": {},
-      "ms_per_frame": 29.0,
-      "preview": "TileModule.png"
     },
     {
       "name": "PolkaDotsModule",
@@ -2252,67 +2208,6 @@
       "preview": "RotatingCube.png"
     },
     {
-      "name": "BandLines",
-      "category": "audio_reactive",
-      "tags": [
-        "minimal",
-        "audio-reactive",
-        "frequency-split",
-        "rhythmic",
-        "monochrome"
-      ],
-      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
-      "values": [
-        {
-          "name": "num_bands",
-          "type": "number",
-          "default": 512,
-          "min": 1,
-          "max": 512,
-          "unit": "",
-          "choices": null,
-          "description": "Number of FFT bands drawn."
-        },
-        {
-          "name": "fade_rate",
-          "type": "number",
-          "default": 0.3,
-          "min": 0.0,
-          "max": 0.99,
-          "unit": "",
-          "choices": null,
-          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
-        },
-        {
-          "name": "band_levels_processor",
-          "type": "generic",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "FFT processor supplying band amplitudes, if not given to the module."
-        },
-        {
-          "name": "spectral_centroid_processor",
-          "type": "generic",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "Spectral centroid that sets the speed, if not given to the module."
-        }
-      ],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
-      "preview_values": {},
-      "ms_per_frame": 291.3,
-      "preview": "BandLines.png"
-    },
-    {
       "name": "ShadertoyModule",
       "category": "utility",
       "tags": [
@@ -2520,6 +2415,80 @@
       "preview_values": {},
       "ms_per_frame": 34.7,
       "preview": "SpectralVisualizerModule.png"
+    },
+    {
+      "name": "SpectrumBarcodeModule",
+      "category": "audio_reactive",
+      "tags": [
+        "fragmented",
+        "geometric",
+        "audio-reactive",
+        "rhythmic",
+        "monochrome",
+        "dense"
+      ],
+      "description": "Fine-grained flickering barcode whose density follows 512 FFT bands.",
+      "values": [
+        {
+          "name": "speed_scale",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Time multiplier controlling pattern animation speed."
+        },
+        {
+          "name": "pattern_intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness multiplier applied to the final binary pattern."
+        },
+        {
+          "name": "barcode_width",
+          "type": "number",
+          "default": 32.0,
+          "min": 1.0,
+          "max": 512.0,
+          "unit": "",
+          "choices": null,
+          "description": "Horizontal scaling factor for barcode element width."
+        },
+        {
+          "name": "noise_scale",
+          "type": "number",
+          "default": 512.0,
+          "min": 8.0,
+          "max": 2048.0,
+          "unit": "",
+          "choices": null,
+          "description": "Vertical quantization scale used by the hash noise function."
+        },
+        {
+          "name": "threshold",
+          "type": "number",
+          "default": 0.1,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Threshold subtracted from FFT values before pattern gating."
+        }
+      ],
+      "inputs": [
+        "fft_bands"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "barcode = SpectrumBarcodeModule(\n    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n)",
+      "preview_values": {},
+      "ms_per_frame": 34.9,
+      "preview": "SpectrumBarcodeModule.png"
     },
     {
       "name": "StrokesModule",
@@ -2845,7 +2814,7 @@
       "name": "TearModule",
       "category": "effects",
       "tags": [
-        "glitch",
+        "fragmented",
         "rhythmic",
         "distortion"
       ],
@@ -2935,6 +2904,37 @@
       },
       "ms_per_frame": 17.4,
       "preview": "TearModule.png"
+    },
+    {
+      "name": "TileModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "dense"
+      ],
+      "description": "Repeats its input in a grid of small squares.",
+      "values": [
+        {
+          "name": "tile_size",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 128,
+          "unit": "",
+          "choices": null,
+          "description": "Copies of the input per axis."
+        }
+      ],
+      "inputs": [
+        "motif_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "tiled = source.to(TileModule, tile_size=8)",
+      "preview_values": {},
+      "ms_per_frame": 29.0,
+      "preview": "TileModule.png"
     },
     {
       "name": "TransformModule",

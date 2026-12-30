@@ -2,6 +2,31 @@
 
 Written by `oblique catalog`; do not edit. Modules with a texture input are shown before and after on a test card, the others at 1, 3 and 5 seconds of `test:groove`. Times are per frame at 480x270 on the machine that built this, so compare them with each other only.
 
+## BandLines
+
+![BandLines](BandLines.png)
+
+Soft vertical columns of light, one per FFT band, with waves running down them.
+
+- audio_reactive; cost low, 291.3 ms per frame
+- Tags: minimal, audio-reactive, frequency-split, rhythmic, monochrome
+- Inputs: none; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| num_bands | 512 | 1 to 512 | Number of FFT bands drawn. |
+| fade_rate | 0.3 | 0 to 0.99 | Height, from the bottom of its cycle, at which a line starts to fade. |
+| band_levels_processor |  |  | FFT processor supplying band amplitudes, if not given to the module. |
+| spectral_centroid_processor |  |  | Spectral centroid that sets the speed, if not given to the module. |
+
+```python
+lines = BandLines(
+    BandLinesParams(width=width, height=height, num_bands=128),
+    FFTBands(audio, num_bands=512),
+    SpectralCentroid(audio),
+)
+```
+
 ## BarrelDistortionModule
 
 ![BarrelDistortionModule](BarrelDistortionModule.png)
@@ -404,7 +429,7 @@ source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap="rein
 Cuts its input into a grid and swaps cells around on a timer.
 
 - audio_reactive; cost low, 16.5 ms per frame
-- Tags: geometric, glitch, rhythmic
+- Tags: geometric, fragmented, rhythmic
 - Inputs: swapped_texture; output linear
 
 | Value | Default | Range | Meaning |
@@ -439,44 +464,6 @@ Tissue that divides, folds, heals or starves by one chemical rule, planted and c
 
 ```python
 GrowthModule(GrowthParams(width=width, height=height, rule="folds", seed_texture=ring)).to(ReliefModule, ground=0.0).finish()
-```
-
-## NoiseBarsModule
-
-![NoiseBarsModule](NoiseBarsModule.png)
-
-Flickering rows of black and white bars, in the manner of a data test pattern.
-
-- audio_reactive; cost low, 37.1 ms per frame
-- Tags: geometric, minimal, glitch, monochrome
-- Inputs: none; output linear
-
-```python
-pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
-```
-
-## SpectrumBarcodeModule
-
-![SpectrumBarcodeModule](SpectrumBarcodeModule.png)
-
-Fine-grained flickering barcode whose density follows 512 FFT bands.
-
-- audio_reactive; cost low, 34.9 ms per frame
-- Tags: glitch, geometric, audio-reactive, rhythmic, monochrome, dense
-- Inputs: fft_bands; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| speed_scale | 1.0 | 0 to 4 | Time multiplier controlling pattern animation speed. |
-| pattern_intensity | 1.0 | 0 to 4 | Brightness multiplier applied to the final binary pattern. |
-| barcode_width | 32.0 | 1 to 512 | Horizontal scaling factor for barcode element width. |
-| noise_scale | 512.0 | 8 to 2048 | Vertical quantization scale used by the hash noise function. |
-| threshold | 0.1 | 0 to 1 | Threshold subtracted from FFT values before pattern gating. |
-
-```python
-barcode = SpectrumBarcodeModule(
-    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))
-)
 ```
 
 ## LevelModule
@@ -590,6 +577,20 @@ shroud = MeshShroudModule(
 )
 ```
 
+## NoiseBarsModule
+
+![NoiseBarsModule](NoiseBarsModule.png)
+
+Flickering rows of black and white bars, cut by slowly moving noise.
+
+- audio_reactive; cost low, 37.1 ms per frame
+- Tags: geometric, minimal, fragmented, monochrome
+- Inputs: none; output linear
+
+```python
+pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
+```
+
 ## PaletteModule
 
 ![PaletteModule](PaletteModule.png)
@@ -609,24 +610,6 @@ Colours the input by its brightness through a palette (ember, ultraviolet, bone,
 
 ```python
 source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3d00", "#fff1dd"]
-```
-
-## TileModule
-
-![TileModule](TileModule.png)
-
-Repeats its input in a grid of small squares.
-
-- audio_reactive; cost low, 29.0 ms per frame
-- Tags: geometric, minimal, dense
-- Inputs: motif_texture; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| tile_size | 8 | 1 to 128 | Copies of the input per axis. |
-
-```python
-tiled = source.to(TileModule, tile_size=8)
 ```
 
 ## PolkaDotsModule
@@ -704,31 +687,6 @@ Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centr
 RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()
 ```
 
-## BandLines
-
-![BandLines](BandLines.png)
-
-Soft vertical columns of light, one per FFT band, with waves running down them.
-
-- audio_reactive; cost low, 291.3 ms per frame
-- Tags: minimal, audio-reactive, frequency-split, rhythmic, monochrome
-- Inputs: none; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| num_bands | 512 | 1 to 512 | Number of FFT bands drawn. |
-| fade_rate | 0.3 | 0 to 0.99 | Height, from the bottom of its cycle, at which a line starts to fade. |
-| band_levels_processor |  |  | FFT processor supplying band amplitudes, if not given to the module. |
-| spectral_centroid_processor |  |  | Spectral centroid that sets the speed, if not given to the module. |
-
-```python
-lines = BandLines(
-    BandLinesParams(width=width, height=height, num_bands=128),
-    FFTBands(audio, num_bands=512),
-    SpectralCentroid(audio),
-)
-```
-
 ## ShadertoyModule
 
 ![ShadertoyModule](ShadertoyModule.png)
@@ -796,6 +754,30 @@ spectrum = SpectralVisualizerModule(
 )
 ```
 
+## SpectrumBarcodeModule
+
+![SpectrumBarcodeModule](SpectrumBarcodeModule.png)
+
+Fine-grained flickering barcode whose density follows 512 FFT bands.
+
+- audio_reactive; cost low, 34.9 ms per frame
+- Tags: fragmented, geometric, audio-reactive, rhythmic, monochrome, dense
+- Inputs: fft_bands; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| speed_scale | 1.0 | 0 to 4 | Time multiplier controlling pattern animation speed. |
+| pattern_intensity | 1.0 | 0 to 4 | Brightness multiplier applied to the final binary pattern. |
+| barcode_width | 32.0 | 1 to 512 | Horizontal scaling factor for barcode element width. |
+| noise_scale | 512.0 | 8 to 2048 | Vertical quantization scale used by the hash noise function. |
+| threshold | 0.1 | 0 to 1 | Threshold subtracted from FFT values before pattern gating. |
+
+```python
+barcode = SpectrumBarcodeModule(
+    SpectrumBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))
+)
+```
+
 ## StrokesModule
 
 ![StrokesModule](StrokesModule.png)
@@ -855,7 +837,7 @@ source.to(SymmetryModule, mode="kaleido", segments=8, rotation=lambda: 10 * feat
 Slips slabs of the picture sideways, a new break for every hit, with clean edges and split colours.
 
 - effects; cost low, 17.4 ms per frame
-- Tags: glitch, rhythmic, distortion
+- Tags: fragmented, rhythmic, distortion
 - Inputs: input_texture; output linear
 - Shown with: amount=0.25, share=0.5, split=0.02
 
@@ -871,6 +853,24 @@ Slips slabs of the picture sideways, a new break for every hit, with clean edges
 
 ```python
 source.to(TearModule, amount=lambda: 0.2 * features.kick, pattern=lambda: features.kick_count)
+```
+
+## TileModule
+
+![TileModule](TileModule.png)
+
+Repeats its input in a grid of small squares.
+
+- audio_reactive; cost low, 29.0 ms per frame
+- Tags: geometric, minimal, dense
+- Inputs: motif_texture; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| tile_size | 8 | 1 to 128 | Copies of the input per axis. |
+
+```python
+tiled = source.to(TileModule, tile_size=8)
 ```
 
 ## TransformModule
