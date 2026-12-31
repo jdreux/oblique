@@ -23,7 +23,8 @@ With Claude Code on the Mac:
 - [ ] 7. [Building a patch together](#7-building-a-patch-together), with the gap in the sound when a loop turns
 - [ ] 8. [Shows that an agent starts](#8-shows-that-an-agent-starts)
 - [ ] 9. [Light path](#9-light-path). Swap and drop ([PR 102](https://github.com/jdreux/oblique/pull/102)), and presets, MIDI learn and blackout
-  ([PR 103](https://github.com/jdreux/oblique/pull/103)), have never run on a Mac: step 3 and step 8, once in Oblique.app
+  ([PR 103](https://github.com/jdreux/oblique/pull/103)), ran in a test copy of Oblique.app on
+  2026-12-31, without anyone watching ([what was seen](#done-on-the-mac)). Left: MIDI learn, and steps 3 and 8 by hand
 
 With an audio interface, a MIDI controller and a second display:
 
@@ -511,6 +512,12 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | The studies in a window at 1080p, 2026-12-31 | About 27 seconds each at about 60 fps, p99 17.8 to 19.5 ms. Dropped: Monument 2, Signal 2, Shore 4, Skin 4, Colony 5. By eye: number 4 | `oblique live projects.studies.colony --width 1920 --height 1080` |
 | Values, blackout, freeze and `scene.go` by command, 2026-12-31 | Each command was accepted and the show stayed at about 60 fps. The picture was not looked at: number 5 | `oblique ctl scene.go name=drift` |
 | Light path page, frames a second, 2026-12-31, in the web view of the app | The page before the map, at 640x360: 60 for Umbra, Skin, Shore, Halo, Morphogen and Sounding. At 1920x1080: 59, 56, 58, 60, 60 and 57. The map ([PR 99](https://github.com/jdreux/oblique/pull/99)): 60 for Shore and Skin at both sizes. Scroll, pinch and a turned dial work with made-up events, and so does the app's Back. By hand: number 9 | `oblique path projects.studies.skin` |
+| Editing while it plays, 2026-12-31, screen locked, with a silent track | 20 edits of Umbra and its shader in 28 seconds: 20 reloads, 41 to 45 ms for Python and 6 to 8 ms for the shader. Each of the two errors came once in the log, and the picture went on. Set values stayed. 21 of 2,047 intervals dropped, p99 36.9 ms. By eye and ear: number 6 | number 6 |
+| Shows that an agent starts, 2026-12-31, with an MCP client in a script, not in Claude Code | Started `demo_audio_file`, set a value and stopped the show. A show went on after its client quit, another client was refused stopping it, and `oblique ctl quit` ended it. A frame was grabbed with `ctl` only. In Claude Code: number 8 | number 8 |
+| The map in a test copy of Oblique.app, 2026-12-31, screen locked, `projects.studies.shore` | With key events: `s` offered 17 modules for `water`; the first was put in and `⌘Z` took it back. Backspace dropped it and `⌘Z` brought it back; 1.5 seconds later its dials still read 0, and were right at the next look. `c` put `projects/studies/shore.py#water` on the clipboard. `p` saved a preset, and typing its name ran no key. By hand: number 9 | number 9 |
+| A preset over 2 seconds, 2026-12-31 | `band_lines.fade_rate` went evenly from 0.9 to the saved 0.3 | `oblique ctl preset.load name=a morph_s=2` |
+| Strata, Drape, Loom, Chart, Ratio and Shift in a window, 2026-12-31 | Each starts and quits without an error. The screen was off, so their frame rates do not count: number 4 | `oblique live projects.studies.strata --width 1920 --height 1080` |
+| `tools/pacing.py` with the screen off, 2026-12-31 | Not a valid run: the window counted as hidden for all of it. With [PR 110](https://github.com/jdreux/oblique/pull/110) it stops at once and says that the screen is locked. The five minutes are still to do: number 1 | `python tools/pacing.py` |
 | Frame timing at 120 Hz | `ref_pan` holds about 60 fps, p99 about 18 ms. By eye: number 1 | `oblique live tests/reference_patches/ref_pan.py` |
 | A named sound device | Opens (BlackHole), silent. With sound: number 10 | `UMBRA_DEVICE=BlackHole oblique live projects.umbra.patch` |
 | Video export, errors in a running patch, remote control, profiler | Reported as working, no figures kept | `oblique profile projects.umbra.patch` |
