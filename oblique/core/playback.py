@@ -14,6 +14,8 @@ from oblique.core.runner import AudioClock, FrameRunner, LiveClock
 from oblique.inputs.audio import devices
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
+devices.guard_exit(sd)
+
 _MAX_FAILURES = 10  # chunks in a row that cannot be written before playback gives up
 _MAX_MOVES = 3  # to another output, without a chunk going out in between
 _HUNG_SECONDS = 3.0  # a write that takes this long is to a device that is gone
@@ -117,6 +119,8 @@ class AudioPlayback:
         self._pause = threading.Event()
         self._closed = threading.Event()  # no stream is open
         self._closed.set()
+        self._ending = threading.Lock()  # a stream is not closed, which frees it, while it is aborted
+        self._aborted = False  # the open stream
 
     @property
     def lost(self) -> bool:
@@ -145,6 +149,9 @@ class AudioPlayback:
     def stop(self) -> None:
         self._stop.set()
         self.join(timeout=1.0)
+        if self._thread.is_alive():
+            self._abort()  # a write that hangs
+            self.join(timeout=1.0)
 
     def join(self, timeout: float | None = None) -> None:
         if self._thread.is_alive():
@@ -162,7 +169,7 @@ class AudioPlayback:
         since = self._writing_since
         if since is not None and self._moving is None and self._now() - since > _HUNG_SECONDS:
             self._begin_move()
-            threading.Thread(target=self._abort, daemon=True).start()
+            self._abort()
         if self._moving is not None:
             position, at = self._moving
             return position + (self._now() - at)
@@ -201,7 +208,7 @@ class AudioPlayback:
             self._go_silent()
         finally:
             self._over = True  # before the stream closes, which waits for the buffered audio
-            self._close_stream()
+            self._close_stream(abort=self.lost or self._aborted)
             devices.remove(self)
 
     def _open_stream(self) -> "sd.OutputStream":
@@ -215,6 +222,7 @@ class AudioPlayback:
                 latency="low",  # Match input latency mode
             )
             stream.__enter__()  # starts it
+            self._aborted = False
             self._stream_open = stream
             self._closed.clear()
         self.latency = float(stream.latency)
@@ -222,22 +230,33 @@ class AudioPlayback:
         return stream
 
     def _close_stream(self, abort: bool = False) -> None:
-        stream, self._stream_open = self._stream_open, None
-        if stream is not None:
-            try:
-                if abort and hasattr(stream, "abort"):
-                    stream.abort()
-                stream.__exit__(None, None, None)
-            except Exception as exc:
-                debug(f"[AUDIO] Closing the output: {exc}")
+        with self._ending:
+            stream, self._stream_open = self._stream_open, None
+            if stream is not None:
+                try:
+                    if abort and hasattr(stream, "abort"):
+                        stream.abort()
+                    stream.__exit__(None, None, None)
+                except Exception as exc:
+                    debug(f"[AUDIO] Closing the output: {exc}")
         self._closed.set()
 
     def _abort(self) -> None:
-        stream = self._stream_open
+        """Make a write that hangs return. Never waits, since aborting a lost device can hang too."""
+
+        def abort() -> None:
+            with self._ending:
+                stream = self._stream_open
+                try:
+                    if stream is not None and hasattr(stream, "abort"):
+                        self._aborted = True
+                        stream.abort()
+                except Exception as exc:
+                    debug(f"[AUDIO] Aborting the output: {exc}")
+
         try:
-            if stream is not None and hasattr(stream, "abort"):
-                stream.abort()
-        except Exception as exc:
+            threading.Thread(target=abort, daemon=True).start()
+        except RuntimeError as exc:  # Python is shutting down
             debug(f"[AUDIO] Aborting the output: {exc}")
 
     def _begin_move(self) -> None:
@@ -369,6 +388,8 @@ class AudioPlayback:
                 last_chunk_time = current_time
 
             except Exception as e:
+                if self._stop.is_set():
+                    break  # aborted by stop(): no other output is wanted
                 if self._pause.is_set():
                     continue  # aborted so that the list can be made anew
                 gone = isinstance(e, getattr(sd, "PortAudioError", ())) or self._moving is not None

@@ -205,6 +205,7 @@ class DeviceSource(_Source):
             import sounddevice
 
             self._sd = sounddevice
+            devices.guard_exit(sounddevice)
             with devices.lock:
                 device = self._found()
         except Exception as exc:

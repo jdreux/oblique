@@ -378,6 +378,12 @@ def patch(width, height):
 6. `oblique live projects.demo.demo_audio_file` with the interface as the system's output. Pull it.
    Expected: sound moves to the built-in output within about 3 s and the picture never stops.
    Note whether it did: CoreAudio may move a stream by itself or keep writing to nothing.
+7. **Quit with the lid shut.** Without an external display or another sound output, start
+   `oblique path projects.studies.shore --no-browser` over ssh or from an agent, shut the lid, wait until the status says
+   "sound lost" and 10 s more, then end it as `macos/play.py` does (close its stdin). Do this four times. Expected: exit
+   code 0 each time, within about 6 s, and no new `Python-*.ips` in `~/Library/Logs/DiagnosticReports`. Before the fix it
+   ended with -11 or -5, four times out of four. Once more, open the lid before quitting: the sound comes back or the
+   picture goes on without it.
 
 ## 14. Gate 4: the 60-minute rehearsal
 
