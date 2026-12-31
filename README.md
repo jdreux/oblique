@@ -46,6 +46,7 @@ More to open:
 | Patch | What it is |
 | --- | --- |
 | `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
+| `projects.precise.bits` | The sound written out in binary. One of [four studies](projects/precise/README.md) drawn pixel by pixel, best in full screen |
 | `projects.studies.shore` | One of five studies of the [building blocks](docs/blocks.md) |
 | `projects.demo.demo_scenes` | A patch with several scenes, to choose from on its light path |
 
@@ -188,6 +189,9 @@ def digitakt_input():
 
 ### MIDI and Elektron machines
 
+`elektron()` hears an Elektron machine with its channels already named: `box["track 1"].hit` flashes with the first
+track. `oblique new patch my_patch --template elektron` makes a patch that does.
+
 A running show listens to every MIDI input, or only to those you name with `--midi`. Controls can be mapped to
 values, and the clock and pattern changes of an Elektron machine, or of any sequencer that sends them, can drive the
 beat and the scenes. See [Playing with an Elektron machine](docs/elektron.md).
@@ -236,7 +240,7 @@ python tools/checks.py --extended   # and the slow ones, before a major release
 | Folder | Holds |
 | --- | --- |
 | `oblique/` | The package: engine, modules, inputs, processing, toolkit, control socket and light path |
-| `projects/` | Patches: Umbra, the triptych, studies, cookbook and demos |
+| `projects/` | Patches: Umbra, the triptych, the precise studies, studies, cookbook and demos |
 | `docs/` | Guides, module catalogue and cookbook |
 | `tests/` | The test suite |
 | `tools/` | Developer scripts |

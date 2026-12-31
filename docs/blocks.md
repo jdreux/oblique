@@ -47,6 +47,8 @@ oblique render projects.studies.monument --t 13 --set stone.haze=2 --output /tmp
 The tower takes 17 passes a frame, where the patch it was learnt from took 133. On software rendering at
 640x360 a frame went from 764 ms to 104 ms.
 
+`projects/precise/` has four studies drawn pixel by pixel, without these blocks.
+
 ## How they go together
 
 - **Form, material, light, cut, place, colour, finish.** That order works: strokes or growth, a field for the

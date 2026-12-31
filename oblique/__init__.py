@@ -15,10 +15,12 @@ if TYPE_CHECKING:
     from oblique.core.scenes import Scene, go
     from oblique.inputs.audio.core.audio_device_input import AudioDeviceInput
     from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+    from oblique.inputs.device.elektron.machine_input import elektron
     from oblique.modules.composition.composite_module import CompositeOp
     from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, TexturePass
     from oblique.processing.audio_features import AudioFeatures
     from oblique.processing.beat_clock import BeatClock
+    from oblique.processing.hits import Hits
     from oblique.processing.motion import Ease, breath, ramp, smooth
     from oblique.processing.score import Score
 
@@ -31,12 +33,14 @@ _EXPORTS = {
     "BeatClock": "oblique.processing.beat_clock",
     "CompositeOp": "oblique.modules.composition.composite_module",
     "Ease": "oblique.processing.motion",
+    "Hits": "oblique.processing.hits",
     "ObliquePatch": "oblique.core.oblique_patch",
     "Scene": "oblique.core.scenes",
     "Score": "oblique.processing.score",
     "TexturePass": "oblique.modules.core.base_av_module",
     "breath": "oblique.processing.motion",
     "controls": "oblique.core.live_api",
+    "elektron": "oblique.inputs.device.elektron.machine_input",
     "go": "oblique.core.scenes",
     "midi_map": "oblique.core.live_api",
     "oblique_module": "oblique.core.registry",
@@ -55,12 +59,14 @@ __all__ = [
     "BeatClock",
     "CompositeOp",
     "Ease",
+    "Hits",
     "ObliquePatch",
     "Scene",
     "Score",
     "TexturePass",
     "breath",
     "controls",
+    "elektron",
     "go",
     "midi_map",
     "oblique_module",

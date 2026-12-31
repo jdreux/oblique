@@ -1,12 +1,65 @@
 # Playing with an Elektron machine
 
+A patch can hear every track of an Elektron machine by its name, and follow its clock and patterns. For a patch
+that is ready to change, plug the machine in and run:
+
+```bash
+oblique new patch my_patch --template elektron
+oblique live projects.my_patch.patch
+```
+
+## Tracks by name
+
+Set `USB CONFIG` to `OVERBRIDGE` on the machine, and install Elektron's Overbridge, which brings the sound driver.
+
+```python
+from oblique import AudioFeatures, ObliquePatch, elektron
+
+box = elektron("tonverk", names={"kick": "track 1", "pads": "bus 2"})
+
+radius = lambda: 0.2 + 0.2 * box["kick"].hit      # 1 at each hit, then fades
+brightness = box["pads"].bind("level")            # loudness from 0 to 1
+section = AudioFeatures(box)                      # the main mix, as of any other sound
+
+ObliquePatch(audio_output=box, tick_callback=...)
+```
+
+`elektron()` without a name takes whichever machine is plugged in, so one patch works with any of them. The names
+are the same on all: `main`, `track 1` and up, `external in`, and where the machine has them `bus 1`, `send fx 1`,
+`fx track`, `delay`, `reverb`, `chorus`. The Analog Rytm's drum tracks are `bd`, `sd`, `rs/cp` and so on, or by number.
+Elektron's own names work too (`AUDIO TRACK 1 L-R`). `oblique list-machines` lists them all, and `oblique list-devices`
+marks a machine that is plugged in.
+
+Each channel has `level`, `hit`, `hits` (seconds since each of the last eight, newest first), `age` (since the last)
+and `count`. A hit is any sharp rise of the loudness, so it works for any sound that is on a track of its own. A
+channel is also an audio input, for `AudioFeatures(box["track 1"])` and every other operator.
+
+- **Not plugged in?** The show runs, the channels are silent, and it is heard within about a second of being plugged in.
+- **Only the mix is heard?** The log says how many channels arrive. Set `USB CONFIG` to `OVERBRIDGE`. The
+  Analog Four MKI, Analog Keys and Analog Rytm MKI send at most eight channels, chosen in Overbridge's control panel; how
+  they are then numbered is not known, so check the names against what you hear.
+- **A name that this machine lacks**, such as `bus 1` on a Digitakt, stays silent and is logged once. One that
+  no machine has is an error.
+- **Without the machine**, `--audio test:groove` stands in: every channel is then the whole sound. A recording with all
+  the machine's channels, in the order of the manual, is split as the machine is. A render without
+  `--audio` is silent.
+- **A clock at the same time:** Overbridge may turn MIDI over USB off; see the next section.
+
+The channels come from appendix D of
+[Elektron's Overbridge manual](https://www.elektron.se/media/2026/08/Overbridge-User-Manual_260826.pdf)
+(August 2026): Tonverk, Digitakt and Digitakt II, Digitone, Digitone Keys and Digitone II, Syntakt, Analog Rytm, Analog
+Four, Analog Keys and Analog Heat. **None has been tried on a real machine yet.** The check is
+[number 16](mac-checks.md#16-elektron-machine-tracks-by-name).
+
+## Clock and patterns
+
 A running show follows the clock and the patterns of a Tonverk, or of any other sequencer that sends MIDI
 clock and program changes. The picture then knows the beat and the bar, and a pattern can bring up a scene.
 
 The menu names below are from the Tonverk manual (OS 1.5.2). Nothing here has been tried on a Tonverk
 yet; the check is in [mac-checks.md](mac-checks.md#elektron-machine-clock-and-patterns).
 
-## On the machine
+### On the machine
 
 1. Connect it by USB, with `SETTINGS > USB CONFIG` on `USB AUDIO/MIDI`. For Overbridge, connect `MIDI OUT` to a
    USB MIDI interface as well: choosing `OVERBRIDGE` turns `USB AUDIO/MIDI` off, and probably MIDI over USB with it.
@@ -17,7 +70,7 @@ yet; the check is in [mac-checks.md](mac-checks.md#elektron-machine-clock-and-pa
 `oblique list-devices` shows its MIDI input. `oblique live <patch>` opens every input; `--midi tonverk` opens
 only the ones with that in their name.
 
-## In a patch
+### In a patch
 
 ```python
 from oblique import BeatClock, ObliquePatch, Scene

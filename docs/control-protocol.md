@@ -47,7 +47,7 @@ starts as `watch`. [`hello`](#hello) with one of the show's keys changes that.
 
 | Role | May call | Who takes it |
 |---|---|---|
-| `watch` | `hello`, `subscribe`, `params.list`, `stats.get` (without `profile`), `frame.grab`, `path.get`, `journal.list`, `midi.list`, `preset.list`, `scene.list`, `take.list` | Any connection; `ControlClient.connect()` |
+| `watch` | `hello`, `subscribe`, `params.list`, `stats.get` (without `profile`), `frame.grab`, `path.get`, `journal.list`, `machine.list`, `midi.list`, `preset.list`, `scene.list`, `take.list` | Any connection; `ControlClient.connect()` |
 | `agent` | Also `params.set`, `params.reset`, `reload`, `scene.go`, `preset.load`, `take.save`, `take.go`, `options.offer`, `loop.set`, `loop.clear` and `profile` | `oblique mcp` on a show opened with `--with-agent`; `oblique ctl --as agent` |
 | `artist` | Everything, such as `quit`, `panic`, `blackout`, `preset.save` and `midi.learn` | `oblique ctl`, the page of `oblique path`; `oblique mcp --allow-live-control` |
 
@@ -165,6 +165,15 @@ Optional `profile` (`true` or `false`) turns the profiler on or off; it is off a
 ### `quit`
 
 No parameters. Ends the show before the next frame. Returns nothing.
+
+### `machine.list`
+
+No parameters. The Elektron machines that the patch listens to with [`elektron()`](elektron.md#tracks-by-name), usually none
+or one. Each has `machine` (such as `tonverk`), `label`, `device` (the name of its sound device), `state` and `channels`:
+`name`, `label` (Elektron's), `kind` (`main`, `track`, `bus`, `fx` or `input`), `names` (those that the patch gave it) and
+`level` (loudness now, 0 to 1 of full scale). `machine` is `null` and `channels` empty while it is not known which one it is.
+`state` is `ok`, `waiting` (not plugged in), `partial` (it does not send all its channels) or `stand-in` (another sound
+is used, with `--audio`).
 
 ### `midi.list`
 
@@ -408,6 +417,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `audio` | `none`, `ok`, `lost` or `ended`. `lost` while a sound device in use is gone; it is looked for once a second |
 | `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
 | `gear` | The sequencer that is followed: `device`, `bpm`, `playing`, `synced` (`false` once its clock no longer comes in) and `pattern` (the last program change, as `A01` to `H16`, or `null`). `bpm` and `device` are `null` without a clock. `null` before a clock or a program change |
+| `machines` | The `machine` and `state` of each entry of [`machine.list`](#machinelist) |
 | `blackout` | `true` while blacked out or fading to it |
 | `frozen` | `true` while the picture is frozen |
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |

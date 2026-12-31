@@ -36,6 +36,7 @@ shell form and names the tool.
 | Several options, side by side | `oblique variations` | `variations` (`options`) |
 | Where the time goes | `oblique profile`, `oblique bench` | `profile`, `bench` |
 | Watch a running show | `oblique ctl --as watch` | `live_sessions`, `live_get_params`, `live_grab_frame`, `live_watch`, `live_stats` |
+| Name the tracks of an Elektron machine | `oblique list-machines` | `list_machines`, `live_machines` (in a running show) |
 
 A running show may be a performance. Look as much as you like, but change one (`live_set_param` and
 the other write tools) only when the person opened it to you with `--with-agent`, or asked you to.
@@ -67,7 +68,7 @@ within minutes.
    `oblique variations` puts several options side by side.
 4. **Edit** `patch.py`: swap a module, add one, or write down the values that were chosen. One thing at a
    time, so that it is clear what did it. There is no patch yet? `oblique new patch my_patch --template audio`
-   (templates: `basic`, `audio`, `feedback`), or copy a recipe's folder from `projects/cookbook/` to
+   (templates: `basic`, `audio`, `elektron`, `feedback`), or copy a recipe's folder from `projects/cookbook/` to
    `projects/my_patch/`. Existing files are never overwritten by `new`.
 5. **Check:** `oblique check projects.my_patch.patch --duration 24`. Fix errors first. By default `check` covers
    only the first 4 seconds, which in `test:groove` is a quiet intro.
@@ -138,15 +139,25 @@ The parts:
 
 ## What makes it look good
 
+Oblique has no look of its own: the artist decides. [What to look at](look/README.md) holds for any look, and
+[references.md](look/references.md) says how to work from a direction, and which techniques suit hard-edged and soft
+pictures.
+
 Do:
 
+- Find the rule before the effect: what is one mark, what decides if it is lit, what does the sound change?
+- Make the picture out of the sound itself where you can: its samples, its spectrum, the count of its hits.
+- For a picture of hard edges, draw in whole pixels and leave out `.finish()`: its bloom, tone map and grain turn
+  white to grey and soften edges ([`projects/precise`](../projects/precise/README.md)). For library modules, end with
+  `.to(GradeModule, tonemap="none", fringe=0.0, vignette=0.0, grain=0.0)`.
+- Look at one frame at 1920x1080 and full size. On a sheet, fine lines turn grey.
 - Name one form you can say in a few words, and let black surround it. `ShapesModule` gives precise
   rings, lines, grids, dots and polygons; `PaletteModule` colours them; `DisplaceModule`,
   `EchoModule`, `FlowFieldModule` and `SymmetryModule` turn them into something else.
 - Break the centre: `FramingModule(look_at=..., place=..., zoom=...)` puts what matters off the middle and lets
   a form leave the frame.
-- Give it light and depth: `ReliefModule` lights a flat picture from the side, `StrokesModule` has a camera and
-  haze, `MatteModule` puts one thing in front of another.
+- Where the look wants light and depth, `ReliefModule` lights a flat picture from the side, `StrokesModule` has a
+  camera and haze, `MatteModule` puts one thing in front of another.
 - Make sections differ in **form or density**: another shape, more or fewer lines, another scene.
   `groove` and `section` are how.
 - Spend a hit on something small and sharp: a line width, a twist, a ripple, one bright edge.
@@ -173,6 +184,7 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
 | Music | Feature | Use it for |
 | --- | --- | --- |
 | Hits | `kick`, `hat` (1 at the hit, fading in about 0.1 s) | Short impulses: a burst, a flash, a size jump |
+| One track of an Elektron machine | `box = elektron(); box["track 1"].hit`, `.level`, `.hits`, `.age` | Each sound its own part of the picture ([elektron.md](elektron.md#tracks-by-name)) |
 | Weight and loudness | `energy`, `bass`, `mid`, `high` (smoothed) | Slow change: speed, size, brightness, trail length |
 | Sections | `groove` (near 1 while kicks are steady), `section` (a count that goes up at each change) | Scene changes: swap or crossfade modules, palettes |
 | Beats and bars | `BeatClock(bpm=126)`: `bar_phase`, `pulse()`, `over(16)`; follows the machine that plays, else counts at `bpm` | Movement in time with a sequencer ([elektron.md](elektron.md)) |

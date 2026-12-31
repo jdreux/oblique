@@ -268,7 +268,7 @@ def test_device_lists(monkeypatch, capsys) -> None:
 
     assert cli.main(["list-devices", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)["result"]
-    assert result["audio"] == [{"id": 1, "name": "Card", "inputs": 2, "outputs": 0}]
+    assert result["audio"] == [{"id": 1, "name": "Card", "inputs": 2, "outputs": 0, "machine": None}]
     assert result["midi"] == [{"name": "Keys", "input": True, "output": False}]
 
     assert cli.main(["list-devices"]) == 0

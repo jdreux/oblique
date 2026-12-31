@@ -9,6 +9,8 @@ The artist directs. Read [docs/building-together.md](../../../docs/building-toge
 and [docs/agent-guide.md](../../../docs/agent-guide.md) for the tools, the MCP tool names, how music becomes picture
 and the usual fixes. Do not build a patch from start to finish on your own.
 
+The look is the artist's to choose. What to look at in any look: `docs/look/README.md`.
+
 A round, from the repository root:
 
 1. `oblique sketchbook projects.<name>.patch`: what was tried, said and chosen. Then look at the running show, or at
@@ -21,8 +23,8 @@ A round, from the repository root:
 5. `oblique check projects.<name>.patch --duration 24`, and look at the picture yourself.
 6. Show it beside the version before (`oblique compare`), ask, and keep a take of what they choose.
 
-For a new patch, `oblique new patch <name> --template audio`, or copy the nearest recipe in
-`docs/cookbook/index.md`. Get a rough version up first.
+For a new patch, `oblique new patch <name> --template audio` (or `elektron`, for the tracks of an Elektron machine
+by name), or copy the nearest recipe in `docs/cookbook/index.md`. Get a rough version up first.
 
 Use the toolkit's commands or tools. Do not write your own render scripts, and do not edit modules,
 shaders or other projects for a patch.
