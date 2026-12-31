@@ -353,15 +353,15 @@ def test_a_named_midi_input_missing_at_the_start_is_waited_for() -> None:
 
 PATCH = """from oblique import ObliquePatch
 from oblique.inputs.audio.core.audio_device_input import audio_device_like
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 from oblique.processing.audio_features import AudioFeatures
 from oblique.testing.headless_show import HeadlessEngine
 
 def oblique_patch(width, height):
     audio = audio_device_like("Fake")
     features = AudioFeatures(audio)
-    cube = RotatingCube(RotatingCubeParams(width=width, height=height, speed=lambda: features.bass))
-    return ObliquePatch(audio_output=audio, tick_callback=lambda t: cube)
+    surface = CalabiYau(CalabiYauParams(width=width, height=height, speed=lambda: features.bass))
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: surface)
 """
 
 

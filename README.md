@@ -109,19 +109,20 @@ Sound, modules and picture go one way: **input → processing → modules → ou
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
-from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
 from oblique.modules.effects.blur_module import BlurModule
 from oblique.modules.effects.feedback import FeedbackModule
 from oblique.processing.fft_bands import FFTBands
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     audio = AudioFileInput(str(ensure_test_audio("groove")))  # or the path of your own file
-    fft = FFTBands(audio, n_fft=1024)
-    circle = CircleEcho(CircleEchoParams(width=width, height=height), fft)
+    fft = FFTBands(audio, num_bands=64)
+    params = SpectralVisualizerParams(width=width, height=height, num_bands=64)
+    spectrum = SpectralVisualizerModule(params, fft)
 
     # Chain API: pipe through effects fluently
     scene = (
-        circle
+        spectrum
         .to(BlurModule, kernel_size=5)
         .to(FeedbackModule, feedback_strength=0.92)
     )
@@ -146,7 +147,7 @@ and [building blocks](docs/blocks.md) says which one to reach for. From a shell:
 
 ```bash
 oblique list-modules
-oblique describe CircleEcho
+oblique describe CalabiYau
 oblique new module Halo --category generative      # a module of your own
 ```
 

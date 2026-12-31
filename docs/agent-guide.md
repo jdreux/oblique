@@ -224,10 +224,8 @@ Most sources take only their params. These need more:
 | Module | What to pass |
 | --- | --- |
 | `UmbraModule` | `UmbraParams(audio=AudioFeatures(audio))`; see `projects/umbra/patch.py` |
-| `CircleEcho` | `CircleEcho(params, FFTBands(audio, num_bands=16))` |
 | `SpectralVisualizerModule` | `SpectralVisualizerModule(params, FFTBands(audio, num_bands=512))` |
 | `RyojiLines` | `RyojiLines(params, FFTBands(audio, num_bands=512), SpectralCentroid(audio))` |
-| `IkedaTinyBarcodeModule` | `fft_bands=FFTBands(audio, num_bands=512)` in its params |
 | `MeshShroudModule` | `amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64)` in its params |
 | `MediaModule` | `file_path=` an image |
 

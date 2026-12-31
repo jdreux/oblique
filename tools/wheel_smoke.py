@@ -37,7 +37,7 @@ from oblique.toolkit.modules import describe_module
 server = build_server(Path.cwd(), Worker())
 for uri in _RESOURCES:
     assert asyncio.run(server.read_resource(uri)), uri
-assert describe_module(module_name="CircleEcho").preview, "no preview picture"
+assert describe_module(module_name="CalabiYau").preview, "no preview picture"
 assert len(discover_modules()) > 20
 """
 

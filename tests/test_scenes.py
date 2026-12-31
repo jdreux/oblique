@@ -31,16 +31,16 @@ PATCH = """
 from oblique import ObliquePatch, Scene
 from oblique.modules.effects.feedback import FeedbackModule
 from oblique.modules.effects.level_module import LevelModule
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 
 def oblique_patch(width, height):
-    def cube(name, **values):
-        return RotatingCube(RotatingCubeParams(width=width, height=height, name=name, **values))
+    def surface(name, **values):
+        return CalabiYau(CalabiYauParams(width=width, height=height, name=name, **values))
 
-    trails = cube("a", cube_size=0.6).to(FeedbackModule, name="trails", feedback_strength=0.9)
-    big = cube("b", cube_size=0.3, speed=2.0).to(LevelModule, name="level", invert=True)
-    third = cube("c", cube_size=0.45, edge_width=6.0)
+    trails = surface("a", scale=0.6).to(FeedbackModule, name="trails", feedback_strength=0.9)
+    big = surface("b", scale=0.3, speed=2.0).to(LevelModule, name="level", invert=True)
+    third = surface("c", scale=0.45)
     return ObliquePatch(scenes={"one": trails, "two": Scene(big), "three": Scene(third, fade_s=0.5)})
 """
 
@@ -216,16 +216,16 @@ def test_panic_returns_to_the_initial_scene(make) -> None:
 
 def test_a_scene_morphs_its_preset_over_the_fade(make, patch_file) -> None:
     presets.preset_path(patch_file, "wide").parent.mkdir()
-    presets.preset_path(patch_file, "wide").write_text(json.dumps({"version": 1, "values": {"b.cube_size": 0.7}}))
+    presets.preset_path(patch_file, "wide").write_text(json.dumps({"version": 1, "values": {"b.scale": 0.7}}))
     runner = make()
     runner.patch.scenes["two"].preset = "wide"
     draw(runner)
 
     runner.go("two", fade_s=1.0)
     draw(runner, 11)
-    assert runner.store.get("b.cube_size") == pytest.approx(0.5)
+    assert runner.store.get("b.scale") == pytest.approx(0.5)
     draw(runner, 10)
-    assert runner.store.get("b.cube_size") == pytest.approx(0.7)
+    assert runner.store.get("b.scale") == pytest.approx(0.7)
 
     runner.patch.scenes["three"].preset = "missing"
     with pytest.raises(ObliqueError) as caught:
@@ -245,7 +245,7 @@ def test_a_reload_in_a_fade_completes_on_the_target(gpu, patch_file) -> None:
             draw(runner, 2)
             runner.go("two", fade_s=1.0)
             draw(runner, 5)
-            patch_file.write_text(PATCH.replace("cube_size=0.3", "cube_size=0.35"))
+            patch_file.write_text(PATCH.replace("scale=0.3", "scale=0.35"))
             reloader.request()
             reloader.poll()
             assert runner.patch is not loaded.patch and runner.scenes.fading and runner.scene == "two"

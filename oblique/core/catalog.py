@@ -47,7 +47,7 @@ PREVIEW_VALUES: dict[str, dict[str, Any]] = {
 # Sources that draw linear light decoded from sRGB, which is shown encoded again.
 _ENCODED_SOURCES = {"MediaModule"}
 # Sizes of the band arrays in the shaders that do not have a num_bands value.
-_BANDS = {"IkedaTinyBarcodeModule": 512, "MeshShroudModule": 64}
+_BANDS = {"MeshShroudModule": 64}
 
 
 class _Band(BaseProcessingOperator[float]):

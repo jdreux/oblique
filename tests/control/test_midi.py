@@ -299,14 +299,14 @@ def test_ports_match_by_part_of_a_name_and_fail_quietly() -> None:
 
 PATCH = """from oblique import ObliquePatch
 from oblique.core.live_api import midi_map, slider
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 def oblique_patch(width, height):
     speed = slider("speed", max=4.0, default=1.0, group="mine")
     slider("size", max=4.0, default=1.0, group="mine")
     midi_map(20, "mine.speed")
-    cube = RotatingCube(RotatingCubeParams(width=width, height=height, speed=speed.bind("mine.speed")))
-    return ObliquePatch(tick_callback=lambda t: cube)
+    surface = CalabiYau(CalabiYauParams(width=width, height=height, speed=speed.bind("mine.speed")))
+    return ObliquePatch(tick_callback=lambda t: surface)
 """
 
 

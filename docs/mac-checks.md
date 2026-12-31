@@ -353,14 +353,15 @@ Needs an audio interface and a MIDI controller. Save this as `/tmp/s8_patch.py`,
 ```python
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_device_input import audio_device_like
-from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
 from oblique.processing.fft_bands import FFTBands
 
 
 def patch(width, height):
     audio = audio_device_like("Scarlett", chunk_size=256)
-    rings = CircleEcho(CircleEchoParams(width, height), FFTBands(audio))
-    return ObliquePatch(audio_output=audio, tick_callback=lambda t: rings)
+    params = SpectralVisualizerParams(width=width, height=height)
+    spectrum = SpectralVisualizerModule(params, FFTBands(audio, num_bands=512))
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: spectrum)
 ```
 
 1. `oblique live /tmp/s8_patch.py`, play music into the interface and turn the output monitor down
@@ -433,7 +434,7 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | Check | Result | Again with |
 | --- | --- | --- |
 | Install and test suite, with golden frames, control socket, MCP server and `check` | 1,489 passed, none skipped, before the building blocks. With them all but one, which was fixed and passes ([PR 73](https://github.com/jdreux/oblique/pull/73)) | `python -m pytest` |
-| Mac golden frames | Committed. Redrawn for `ref_chain` and `TransformModule` | `python -m oblique.testing.golden --update`, look at them, commit |
+| Mac golden frames | Committed. **To redraw:** `ref_audio`, `ref_chain`, `ref_feedback` and `ref_nested` have new pictures since the early modules went, so their four tests fail on the Mac until then | `python -m oblique.testing.golden --update`, look at them, commit |
 | Halo, Morphogen, Sounding and Umbra in a window at 1080p | About 60 fps for a minute each, 2 to 5 frames dropped | `oblique live projects.triptych.halo.patch --width 1920 --height 1080` |
 | Bench at 1080p | Every reference patch and Umbra under 10 ms at p99; taken before the fixes of [PR 72](https://github.com/jdreux/oblique/pull/72) | `oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json` |
 | Studies at 1080p, off screen | 3.2 to 10.4 ms a frame | `oblique bench projects.studies.colony --size 1920x1080` |
