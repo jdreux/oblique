@@ -188,10 +188,14 @@ class LivePath(PathReader):
         number = {step.name: index for index, step in enumerate(steps)}
         nodes = fold(steps)
         sheets = {"path": self._sheet(NODE_WIDTH, [[number[step.name] for step in node.shown] for node in nodes])}
-        if len(chosen) > 1:
-            sheets["members"] = self._sheet(MEMBER_WIDTH, [[index] for index in chosen])
-            node = next((node for node in nodes if [number[step.name] for step in node.steps] == chosen), None)
-            chosen = chosen[-1:] if node is None else [number[step.name] for step in node.shown]
+        if self.chosen:  # the stack that was chosen, or that holds the one that was
+            members = [[number[step.name] for step in node.steps] for node in nodes]
+            place = next((index for index, inside in enumerate(members) if chosen[-1] in inside), 0)
+            if len(members[place]) > 1:
+                sheets["members"] = self._sheet(MEMBER_WIDTH, [[index] for index in members[place]])
+            if len(chosen) > 1:
+                whole = members[place] == chosen
+                chosen = [number[step.name] for step in nodes[place].shown] if whole else chosen[-1:]
         sheets["chosen"] = self._sheet(ALONE_WIDTH if self.alone else CHOSEN_WIDTH, [chosen])
         return sheets
 

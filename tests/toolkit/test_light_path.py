@@ -9,7 +9,7 @@ from PIL import Image
 from oblique import AudioFeatures, AudioFileInput
 from oblique.core.errors import ObliqueError
 from oblique.core.light_path import LightPath, Link, PathReader, Sound, Step
-from oblique.core.light_path_layout import FINISH, _Rows, fold, lay_out
+from oblique.core.light_path_layout import FINISH, _Rows, fold, lay_across, lay_out
 from oblique.core.light_path_picture import SOUND, draw_path
 from oblique.core.listening import reporting_reads
 from oblique.inputs.audio.testsignals import ensure_test_audio
@@ -155,6 +155,19 @@ def test_light_flows_down_and_the_picture_is_last_and_largest():
     assert all(line.points[0][1] < line.points[-1][1] for line in layout.lines)
     assert max(layout.boxes, key=lambda box: box.y) == max(layout.boxes, key=lambda box: box.width) == layout.boxes[-1]
     assert sum(line.main for line in layout.lines) == sum(bool(node.inputs) for node in nodes)
+
+
+@pytest.mark.parametrize("nodes", [fold(many(4)), fold(many(8), everything=True)], ids=["small", "all"])
+def test_on_the_map_light_flows_across_and_nothing_overlaps(nodes):
+    layout = lay_across(nodes, 16 / 9)
+    boxes = layout.boxes
+    assert all(line.points[0][0] < line.points[-1][0] for line in layout.lines)
+    assert max(boxes, key=lambda box: box.x) == max(boxes, key=lambda box: box.width) == boxes[-1]
+    for number, a in enumerate(boxes):
+        assert 0 <= a.x and a.x + a.width <= layout.width and -1 <= a.y and a.y + a.height <= layout.height + 1
+        for b in boxes[:number]:
+            assert a.x >= b.x + b.width or b.x >= a.x + a.width or a.y >= b.y + b.height or b.y >= a.y + a.height
+    assert lay_across([], 16 / 9).boxes == []
 
 
 def test_violet_is_only_for_the_sound():

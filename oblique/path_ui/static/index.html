@@ -8,20 +8,28 @@
 </head>
 <body>
 <header>
-  <h1 id="patch">Light path</h1>
+  <button id="back" type="button" class="icon" aria-label="Back" title="Back">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>
+  </button>
+  <h1><button id="patch" type="button" title="Show the whole patch">Light path</button></h1>
+  <p id="crumbs"></p>
+  <span class="gap"></span>
   <label id="scene-label" hidden>Scene <select id="scene"></select></label>
-  <p id="state"></p>
   <label id="size-label" hidden>Drawn at <select id="size"></select></label>
+  <button id="fit" type="button" class="icon" aria-label="Show the whole patch" title="Show the whole patch">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7V3.5H7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13"/></svg>
+  </button>
   <button id="keys" type="button" aria-label="Keys" title="Keys"></button>
 </header>
 <p id="problem" role="alert" hidden></p>
-<section id="inputs" aria-label="Inputs" hidden></section>
 <main>
-  <section id="path" aria-label="The path. Arrow keys follow the lines.">
-    <div id="field"><svg id="lines" aria-hidden="true"></svg></div>
+  <section id="map" aria-label="The map. Arrow keys follow the lines.">
+    <svg id="lines" aria-hidden="true"><g id="plane"></g></svg>
+    <div id="field"></div>
   </section>
-  <section id="step" aria-label="The chosen step"></section>
+  <aside id="step" aria-label="The chosen module" inert></aside>
 </main>
+<section id="inputs" aria-label="Inputs" hidden></section>
 <footer>
   <output id="time" for="moment"></output>
   <div id="track">
@@ -29,8 +37,10 @@
     <input id="moment" type="range" min="0" max="60" step="0.05" value="0" aria-label="Moment in the track">
   </div>
   <output id="end"></output>
+  <button id="show-inputs" type="button" aria-expanded="false" aria-controls="inputs">Inputs</button>
+  <p id="state" role="status"></p>
 </footer>
-<div id="alone"><canvas id="alone-picture" data-sheet="chosen" data-cell="0" role="img" aria-label="The chosen step"></canvas></div>
+<div id="alone"><canvas id="alone-picture" data-sheet="chosen" data-cell="0" role="img" aria-label="The chosen module"></canvas></div>
 <dialog id="help" aria-label="Keys"></dialog>
 <script src="page.js" type="module"></script>
 </body>

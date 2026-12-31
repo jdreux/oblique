@@ -43,11 +43,11 @@ change. A MIDI knob moves a value too: `oblique ctl midi.learn key=grade.exposur
 
 `oblique path` opens a page with the picture of every module, live and joined by lines, so you see what each one
 adds and can name the one you mean. With a patch, `oblique path projects.my_patch.patch` plays a patch that is not running, with
-its sound and without a window. Choose a step to see it large, with its values, what goes into it and, in violet,
-what the sound moves. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
+its sound and without a window. Choose a module to see it large, with its dials, what feeds it and, in violet,
+what the sound moves. A dial sets the value in the running show, as `oblique ctl params.set` does. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
 track to move the show there.
 
-The row at the top shows the inputs: the sound, each feature of it that the patch reads, the clock of your gear and
+**Inputs** at the bottom shows what comes in: the sound, each feature of it that the patch reads, the clock of your gear and
 the MIDI controls. Choose one to light up the steps it drives and list the values. A grey control is mapped to
 nothing. A feature that the patch works with in its own code shows, but not what it moves.
 

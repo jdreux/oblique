@@ -127,6 +127,8 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             path = request(server, f"path/{frame['version']}")[1]
             assert [node["title"] for node in path["nodes"]] == ["ring", "level", "finish"]
             assert request(server, f"path/{frame['version']}/layout?width=600")[1]["boxes"]
+            across = request(server, f"path/{frame['version']}/layout")[1]["boxes"]
+            assert across[0]["x"] < across[1]["x"] < across[2]["x"]
             wait_for(lambda: request(server, "about")[1]["track"])
             about = request(server, "about")[1]
             assert about["scenes"] == ["one", "two"]
@@ -134,6 +136,15 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             assert request(server, "choose", {"steps": ["ring"]})[0].status == 200
             wait_for(lambda: read(server, 0)["chosen"] == ["ring"])
             assert 0.1 <= read(server, 0)["values"]["radius"] <= 0.3
+            radius = request(server, "values")[1]["ring.radius"]
+            assert radius["bound"] and not radius["set"]
+            assert request(server, "set", {"key": "ring.radius", "value": 2.0})[0].status == 200
+            wait_for(lambda: read(server, 0)["values"]["radius"] >= 0.2)
+            assert request(server, "values")[1]["ring.radius"] == {**radius, "value": 2.0, "set": True}
+            assert request(server, "reset", {"keys": ["ring.radius"]})[0].status == 200
+            assert request(server, "values")[1]["ring.radius"] == radius
+            assert request(server, "set", {"key": "ring.none", "value": 1})[0].status == 409
+            assert request(server, "set", {"key": "ring.radius"})[0].status == 400
             inputs = read(server, 0)["inputs"]
             assert "kick" in inputs["features"] and len(inputs["sound"]["bands"]) == 32
             assert inputs["controls"] == [] and inputs["gear"] is None

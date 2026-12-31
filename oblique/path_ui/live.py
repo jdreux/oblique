@@ -16,7 +16,7 @@ from oblique.control.client import ControlClient
 from oblique.core.contact_sheet import analyse_audio
 from oblique.core.errors import ObliqueError
 from oblique.core.light_path import Step
-from oblique.core.light_path_layout import Node, fold, lay_out, sound_lines
+from oblique.core.light_path_layout import Node, fold, lay_across, lay_out, sound_lines
 
 if TYPE_CHECKING:
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
@@ -57,8 +57,10 @@ class PathVersion:
         ]
         return {"id": self.id, "steps": self.steps, "nodes": nodes}
 
-    def layout(self, width: float) -> dict[str, Any]:
-        """Where everything goes on a page with *width* pixels for the path."""
+    def layout(self, width: float | None) -> dict[str, Any]:
+        """Where everything goes on the map: from left to right, or down where only *width* pixels are free."""
+        if width is None:
+            return dataclasses.asdict(lay_across(self.nodes, self.aspect))
         return dataclasses.asdict(lay_out(self.nodes, self.aspect, width=width, text_line=TEXT_LINE))
 
 
@@ -164,7 +166,18 @@ class LiveShow:
         head = json.dumps(about).encode()
         return b"".join([len(head).to_bytes(4, "big"), head, *pictures])
 
+    def values(self) -> dict[str, dict[str, Any]]:
+        """The values that can be set, by key."""
+        told = ("value", "min", "max", "bound", "set")
+        return {entry["key"]: {name: entry[name] for name in told} for entry in self._client.call("params.list")}
+
     # -- What the page asks for ------------------------------------------------
+
+    def set(self, key: str, value: float) -> None:
+        self._client.call("params.set", key=key, value=value)
+
+    def reset(self, keys: list[str]) -> None:
+        self._client.call("params.reset", keys=keys)
 
     def choose(self, steps: list[str], alone: bool) -> None:
         self._client.call("path.choose", steps=steps, alone=alone)
