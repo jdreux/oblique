@@ -17,17 +17,21 @@ import moderngl
 import numpy as np
 
 from oblique.core import renderer
+from oblique.core.edits import wired
 from oblique.core.errors import as_oblique_error, format_error
 from oblique.core.frame import GearTime, current_frame
 from oblique.core.inputs_view import as_number
 from oblique.core.light_path import PathReader, Step
 from oblique.core.light_path_layout import fold
-from oblique.core.logger import error
+from oblique.core.logger import debug, error
+from oblique.core.registry import output_of
 from oblique.core.targets import Target, TargetPool
 from oblique.modules.core.base_av_module import BaseAVModule
 
 NODE_WIDTH = 320
 MEMBER_WIDTH = 160
+PREVIEW_WIDTH = 180
+SOURCE_WIDTH = 480  # that a preview is drawn at if nothing feeds it
 CHOSEN_WIDTH = 1280
 ALONE_WIDTH = 1920
 SMALL_EVERY = 2  # frames between two copies of the small pictures; the chosen one is in every frame
@@ -87,6 +91,9 @@ class LivePath(PathReader):
         self._waiting: tuple[PathFrame, dict[str, Sheet]] | None = None
         self._failed = False
         self._features: dict[str, Any] = {}  # as they were read last
+        self._offered: list[BaseAVModule] = []
+        self._turn = 0  # of them, to be drawn next
+        self._dull: set[int] = set()  # those that cannot be drawn, by uid
 
     @contextmanager
     def frame(self) -> Iterator[None]:
@@ -104,6 +111,8 @@ class LivePath(PathReader):
             except Exception as exc:
                 self._failed = True
                 error(f"The light path stops: {format_error(as_oblique_error(exc))}")
+        if self._offered and self._waiting is not None and not self.alone:
+            self._draw_offered()
 
     def end(self, module: BaseAVModule, texture: moderngl.Texture | None) -> None:
         self._scopes.pop()
@@ -199,6 +208,55 @@ class LivePath(PathReader):
         sheets["chosen"] = self._sheet(ALONE_WIDTH if self.alone else CHOSEN_WIDTH, [chosen])
         return sheets
 
+    def offer(self, modules: list[BaseAVModule]) -> None:
+        """Draw *modules* too, which are no part of the patch, one in each frame. Call it between two frames."""
+        if modules is self._offered or not (modules or self._offered):
+            return
+        for module in self._offered:
+            self._pool.release_persistent_of(module.uid)
+        if "choices" in self._targets:
+            self._release("choices")
+        if self._waiting is not None:
+            self._waiting[1].pop("choices", None)
+        self._offered, self._turn, self._dull = modules, 0, set()
+
+    def _draw_offered(self) -> None:
+        """Draw the next one into the sheet ``choices``, where the pictures of the others are still there."""
+        ctx, previous = self._ctx, self._ctx.fbo
+        frame, sheets = self._waiting
+        cell = (PREVIEW_WIDTH, max(1, round(PREVIEW_WIDTH / self._aspect)))
+        columns = math.ceil(math.sqrt(len(self._offered)))
+        sheet = Sheet(cell, columns, [[index] for index in range(len(self._offered))])
+        fresh = "choices" not in self._targets
+        target, buffer = self._target("choices", sheet.size)
+        self._turn = (self._turn + 1) % len(self._offered)
+        module = self._offered[self._turn]
+        if module.uid in self._dull and not fresh:
+            return
+        try:
+            if fresh:
+                target.fbo.clear(0.0, 0.0, 0.0, 1.0)
+            width, height = self._textures[self._read_now[-1][0].uid].size  # what feeds it was drawn so
+            if not wired(module):
+                width, height = min(width, SOURCE_WIDTH), max(1, round(min(width, SOURCE_WIDTH) / self._aspect))
+            texture = module.render_texture(ctx, width, height, frame.t)
+            target.fbo.use()
+            row, column = divmod(self._turn, columns)
+            ctx.viewport = (column * cell[0], row * cell[1], *cell)
+            develop = int(output_of(type(module)) == "linear")
+            uniforms = {"u_texture": texture, "u_size": cell, "u_develop": develop}
+            renderer.render_fullscreen_quad(ctx, _SHADER, uniforms)
+            target.texture.read_into(buffer)
+            sheets["choices"] = sheet
+        except Exception as exc:
+            self._dull.add(module.uid)
+            debug(f"'{type(module).__name__}' cannot be shown as a choice: {exc}")
+        finally:
+            if previous is None:
+                ctx.fbo = None
+            else:
+                previous.use()
+
     def _sheet(self, width: int, cells: list[list[int]]) -> Sheet:
         width = min(width, max(1, self._texture_of(cells[-1][-1]).width))
         return Sheet((width, max(1, round(width / self._aspect))), math.ceil(math.sqrt(len(cells))), cells)
@@ -256,6 +314,7 @@ class LivePath(PathReader):
 
     def release(self) -> None:
         """Free the sheets."""
+        self.offer([])
         self._waiting = None
         for name in list(self._targets):
             self._release(name)

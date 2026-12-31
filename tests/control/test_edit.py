@@ -1,0 +1,204 @@
+"""Swapping and dropping modules of a running show, and what becomes of the changes."""
+
+from __future__ import annotations
+
+import pytest
+
+from oblique.core import renderer, sketchbook
+from oblique.core.edits import Edit
+from oblique.core.errors import ObliqueError
+from oblique.core.patch_loader import load_patch
+from tests.conftest import create_gpu_context
+from tests.control.test_studio import call, run
+
+PATCH = """\
+from oblique import ObliquePatch
+from oblique.modules.effects.level_module import LevelModule
+from oblique.modules.generative.shapes import ShapesModule, ShapesParams
+
+def oblique_patch(width, height):
+    ring = ShapesModule(ShapesParams(width=width, height=height, name="ring", radius=0.3))
+    level = ring.to(LevelModule, name="level", brightness=0.1)
+    end = level.finish()
+    return ObliquePatch(tick_callback=lambda t: end)
+"""
+HELD = (
+    PATCH.replace("lambda t: end", "tick")
+    .replace("    return", "    def tick(t):\n        end.params.input_texture = level\n        return end\n    return")
+    .replace("level.finish()", "ring.to(LevelModule, name='end')")
+    .replace("input_texture", "parent_module")
+)
+
+
+@pytest.fixture
+def patch(tmp_path):
+    create_gpu_context().release()
+    renderer.cleanup_shader_cache()
+    file = tmp_path / "patch.py"
+    file.write_text(PATCH)
+    yield file
+    renderer.cleanup_shader_cache()
+
+
+def shown(show) -> dict[str, str]:
+    return {module.name: type(module).__name__ for module in show.reloader.patch.modules}
+
+
+def edits(show) -> dict:
+    return show.server.status["edits"]
+
+
+def reload(show):
+    call(show, "reload")
+    yield
+    yield
+
+
+def test_changes_are_made_undone_and_made_again(patch) -> None:
+    def script(show):
+        yield
+        code = shown(show)
+        call(show, "params.set", key="level.brightness", value=0.4)
+        told = call(show, "edit.swap", module="ring", to="CalabiYau")
+        assert (told["undo"], told["redo"], told["changes"][0]["was"]) == (1, 0, "ShapesModule")
+        yield
+        call(show, "edit.drop", module="level")
+        yield
+        assert "level" not in shown(show) and shown(show)["ring"] == "CalabiYau"
+        assert show.runner.last.error is None
+        call(show, "edit.undo")
+        assert show.store.get("level.brightness") == 0.4  # it was gone with the module
+        call(show, "edit.undo")
+        yield
+        assert shown(show) == code and edits(show)["changes"] == []
+        assert call(show, "edit.redo")["redo"] == 1 and shown(show)["ring"] == "CalabiYau"
+        call(show, "edit.discard")
+        assert shown(show) == code and patch.read_text() == PATCH
+        with pytest.raises(ObliqueError, match="no module 'nobody'"):
+            call(show, "edit.drop", module="nobody")
+        with pytest.raises(ObliqueError, match="Nothing would be left"):
+            call(show, "edit.drop", module="ring")
+        with pytest.raises(ObliqueError, match="does not fit"):
+            call(show, "edit.swap", module="ring", to="BlurModule")
+        assert shown(show) == code
+
+    run(patch, script)
+
+
+def test_what_the_patch_wires_in_its_tick_stays(patch) -> None:
+    patch.write_text(HELD)
+
+    def script(show):
+        yield
+        with pytest.raises(ObliqueError, match="own code puts 'level'"):
+            call(show, "edit.drop", module="level")
+        assert "level" in shown(show) and edits(show)["changes"] == []
+
+    run(patch, script)
+
+
+def test_a_change_goes_once_the_code_has_it_and_is_told_if_it_no_longer_fits(patch) -> None:
+    def script(show):
+        yield
+        call(show, "edit.swap", module="ring", to="CalabiYau")
+        call(show, "edit.drop", module="level")
+        call(show, "edit.hand")
+        yield
+        entry = call(show, "journal.list")[-1]
+        assert (entry["kind"], entry["by"], [edit["module"] for edit in entry["edits"]]) == (
+            "edits",
+            "artist",
+            ["ring", "level"],
+        )
+        patch.write_text(PATCH.replace("level.finish()", "ring.finish()").replace("    level = ", "    # "))
+        yield from reload(show)
+        assert [change["module"] for change in edits(show)["changes"]] == ["ring"]
+        written = patch.read_text().replace("ShapesModule(ShapesParams(", "CalabiYau(CalabiYauParams(")
+        written = written.replace("radius=0.3", "").replace(
+            "generative.shapes import ShapesModule, ShapesParams",
+            "generative.calabi_yau import CalabiYau, CalabiYauParams",
+        )
+        patch.write_text(written)
+        yield from reload(show)
+        assert edits(show) == {"changes": [], "undo": 0, "redo": 0, "waiting": 0, "handed": False}
+        assert sketchbook.read_edits(patch) == ([], False)
+
+        call(show, "edit.swap", module="ring", to="FieldModule")
+        patch.write_text(patch.read_text().replace('"ring"', '"circle"'))
+        yield from reload(show)
+        [change] = edits(show)["changes"]
+        assert "no module called 'ring'" in change["problem"] and show.runner.last.error is None
+
+    run(patch, script)
+
+
+def test_a_show_starts_from_the_code_and_offers_what_was_left(patch) -> None:
+    def first(show):
+        yield
+        call(show, "edit.swap", module="ring", to="CalabiYau")
+
+    def second(show):
+        yield
+        assert shown(show)["ring"] == "ShapesModule" and edits(show)["waiting"] == 1
+        call(show, "edit.resume")
+        assert shown(show)["ring"] == "CalabiYau" and edits(show)["waiting"] == 0
+        call(show, "edit.discard")
+
+    def third(show):
+        yield
+        assert edits(show)["waiting"] == 0
+
+    for script in (first, second, third):
+        run(patch, script)
+
+
+def test_a_take_has_the_changes(patch) -> None:
+    def script(show):
+        yield
+        call(show, "take.save", note="code")
+        call(show, "edit.swap", module="ring", to="CalabiYau")
+        yield
+        call(show, "take.save", note="swapped")
+        call(show, "take.go", number=1)
+        yield
+        yield
+        assert shown(show)["ring"] == "ShapesModule" and edits(show)["changes"] == []
+        assert call(show, "take.go", number=2)["saved"] is None
+        yield
+        yield
+        assert shown(show)["ring"] == "CalabiYau" and show.server.status["take"] == {"number": 2, "changed": False}
+
+    run(patch, script)
+    assert sketchbook.find_take(patch, 2).edits == [Edit("ring", "CalabiYau")]
+    with sketchbook.opened(f"take:2:{patch}") as (ref, _):
+        assert "CalabiYau" in [type(module).__name__ for module in load_patch(ref, 32, 18).modules]
+    assert "CalabiYau" not in [type(module).__name__ for module in load_patch(str(patch), 32, 18).modules]
+
+
+def test_the_choices_are_drawn_beside_the_patch_without_touching_it(patch) -> None:
+    from oblique.core.live_path import LivePath
+
+    def script(show):
+        yield
+        path = LivePath(show.runner.ctx, renderer.target_pool())
+        show.runner.observer = path.frame
+        yield
+        keys, steps = list(show.store._entries), [step.name for step in path.steps]
+        names = [choice["name"] for choice in call(show, "edit.choices", module="level")["choices"]]
+        assert "BlurModule" in names and list(show.store._entries) == keys
+        path.offer(show.previews)
+        path.collect()
+        for _ in names:
+            yield
+            frame = path.collect()
+        sheet, pixels = frame.sheets["choices"]
+        assert len(sheet.cells) == len(names) and any(pixels[::4])
+        assert [step.name for step in path.steps] == steps and show.runner.last.error is None
+        call(show, "edit.choices")
+        path.offer(show.previews)
+        yield
+        assert "choices" not in path.collect().sheets
+        show.runner.observer = None
+        path.release()
+
+    run(patch, script)

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from oblique.core.oblique_engine import ObliqueEngine
     from oblique.core.patch_loader import LoadedPatch
     from oblique.core.runner import FrameRunner, StepResult
+    from oblique.modules.core.base_av_module import BaseAVModule
 
 
 class Show:
@@ -60,6 +61,7 @@ class Show:
         self.audio_required = audio_required
         self.agent = agent  # the artist lets an agent change the show
         self.light_path = light_path  # open its page with the show
+        self.previews: list[BaseAVModule] = []  # what a module could be swapped for, drawn on that page
         self._missing_ok_before: bool | None = None
         self.store = ParamStore()
         # For the output stage; no module owns it, so it stays through reloads.

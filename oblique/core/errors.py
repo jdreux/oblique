@@ -60,6 +60,7 @@ _EXIT_PREFIXES = {
     "PRESET_": ExitCode.USAGE,
     "SCENE_": ExitCode.USAGE,
     "TAKE_": ExitCode.USAGE,
+    "EDIT_": ExitCode.USAGE,
     "OPTIONS_": ExitCode.USAGE,
 }
 

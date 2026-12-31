@@ -47,6 +47,13 @@ its sound and without a window. Choose a module to see it large, with its dials,
 what the sound moves. A dial sets the value in the running show, as `oblique ctl params.set` does. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
 track to move the show there.
 
+**Swap**, or `s`, shows the modules of the library that fit in the place of the chosen one, live, each drawn with what
+feeds it now. Click one to put it there. **Drop**, or backspace, takes the module out, and its main input goes on to
+the next step. The arrow at the top, `u` or `⌘Z` takes a swap or drop back. The patch's files do not change. The
+button beside the arrow lists the changes; from there you can hand them to the agent, who writes them into the
+code, or discard them. They are kept when you close the page, and only `oblique path` begins with them again: a show
+starts from the code alone and offers to bring them back.
+
 **Inputs** at the bottom shows what comes in: the sound, each feature of it that the patch reads, the clock of your gear and
 the MIDI controls. Choose one to light up the steps it drives and list the values. A grey control is mapped to
 nothing. A feature that the patch works with in its own code shows, but not what it moves.
@@ -87,6 +94,30 @@ a smaller size at **Drawn at**; the output window then draws at that size too.
    While something is being tuned, put `controls(module)` for it in the patch, which marks its values as `shown`.
 6. **Keep a take** with a note in their words, and go on with the next thing.
 
+### Writing the artist's swaps and drops into the code
+
+The artist swaps and drops modules on the page of `oblique path`. When they hand the changes over, the journal gets an
+entry of the kind `edits`, by the artist: `edits`, one for each module, and `take`, which has the code and the changes
+as they were on screen. Write them like this:
+
+1. **Start clean.** If an edit has a `problem`, or the code is not that of the take any more, say so and ask first.
+2. **Change only what the entry names**, one small change in the code for each, where that module is made. Do not
+   rename modules, reorder code, tidy up or improve the look on the way.
+3. **Write it as the patch is written.** A swap (`to` is a class) changes the class in the same `.to()` line or
+   constructor. Give the new module its `name`, as `module` says, so that its keys and presets go on working. Values in `kept`
+   go over as they are, those in `values` are written out, and those in `lost` go. For what is listed in `sound`, build the analysers
+   on the patch's audio, as `oblique describe <class>` shows. A drop (`to` is null) takes the module out, with those in `also`.
+   Remove an import or a value that nothing uses any more, and nothing else.
+4. **Keep shared code honest.** If a loop or a helper makes several modules and the entry names one, change that one only. If
+   that needs more than a small exception, stop and show the choices.
+5. **Leave alone** the `tick`, scores, module and shader files, presets and MIDI mappings. If a change cannot be made without
+   them, leave it out and say why.
+6. **Show that it is the same.** Run `check_patch`, then `compare` with `take:<number>:<patch>` as A and the patch as B. They must match
+   but for rounding, and for noise that starts from another place.
+7. **Say what became of each change**, with the comparison, and what you left out.
+
+A running show takes a change from its list as soon as the code has it. One that no longer fits stays, with the reason.
+
 ### What makes options worth looking at
 
 - They differ in idea, not in degree: another place for the form, another rhythm, another scale, one element
@@ -124,6 +155,7 @@ It is the folder `sketchbook/<patch file's name>/` beside the patch:
 | --- | --- |
 | `takes/003/` | `take.json` (note, values, who and when), `files/` and `picture.png` |
 | `journal.jsonl` | Notes, choices, takes, one JSON object per line |
+| `edits.json` | Modules swapped or dropped on the page that the code does not have yet |
 | `pictures/12.png` | What was on screen for the note with that id |
 
 A take has the patch file and the Python and shader files it uses from its own folder or below. Modules in

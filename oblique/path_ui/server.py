@@ -15,6 +15,12 @@ site sent it.
 ``POST /<secret>/choose``               ``{"steps": ["water"], "alone": false}``: copy these large, or nothing else
 ``POST /<secret>/set``                  ``{"key": "water.depth", "value": 0.4}``: set a value of the running show
 ``POST /<secret>/reset``                ``{"keys": ["water.depth"]}``: let the patch decide them again
+``POST /<secret>/choices``              ``{"module": "ring"}``: draw what it could be instead; ``null`` ends it
+``POST /<secret>/swap``                 ``{"module": "ring", "to": "CalabiYau"}``: show another module in its place
+``POST /<secret>/drop``                 ``{"module": "ring"}``: show the patch without it
+``POST /<secret>/undo``                 ``{}``: take the last swap or drop back. ``redo`` makes it again
+``POST /<secret>/discard``              ``{}``: show the code alone. ``resume`` makes the changes of an earlier show
+``POST /<secret>/hand``                 ``{}``: ask the agent to write the changes into the code
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
@@ -50,6 +56,13 @@ _HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
+_EDITS = {  # and what each needs
+    "choices": ("module",),
+    "swap": ("module", "to"),
+    "drop": ("module",),
+    **dict.fromkeys(("undo", "redo", "discard", "resume", "hand"), ()),
+}
+_EDIT_S = 60.0  # that the show may take to draw a patch that was changed
 _MOST_BYTES = 10_000  # of a request's body
 _WIDTHS = (200.0, 10_000.0)
 _LAST_WORDS_S = 2.0  # for the page to hear that the show has ended
@@ -145,7 +158,7 @@ class _Handler(BaseHTTPRequestHandler):
         return "application/json", _json(version.layout(_width(query)) if parts[2:] else version.to_dict())
 
     def _post(self, parts: list[str], query: dict[str, list[str]]) -> tuple[str, bytes]:
-        if len(parts) != 1 or parts[0] not in ("choose", "set", "reset", "scale", "seek", "scene"):
+        if len(parts) != 1 or parts[0] not in ("choose", "set", "reset", "scale", "seek", "scene", *_EDITS):
             raise _Refused(404, "There is nothing here.")
         length = _number(self.headers.get("Content-Length", ""))
         if length > _MOST_BYTES:
@@ -160,6 +173,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _steer(show: LiveShow, what: str, asked: dict[str, Any]) -> dict[str, Any]:
         """Pass on what the page wants of the running show, which checks the values."""
         try:
+            if what in _EDITS:
+                return show.edit(what, **{name: asked[name] for name in _EDITS[what]})
             if what == "choose":
                 show.choose(asked["steps"], asked.get("alone", False))
             elif what == "set":
@@ -204,7 +219,7 @@ def _width(query: dict[str, list[str]]) -> float | None:
 
 def serve_show(session: str, *, port: int, browser: bool) -> None:
     """Serve the page of the running show *session* until that ends, or until Ctrl-C."""
-    show = LiveShow(ControlClient.connect(session, role="artist"))
+    show = LiveShow(ControlClient.connect(session, role="artist", timeout=_EDIT_S))
     server = PathServer(show, port=port)
     server.start()
     print(f"The light path of {show.patch}, live: {server.url}\nCtrl-C ends the page. The show goes on.", flush=True)

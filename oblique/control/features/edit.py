@@ -1,0 +1,217 @@
+"""Swapping and dropping modules of the running show: the ``edit.*`` methods.
+
+The patch's files stay as they are. The changes are kept beside them, in the sketchbook, until an agent
+writes them into the code or they are discarded. A show starts from the code alone.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from oblique.core import sketchbook as book
+from oblique.core.edits import Edit, build_swap, refused, swaps_for, with_edit
+from oblique.core.errors import ObliqueError
+from oblique.core.logger import debug
+from oblique.core.param_store import use_store
+from oblique.core.reload import ReloadEvent
+
+if TYPE_CHECKING:
+    from oblique.control.show import Show
+    from oblique.modules.core.base_av_module import BaseAVModule
+
+_MOST_STEPS = 100  # that can be undone
+
+
+def install(show: Show) -> None:
+    _Editing(show)
+
+
+@dataclass
+class _Moment:
+    edits: list[Edit]
+    values: dict[str, float]  # that were set: those of a dropped module are gone with it
+
+
+class _Editing:
+    def __init__(self, show: Show) -> None:
+        self._show, self._server, self._reloader = show, show.server, show.reloader
+        self._file = show.loaded.file.resolve()
+        self._known: list[Edit] = []  # what this has made, to notice when a take or the code brings others
+        self._undo: list[_Moment] = []
+        self._redo: list[_Moment] = []
+        self._waiting, self._handed = book.read_edits(self._file)  # from an earlier show
+        self._stale = False  # after a reload that this did not ask for
+        for name in ("choices", "swap", "drop", "undo", "redo", "discard", "resume", "hand"):
+            self._server.register(f"edit.{name}", getattr(self, name))
+        self._reloader.listeners.append(self._on_reload)
+        show.on_frame(self._follow)
+        self._report()
+
+    # -- What to swap for --------------------------------------------------------
+
+    def choices(self, module: str | None = None) -> dict[str, Any]:
+        """Draw what *module* could be instead, for the page to show. Without one, stop that."""
+        self._show.previews = []
+        if module is None:
+            return {"module": None, "choices": []}
+        here, audio = self._find(module), self._show.runner.source
+        choices, previews = [], []
+        for spec in swaps_for(here):
+            try:
+                with use_store(None):  # no names and no values for these
+                    previews.append(build_swap(here, spec, audio))
+            except Exception as exc:
+                debug(f"'{spec.name}' cannot be shown in the place of '{module}': {type(exc).__name__}: {exc}")
+                continue
+            choices.append({"name": spec.name, "about": spec.description})
+        self._show.previews = previews
+        return {"module": module, "choices": choices}
+
+    def _find(self, name: Any) -> BaseAVModule:
+        found = next((module for module in self._reloader.patch.modules if module.name == name), None)
+        if found is None:
+            raise refused(f"The patch has no module '{name}' to change. It may be made inside another one.")
+        return found
+
+    # -- The changes -------------------------------------------------------------
+
+    def swap(self, module: str, to: str) -> dict[str, Any]:
+        self._find(module)
+        if not isinstance(to, str):
+            raise ObliqueError("USAGE_ERROR", "to must be the name of a module of the library.")
+        return self._change(Edit(module, to))
+
+    def drop(self, module: str) -> dict[str, Any]:
+        self._find(module)
+        return self._change(Edit(module))
+
+    def _change(self, edit: Edit) -> dict[str, Any]:
+        before = self._now()
+        if not before.edits and self._waiting:
+            before.edits = self._waiting  # so that undo brings them back
+        self._make(with_edit(self._reloader.edits, edit), new=True)
+        self._undo = [*self._undo, before][-_MOST_STEPS:]
+        self._redo.clear()
+        return self._told()
+
+    def undo(self) -> dict[str, Any]:
+        return self._step(self._undo, self._redo, "undo")
+
+    def redo(self) -> dict[str, Any]:
+        return self._step(self._redo, self._undo, "do again")
+
+    def _step(self, source: list[_Moment], other: list[_Moment], what: str) -> dict[str, Any]:
+        if not source:
+            raise refused(f"There is nothing to {what}.")
+        now = self._now()
+        self._make(source[-1].edits, values=source[-1].values)
+        source.pop()
+        other.append(now)
+        return self._told()
+
+    def discard(self) -> dict[str, Any]:
+        """Show the code alone."""
+        now = self._now()
+        if self._reloader.edits:
+            self._make([])
+            self._undo.append(now)
+            self._redo.clear()
+        else:
+            self._save([])
+        return self._told()
+
+    def resume(self) -> dict[str, Any]:
+        """Make the changes that an earlier show was left with."""
+        if self._waiting:
+            handed, now = self._handed, self._now()
+            self._make(self._waiting)
+            self._undo.append(now)
+            self._save(self._reloader.edits, handed)
+        return self._told()
+
+    def _make(self, edits: Sequence[Edit], new: bool = False, values: dict[str, float] | None = None) -> None:
+        self._known = list(edits)
+        try:
+            self._reloader.edit(edits, new)
+        except Exception:
+            self._known = list(self._reloader.edits)
+            raise
+        store = self._show.store
+        for key, value in (values or {}).items():
+            if key in store and not store.entry(key).overridden:
+                store.set(key, value)
+        self._save(edits)
+
+    def _now(self) -> _Moment:
+        return _Moment(list(self._reloader.edits), book.set_values(self._show.store))
+
+    def _save(self, edits: Sequence[Edit], handed: bool = False) -> None:
+        self._waiting, self._handed = [], handed
+        self._show.previews = []
+        try:
+            book.write_edits(self._file, edits, handed)
+        finally:
+            self._report()
+
+    # -- Into the code -----------------------------------------------------------
+
+    def hand(self, by: str = "artist") -> dict[str, Any]:
+        """Ask the agent to write the changes into the patch: a take to compare with, and an entry in the journal."""
+        made = [outcome.to_dict() for outcome in self._reloader.outcomes]
+        if not made:
+            raise refused("There are no changes to write into the patch.")
+        self._server.call("take.save", note="With the changes that are to be written into the code", by=by)
+        take = self._server.status["take"]["number"]
+        entry = book.write_journal(self._file, "edits", by, "Write these changes into the patch", take=take, edits=made)
+        self._server.publish("journal", entry)
+        self._save(self._reloader.edits, handed=True)
+        return {"take": take, "entry": entry["id"]}
+
+    def _on_reload(self, event: ReloadEvent) -> None:
+        if event.kind == "reload_ok":
+            self._stale = True
+
+    def _follow(self, dt: float) -> None:
+        """Before a frame, after a reload: let go of what the code has by now."""
+        if not self._stale:
+            return
+        self._stale = False
+        self._show.previews = []  # they were fed by the patch before
+        reloader = self._reloader
+        if reloader.edits != self._known:  # a take brought its own
+            self._undo.clear()
+            self._redo.clear()
+        written = {
+            outcome.module
+            for outcome in reloader.outcomes
+            if outcome.done or (self._handed and outcome.to is None and outcome.missing)
+        }
+        left = [edit for edit in reloader.edits if edit.module not in written]
+        if written:
+            reloader.edits = left
+            reloader.outcomes = [outcome for outcome in reloader.outcomes if outcome.module not in written]
+            self._undo.clear()  # the code is another now
+            self._redo.clear()
+        if left != self._known:
+            self._known = left
+            self._save(left, self._handed and bool(left))
+        self._report()
+
+    def _told(self) -> dict[str, Any]:
+        self._report()
+        return self._server.status["edits"]
+
+    def _report(self) -> None:
+        outcomes = self._reloader.outcomes
+        self._server.set_status(
+            "edits",
+            {
+                "changes": [outcome.to_dict() for outcome in outcomes],
+                "undo": len(self._undo),
+                "redo": len(self._redo),
+                "waiting": len(self._waiting),
+                "handed": self._handed,
+            },
+        )

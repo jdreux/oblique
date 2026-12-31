@@ -123,6 +123,14 @@ class ParamStore:
         if self._building:
             self._built.append(module)
 
+    def forget_module(self, module: BaseAVModule) -> None:
+        """Take *module* out again, so that another can have its name."""
+        self._names.discard(module.name)
+        self._built = [other for other in self._built if other is not module]
+        for key in [key for key, entry in self._entries.items() if entry.module == module.name]:
+            del self._entries[key]
+        self.version += 1
+
     def _describe(self, module: BaseAVModule) -> None:
         """Make the entries of *module* from its params as they are now."""
         module.param_entries = {}

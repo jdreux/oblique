@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from oblique.control.server import write_png
 from oblique.core import renderer
 from oblique.core import sketchbook as book
+from oblique.core.edits import Edit
 from oblique.core.errors import ObliqueError
 from oblique.core.reload import ReloadEvent
 
@@ -167,9 +168,11 @@ class Studio:
         with self.server.tell_all():
             for key in book.set_values(self.store):
                 self.store.clear(key)
-            if changed and self.show.reloader is not None:
+            reloader = self.show.reloader
+            if reloader is not None and (changed or reloader.edits != wanted.edits):
                 self.pending = wanted.values
-                self.show.reloader.request()
+                reloader.edits = list(wanted.edits)
+                reloader.request()
             else:
                 self._set(wanted.values)
         self.take, self.changed = wanted.number, False
@@ -178,7 +181,7 @@ class Studio:
         return {"number": wanted.number, "note": wanted.note, "saved": saved, "files": changed}
 
     def _keep(self, note: str, by: str) -> book.Take:
-        take = book.save_take(self.file, self._files(), book.set_values(self.store), note, by)
+        take = book.save_take(self.file, self._files(), book.set_values(self.store), note, by, self._edits())
         self.take, self.changed = take.number, False
         self._tell("take", by, note, take=take.number)
         return take
@@ -192,9 +195,13 @@ class Studio:
         reloader = self.show.reloader
         return book.own_files(self.file, [*used, *(reloader.files if reloader is not None else ())])
 
+    def _edits(self) -> list[Edit]:
+        """The modules that were swapped or dropped, and are not in the files."""
+        return list(self.show.reloader.edits) if self.show.reloader is not None else []
+
     def _is_unsaved(self, takes: list[book.Take]) -> bool:
         """Whether what is on screen is in no take. Finds out which one it is, if any."""
-        now = book.digest(self._files(), book.set_values(self.store))
+        now = book.digest(self._files(), book.set_values(self.store), self._edits())
         same = [take.number for take in takes if take.digest == now]
         if same and self.take not in same:
             self.take = same[-1]

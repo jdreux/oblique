@@ -9,13 +9,14 @@ from __future__ import annotations
 import dataclasses
 import importlib
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 from oblique.assets.catalog_source import CatalogEncode, CatalogSource
 from oblique.core.paths import resolve_asset_path
 from oblique.core.registry import ModuleSpec, discover_modules
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, _get_params_class
 from oblique.processing.audio_features import AudioFeatures
@@ -54,6 +55,10 @@ _ENCODED_SOURCES = {"MediaModule"}
 _BANDS = {"MeshShroudModule": 64}
 
 
+# Values without a default that _supply finds something for in the sound.
+SUPPLIED = {"amplitude", "audio", "audio_level", "fft_bands", "modulators"}
+
+
 class _Band(BaseProcessingOperator[float]):
     """One band of an FFT, for a module that wants a number per part of itself."""
 
@@ -69,7 +74,7 @@ def module_specs() -> list[ModuleSpec]:
     return sorted(discover_modules().values(), key=lambda spec: spec.name)
 
 
-def _supply(field: str, required: bool, audio: AudioFileInput, bands: Callable[[], FFTBands]) -> Any:
+def _supply(field: str, required: bool, audio: BaseAudioInput, bands: Callable[[], FFTBands]) -> Any:
     """What the preview gives the value *field*, or ``None`` to leave its default."""
     if field == "audio":
         return AudioFeatures(audio)
@@ -94,11 +99,38 @@ def _supply(field: str, required: bool, audio: AudioFileInput, bands: Callable[[
     return None
 
 
-def _constructor_arguments(module_cls: type, audio: AudioFileInput, bands: Callable[[], FFTBands]) -> dict[str, Any]:
+def _constructor_arguments(module_cls: type, audio: BaseAudioInput, bands: Callable[[], FFTBands]) -> dict[str, Any]:
     """The analysers that some modules take next to their params."""
     makers = {"band_levels_processor": bands, "spectral_centroid_processor": lambda: SpectralCentroid(audio)}
     wanted = list(inspect.signature(module_cls.__init__).parameters)[2:]  # after self and params
     return {name: makers[name]() for name in wanted if name in makers}
+
+
+def _bands(params_cls: type, name: str, audio: BaseAudioInput) -> Callable[[], FFTBands]:
+    """Makes the bands of *audio*, as many as the module *name* draws."""
+    fields = {field.name: field for field in dataclasses.fields(params_cls)}
+    count = getattr(fields.get("num_bands"), "default", None) or _BANDS.get(name, 16)
+    return lambda: FFTBands(audio, num_bands=count)
+
+
+def _is_required(field: dataclasses.Field) -> bool:
+    return field.default is dataclasses.MISSING and field.default_factory is dataclasses.MISSING
+
+
+def supply_sound(spec: ModuleSpec, params_cls: type, audio: BaseAudioInput, given: Collection[str]) -> dict[str, Any]:
+    """What a module of *spec* must hear, from *audio*: the values that are not *given*."""
+    bands, found = _bands(params_cls, spec.name, audio), {}
+    for field in dataclasses.fields(params_cls):
+        if field.name in SUPPLIED and field.name not in given:
+            value = _supply(field.name, _is_required(field), audio, bands)
+            if value is not None:
+                found[field.name] = value
+    return found
+
+
+def analysers(module_cls: type, params_cls: type, name: str, audio: BaseAudioInput) -> dict[str, Any]:
+    """The analysers of *audio* that the module *name* takes next to its params."""
+    return _constructor_arguments(module_cls, audio, _bands(params_cls, name, audio))
 
 
 def preview_patch(name: str, width: int, height: int) -> Any:
@@ -113,10 +145,7 @@ def preview_patch(name: str, width: int, height: int) -> Any:
 
     audio = AudioFileInput(str(ensure_test_audio("groove")))
     fields = {field.name: field for field in dataclasses.fields(params_cls)}
-    band_count = getattr(fields.get("num_bands"), "default", None) or _BANDS.get(name, 16)
-
-    def bands() -> FFTBands:
-        return FFTBands(audio, num_bands=band_count)
+    bands = _bands(params_cls, name, audio)
 
     kwargs: dict[str, Any] = {"width": width, "height": height, **values}
     textures = [param.name for param in spec.params if param.semantic == "texture"]
@@ -124,7 +153,7 @@ def preview_patch(name: str, width: int, height: int) -> Any:
     linear = bool(textures) and (module_cls.expects_linear or spec.output == "linear")
     for param in spec.params:
         field = fields[param.name]
-        required = field.default is dataclasses.MISSING and field.default_factory is dataclasses.MISSING
+        required = _is_required(field)
         if param.name in values:
             continue
         if param.name in textures:

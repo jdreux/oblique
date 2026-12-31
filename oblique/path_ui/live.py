@@ -30,7 +30,17 @@ _HEARD_S = 120.0  # of live sound, that is kept
 _HEARD_STEP_S = 0.2
 _QUIET = 0.05  # the level that fills the line at least, so that hiss does not
 _WAIT_S = 1.0  # for a new frame, before the page is told that there is none
-_STATUS = ("error", "scene", "reload", "audio", "frozen", "drawing", "midi", "gear")  # the entries that the page shows
+_STATUS = (
+    "error",
+    "scene",
+    "reload",
+    "audio",
+    "frozen",
+    "drawing",
+    "midi",
+    "gear",
+    "edits",
+)  # shown by the page
 
 
 @dataclass
@@ -190,6 +200,10 @@ class LiveShow:
 
     def go(self, scene: str) -> None:
         self._client.call("scene.go", name=scene)
+
+    def edit(self, what: str, **asked: Any) -> dict[str, Any]:
+        """Swap or drop a module, or one of the other ``edit.*`` methods."""
+        return self._client.call(f"edit.{what}", **asked)
 
     # -- What the show says ----------------------------------------------------
 

@@ -26,13 +26,14 @@ import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from oblique.core.edits import Edit, standing
 from oblique.core.errors import ObliqueError
 from oblique.core.git_revision import checkout
 from oblique.core.logger import warning
@@ -58,6 +59,7 @@ class Take:
     values: dict[str, float]  # those that were set over the files
     path: Path
     digest: str = field(repr=False, default="")
+    edits: list[Edit] = field(default_factory=list)  # modules that were swapped or dropped over the files
 
     @property
     def files(self) -> dict[str, Path]:
@@ -112,12 +114,14 @@ def own_files(patch_file: Path, used: Iterable[str | Path]) -> dict[str, Path]:
     return dict(sorted(found.items()))
 
 
-def digest(files: Mapping[str, Path], values: Mapping[str, float]) -> str:
-    """The same for the same files and values."""
+def digest(files: Mapping[str, Path], values: Mapping[str, float], edits: Sequence[Edit] = ()) -> str:
+    """The same for the same files, values and edits."""
     total = hashlib.sha256()
     for name, path in sorted(files.items()):
         total.update(f"{name}\0{hashlib.sha256(path.read_bytes()).hexdigest()}\0".encode())
     total.update(json.dumps(sorted(values.items())).encode())
+    if edits:
+        total.update(json.dumps([edit.to_dict() for edit in edits]).encode())
     return total.hexdigest()
 
 
@@ -128,11 +132,13 @@ def list_takes(patch_file: str | Path) -> list[Take]:
         try:
             data = json.loads((path / "take.json").read_text(encoding="utf-8"))
             values = {str(key): float(value) for key, value in data["values"].items()}
-            takes.append(Take(int(path.name), str(data["note"]), str(data["by"]), str(data["created"]), values, path))
+            edits = [Edit.from_dict(edit) for edit in data.get("edits", ())]
+            about = str(data["note"]), str(data["by"]), str(data["created"])
+            takes.append(Take(int(path.name), *about, values, path, edits=edits))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             warning(f"The take in '{path}' cannot be read: {exc}")
     for take in takes:
-        take.digest = digest(take.files, take.values)
+        take.digest = digest(take.files, take.values, take.edits)
     return sorted(takes, key=lambda take: take.number)
 
 
@@ -146,9 +152,14 @@ def find_take(patch_file: str | Path, number: int) -> Take:
 
 
 def save_take(
-    patch_file: Path, files: Mapping[str, Path], values: Mapping[str, float], note: str = "", by: str = "artist"
+    patch_file: Path,
+    files: Mapping[str, Path],
+    values: Mapping[str, float],
+    note: str = "",
+    by: str = "artist",
+    edits: Sequence[Edit] = (),
 ) -> Take:
-    """Keep *files* (see :func:`own_files`) and *values* as the next take. Its picture is up to the caller."""
+    """Keep *files* (see :func:`own_files`), *values* and *edits* as the next take. Its picture is up to the caller."""
     folder = sketchbook_folder(patch_file) / "takes"
     created = _now()
     try:
@@ -160,6 +171,8 @@ def save_take(
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, target)
             data = {"note": note, "by": by, "created": created, "values": dict(values)}
+            if edits:
+                data["edits"] = [edit.to_dict() for edit in edits]
             (partial / "take.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
             partial.chmod(0o755)
             number = max((int(path.name) for path in folder.glob("[0-9]*") if path.name.isdecimal()), default=0) + 1
@@ -176,8 +189,8 @@ def save_take(
             shutil.rmtree(partial, ignore_errors=True)
     except OSError as exc:
         raise ObliqueError("IO_ERROR", f"Cannot keep a take in '{folder}': {exc}", "Check the folder.") from exc
-    take = Take(number, note, by, created, dict(values), path)
-    take.digest = digest(take.files, take.values)
+    take = Take(number, note, by, created, dict(values), path, edits=list(edits))
+    take.digest = digest(take.files, take.values, take.edits)
     return take
 
 
@@ -201,11 +214,46 @@ def restore_files(patch_file: Path, take: Take) -> list[str]:
     return changed
 
 
+# -- edits that no file has yet ----------------------------------------------
+
+
+def _edits_path(patch_file: str | Path) -> Path:
+    return sketchbook_folder(patch_file) / "edits.json"
+
+
+def read_edits(patch_file: str | Path) -> tuple[list[Edit], bool]:
+    """The modules that were swapped or dropped on the page, and whether an agent was asked to write them."""
+    path = _edits_path(patch_file)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return [Edit.from_dict(edit) for edit in data["edits"]], bool(data["handed"])
+    except FileNotFoundError:
+        return [], False
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        warning(f"The changes in '{path}' cannot be read: {exc}")
+        return [], False
+
+
+def write_edits(patch_file: str | Path, edits: Sequence[Edit], handed: bool = False) -> None:
+    """Keep *edits* for the next show, in place of those that were kept."""
+    path = _edits_path(patch_file)
+    try:
+        if not edits:
+            path.unlink(missing_ok=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(".edits.partial")
+        partial.write_text(json.dumps({"edits": [edit.to_dict() for edit in edits], "handed": handed}, indent=2) + "\n")
+        os.replace(partial, path)
+    except OSError as exc:
+        raise ObliqueError("IO_ERROR", f"Cannot write '{path}': {exc}", "Check the folder.") from exc
+
+
 # -- journal ----------------------------------------------------------------
 
 
 def write_journal(patch_file: str | Path, kind: str, by: str, text: str = "", **more: Any) -> dict[str, Any]:
-    """Add an entry and return it, with its ``id``. *kind* is note, kept, dropped, take or restored."""
+    """Add an entry and return it, with its ``id``. *kind* is note, kept, dropped, take, restored or edits."""
     path = sketchbook_folder(patch_file) / "journal.jsonl"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -282,10 +330,9 @@ def opened(ref: str) -> Iterator[tuple[str, dict[str, float]]]:
         _overlay(file.parent, take, copy)
         parsed = parse_patch_reference(patch)
         with _imports_from(file.parent, copy):
-            if parsed.kind == "file":
-                yield f"{copy / file.name}:{parsed.function_name}", dict(take.values)
-            else:
-                yield patch, dict(take.values)
+            local = f"{copy / file.name}:{parsed.function_name}" if parsed.kind == "file" else patch
+            with standing(local, take.edits):
+                yield local, dict(take.values)
 
 
 def _overlay(folder: Path, take: Take, copy: Path) -> None:

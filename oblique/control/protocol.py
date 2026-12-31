@@ -50,6 +50,14 @@ METHODS = (
     "path.choose",
     "path.scale",
     "path.open",
+    "edit.choices",
+    "edit.swap",
+    "edit.drop",
+    "edit.undo",
+    "edit.redo",
+    "edit.discard",
+    "edit.resume",
+    "edit.hand",
 )
 
 # What a connection may do. It starts as "watch", and hello with a key of the show makes it another.

@@ -7,6 +7,7 @@ from concurrent.futures import Future
 
 from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
+from oblique.core.logger import warning
 from oblique.core.playback import seek
 from oblique.inputs.audio import override
 from oblique.testing.headless_show import HeadlessEngine
@@ -40,6 +41,10 @@ def play_patch(
             if not opened:
                 if t > 0:
                     seek(show.runner, t)
+                try:
+                    show.server.call("edit.resume")  # this is where they are made
+                except ObliqueError as exc:
+                    warning(f"The changes of last time are not shown: {exc.message}")
                 opened.append(show.server.call("path.open", browser=browser))
                 opened[0].add_done_callback(_say)
             elif opened[0].done() and opened[0].exception() is not None:

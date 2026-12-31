@@ -117,6 +117,7 @@ class _Path:
             self._apply()
             self._runner.observer = path.frame
             return
+        path.offer(self._show.previews)
         now = time.monotonic()
         self._drawn.append(now)
         while now - self._drawn[0] > 1.0 and len(self._drawn) > 2:
@@ -136,6 +137,7 @@ class _Path:
             self._runner.observer = None
             self._path.release()
             self._path, self._alone, self._scale = None, False, None
+            self._show.previews = []
             self._server.set_status("drawing", None)
             self._apply()
 
