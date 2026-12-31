@@ -256,6 +256,7 @@ class BaseAVModule(ABC, Generic[P, U]):
         self.uid: int = next(_uids)
         weakref.finalize(self, released_owners.append, self.uid)
 
+        self.made_at: list[tuple[str, int]] = []  # the patch's lines that build it, innermost first, if it was loaded
         building.note_module(self)
 
         # Sane defaults for development: a single main pass with the module's shader

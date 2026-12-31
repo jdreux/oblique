@@ -246,10 +246,14 @@ def _normalize_tags(tags: Sequence[str]) -> list[str]:
 
 def _build_spec(module_cls: type) -> ModuleSpec | None:
     """Build a ``ModuleSpec`` for a decorated module class."""
-    config = getattr(module_cls, _REGISTRY_CONFIG_ATTR, None)
-    if config is None:
+    if getattr(module_cls, _REGISTRY_CONFIG_ATTR, None) is None:
         return None
+    return spec_of(module_cls)
 
+
+def spec_of(module_cls: type) -> ModuleSpec:
+    """The spec of any module class. One that a patch did not register has no description, tags or cost."""
+    config = getattr(module_cls, _REGISTRY_CONFIG_ATTR, None) or _DecoratorConfig("", "", (), "")
     params = _extract_params(module_cls)
     input_params = [param.name for param in params if param.semantic in {"texture", "audio"}]
     shader_path = str(getattr(module_cls, "frag_shader_path", ""))

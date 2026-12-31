@@ -95,6 +95,7 @@ oblique critique projects.umbra.patch --start 8 --duration 12 --json
 # describe_module: Show everything about one module: parameters, inputs and shader.
 oblique describe CalabiYau
 oblique describe CalabiYau --json
+oblique describe projects/studies/skin.py#bone   # one module of a patch, by its path: also the line that makes it, and its values
 
 # light_path: Show what each module of a patch adds: its pictures, joined by lines.
 # One moment (--t) as a path, light flowing down. Violet: what the sound moves. --module also saves one still
@@ -548,6 +549,8 @@ Without a declared range it is 0 to `max(1, 2 * default)`. `_resolve_param()` st
 
 Every numeric field of every module in a patch has a key, `<module name>.<field>`, that `--set`, `--params`, the control socket and MIDI use. `oblique params <patch>` lists them. The code is in `oblique/core/param_store.py`.
 
+- **Path of a module:** the patch's file, `#` and the module's name (`projects/studies/skin.py#bone`): what `c` copies on the page of
+  `oblique path`. `module.made_at` has the lines of the patch that build it (`core/building.py`).
 - **Module name:** the `name` param (`LevelParams(name="grade", ...)`, `.to(LevelModule, name="grade")`, `.mix(other, name="blend")`), or the class name in snake case without `Module`. A name already taken gets `_2`, `_3` and so on, in creation order. Name modules whose keys matter.
 - **Field:** a two-number field has `.x` and `.y` keys. Booleans are 0 or 1. Strings, enums, lists, textures, `width` and `height` have none.
 - **Fixed value:** the set value replaces it, also if the patch writes it in every tick.

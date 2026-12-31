@@ -82,6 +82,14 @@ def parse_patch_reference(raw: str) -> PatchReference:
     return PatchReference(module_name, function, "module", module_name)
 
 
+def file_reference(loaded: LoadedPatch) -> str:
+    """The reference of *loaded* by its file, relative to the working directory if it is inside it."""
+    file, function = loaded.file, parse_patch_reference(loaded.ref).function_name
+    if file.is_relative_to(Path.cwd()):
+        file = file.relative_to(Path.cwd())
+    return str(file) if function == DEFAULT_FUNCTION else f"{file}:{function}"
+
+
 def load_patch(
     ref: str, width: int, height: int, running: Sequence[BaseInput] = (), edits: Sequence[Edit] | None = None
 ) -> LoadedPatch:

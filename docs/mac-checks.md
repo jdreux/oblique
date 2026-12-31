@@ -23,7 +23,7 @@ With Claude Code on the Mac:
 - [ ] 7. [Building a patch together](#7-building-a-patch-together), with the gap in the sound when a loop turns
 - [ ] 8. [Shows that an agent starts](#8-shows-that-an-agent-starts)
 - [ ] 9. [Light path](#9-light-path). Swap and drop ([PR 102](https://github.com/jdreux/oblique/pull/102)), and presets, MIDI learn and blackout
-  ([PR 103](https://github.com/jdreux/oblique/pull/103)), have never run on a Mac: step 3 and step 7, once in Oblique.app
+  ([PR 103](https://github.com/jdreux/oblique/pull/103)), have never run on a Mac: step 3 and step 8, once in Oblique.app
 
 With an audio interface, a MIDI controller and a second display:
 
@@ -259,15 +259,17 @@ oblique path projects.umbra.patch
    Turn a dial. Expected: the picture changes at once, and a double click on the dial takes that back.
    Press `s`. Expected: what fits in the place of the module moves in the panel, and a click on one puts it there within
    half a second. Backspace takes the module out. `⌘Z` takes each back, also in Oblique.app.
-4. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
-5. Click in the track. Expected: picture and sound go there together.
-6. Open the link in Safari and in Chrome. Expected: the same page in both.
-7. With a controller connected, turn a knob. Expected: it appears under **Inputs** and its line moves.
+4. Press `c`, then paste into a text editor. Expected: the file of the patch, `#` and the name of the step. The same with the
+   **Copy path** button, in Safari and in Oblique.app.
+5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
+6. Click in the track. Expected: picture and sound go there together.
+7. Open the link in Safari and in Chrome. Expected: the same page in both.
+8. With a controller connected, turn a knob. Expected: it appears under **Inputs** and its line moves.
    Choose **kick** there. Expected: the steps it drives get a violet outline.
    Press `m`, click a dial and turn a knob. Expected: the bar at the top names the knob, and the knob moves the dial once it
    passes its value. Do the same with the blackout and a pad. Press `p`, save a preset, turn a dial and load the preset over 2
    seconds. Expected: the dial glides back. Do this once in Oblique.app, where typing the name must not run any key.
-8. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
+9. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 
 Then beside a show, `oblique live projects.umbra.patch --width 1920 --height 1080`: run `oblique path` in a second
 terminal. Expected: the page opens. Close it. Expected: the frame rate in `oblique ctl stats.get` is back where it was, and the picture never stopped.
