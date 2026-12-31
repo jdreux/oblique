@@ -3,7 +3,7 @@
 A held tone stands still as a symmetrical grating. A click is a rupture that is gone two frames later, a kick
 opens wide bars by the middle line. In a gap between two sounds the last bars stand; silence is black.
 
-Run it with ``oblique live projects.precise.bits --width 1920 --height 1080``.
+Run it with ``oblique live projects.personal.bits --width 1920 --height 1080``.
 """
 
 from __future__ import annotations

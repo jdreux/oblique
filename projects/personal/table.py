@@ -3,7 +3,7 @@
 It is a spectrogram that can be read. A cell shows its level from 00 to 99, and a loud one is printed in reverse.
 At each kick the loudest cell of the row is found, crossed by hairlines and read out large.
 
-Run it with ``oblique live projects.precise.table --width 1920 --height 1080``.
+Run it with ``oblique live projects.personal.table --width 1920 --height 1080``.
 """
 
 from __future__ import annotations

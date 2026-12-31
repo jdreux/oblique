@@ -69,7 +69,8 @@ within minutes.
 4. **Edit** `patch.py`: swap a module, add one, or write down the values that were chosen. One thing at a
    time, so that it is clear what did it. There is no patch yet? `oblique new patch my_patch --template audio`
    (templates: `basic`, `audio`, `elektron`, `feedback`), or copy a recipe's folder from `projects/cookbook/` to
-   `projects/my_patch/`. Existing files are never overwritten by `new`.
+   `projects/my_patch/`. Existing files are never overwritten by `new`. Leave `projects/personal/` alone:
+   it holds one artist's own pieces, not examples.
 5. **Check:** `oblique check projects.my_patch.patch --duration 24`. Fix errors first. By default `check` covers
    only the first 4 seconds, which in `test:groove` is a quiet intro.
 6. **Look at it yourself** before you show it. In a running show, `live_watch`; else

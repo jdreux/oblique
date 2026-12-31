@@ -14,7 +14,7 @@ uniform int u_head;          // row being written
 uniform ivec3 u_found;       // column, row and level of the cell that is read out
 uniform ivec4 u_plate;       // its large figures: column and row of the lower left cell, size of a dot, inverted
 
-#include "pixel.glsl"
+#include "../precise/pixel.glsl"
 
 const ivec2 CELL = ivec2(20, 14);
 const vec3 RED = vec3(1.0, 0.0, 0.06);
