@@ -21,6 +21,7 @@ site sent it.
 ``POST /<secret>/drop``                 ``{"module": "ring"}``: show the patch without it
 ``POST /<secret>/undo``                 ``{}``: take the last swap or drop back. ``redo`` makes it again
 ``POST /<secret>/discard``              ``{}``: show the code alone. ``resume`` makes the changes of an earlier show
+``POST /<secret>/keep``                 ``{}``: save the changes again, after that has failed
 ``POST /<secret>/hand``                 ``{}``: ask the agent to write the changes into the code
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
@@ -67,7 +68,7 @@ _EDITS = {  # and what each needs
     "choices": ("module",),
     "swap": ("module", "to"),
     "drop": ("module",),
-    **dict.fromkeys(("undo", "redo", "discard", "resume", "hand"), ()),
+    **dict.fromkeys(("undo", "redo", "discard", "resume", "keep", "hand"), ()),
 }
 _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "choose": lambda show, asked: show.choose(asked["steps"], asked.get("alone", False)),

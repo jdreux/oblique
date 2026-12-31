@@ -2,6 +2,9 @@
 
 The patch's files stay as they are. The changes are kept beside them, in the sketchbook, until an agent
 writes them into the code or they are discarded. A show starts from the code alone.
+
+A change is made once the show has it. If it then cannot be saved, it stays, can be undone like any other, and
+``unsaved`` in the status says why, until a later save works.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from oblique.core import sketchbook as book
 from oblique.core.edits import Edit, build_swap, refused, swaps_for, with_edit
 from oblique.core.errors import ObliqueError
-from oblique.core.logger import debug
+from oblique.core.logger import debug, warning
 from oblique.core.param_store import use_store
 from oblique.core.reload import ReloadEvent
 
@@ -42,11 +45,13 @@ class _Editing:
         self._undo: list[_Moment] = []
         self._redo: list[_Moment] = []
         self._waiting, self._handed = book.read_edits(self._file)  # from an earlier show
+        self._unsaved: str | None = None  # why the file does not have what the show has
         self._stale = False  # after a reload that this did not ask for
-        for name in ("choices", "swap", "drop", "undo", "redo", "discard", "resume", "hand"):
+        for name in ("choices", "swap", "drop", "undo", "redo", "discard", "resume", "keep", "hand"):
             self._server.register(f"edit.{name}", getattr(self, name))
         self._reloader.listeners.append(self._on_reload)
         show.on_frame(self._follow)
+        show.on_close(self._try_again)
         self._report()
 
     # -- What to swap for --------------------------------------------------------
@@ -118,20 +123,42 @@ class _Editing:
             self._make([])
             self._undo.append(now)
             self._redo.clear()
-        else:
-            self._save([])
+        else:  # those of an earlier show, which only the file has
+            book.write_edits(self._file, [])
+            self._waiting, self._handed, self._unsaved = [], False, None
         return self._told()
 
     def resume(self) -> dict[str, Any]:
         """Make the changes that an earlier show was left with."""
         if self._waiting:
-            handed, now = self._handed, self._now()
-            self._make(self._waiting)
+            now = self._now()
+            self._make(self._waiting, handed=self._handed)
             self._undo.append(now)
-            self._save(self._reloader.edits, handed)
         return self._told()
 
-    def _make(self, edits: Sequence[Edit], new: bool = False, values: dict[str, float] | None = None) -> None:
+    def keep(self) -> dict[str, Any]:
+        """Save the changes again, after that has failed."""
+        if self._unsaved is not None:
+            self._save(self._reloader.edits, self._handed)
+            if self._unsaved is not None:
+                raise ObliqueError("IO_ERROR", self._unsaved, "The show still has the changes. Check the folder.")
+        return self._told()
+
+    def _try_again(self) -> None:
+        """When the show ends: what is not saved by then is lost."""
+        if self._unsaved is not None:
+            try:
+                book.write_edits(self._file, self._reloader.edits, self._handed)
+            except ObliqueError as exc:
+                warning(f"The last swaps and drops are lost. {exc.message}")
+
+    def _make(
+        self,
+        edits: Sequence[Edit],
+        new: bool = False,
+        values: dict[str, float] | None = None,
+        handed: bool = False,
+    ) -> None:
         self._known = list(edits)
         try:
             self._reloader.edit(edits, new)
@@ -142,18 +169,22 @@ class _Editing:
         for key, value in (values or {}).items():
             if key in store and not store.entry(key).overridden:
                 store.set(key, value)
-        self._save(edits)
+        self._save(edits, handed)
 
     def _now(self) -> _Moment:
         return _Moment(list(self._reloader.edits), book.set_values(self._show.store))
 
     def _save(self, edits: Sequence[Edit], handed: bool = False) -> None:
+        """Bring the file in line with *edits*, which the show has already. A failure is told, not raised."""
         self._waiting, self._handed = [], handed
         self._show.previews = []
         try:
             book.write_edits(self._file, edits, handed)
-        finally:
-            self._report()
+            self._unsaved = None
+        except ObliqueError as exc:
+            self._unsaved = exc.message
+            warning(f"The swaps and drops are shown but not saved. {exc.message}")
+        self._report()
 
     # -- Into the code -----------------------------------------------------------
 
@@ -213,5 +244,6 @@ class _Editing:
                 "redo": len(self._redo),
                 "waiting": len(self._waiting),
                 "handed": self._handed,
+                "unsaved": self._unsaved,
             },
         )
