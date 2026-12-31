@@ -116,6 +116,7 @@ def run_path(args: argparse.Namespace) -> None:
         preset=args.preset,
         midi=args.midi,
         browser=args.browser,
+        render_scale=args.render_scale,
     )
 
 
@@ -227,6 +228,12 @@ def build_parser() -> argparse.ArgumentParser:
     path_parser.add_argument("--audio", default="patch", help=SHARED_DOCS["audio"])
     path_parser.add_argument("--width", type=int, default=1920, help="Full width of the patch, in pixels")
     path_parser.add_argument("--height", type=int, default=1080, help="Full height of the patch, in pixels")
+    path_parser.add_argument(
+        "--render-scale",
+        type=_render_scale,
+        default=None,
+        help="Factor from 0.25 to 1.0 on the size that is drawn (default: 640 pixels wide)",
+    )
     path_parser.add_argument("--midi", metavar="NAME", default="all", help="MIDI inputs: part of a name, all or none")
     path_parser.add_argument(
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]

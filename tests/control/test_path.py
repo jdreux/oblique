@@ -5,8 +5,10 @@ from __future__ import annotations
 import base64
 import io
 import json
+import queue
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -16,7 +18,7 @@ from oblique.control.features import path as feature
 from oblique.control.server import _Client
 from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
-from oblique.path_ui.live import LiveShow
+from oblique.path_ui.live import Heard, LiveShow
 from oblique.testing.headless_show import HeadlessEngine
 from tests.control.test_studio import patch  # noqa: F401 - a fixture
 from tests.test_path_ui import PATCH, request, served_by
@@ -166,3 +168,74 @@ def test_pictures_that_are_too_much_for_a_message_are_packed_harder(monkeypatch)
     frame = feature.PathFrame(1, 2, 3.0, ["a"], {}, {}, 3.0, None, {"path": (feature.Sheet((1, 1), 1, [[0]]), b"")})
     assert feature.pack(frame)["sheets"] == {}
     assert qualities == list(feature._QUALITIES)
+
+
+def test_a_page_that_sees_every_second_frame_gets_every_picture():
+    """The small pictures come with every second frame. A page at half the rate may see only the others."""
+    both, chosen = {"path": b"small", "chosen": b"large"}, {"chosen": b"large"}
+
+    def frame(sheets, version=1):
+        packed = {
+            name: {"cell": [1, 1], "columns": 1, "jpeg": base64.b64encode(jpeg).decode()}
+            for name, jpeg in sheets.items()
+        }
+        return SimpleNamespace(name="path.frame", data={"version": version, "chosen": ["ring"], "sheets": packed})
+
+    class Client:
+        closed = False
+
+        def __init__(self):
+            self.frames = queue.Queue()
+
+        def call(self, method, **params):
+            return {"patch": "patch"} if method == "hello" else None
+
+        def events(self):
+            return iter(self.frames.get, None)
+
+    def names(after):
+        body = show.newest(after)
+        length = int.from_bytes(body[:4], "big")
+        head = json.loads(body[4 : 4 + length])
+        return head["number"], {sheet["name"] for sheet in head.get("sheets", [])}
+
+    client = Client()
+    show = LiveShow(client)
+    after = 0
+    for _ in range(3):
+        client.frames.put(frame(both))
+        client.frames.put(frame(chosen))
+        wait_for(lambda: show._number == after + 2)
+        assert names(after) == (after + 2, {"path", "chosen"})
+        after += 2
+    client.frames.put(frame(chosen))
+    assert names(after) == (after + 1, {"chosen"})  # what the page has is not sent again
+    client.frames.put(frame(both))
+    client.frames.put(frame(chosen, version=2))
+    wait_for(lambda: show._number == after + 3)
+    assert names(after) == (after + 3, {"chosen"})  # and none of another path
+    client.frames.put(None)
+    show.wait()
+
+
+def test_live_sound_leaves_a_record():
+    heard = Heard()
+    assert heard.track()["levels"] == []
+    for t, level in ((0.0, 0.1), (0.1, 0.2), (0.25, 0.1), (0.9, 0.4)):
+        heard.add(t, level)
+    # the loudest of each fifth of a second, held where no frame came
+    assert heard.track()["levels"] == [0.5, 0.25, 0.25, 0.25, 1.0]
+    for step in range(5, 2000):
+        heard.add((step + 0.5) / 5, 0.001)
+    track = heard.track()
+    assert len(track["levels"]) * track["step"] == track["duration"]  # what is older goes
+    assert max(track["levels"]) < 0.1  # hiss stays low
+    heard.add(0.0, 0.1)  # the show began again
+    assert heard.track()["levels"] == [1.0]
+
+
+def test_a_long_gap_in_live_sound_is_filled_once():
+    heard = Heard()
+    heard.add(0.0, 0.1)
+    heard.add(10_000.0, 0.1)
+    assert len(heard.track()["levels"]) == 600

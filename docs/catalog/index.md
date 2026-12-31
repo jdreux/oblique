@@ -519,9 +519,9 @@ shroud = MeshShroudModule(
 
 ![NoiseBarsModule](NoiseBarsModule.png)
 
-Flickering rows of black and white bars, cut by slowly moving noise.
+Rows of black and white bars that open, close and join at random.
 
-- audio_reactive; cost low, 37.1 ms per frame
+- audio_reactive; cost low, 3.9 ms per frame
 - Tags: geometric, minimal, fragmented, monochrome
 - Inputs: none; output linear
 

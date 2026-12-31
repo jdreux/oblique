@@ -1649,14 +1649,14 @@
         "fragmented",
         "monochrome"
       ],
-      "description": "Flickering rows of black and white bars, cut by slowly moving noise.",
+      "description": "Rows of black and white bars that open, close and join at random.",
       "values": [],
       "inputs": [],
       "output": "linear",
       "cost_hint": "low",
       "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
       "preview_values": {},
-      "ms_per_frame": 37.1,
+      "ms_per_frame": 3.9,
       "preview": "NoiseBarsModule.png"
     },
     {

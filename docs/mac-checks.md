@@ -435,7 +435,7 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | Check | Result | Again with |
 | --- | --- | --- |
 | Install and test suite, with golden frames, control socket, MCP server and `check` | 1,489 passed, none skipped, before the building blocks. With them all but one, which was fixed and passes ([PR 73](https://github.com/jdreux/oblique/pull/73)) | `python -m pytest` |
-| Mac golden frames | Committed. **To redraw:** `ref_audio`, `ref_chain`, `ref_feedback` and `ref_nested` have new pictures since the early modules went, so their four tests fail on the Mac until then | `python -m oblique.testing.golden --update`, look at them, commit |
+| Mac golden frames | Committed. `ref_audio`, `ref_chain`, `ref_feedback` and `ref_nested` redrawn on 2026-12-31 after the early modules went; they match the llvmpipe pictures. `module_NoiseBarsModule` redrawn the same day, for its new shader (`OBLIQUE_UPDATE_GOLDEN=1 python -m pytest tests/modules/test_audit_audio_reactive.py -k "golden and NoiseBars"`) | `python -m oblique.testing.golden --update`, look at them, commit |
 | Halo, Morphogen, Sounding and Umbra in a window at 1080p | About 60 fps for a minute each, 2 to 5 frames dropped | `oblique live projects.triptych.halo.patch --width 1920 --height 1080` |
 | Bench at 1080p | Every reference patch and Umbra under 10 ms at p99; taken before the fixes of [PR 72](https://github.com/jdreux/oblique/pull/72) | `oblique bench --suite --size 1920x1080 --output docs/bench/baseline-mac.json` |
 | Studies at 1080p, off screen | 3.2 to 10.4 ms a frame | `oblique bench projects.studies.colony --size 1920x1080` |
