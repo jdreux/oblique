@@ -9,6 +9,8 @@ The artist directs. Read [docs/building-together.md](../../../docs/building-toge
 and [docs/agent-guide.md](../../../docs/agent-guide.md) for the tools, the MCP tool names, how music becomes picture
 and the usual fixes. Do not build a patch from start to finish on your own.
 
+The look is the artist's to choose. What to look at in any look: `docs/look/README.md`.
+
 A round, from the repository root:
 
 1. `oblique sketchbook projects.<name>.patch`: what was tried, said and chosen. Then look at the running show, or at

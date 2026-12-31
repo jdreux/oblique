@@ -46,6 +46,7 @@ More to open:
 | Patch | What it is |
 | --- | --- |
 | `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
+| `projects.precise.bits` | The sound written out in binary. One of [four studies](projects/precise/README.md) drawn pixel by pixel, best in full screen |
 | `projects.studies.shore` | One of five studies of the [building blocks](docs/blocks.md) |
 | `projects.demo.demo_scenes` | A patch with several scenes, to choose from on its light path |
 
@@ -239,7 +240,7 @@ python tools/checks.py --extended   # and the slow ones, before a major release
 | Folder | Holds |
 | --- | --- |
 | `oblique/` | The package: engine, modules, inputs, processing, toolkit, control socket and light path |
-| `projects/` | Patches: Umbra, the triptych, studies, cookbook and demos |
+| `projects/` | Patches: Umbra, the triptych, the precise studies, studies, cookbook and demos |
 | `docs/` | Guides, module catalogue and cookbook |
 | `tests/` | The test suite |
 | `tools/` | Developer scripts |

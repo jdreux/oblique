@@ -66,7 +66,8 @@ a smaller size at **Drawn at**; the output window then draws at that size too.
    If they name another artist or a work, ask what they like in it, and work from that quality: its pace, its
    density, its light. Do not rebuild the work, and do not bring up artists or genres yourself.
    Then say in a few lines how you read it, in terms of form, space, movement, colour and what the music
-   does. Write the artist's words down with `note` (`by="artist"`).
+   does. Take the way of working from a reference, never the piece itself ([look/references.md](look/references.md)).
+   Write the artist's words down with `note` (`by="artist"`).
 
 ### A round
 

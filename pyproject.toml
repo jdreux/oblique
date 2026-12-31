@@ -51,6 +51,7 @@ include = [
 "oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl", "assets/*.png", "assets/templates/*/*", "path_ui/static/*"]
 "projects.demo" = ["media/*"]
 "projects.triptych" = ["*/*.frag"]
+"projects.precise" = ["*.frag", "*.glsl"]
 
 [tool.ruff]
 extend-exclude = ["external", "*.md", "sketchbook"]

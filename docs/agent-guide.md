@@ -139,15 +139,25 @@ The parts:
 
 ## What makes it look good
 
+Oblique has no look of its own: the artist decides. [What to look at](look/README.md) holds for any look, and
+[references.md](look/references.md) says how to work from a direction, and which techniques suit hard-edged and soft
+pictures.
+
 Do:
 
+- Find the rule before the effect: what is one mark, what decides if it is lit, what does the sound change?
+- Make the picture out of the sound itself where you can: its samples, its spectrum, the count of its hits.
+- For a picture of hard edges, draw in whole pixels and leave out `.finish()`: its bloom, tone map and grain turn
+  white to grey and soften edges ([`projects/precise`](../projects/precise/README.md)). For library modules, end with
+  `.to(GradeModule, tonemap="none", fringe=0.0, vignette=0.0, grain=0.0)`.
+- Look at one frame at 1920x1080 and full size. On a sheet, fine lines turn grey.
 - Name one form you can say in a few words, and let black surround it. `ShapesModule` gives precise
   rings, lines, grids, dots and polygons; `PaletteModule` colours them; `DisplaceModule`,
   `EchoModule`, `FlowFieldModule` and `SymmetryModule` turn them into something else.
 - Break the centre: `FramingModule(look_at=..., place=..., zoom=...)` puts what matters off the middle and lets
   a form leave the frame.
-- Give it light and depth: `ReliefModule` lights a flat picture from the side, `StrokesModule` has a camera and
-  haze, `MatteModule` puts one thing in front of another.
+- Where the look wants light and depth, `ReliefModule` lights a flat picture from the side, `StrokesModule` has a
+  camera and haze, `MatteModule` puts one thing in front of another.
 - Make sections differ in **form or density**: another shape, more or fewer lines, another scene.
   `groove` and `section` are how.
 - Spend a hit on something small and sharp: a line width, a twist, a ripple, one bright edge.

@@ -1,60 +1,48 @@
-# Reference looks
+# Working from a direction
 
-Julien named three references: the look of Umbra, the style of Max Cooper, and work from Rendah Mag.
-He sent no image files, and none are copied here. These notes are in our own words, not his. They come
-from the linked pages, which are mostly text about the work. Of these looks only Umbra can be rendered.
+The look of a patch comes from the artist. This page says how to turn a direction into decisions, and which
+techniques suit which kind of picture. It names no artist and sets no default.
 
-## Umbra
+## From words or references to a patch
 
-`projects/umbra` in this repository. See it with `oblique sheet projects.umbra.patch`.
+1. **Ask what matters in it.** A reference can stand for its pace, its density, its light or its mood. Ask which.
+2. **Put it in plain terms**: form, space, movement, tone, colour, and what each sound does. Those terms are the brief.
+3. **Take the way of working, never the piece.** A patch must not rebuild an existing work, its layout or its
+   signature motif, also when the reference is named. If a draft comes close to one, say so and change the idea.
+4. **Find a rule of its own.** Say in one sentence what makes the picture. "A sum in every cell, lit where the
+   remainder is small." "Fibres that follow a slow whirl and flare on the kick."
+5. **Do not fill a gap with a habit.** Without a direction, ask for one. If you cannot, choose what suits this sound and
+   say what you chose.
 
-Dark, high in contrast, cinematic. A black sun with fine fibres of burning light streaming off it;
-slow sheets of blue strata when the drums stop; a lattice of bright grains pulled into vortices. One
-family of colour per scene, with white-hot cores. The detail is hair-fine but serves one large form.
-Kicks push light out from the form, and a new section changes the whole scene.
+## In any look
 
-## Max Cooper: shows and videos
+| Quality | In a patch |
+| --- | --- |
+| Clarity | One form, order or rule leads. Give one part ten times the scale of the rest, or let the rule itself make a large form. |
+| Precision | Every edge, soft or hard, is as sharp as it means to be. Check a frame at full size. |
+| Contrast | Decide what is darkest and what is brightest, and keep both for where they count. |
+| Rhythm | Hold, then change. A picture that never rests cannot show a hit. |
+| Sync | A hit shows in its own frame or the next. Each sound does one thing, and always the same. |
+| Sections | They differ in form, density or scale, not only in brightness. |
+| Legibility | Figures and data are true and can be read. Small marks can be told apart from the back of a room. |
+| Colour | Few hues, each with a job. An accent is for one thing at a time. |
+| Eyes | Cut between pictures of about equal brightness. See `FLASH_RATE` in [README.md](README.md). |
 
-- One simple rule repeated until it becomes vast: straight lines that move in cycles and make moiré
-  patterns, and voids that turn into waves and cones, with parallax that suggests endless depth.
-  ["Void", Jessica In](https://vimeo.com/377562895)
-- One animated line copied with offsets in time, so that flat drawing reads as depth, in black,
-  white and yellow only. [Vice on a minimalist line video](https://www.vice.com/en/article/max-cooper-minimalist-3d-lines-music-video/)
-- Black and white drawings of mathematics, then chapters in colour with cells and simple organisms.
-  The chapters look different from each other. [Resolume on the show](https://www.resolume.com/blog/16844)
-- A ball of cells that multiplies and changes over a whole track.
-  ["Seething", Andy Lomas](https://www.dezeen.com/?p=491156)
-- Infinite tilings and branching, where picture and music share a structure.
-  [Ableton on composing infinity](https://www.ableton.com/en/blog/composing-infinity-max-cooper-his-new-album/)
+## Techniques by kind of picture
 
-To take from it: an idea you can say in one sentence, repetition that evolves slowly, depth from
-layers, colour as a decision, and a build over minutes instead of an effect per beat.
+**Hard-edged and flat.** Lengths in units of one pixel up to 1080 lines, two at 4K. Integer arithmetic, no
+`smoothstep`; smooth only slanted edges, by one pixel. Make grey by density: solid, coarse, fine. Thin coloured lines
+are at least 2 px wide, as video stores colour at half size. No `.finish()`: white is 1.0 and black is 0
+([colour.md](../colour.md)). See `projects/precise/`.
 
-## Rendah Mag: work it has featured
+**Soft and lit.** Light falls off, and the brightest part is small and where the eye should go. Keep empty parts black
+under bloom and feedback. End with `.finish()`, whose dither hides bands. See `projects/umbra/`.
 
-Rendah Mag is a magazine on underground and experimental arts, not one artist. Its issues cover
-generative systems, light installations and real-time audiovisual work
-([issue 013](https://rendahmag.com/product/rendah-mag-issue-013)).
+**Lines and depth.** Haze, thinner lines and overlap give distance; repetition with an offset in time or angle makes flat
+drawing read as space. See `projects/studies/monument.py`.
 
-- Visuals that answer frequency, loudness and texture, with glitch set against an eerie calm: a bass
-  pulse sends a ripple, high glitches break the screen up. Contrast and pacing are tuned for a large
-  screen. ["BLCK SUN", AMIANGELIKA & 1100](https://rendahmag.com/article/blck-sun-amiangelika-1100)
-- Beams of red light in darkness: geometry made only of thin lines and their timing.
-  ["intangible #form", Shohei Fujimoto](https://www.signalfestival.com/?p=5938)
-- Forms driven by data, and decaying cinematic worlds.
-  [Issue 014](https://coloursmayvary.com/products/rendah-magazine-014)
+**Grown or flowing.** One slow process carries the piece, and hits disturb it. Give it a run-up, and let it travel
+far between sections. See `projects/studies/skin.py`.
 
-To take from it: restraint and tension, near-monochrome with one accent, precise thin light on black,
-stillness used on purpose and then a sharp event, digital texture that is deliberate and never messy.
-
-## What they share
-
-- One idea that generates the picture, which can be named in a few words. An ordered field of lines counts.
-- Fine detail inside a large simple form.
-- Black as a material, and precise thin light on it.
-- Few hues, where black and white alone is enough.
-- Slow evolution, with small, sharp events on the music.
-- Sections that look different, like chapters, and stillness on purpose.
-
-Not wanted: even texture with no focus, rainbow colour, grey haze, everything pulsing on every kick,
-default primitives on top of a picture, kaleidoscope clutter.
+**Broken up.** Hold the picture whole between the breaks, so that a break is an event. See
+`projects/studies/signal.py`.
