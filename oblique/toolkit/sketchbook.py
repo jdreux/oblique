@@ -194,6 +194,8 @@ def take_restore(*, patch: str, number: int) -> RestoreResult:
     if here and not known:
         saved = book.save_take(file, here, {}, "Kept before going to another take", "show").number
     changed = book.restore_files(file, take)
+    if take.edits:
+        book.write_edits(file, take.edits)
     book.write_journal(file, "restored", "agent", take.note, take=number)
     return RestoreResult(number, take.note, changed, take.values, saved)
 

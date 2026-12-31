@@ -322,7 +322,7 @@ Returns the journal entry.
 #### `journal.list`
 
 Optional `since` (an entry's `id`). Returns the entries after it, the oldest first. Each has `id`, `kind`
-(`note`, `kept`, `dropped`, `take` or `restored`), `by`, `created`, `text`, and mostly `t`, `values` (those that
+(`note`, `kept`, `dropped`, `take`, `restored` or `edits`), `by`, `created`, `text`, and mostly `t`, `values` (those that
 were set), `take` and `picture` (a path). `kept` has `question` and `chosen`, the option's values as kept.
 
 #### `take.list`
@@ -390,6 +390,52 @@ they are kept for each size.
 Optional `browser` (default `true`). Starts the server of the page, if it does not run yet, and opens the page.
 Returns its `url`, which holds a secret. The server ends with the show.
 
+### Swap and drop
+
+Changes to the modules of the running patch. Its files stay as they are: the changes are kept in
+`sketchbook/<patch>/edits.json` beside it until an agent writes them into the code or they are discarded, and are
+made again after every reload. The changed patch is drawn off screen first; if that fails, the method fails with
+`EDIT_NOT_POSSIBLE`, or the error of the patch, and nothing changes. A module is named as in its keys.
+
+All but `edit.choices` and `edit.hand` return the `edits` entry of [`status`](#status).
+
+#### `edit.choices`
+
+Optional `module`. Returns `module` and `choices`, the modules of the library that fit in its place: `name` and
+`about`. While the light path is watched they are drawn with what feeds that module, one in each frame, in the sheet
+`choices` of [`path.frame`](#pathframe). Without `module`, or after a change, that ends.
+
+#### `edit.swap`
+
+`module` and `to`, a class of the library. The new module has the same name and inputs, and the values that mean
+the same in both.
+
+#### `edit.drop`
+
+`module`. Its main input takes its place. A module that has nothing to work on without it goes too.
+
+#### `edit.undo`
+
+No parameters. Takes the last change back, with the values that were set on a module that comes back.
+
+#### `edit.redo`
+
+No parameters. Makes the change again that was undone last.
+
+#### `edit.discard`
+
+No parameters. Shows the code alone. `edit.undo` brings the changes back.
+
+#### `edit.resume`
+
+No parameters. Makes the changes that an earlier show was left with. A show starts from the code alone, apart
+from one that `oblique path <patch>` plays.
+
+#### `edit.hand`
+
+Optional `by`. Asks an agent to write the changes into the code: keeps a take, and adds an entry of the kind `edits`
+to the journal, which has `take` and `edits`. Returns `take` and `entry`, its `id`.
+
 ## Events
 
 ### `telemetry`
@@ -423,6 +469,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
 | `take` | `number` of the take on screen, or the one it was changed from (`null` if in none), and `changed` |
 | `options` | `question`, `names` and `showing` (`null` for how it was) while options are on offer, else `null` |
+| `edits` | `changes`, `undo` and `redo` (how many steps there are), `waiting` (changes of an earlier show that are not shown) and `handed` (an agent was asked to write them). Each change has `module`, `to` (`null`: dropped), `was` (the class in the code), `also` (modules that went with it), `kept` and `lost` (values and inputs that did and did not carry over), `values` (what else the new one starts from), `sound` (what it hears) and `problem` (why it is not shown, or `null`) |
 | `loop` | `start` and `end`, or `null` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
@@ -454,7 +501,7 @@ does not keep up. `version`, `frame`, `t`, `fps` (over the last second), `chosen
 single chosen step, by the name of the param), `inputs` and `sheets`. A sheet is one JPEG with pictures of the same size
 in rows: `cell` (their width and height), `columns` and `jpeg` (base64). `chosen` has one picture and is in every
 frame; `path`, one picture for each step or stack, and `members`, those of the stack that is chosen or holds the
-chosen step, are in every second.
+chosen step, are in every second. `choices` comes while [`edit.choices`](#editchoices) has some.
 
 `inputs` is what comes in: `sound` (`level`, and 32 `bands` from 40 Hz to 16 kHz, 0 to 1; `null` without audio),
 `features` (those the patch read in this frame, each as one number; lists of hits become a flash at each hit),

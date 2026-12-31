@@ -16,6 +16,10 @@
   <span class="gap"></span>
   <label id="scene-label" hidden>Scene <select id="scene"></select></label>
   <label id="size-label" hidden>Drawn at <select id="size"></select></label>
+  <button id="changes" type="button" aria-haspopup="dialog" hidden></button>
+  <button id="undo" type="button" class="icon" aria-label="Undo" title="Undo" hidden>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M4 7.5h8a4 4 0 0 1 0 8H8"/></svg>
+  </button>
   <button id="fit" type="button" class="icon" aria-label="Show the whole patch" title="Show the whole patch">
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7V3.5H7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13"/></svg>
   </button>
@@ -41,6 +45,7 @@
   <p id="state" role="status"></p>
 </footer>
 <div id="alone"><canvas id="alone-picture" data-sheet="chosen" data-cell="0" role="img" aria-label="The chosen module"></canvas></div>
+<dialog id="edits" aria-label="Changes"></dialog>
 <dialog id="help" aria-label="Keys"></dialog>
 <script src="page.js" type="module"></script>
 </body>

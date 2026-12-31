@@ -80,6 +80,12 @@ kind are stacked: choose a stack to open it.
 
 ![A chosen module, FlowField, centred on the map, with its larger picture and its dials in the panel](docs/readme/light-path-step.jpg)
 
+**Swap**, or `s`, shows what else fits in the place of a module, live and fed by the same light. Click one to use it. **Drop**, or
+backspace, takes the module out. `⌘Z` undoes either. The patch's files stay as they are until you hand the changes to your agent,
+[who writes them into the code](docs/building-together.md#the-light-path-in-the-browser).
+
+![Choosing what to swap FlowField for: the panel shows what fits in its place, each drawn live](docs/readme/light-path-swap.jpg)
+
 **Back** returns to what you chose before, and `?` lists the keys. On the track, the sound so far is
 lighter than what is to come. Live sound has no track, so the page keeps the last two minutes of it.
 

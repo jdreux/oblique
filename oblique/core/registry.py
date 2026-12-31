@@ -275,6 +275,12 @@ def output_of(module_cls: type) -> str | None:
     return None if config is None else config.output
 
 
+def category_of(module_cls: type) -> str | None:
+    """The category of a module class or of the class it extends, or ``None`` if neither is registered."""
+    config = getattr(module_cls, _REGISTRY_CONFIG_ATTR, None)
+    return None if config is None else config.category
+
+
 def _register_module(module_cls: type) -> None:
     """Register a decorated module class into the global registry."""
     spec = _build_spec(module_cls)

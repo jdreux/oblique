@@ -21,6 +21,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 from oblique.core.building import recording
+from oblique.core.edits import Edit, Outcome, apply_edits, standing_edits
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import warning
 from oblique.core.oblique_patch import ObliquePatch
@@ -55,6 +56,8 @@ class LoadedPatch:
     file: Path
     inputs: list[BaseInput] = field(default_factory=list)
     modules: list[BaseAVModule] = field(default_factory=list)
+    edits: list[Outcome] = field(default_factory=list)  # of what was changed after the code had built it
+    left_out: list[BaseAVModule] = field(default_factory=list)  # by those
 
 
 def sanitize_module_name(path: Path) -> str:
@@ -79,12 +82,15 @@ def parse_patch_reference(raw: str) -> PatchReference:
     return PatchReference(module_name, function, "module", module_name)
 
 
-def load_patch(ref: str, width: int, height: int, running: Sequence[BaseInput] = ()) -> LoadedPatch:
+def load_patch(
+    ref: str, width: int, height: int, running: Sequence[BaseInput] = (), edits: Sequence[Edit] | None = None
+) -> LoadedPatch:
     """Import the patch *ref* names and call its factory with *width* and *height*.
 
     A file is executed again on every call. A module is imported once; see :func:`unload_patch`.
     The patch gets the *running* inputs it asks for again, as they are. If loading fails, the inputs
-    it did build are stopped.
+    it did build are stopped. Then *edits* are made in it, by default those that stand for *ref*
+    (:func:`oblique.core.edits.standing`).
 
     Raises :class:`~oblique.core.errors.ObliqueError` with a ``PATCH_*`` code, or the error the
     patch raised if it already is one, such as ``MEDIA_NOT_FOUND``.
@@ -92,11 +98,13 @@ def load_patch(ref: str, width: int, height: int, running: Sequence[BaseInput] =
     with recording(running) as built:
         try:
             patch, module, file = _build(parse_patch_reference(ref), width, height)
+            wanted = standing_edits(ref) if edits is None else edits
+            outcomes, left_out = apply_edits(patch, built.modules, wanted)
             patch.file, patch.modules = file, built.modules
         except BaseException:  # sys.exit() in a patch too
             stop_inputs(item for item in built.inputs if item not in built.reused)
             raise
-    return LoadedPatch(patch, module, ref, file, built.inputs, built.modules)
+    return LoadedPatch(patch, module, ref, file, built.inputs, built.modules, outcomes, left_out)
 
 
 def stop_inputs(inputs: Iterable[BaseInput]) -> None:

@@ -142,10 +142,23 @@ footer button:hover, footer button[aria-expanded="true"] { border-color: var(--t
 }
 
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.actions button { background: none; border: 1px solid var(--side); padding: 4px 12px; cursor: pointer; }
+.actions button:hover { border-color: var(--text); }
+.actions button:disabled { opacity: 0.45; cursor: default; }
+#step > .face.still { cursor: default; }
+.kind { margin-top: 10px; }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 14px; }
+.choices.busy { opacity: 0.45; pointer-events: none; }
+#changes { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+#changes:hover { background: #1f1c17; }
+#edits ul { list-style: none; }
+#edits li { padding: 6px 0; overflow-wrap: anywhere; }
+#edits li p, #edits > p { font-size: 13px; }
 .heading button { flex: none; background: none; border: 1px solid var(--side); padding: 4px 12px; cursor: pointer; }
 .heading button:hover { border-color: var(--text); }
 .caps { margin-left: 10px; color: var(--quiet); }
-.caps:only-child { margin-left: 0; }
+#keys .caps, dd .caps { margin-left: 0; }
 kbd { display: inline-block; min-width: 1.4em; font: 12px/1.4 system-ui, sans-serif; text-align: center; }
 #keys { border: 0; padding: 4px; cursor: pointer; }
 #keys:hover .caps { color: var(--text); }

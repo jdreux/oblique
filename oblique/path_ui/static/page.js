@@ -14,6 +14,9 @@ const state = {
   wanted: null, // the key of the input to choose once it is there
   values: {}, // those that can be set, by key
   everything: false, // the panel shows every dial
+  swapping: null, // the name of the module that the panel shows others for, and those in choices
+  choices: null,
+  edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false }, // what the show has that the code does not
 };
 const app = window.webkit?.messageHandlers?.oblique; // Oblique.app, which has more to go back to than this page
 
@@ -117,6 +120,7 @@ function drawMap(layout) {
     button.classList.toggle("pile", isPile(index));
     return button;
   }));
+  map.inside.clear(); // the steps of an open pile went with the rest
   const lines = layout.lines.map(({ points, source, target }) => {
     let d = `M${points[0]}`;
     for (let i = 1; i < points.length; i++) {
@@ -319,6 +323,7 @@ function choose(index, step = null, walking = false) {
 }
 
 function place(index, step = null) {
+  stopSwapping();
   state.input = state.wanted = null;
   state.node = index;
   state.step = step;
@@ -340,6 +345,10 @@ const whole = () => {
 // One step out: from a module in a pile to the pile, and from there to the whole patch.
 function out() {
   const { node, step, input } = state;
+  if (state.swapping) {
+    stopSwapping();
+    return drawStep();
+  }
   if (node === null && !input) return;
   if (input || step === null) return whole();
   choose(node);
@@ -513,6 +522,7 @@ function drawStep() {
   rows.clear();
   const step = shownStep();
   if (step === null) drawPanel();
+  else if (state.swapping === state.path.steps[step].name) drawPanel(...aboutSwap(state.path.steps[step]));
   else drawPanel(...aboutStep(step));
 }
 
@@ -532,8 +542,10 @@ function aboutStep(number_) {
   const parts = [
     make("button", { type: "button", class: "face", "aria-label": "Full screen", onclick: fill }, face),
     make("div", { class: "heading" }, make("h2", {}, both ? FINISH : step.name),
-      make("button", { type: "button", onclick: fill }, "Full screen", caps(byId.fill.show))),
-    ...(says(step.name, kind) ? [] : [make("p", { class: "quiet" }, kind)]),
+      ...(both ? [make("button", { type: "button", onclick: fill }, "Full screen", caps(byId.fill.show))] : [])),
+    ...(both ? [] : [make("div", { class: "actions" }, ...["fill", "swap", "drop"].map((id) => make("button",
+      { type: "button", title: byId[id].label, onclick: byId[id].run }, byId[id].word, caps(byId[id].show))))]),
+    ...aboutKind(step, kind),
   ];
 
   const shown = new Set(step.values.map(({ name }) => name.replace(/\.[xy]$/, "")));
@@ -556,6 +568,112 @@ function aboutStep(number_) {
   }
   return parts;
 }
+
+// -- swap and drop ---------------------------------------------------------
+
+const kindOf = (name) => name.replace(/Module$/, "");
+const words = (names) => names.join(", ").replaceAll("_", " ");
+
+// Which module it is, and what the code has in its place if it was swapped.
+function aboutKind({ name }, kind) {
+  const change = state.edits.changes.find(({ module, to, problem }) => module === name && to && !problem);
+  if (!change) return says(name, kind) ? [] : [make("p", { class: "quiet kind" }, kind)];
+  const parts = [make("p", { class: "quiet kind" }, `${kind}, in place of ${kindOf(change.was)}`)];
+  if (change.lost.length) parts.push(make("p", { class: "quiet" }, `Did not carry over: ${words(change.lost)}.`));
+  return parts;
+}
+
+// The modules that fit in the place of this one, drawn with what feeds it.
+function aboutSwap(step) {
+  const { choices } = state;
+  const face = picture("chosen", 0, `Picture of ${step.name}`);
+  paint(face, "chosen", 0);
+  const parts = [make("div", { class: "face still" }, face), make("div", { class: "heading" }, make("h2", {}, `Swap ${step.name} for`),
+    make("button", { type: "button", onclick: out }, "Cancel", caps(byId.out.show)))];
+  if (!choices) return [...parts, make("p", { class: "quiet" }, "Looking for what fits")];
+  if (!choices.length) return [...parts, make("p", { class: "quiet" }, "Nothing in the library fits in this place.")];
+  const grid = make("div", { class: "choices" }, ...choices.map(({ name, about }, index) => {
+    const button = nodeButton(kindOf(name), "", picture("choices", index), [], async () => {
+      grid.classList.add("busy");
+      if (await change("swap", { module: step.name, to: name })) stopSwapping();
+      grid.classList.remove("busy");
+      drawStep();
+    });
+    button.title = about;
+    return button;
+  }));
+  return [...parts, grid];
+}
+
+async function startSwapping() {
+  const { name } = state.path.steps[shownStep()];
+  Object.assign(state, { swapping: name, choices: null });
+  drawStep();
+  const answer = await ask("choices", { module: name }).catch((error) => say(error.message));
+  if (state.swapping !== name) return;
+  if (!answer) stopSwapping();
+  sheets.get("choices")?.image.close();
+  sheets.delete("choices"); // of another module
+  state.choices = answer?.choices;
+  drawStep();
+  $("step").querySelector(".choices button")?.focus({ preventScroll: true });
+}
+
+function stopSwapping() {
+  if (!state.swapping) return;
+  state.swapping = state.choices = null;
+  ask("choices", { module: null }).catch(() => {});
+}
+
+// One change at a time: the next is made in the patch that this one leaves.
+let changing = Promise.resolve();
+function change(what, body = {}) {
+  changing = changing.then(() => steer(what, body));
+  return changing;
+}
+
+function drawEdits(edits) {
+  if (!edits || JSON.stringify(edits) === JSON.stringify(state.edits)) return;
+  state.edits = edits;
+  const { changes, undo, waiting } = edits;
+  const count = changes.length || waiting;
+  $("undo").hidden = !undo;
+  $("changes").hidden = !count;
+  $("changes").textContent = `${count} ${count === 1 ? "change" : "changes"}${changes.length ? "" : " from last time"}`;
+  if ($("edits").open) {
+    if (count) drawChanges();
+    else $("edits").close();
+  }
+  if (state.path && !state.input && !state.swapping) drawStep();
+}
+
+function drawChanges() {
+  const { changes, waiting, handed, redo } = state.edits;
+  const button = (text, what) => make("button", { type: "button", onclick: () => change(what) }, text);
+  if (!changes.length) {
+    $("edits").replaceChildren(make("p", {}, `You left ${waiting === 1 ? "a change" : `${waiting} changes`} that the code does not have. The show runs without.`),
+      make("div", { class: "actions" }, button("Bring back", "resume"), button("Discard", "discard")));
+    return;
+  }
+  const lines = changes.map(({ module, to, was, also, lost, problem }) => {
+    const title = to ? `${module}: ${was ? `${kindOf(was)} to ` : ""}${kindOf(to)}` : `${module} dropped`;
+    const about = problem ? `Not shown. ${problem}` : [also.length ? `Went with it: ${words(also)}.` : "", lost.length ? `Did not carry over: ${words(lost)}.` : ""].filter(Boolean).join(" ");
+    return make("li", {}, title, ...(about ? [make("p", { class: "quiet" }, about)] : []));
+  });
+  $("edits").replaceChildren(
+    make("ul", {}, ...lines),
+    make("p", { class: "quiet" }, handed
+      ? "Handed over. The agent that works on this patch finds them in its journal, and each goes from this list once the code has it."
+      : "The show has these, the patch's code does not."),
+    make("div", { class: "actions" }, ...(handed ? [] : [button("Ask the agent to write them", "hand")]), button("Discard", "discard"),
+      ...(redo ? [button("Redo", "redo")] : [])),
+  );
+}
+$("changes").addEventListener("click", () => {
+  drawChanges();
+  $("edits").showModal();
+});
+$("edits").addEventListener("click", (event) => event.target === $("edits") && $("edits").close());
 
 function copyOf(node) {
   const canvas = picture("path", node);
@@ -773,7 +891,7 @@ async function fill() {
 
 document.addEventListener("fullscreenchange", () => {
   alone = document.fullscreenElement === $("alone");
-  if (!alone) $("step").querySelector(".heading button")?.focus();
+  if (!alone) $("step").querySelector(".actions button, .heading button")?.focus();
   tellChosen();
 });
 $("alone").addEventListener("click", () => document.exitFullscreen());
@@ -782,14 +900,20 @@ $("alone").addEventListener("click", () => document.exitFullscreen());
 
 // Every key is defined here once: what it does, the caps beside a button and the list under ?. There are few,
 // each a plain key; those with Command belong to the browser or the app.
+const isModule = () => state.path && !state.input && shownStep() !== null && !(state.step === null && state.path.nodes[state.node].title === FINISH);
 const ACTIONS = [
   { id: "walk", group: "Look", label: "Follow the path", keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"],
     show: ["\u2190", "\u2192", "\u2191", "\u2193"], repeat: true, can: () => state.path, run: walk },
   { id: "out", group: "Look", label: "One step out", keys: ["Escape"], show: ["Esc"],
     can: () => state.path && !document.fullscreenElement, run: out },
   { id: "whole", group: "Look", label: "The whole patch", keys: ["0"], show: ["0"], can: () => state.path, run: () => (choose(null), look()) },
-  { id: "fill", group: "Look", label: "Full screen, and back", keys: ["f"], show: ["F"], can: () => state.path,
+  { id: "fill", group: "Look", word: "Full screen", label: "Full screen, and back", keys: ["f"], show: ["F"], can: () => state.path,
     run: () => (document.fullscreenElement ? document.exitFullscreen() : fill()) },
+  { id: "swap", group: "Change", word: "Swap", label: "Swap the module", keys: ["s"], show: ["S"], can: isModule,
+    run: () => (state.swapping ? out() : startSwapping()) },
+  { id: "drop", group: "Change", word: "Drop", label: "Drop the module", keys: ["Backspace", "Delete"], show: ["\u232b"], can: isModule,
+    run: () => change("drop", { module: state.path.steps[shownStep()].name }) },
+  { id: "undo", group: "Change", label: "Undo a swap or drop", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo") },
   { id: "toggle", group: "Hear", label: "Stop or play", keys: [" "], show: ["Space"], can: () => app,
     run: () => app.postMessage({ toggle: true }) },
   { id: "again", group: "Hear", label: "Play again from the start", keys: ["r"], show: ["R"], can: () => state.path,
@@ -804,6 +928,7 @@ const ELSEWHERE = [ // the mouse, and the keys of the browser and the app
   { group: "Look", label: "Move the map", show: ["Drag"], can: () => true },
   { group: "Look", label: "Closer or further", show: ["Scroll"], can: () => true },
   { group: "Look", label: "Reset a dial", show: ["Double click"], can: () => true },
+  { group: "Change", label: "Undo, and redo", show: ["\u2318", "Z", "\u21e7"], can: () => true },
   { group: "Go", label: "Back", show: ["\u2318", "["], can: () => true },
   { group: "Go", label: "Patch above or below in the list", show: ["\u2318", "\u2191", "\u2193"], can: () => app },
 ];
@@ -811,9 +936,14 @@ const ELSEWHERE = [ // the mouse, and the keys of the browser and the app
 const caps = (keys) => make("span", { class: "caps", "aria-hidden": "true" }, ...keys.map((key) => make("kbd", {}, key)));
 
 document.addEventListener("keydown", (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
   const { target } = event;
-  if ($("help").open && event.key !== "?") return; // its own keys, such as Escape
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !target.closest("input, select, textarea")) {
+    event.preventDefault();
+    if (!event.repeat) change(event.shiftKey ? "redo" : "undo");
+    return;
+  }
+  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+  if ($("edits").open || ($("help").open && event.key !== "?")) return; // its own keys, such as Escape
   if (target.closest("input, select, textarea")) return;
   // They press the button that Tab reached. On the map, Space does what it does everywhere.
   if (event.key === "Enter" || (event.key === " " && target.closest("button, a") && !target.closest("#field"))) return;
@@ -847,6 +977,7 @@ function toggleHelp() {
 $("help").addEventListener("click", (event) => event.target === $("help") && $("help").close());
 $("keys").append(caps(byId.help.show));
 $("keys").addEventListener("click", toggleHelp);
+$("undo").addEventListener("click", byId.undo.run);
 $("fit").addEventListener("click", byId.whole.run);
 $("patch").addEventListener("click", byId.whole.run);
 
@@ -1170,6 +1301,7 @@ function markInputs() {
 
 let told = 0;
 function drawState({ status, trails, fps }) {
+  drawEdits(status.edits);
   const failure = status.error;
   $("problem").hidden = !failure;
   if (failure) {

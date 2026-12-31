@@ -253,6 +253,8 @@ oblique path projects.umbra.patch
 3. Click a module, then use the arrow keys. Expected: the map glides to each, and its panel shows it large and moving.
    Escape shows the whole patch. Drag the map, and scroll and pinch on the trackpad. Expected: it follows the hand.
    Turn a dial. Expected: the picture changes at once, and a double click on the dial takes that back.
+   Press `s`. Expected: what fits in the place of the module moves in the panel, and a click on one puts it there within
+   half a second. Backspace takes the module out. `⌘Z` takes each back, also in Oblique.app.
 4. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
 5. Click in the track. Expected: picture and sound go there together.
 6. Open the link in Safari and in Chrome. Expected: the same page in both.

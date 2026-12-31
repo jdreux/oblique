@@ -22,6 +22,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING, Literal
 
 from oblique.core import live_api, renderer
+from oblique.core.edits import Edit, Outcome, refused
 from oblique.core.errors import ObliqueError, as_oblique_error, format_error
 from oblique.core.logger import debug, error, info
 from oblique.core.param_store import active_store
@@ -32,6 +33,7 @@ from oblique.core.runner import FrameRunner, LiveClock
 from oblique.inputs.audio.sources import AudioDeviceError
 from oblique.inputs.base_input import BaseInput
 from oblique.inputs.midi.core.midi_input import MidiInput
+from oblique.modules.core.base_av_module import record_feeds
 
 if TYPE_CHECKING:
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
@@ -103,6 +105,8 @@ class Reloader:
         self.listeners: list[Callable[[ReloadEvent], None]] = [] if on_event is None else [on_event]
         # The Python files of the patch, and all files a failed one was made from, as they were when read
         self._files: dict[str, Stamp | None] = _stamps(python_files(self.roots, loaded_patch.ref))
+        self.edits: list[Edit] = []  # what is changed in the patch after its code has built it
+        self.outcomes: list[Outcome] = loaded_patch.edits
         self._requested = threading.Event()
         self._changed = threading.Event()
         self._closed = threading.Event()
@@ -194,23 +198,57 @@ class Reloader:
     def _reload_patch(self) -> None:
         self._emit(ReloadEvent("reload_started"))
         began = time.perf_counter()
-        candidate = Candidate(self.patch.ref, self.runner, self.roots, self.patch.inputs, self._files)
         try:
-            loaded = candidate.build(self._swap)
+            self._load(self.edits)
         except _EditedMeanwhile:
             return  # it is seen as a change again
         except (Exception, SystemExit) as exc:
-            self._files = candidate.files
-            self._emit(ReloadEvent("reload_failed", error=as_oblique_error(exc)))
-            return
+            if not self._load_without_edits(exc):
+                self._emit(ReloadEvent("reload_failed", error=as_oblique_error(exc)))
+                return
+        self._emit(ReloadEvent("reload_ok", time.perf_counter() - began))
+
+    def _load_without_edits(self, exc: BaseException) -> bool:
+        """Show the code alone, if it is the edits that no longer work with it. They stay, each with the reason."""
+        if not self.edits:
+            return False
+        try:
+            self._load([])
+        except (Exception, SystemExit):
+            return False
+        reason = f"It does not work with the code as it is now: {as_oblique_error(exc).message}"
+        self.outcomes = [Outcome(edit.module, edit.to, problem=reason) for edit in self.edits]
+        return True
+
+    def edit(self, edits: Sequence[Edit], new: bool = False) -> None:
+        """Show the patch with *edits* in place of the ones it has. Call it between two frames.
+
+        With *new* the last of them is one that must work. Raises if the patch cannot be drawn so, and
+        then everything is as it was.
+        """
+        began = time.perf_counter()
+        self._load(edits, new)
+        self.edits = list(edits)
+        self._emit(ReloadEvent("reload_ok", time.perf_counter() - began))
+
+    def _load(self, edits: Sequence[Edit], new: bool = False) -> None:
+        candidate = Candidate(self.patch.ref, self.runner, self.roots, self.patch.inputs, self._files, edits, new)
+        try:
+            loaded = candidate.build(self._swap)
+        except _EditedMeanwhile:
+            raise
+        except (Exception, SystemExit):
+            if not new:
+                self._files = candidate.files
+            raise
         old, self.patch, self._files = self.patch, loaded, candidate.files
+        self.outcomes = loaded.edits
         self._let_go(old, loaded)
         for call in candidate.held_calls:
             try:
                 call()
             except Exception as exc:
                 error(f"The new patch is shown, but a call it made failed: {type(exc).__name__}: {exc}")
-        self._emit(ReloadEvent("reload_ok", time.perf_counter() - began))
 
     @contextmanager
     def _swap(self, new: LoadedPatch) -> Iterator[None]:
@@ -258,8 +296,11 @@ class Reloader:
                 error(f"A listener to reloads failed: {type(exc).__name__}: {exc}")
 
 
-class _EditedMeanwhile(Exception):
+class _EditedMeanwhile(ObliqueError):
     """A file changed while the candidate was built from it."""
+
+    def __init__(self) -> None:
+        super().__init__("EDIT_NOT_POSSIBLE", "The patch's files changed just now.", "Try it again.")
 
 
 class Candidate:
@@ -271,7 +312,8 @@ class Candidate:
 
     ``files`` are the files it was made from, as far as it got, with their stamps from before they
     were read; *known* are those of the previous version. ``held_calls`` is what the patch asked of
-    the control clients and the MIDI mapper, to be called once it is shown.
+    the control clients and the MIDI mapper, to be called once it is shown. *edits* are made in the
+    patch; with *new*, the last of them must work.
     """
 
     def __init__(
@@ -281,11 +323,15 @@ class Candidate:
         roots: Sequence[Path],
         running: Sequence[BaseInput] = (),
         known: Iterable[str] = (),
+        edits: Sequence[Edit] = (),
+        new: bool = False,
     ) -> None:
         self.ref = ref
         self.runner = runner
         self.roots = roots
         self.running = running
+        self.edits = edits
+        self.new = new
         self.files: dict[str, Stamp | None] = _stamps(known)
         self.held_calls: list[Callable[[], None]] = []
 
@@ -305,21 +351,26 @@ class Candidate:
         started: list[BaseInput] = []
         try:
             with live_api.hold(), store.rebuild(keep=False) if store is not None else nullcontext():
-                tried = load_patch(self.ref, *self.runner.size, self.running)
+                tried = load_patch(self.ref, *self.runner.size, self.running, self.edits)
                 new_inputs = [item for item in tried.inputs if item not in self.running]
+                if self.new and (problem := tried.edits[-1].problem) is not None:
+                    raise refused(problem)
                 audio = tried.patch.audio_output
                 if audio is not None and audio is not self.runner.source and not audio.is_started:
                     started.append(audio)
                     _start(audio)  # if the device is gone, that must show now
-                with _midi_undisturbed(tried.inputs):
+                with _midi_undisturbed(tried.inputs), record_feeds() as feeds:
                     self.runner.try_out(tried.patch)
+                drawn = {module.uid for _, module in feeds}
+                if held := [module.name for module in tried.left_out if module.uid in drawn]:
+                    raise refused(f"The patch's own code puts '{held[0]}' into the picture. Change it there.")
 
             self._note_files()
             self.files = {file: self.files[file] for file in python_files(self.roots, self.ref)}
             _forget_modules(self.roots, self.ref)
             with ExitStack() as shown, live_api.hold() as calls:
                 with store.rebuild() if store is not None else nullcontext():
-                    loaded = load_patch(self.ref, *self.runner.size, [*self.running, *new_inputs])
+                    loaded = load_patch(self.ref, *self.runner.size, [*self.running, *new_inputs], self.edits)
                     new_inputs += [item for item in loaded.inputs if item not in [*self.running, *new_inputs]]
                     if _stamps(self.files) != self.files:
                         raise _EditedMeanwhile
