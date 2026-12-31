@@ -22,6 +22,7 @@ from oblique.core.errors import ExitCode, ObliqueError
 from oblique.core.param_store import active_store
 from oblique.testing.headless_show import HeadlessEngine
 from tests.conftest import create_gpu_context
+from tests.utils.waiting import wait_until
 
 ROOT = Path(__file__).resolve().parents[2]
 CHAIN = str(ROOT / "tests/reference_patches/ref_chain.py")
@@ -193,6 +194,7 @@ def test_the_files_of_a_dead_process_are_cleaned_up(running_show, capsys) -> Non
     client = ControlClient.connect(pid)
     os.kill(pid, signal.SIGKILL)
     assert list(client.events(timeout=10)) == [] and client.closed
+    wait_until(lambda: not sessions.live_sessions())  # its connections can close before the socket it listens on
     assert ctl(capsys, "--list") == {"sessions": []}  # not reaped yet, so its files stay and it is not listed
     running_show.wait()
     files = sessions.session_files(pid)
