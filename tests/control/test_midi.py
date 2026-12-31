@@ -166,6 +166,17 @@ def test_learn_times_out_after_10_seconds() -> None:
     assert told == [{"key": "p.a"}, None]
 
 
+def test_learning_can_be_cancelled() -> None:
+    rig = Rig("Knobs")
+    assert not rig.mapper.cancel()
+    rig.mapper.learn("p.a")
+    assert rig.mapper.cancel()
+    assert rig.mapper.learning is None
+    assert rig.mapper.outcome == {"result": "cancelled", "key": "p.a"}
+    rig.turn(127)
+    assert rig.mapper.mappings == {}
+
+
 def test_notes_and_buttons_run_actions() -> None:
     ran = []
     actions.register_action("go", lambda name="": ran.append(name))

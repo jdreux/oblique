@@ -152,6 +152,25 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             inputs = read(server, 0)["inputs"]
             assert "kick" in inputs["features"] and len(inputs["sound"]["bands"]) == 32
             assert inputs["controls"] == [] and inputs["gear"] is None
+
+            assert request(server, "presets")[1] == []
+            assert request(server, "save", {"name": "warm"})[0].status == 200
+            assert request(server, "presets")[1] == ["warm"]
+            request(server, "set", {"key": "ring.glow", "value": 0.9})
+            answer, loaded = request(server, "load", {"name": "warm", "morph_s": 0})
+            assert answer.status == 200 and loaded["unknown"] == []
+            assert request(server, "values")[1]["ring.glow"]["value"] != 0.9
+            assert request(server, "load", {"name": "none", "morph_s": 0})[0].status == 409
+            assert request(server, "save", {"name": "../warm"})[0].status == 409
+            assert request(server, "blackout", {})[0].status == 200
+            wait_for(lambda: read(server, 0)["status"]["blackout"])
+            assert request(server, "learn", {"key": "ring.glow"})[0].status == 200
+            wait_for(lambda: read(server, 0)["status"]["midi"]["learning"] == {"key": "ring.glow"})
+            assert request(server, "cancel", {})[0].status == 200
+            wait_for(lambda: read(server, 0)["status"]["midi"]["learning"] is None)
+            assert request(server, "unmap", {"action": "blackout"})[0].status == 200
+            assert request(server, "learn", {})[0].status == 409
+
             assert request(server, "seek", {"t": 5.0})[0].status == 200
             wait_for(lambda: read(server, 0)["t"] >= 5.0)
             assert request(server, "scene", {"name": "two"})[0].status == 200

@@ -16,6 +16,11 @@
   <span class="gap"></span>
   <label id="scene-label" hidden>Scene <select id="scene"></select></label>
   <label id="size-label" hidden>Drawn at <select id="size"></select></label>
+  <button id="show-presets" type="button" aria-expanded="false" aria-controls="presets">Presets</button>
+  <button id="blackout" type="button" class="icon" aria-pressed="false" aria-label="Blackout">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path class="full" d="M10 3.5a6.5 6.5 0 0 1 0 13z"/></svg>
+    <span hidden>Black</span>
+  </button>
   <button id="changes" type="button" aria-haspopup="dialog" hidden></button>
   <button id="undo" type="button" class="icon" aria-label="Undo" title="Undo" hidden>
     <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M4 7.5h8a4 4 0 0 1 0 8H8"/></svg>
@@ -25,7 +30,10 @@
   </button>
   <button id="keys" type="button" aria-label="Keys" title="Keys"></button>
 </header>
+<div id="bars">
+<div id="teach" hidden><p role="status"></p><div class="actions"></div></div>
 <p id="problem" role="alert" hidden></p>
+</div>
 <main>
   <section id="map" aria-label="The map. Arrow keys follow the lines.">
     <svg id="lines" aria-hidden="true"><g id="plane"></g></svg>
@@ -45,6 +53,7 @@
   <p id="state" role="status"></p>
 </footer>
 <div id="alone"><canvas id="alone-picture" data-sheet="chosen" data-cell="0" role="img" aria-label="The chosen module"></canvas></div>
+<dialog id="presets" aria-label="Presets"></dialog>
 <dialog id="edits" aria-label="Changes"></dialog>
 <dialog id="help" aria-label="Keys"></dialog>
 <script src="page.js" type="module"></script>

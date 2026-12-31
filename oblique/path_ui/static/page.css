@@ -35,9 +35,15 @@ header select:hover { border-color: var(--line); }
 .gap { flex: 1; }
 .icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 6px; }
 .icon:hover { background: #1f1c17; }
+.icon .full { fill: currentColor; stroke: none; }
+#blackout[aria-pressed="true"] { display: flex; align-items: center; gap: 6px; width: auto; height: 32px; margin: 0 6px; padding: 0 10px 0 6px; background: var(--text); color: var(--ground); font-size: 13px; font-weight: 600; }
 .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-#problem { grid-row: 2; padding: 8px 20px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
+#bars { grid-row: 2; min-width: 0; }
+#teach { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 20px; border-bottom: 1px solid var(--edge); }
+#teach p { flex: 1; min-width: 0; }
+#teach .actions { flex: none; margin: 0; }
+#problem { padding: 8px 20px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
 #inputs { grid-row: 4; display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding: 10px 20px; border-top: 1px solid var(--edge); }
 .input { flex: none; width: 116px; padding: 5px 8px; border: 1px solid var(--edge); background: none; text-align: left; font-size: 13px; line-height: 18px; cursor: pointer; }
 .input canvas { display: block; width: 100%; height: 26px; }
@@ -150,8 +156,8 @@ footer button:hover, footer button[aria-expanded="true"] { border-color: var(--t
 .kind { margin-top: 10px; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 14px; }
 .choices.busy { opacity: 0.45; pointer-events: none; }
-#changes { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
-#changes:hover { background: #1f1c17; }
+#changes, #show-presets { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+#changes:hover, #show-presets:hover, #show-presets[aria-expanded="true"] { background: #1f1c17; }
 #edits ul { list-style: none; }
 #edits li { padding: 6px 0; overflow-wrap: anywhere; }
 #edits li p, #edits > p { font-size: 13px; }
@@ -168,6 +174,21 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 dialog h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 400; color: var(--quiet); }
 dialog h2:first-child { margin-top: 0; }
 dialog dl div { display: flex; justify-content: space-between; padding: 3px 0; }
+#presets[open] { position: fixed; inset: 56px 12px auto auto; z-index: 1; width: 300px; max-height: calc(100vh - 140px); overflow-y: auto; margin: 0; padding: 16px 18px 18px; }
+@media (min-width: 761px) { body:has(#step.shown) #presets { right: 412px; } }
+.teaching #presets { top: 104px; }
+#presets ul { max-height: 40vh; overflow-y: auto; margin: 0 -8px; list-style: none; }
+#presets li button { display: block; width: 100%; padding: 7px 8px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+#presets li button:hover { background: #1f1c17; }
+#presets li button[aria-current="true"] { font-weight: 600; }
+#presets label { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--quiet); font-size: 13px; }
+#presets select, #presets input { padding: 5px 8px; border: 1px solid var(--side); border-radius: 0; background: var(--ground); color: var(--text); font: inherit; }
+#presets .save { display: flex; gap: 8px; margin-top: 12px; }
+#presets .save input { flex: 1; min-width: 0; font-size: 13px; }
+.teaching .dial, .teaching #blackout, .teaching #presets li button { outline: 1px dashed var(--line); outline-offset: -1px; cursor: pointer; }
+.teaching .dial.wanted, .teaching #blackout.wanted { outline: 2px solid var(--text); }
+#alone canvas { transition: opacity 0.15s; }
+#alone.black canvas { opacity: 0; }
 #alone:not(:fullscreen) { display: none; }
 #alone { display: grid; place-items: center; background: #000; cursor: none; }
 #alone canvas { width: 100vw; height: 100vh; object-fit: contain; }

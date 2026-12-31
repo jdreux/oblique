@@ -16,6 +16,8 @@ const state = {
   everything: false, // the panel shows every dial
   swapping: null, // the name of the module that the panel shows others for, and those in choices
   choices: null,
+  teaching: null, // while MIDI controls are mapped: what was clicked, or an empty object
+  preset: null, // the one that was loaded or saved last
   edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false }, // what the show has that the code does not
 };
 const app = window.webkit?.messageHandlers?.oblique; // Oblique.app, which has more to go back to than this page
@@ -345,6 +347,8 @@ const whole = () => {
 // One step out: from a module in a pile to the pile, and from there to the whole patch.
 function out() {
   const { node, step, input } = state;
+  if ($("presets").open) return showPresets(false);
+  if (state.teaching) return stopTeaching();
   if (state.swapping) {
     stopSwapping();
     return drawStep();
@@ -720,13 +724,14 @@ function aboutValues(step) {
   reset.title = "Let the patch decide again. A double click on a dial does it for that one.";
   reset.hidden = true;
   more.append(reset);
+  if (used.length) more.append(link("Map to MIDI", byId.teach.run));
   parts.push(more);
   const switches = used.filter(({ kind }) => kind === "bool");
   if (switches.length) {
     parts.push(make("dl", {}, ...switches.map((about) => {
       const now = make("dd");
       const row = { about, key: keyOf(about.name), number: now };
-      now.append(link("", () => set(row, row.value ? 0 : 1)));
+      now.append(link("", () => (state.teaching ? teachValue(row) : set(row, row.value ? 0 : 1))));
       rows.set(about.name, row);
       drawValue(row, about.value);
       return make("div", { class: "value", title: about.doc || null }, make("dt", {}, about.name.replaceAll("_", " ")), now);
@@ -746,7 +751,8 @@ async function readValues() {
     changed += was;
     if (!note) return;
     face.setAttribute("aria-disabled", !(key in state.values));
-    note.textContent = [row.features.join(", ").replaceAll("_", " "), was ? (bound ? `\u00d7 ${number(value)}` : "set") : ""].filter(Boolean).join(" ") || "\u00a0";
+    const control = controlOf({ key });
+    note.textContent = [row.features.join(", ").replaceAll("_", " "), was ? (bound ? `\u00d7 ${number(value)}` : "set") : "", control && controlName(control)].filter(Boolean).join(", ") || "\u00a0";
   });
   const reset = $("reset");
   if (!reset) return;
@@ -764,7 +770,7 @@ function dial(about, features) {
   const words = name.replace(/_px$/, "").replaceAll(/[_.]/g, " ");
   const face = make("div", { class: "dial", role: "slider", tabindex: 0, "aria-label": words, "aria-valuemin": min, "aria-valuemax": max,
     title: [words, doc].filter(Boolean).join(": ") }, canvas, make("span", {}, words), number_, note);
-  const row = { about, key: keyOf(name), face, canvas, number: number_, note, features, value: about.value };
+  const row = { about, words, key: keyOf(name), face, canvas, number: number_, note, features, value: about.value };
   rows.set(name, row);
 
   // A bound value goes on following its source, and what is set multiplies it.
@@ -776,6 +782,7 @@ function dial(about, features) {
   face.addEventListener("pointerdown", (event) => {
     const at = range();
     if (event.button || !at) return;
+    if (state.teaching) return teachValue(row);
     face.setPointerCapture(event.pointerId);
     turning = { ...at, y: event.clientY };
   });
@@ -789,10 +796,15 @@ function dial(about, features) {
   });
   for (const end of ["pointerup", "pointercancel"]) face.addEventListener(end, () => { turning = null; });
   const reset = () => steer("reset", { keys: [row.key] }).then(readValues);
-  face.addEventListener("dblclick", reset);
+  face.addEventListener("dblclick", () => state.teaching || reset());
   face.addEventListener("keydown", (event) => {
     const way = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
     const at = range();
+    if (at && state.teaching && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      event.stopPropagation();
+      return teachValue(row);
+    }
     if (!at || !(way || event.key === "Backspace")) return;
     event.preventDefault();
     event.stopPropagation(); // the arrows walk the map elsewhere
@@ -864,6 +876,149 @@ function valueWords({ kind, unit }, value) {
   return `${number(value)}${unit && unit.length < 5 ? ` ${unit}` : ""}`;
 }
 
+// -- MIDI controls ---------------------------------------------------------
+
+// What moves the value, or runs the action, that *target* names.
+const controlOf = ({ key, action, args }) => state.frame?.inputs?.controls.find((control) => (key
+  ? control.key === key
+  : control.action === action && (!args?.name || control.args?.name === args.name)));
+
+// While controls are mapped, a click on a dial, a preset or Blackout says what the next one that moves is for.
+function startTeaching() {
+  state.teaching = {};
+  drawTeaching();
+}
+
+function stopTeaching() {
+  if (state.teaching?.target) ask("cancel", {}).catch(() => {});
+  state.teaching = null;
+  drawTeaching();
+}
+
+const teachValue = ({ about, key }) => teach({ key }, about.name.replaceAll(/[_.]/g, " "));
+
+async function teach(target, words) {
+  const teaching = { target, words, waiting: false };
+  state.teaching = teaching;
+  drawTeaching();
+  try {
+    await ask("learn", target);
+  } catch (error) {
+    if (state.teaching === teaching) state.teaching = { said: error.message };
+    drawTeaching();
+  }
+}
+
+async function forget({ target, words }) {
+  if (!await steer("unmap", target)) return;
+  await ask("cancel", {}).catch(() => {});
+  state.teaching = { said: `Nothing moves ${words} now.` };
+  drawTeaching();
+}
+
+function drawTeaching() {
+  const { teaching } = state;
+  document.body.classList.toggle("teaching", Boolean(teaching));
+  $("teach").hidden = !teaching;
+  rows.forEach(({ key, face }) => face?.classList.toggle("wanted", Boolean(key && teaching?.target?.key === key)));
+  $("blackout").classList.toggle("wanted", teaching?.target?.action === "blackout");
+  if (!teaching) return;
+  const { target, words, said, devices } = teaching;
+  const now = target && controlOf(target);
+  const button = (text, onclick, ...more) => make("button", { type: "button", onclick }, text, ...more);
+  $("teach").firstChild.textContent = devices === 0 ? "No MIDI device is connected. Plug one in."
+    : target ? `${words}: ${target.key ? "move a knob or fader" : "press a pad or button"}.${now ? ` ${controlName(now)} does it now.` : ""}`
+      : [said, "Click a dial, a preset or Blackout, then move the control for it."].filter(Boolean).join(" ");
+  $("teach").lastChild.replaceChildren(...(now ? [button(`Remove ${controlName(now)}`, () => forget(teaching))] : []),
+    button("Done", stopTeaching, caps(byId.out.show)));
+}
+
+// The show says when a control was moved, or that none was.
+function followTeaching(midi) {
+  const { teaching } = state;
+  if (!teaching || !midi) return;
+  const devices = midi.devices.length;
+  if (teaching.devices !== devices) {
+    teaching.devices = devices;
+    drawTeaching();
+  }
+  if (!teaching.target) return;
+  if (midi.learning) {
+    teaching.waiting = true;
+    return;
+  }
+  if (!teaching.waiting) return;
+  const { result, mapping } = midi.outcome ?? {};
+  state.teaching = { devices, said: result === "learned" ? `${controlName(mapping)} is mapped to ${teaching.words}.` : `No control moved for ${teaching.words}.` };
+  drawTeaching();
+}
+
+// -- presets and blackout --------------------------------------------------
+
+const MORPHS = [0, 2, 4, 8, 16]; // seconds
+let morph = 0;
+
+async function showPresets(shown = !$("presets").open) {
+  $("show-presets").setAttribute("aria-expanded", shown);
+  if (!shown) return $("presets").close();
+  const names = await ask("presets").catch((error) => say(error.message));
+  if (!names) return $("show-presets").setAttribute("aria-expanded", $("presets").open);
+  drawPresets(names);
+  if (!$("presets").open) $("presets").show(); // beside the map, to watch the change
+}
+
+function drawPresets(names) {
+  const list = names.map((name) => make("li", {}, make("button",
+    { type: "button", "aria-current": String(name === state.preset), onclick: () => loadPreset(name) }, name)));
+  const seconds = make("select", {}, ...MORPHS.map((s) => make("option", { value: s, selected: s === morph }, s ? `over ${s} seconds` : "at once")));
+  seconds.addEventListener("change", () => { morph = Number(seconds.value); });
+  const name = make("input", { type: "text", maxlength: 100, placeholder: "Name of a new one", "aria-label": "Name", autocomplete: "off", spellcheck: "false" });
+  const save = make("button", { type: "button", disabled: true, onclick: () => savePreset(name.value.trim()) }, "Save");
+  name.addEventListener("input", () => {
+    save.disabled = !name.value.trim();
+    save.textContent = names.includes(name.value.trim()) ? "Replace" : "Save";
+  });
+  name.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing) save.click();
+    if (event.key === "Escape") showPresets(false);
+  });
+  $("presets").replaceChildren(
+    names.length ? make("ul", {}, ...list) : make("p", { class: "quiet" }, "A preset keeps every value as it is now, to come back to."),
+    ...(names.length ? [make("label", {}, "Values move there", seconds)] : []),
+    make("div", { class: "save actions" }, name, save),
+  );
+}
+
+async function loadPreset(name) {
+  if (state.teaching) return teach({ action: "preset.load", args: { name, morph_s: morph } }, name);
+  try {
+    const { unknown } = await ask("load", { name, morph_s: morph });
+    if (unknown.length) say(`${unknown.length} ${unknown.length === 1 ? "value has" : "values have"} no place in this patch`);
+  } catch (error) {
+    return say(error.message);
+  }
+  state.preset = name;
+  $("presets").querySelectorAll("li button").forEach((button) => button.setAttribute("aria-current", button.textContent === name));
+  readValues();
+  if (morph) setTimeout(readValues, morph * 1000 + 200);
+}
+
+async function savePreset(name) {
+  if (!await steer("save", { name })) return;
+  state.preset = name;
+  showPresets(true);
+}
+
+const blackout = () => (state.teaching ? teach({ action: "blackout" }, "Blackout") : steer("blackout", {}));
+
+function drawBlackout(on) {
+  $("blackout").setAttribute("aria-pressed", Boolean(on));
+  $("blackout").lastElementChild.hidden = !on;
+  $("blackout").title = on ? "The output is black. Bring it back" : "Turn the output black";
+  const last = state.path?.steps.at(-1).name; // full screen, the finished picture is the output
+  $("alone").classList.toggle("black", Boolean(on) && (state.node === null || state.chosen === last));
+}
+
 // -- live ------------------------------------------------------------------
 
 const sheets = new Map(); // the last pictures, by the name of their sheet
@@ -914,6 +1069,10 @@ const ACTIONS = [
   { id: "drop", group: "Change", word: "Drop", label: "Drop the module", keys: ["Backspace", "Delete"], show: ["\u232b"], can: isModule,
     run: () => change("drop", { module: state.path.steps[shownStep()].name }) },
   { id: "undo", group: "Change", label: "Undo a swap or drop", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo") },
+  { id: "presets", group: "Play", label: "Presets", keys: ["p"], show: ["P"], can: () => state.path, run: () => showPresets() },
+  { id: "teach", group: "Play", label: "Map MIDI controls", keys: ["m"], show: ["M"], can: () => state.path,
+    run: () => (state.teaching ? stopTeaching() : startTeaching()) },
+  { id: "blackout", group: "Play", label: "Blackout, and back", keys: ["b"], show: ["B"], can: () => state.path, run: blackout },
   { id: "toggle", group: "Hear", label: "Stop or play", keys: [" "], show: ["Space"], can: () => app,
     run: () => app.postMessage({ toggle: true }) },
   { id: "again", group: "Hear", label: "Play again from the start", keys: ["r"], show: ["R"], can: () => state.path,
@@ -978,6 +1137,8 @@ $("help").addEventListener("click", (event) => event.target === $("help") && $("
 $("keys").append(caps(byId.help.show));
 $("keys").addEventListener("click", toggleHelp);
 $("undo").addEventListener("click", byId.undo.run);
+$("blackout").addEventListener("click", blackout);
+$("show-presets").addEventListener("click", () => showPresets());
 $("fit").addEventListener("click", byId.whole.run);
 $("patch").addEventListener("click", byId.whole.run);
 
@@ -1153,6 +1314,7 @@ function drawInputs({ inputs: now, t, status }) {
     if ($("inputs").contains(focused)) focused.focus();
     $("show-inputs").hidden = !inputs.size;
     showInputs(!$("inputs").hidden || Boolean(state.wanted));
+    readValues(); // a dial says which control moves it
     marked = false;
     if (state.input && !inputs.has(state.input)) {
       state.input = null;
@@ -1263,7 +1425,7 @@ function drawInput() {
   const none = {
     control: input.control?.action ? `It runs ${input.control.action}.`
       : input.control?.key ? `${input.control.key} is not in the picture now.`
-        : "Nothing is mapped to it. To map it, run: oblique ctl midi.learn key=<value>",
+        : "Nothing is mapped to it. To map it, press M, click a dial, and move it.",
     clock: "No module reads it directly.",
   }[input.kind] ?? "The patch works with it in its own code, so the page cannot tell which values it moves.";
   drawPanel(
@@ -1302,6 +1464,8 @@ function markInputs() {
 let told = 0;
 function drawState({ status, trails, fps }) {
   drawEdits(status.edits);
+  drawBlackout(status.blackout);
+  followTeaching(status.midi);
   const failure = status.error;
   $("problem").hidden = !failure;
   if (failure) {

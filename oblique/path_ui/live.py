@@ -36,6 +36,7 @@ _STATUS = (
     "reload",
     "audio",
     "frozen",
+    "blackout",
     "drawing",
     "midi",
     "gear",
@@ -204,6 +205,29 @@ class LiveShow:
     def edit(self, what: str, **asked: Any) -> dict[str, Any]:
         """Swap or drop a module, or one of the other ``edit.*`` methods."""
         return self._client.call(f"edit.{what}", **asked)
+
+    def blackout(self) -> None:
+        """Turn the output black, or bring it back. The pictures of the page go on."""
+        self._client.call("blackout")
+
+    def presets(self) -> list[str]:
+        return [preset["name"] for preset in self._client.call("preset.list")]
+
+    def save_preset(self, name: str) -> None:
+        self._client.call("preset.save", name=name)
+
+    def load_preset(self, name: str, morph_s: float) -> dict[str, Any]:
+        return self._client.call("preset.load", name=name, morph_s=morph_s)
+
+    def learn(self, target: dict[str, Any]) -> None:
+        """Bind the next MIDI control that moves to *target*: a ``key``, or an ``action`` with its ``args``."""
+        self._client.call("midi.learn", **target)
+
+    def cancel_learning(self) -> None:
+        self._client.call("midi.cancel")
+
+    def unmap(self, target: dict[str, Any]) -> None:
+        self._client.call("midi.unmap", **target)
 
     # -- What the show says ----------------------------------------------------
 

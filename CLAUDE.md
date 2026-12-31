@@ -635,7 +635,8 @@ hints on buttons and the `?` list are drawn. The chosen module or input is in th
 The page is a map. `lay_across` places the nodes on a plane, and `lay_out` does where the window is narrow; `page.js`
 moves a camera over it (`look`, `putAll`) and keeps names and lines the same size at any distance. The panel is there
 only while something is chosen. A stack opens on the map, in its own place. A dial sets a value of the running show
-(`POST set`, `params.set`), never of the patch's files.
+(`POST set`, `params.set`), never of the patch's files. While `state.teaching` is set, a click on a dial, a preset or the
+blackout maps the next MIDI control that moves to it (`midi.learn`).
 
 ### Debug Mode
 

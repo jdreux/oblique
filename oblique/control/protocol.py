@@ -23,6 +23,7 @@ METHODS = (
     "quit",
     "midi.list",
     "midi.learn",
+    "midi.cancel",
     "midi.unmap",
     "preset.list",
     "preset.save",

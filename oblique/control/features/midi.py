@@ -1,7 +1,7 @@
 """MIDI: controllers that move values and run actions, and gear whose clock and patterns the show follows.
 
-The methods are ``midi.list``, ``midi.learn`` and ``midi.unmap``. The clock goes to ``runner.gear``, and a
-program change to the scene that asks for that pattern.
+The methods are ``midi.list``, ``midi.learn``, ``midi.cancel`` and ``midi.unmap``. The clock goes to
+``runner.gear``, and a program change to the scene that asks for that pattern.
 """
 
 from __future__ import annotations
@@ -164,6 +164,7 @@ def _register_methods(show: Show, mapper: MidiMapper, ports: MidiPorts) -> None:
 
     show.server.register("midi.list", midi_list)
     show.server.register("midi.learn", midi_learn)
+    show.server.register("midi.cancel", lambda: {"cancelled": mapper.cancel()})
     show.server.register("midi.unmap", midi_unmap)
 
 
