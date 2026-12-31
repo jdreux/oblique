@@ -12,7 +12,7 @@ uniform int u_depth;          // bits shown, the sign included
 uniform float u_taper;        // height of a row over that of the one before it
 uniform float u_gap;          // units of black between rows
 
-#include "pixel.glsl"
+#include "../precise/pixel.glsl"
 
 void main() {
     float unit = unit_px(u_resolution);

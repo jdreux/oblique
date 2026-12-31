@@ -1,4 +1,4 @@
-"""Ledger: Table from precise/, made of three blocks: numbers to a picture, the picture in figures, a cell read out.
+"""Ledger: Table from table.py, made of three blocks: numbers to a picture, the picture in figures, a cell read out.
 
 Swap any one of them. ``FiguresModule`` for ``BitsModule(strips=39, column=20, depth=4)`` writes the same sound in
 bars, and any other picture can stand where ``sound`` does.

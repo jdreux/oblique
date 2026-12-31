@@ -189,7 +189,7 @@ def test_the_blocks_draw_the_study_they_were_learnt_from_to_the_pixel(name: str)
             )
         return ObliquePatch(audio_output=audio, tick_callback=lambda t: out)
 
-    study = importlib.import_module(f"projects.precise.{name}").oblique_patch
+    study = importlib.import_module(f"projects.{'personal' if name == 'bits' else 'precise'}.{name}").oblique_patch
     seen = []
     for build in (study, rebuilt):
         with HeadlessRenderer(build, 1920, 1080) as renderer:

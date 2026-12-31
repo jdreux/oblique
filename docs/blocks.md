@@ -53,21 +53,27 @@ oblique render projects.studies.monument --t 13 --set stone.haze=2 --output /tmp
 The tower takes 17 passes a frame, where the patch it was learnt from took 133. On software rendering at
 640x360 a frame went from 764 ms to 104 ms.
 
-`projects/precise/` has four studies drawn pixel by pixel, each one shader. Three more here are made of the blocks
-learnt from them:
+`projects/precise/` has two studies drawn pixel by pixel, each one shader. These use the blocks that read pictures as
+numbers:
 
 | Study | Made of | Try |
 | --- | --- | --- |
-| `ledger` | history, figures, readout | `BitsModule` for the figures; another picture for the sound |
+| `strata` | history, blur, relief, palette | `HistoryModule.cell` for finer layers; another lamp |
+| `drape` | waveform, displace, relief, palette | `weight.amount`, from ruled lines to loose cloth |
+| `loom` | field, bits, matte | A video for the pattern, or `FiguresModule` for the thread |
+| `chart` | field, relief, figures, readout | A picture for the floor; `find="change"` for what just moved |
 | `raster` | media, framing, ratio | A video for the face, or `FiguresModule` for the print |
-| `interference` | waveform, bits, ratio, `DIFFERENCE` | Figures on either side |
+
+![Strata, Drape, Loom and Chart](blocks/colour.jpg)
+
+*`strata`, `drape`, `loom` and `chart`: the same blocks in colour.*
 
 ## Numbers, pictures and hard edges
 
-![Four pictures, each drawn by three blocks](blocks/numbers.png)
+![Two pictures, each drawn by three blocks](blocks/numbers.png)
 
 *From the left: a picture as it is, then through `BitsModule`, `FiguresModule` and `RatioModule`. From the top: a
-waveform, a spectrum over time, a field and a rendered head.*
+field and a rendered head.*
 
 Brightness is a number here, from 0 for black to 1 for white. So the blocks come in two kinds, and any of the first
 goes into any of the second:
@@ -92,20 +98,21 @@ figures.
 
 <!-- runnable -->
 ```python
-from oblique import AudioFeatures, AudioFileInput, CompositeOp, ObliquePatch
+from oblique import AudioFeatures, AudioFileInput, ObliquePatch
 from oblique.inputs.audio.testsignals import ensure_test_audio
-from oblique.modules.audio_reactive.waveform import WaveformModule, WaveformParams
+from oblique.modules.composition.matte import MatteModule
 from oblique.modules.effects.bits import BitsModule
-from oblique.modules.generative.ratio import RatioModule, RatioParams
+from oblique.modules.effects.palette import PaletteModule
+from oblique.modules.generative.field import FieldModule, FieldParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     audio = AudioFileInput(str(ensure_test_audio("groove")))
     f = AudioFeatures(audio)
-    sound = WaveformModule(WaveformParams(width=width, height=height, audio_input=audio))
-    bars = sound.to(BitsModule, signed=True)  # or sound.to(FiguresModule)
-    rings = RatioModule(RatioParams(width=width, height=height, offset=lambda: 1 + f.kick_count % 8))
-    out = bars.mix(rings, amount=1.0, op=CompositeOp.DIFFERENCE)
+    field = FieldModule(FieldParams(width=width, height=height, warp=0.6, scale=1.6))
+    thread = field.to(BitsModule, depth=4, strips=15, column=6)  # or field.to(FiguresModule)
+    dyed = field.to(PaletteModule, palette="ice", shift=lambda: f.energy).finish()
+    out = dyed.to(MatteModule, matte_texture=thread, feather=0.0)
     return ObliquePatch(audio_output=audio, tick_callback=lambda t: out)
 ```
 

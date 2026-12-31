@@ -105,8 +105,8 @@ the kick as heard, also after the change of output device (each uses its own off
 They were measured off screen only (3 to 10 ms a frame at 1080p). Give each a minute:
 
 ```bash
-oblique live projects.studies.monument --width 1920 --height 1080     # then signal, shore, skin, colony
-oblique live projects.precise.bits --width 1920 --height 1080         # then ratio, shift, table: in full screen, are the lines sharp?
+oblique live projects.studies.monument --width 1920 --height 1080     # then signal, shore, skin, colony, strata, drape, loom, chart
+oblique live projects.precise.ratio --width 1920 --height 1080        # then shift: in full screen, are the lines sharp?
 ```
 
 Expected: each starts without an error and stays near 60 fps (`oblique ctl stats.get`). `colony` is the
