@@ -32,11 +32,15 @@ class MidiClock:
     puts beat 0 on the next tick, ``stop`` holds the position and ``continue`` goes on from there. A
     clock that is already running when the show opens counts as playing, from beat 0 at its first
     tick, as nothing in it says where the bar is. If the ticks stop without a ``stop``, the position
-    goes on at the last tempo.
+    goes on at the last tempo; after a ``stop`` it waits for the next tick.
+
+    A song position says where the device's next ``continue`` goes on, also when it comes before this
+    clock follows that device.
     """
 
     def __init__(self) -> None:
         self.device: str | None = None
+        self._positions: dict[str, int] = {}  # where each device said its next continue goes on
         self._forget()
 
     def _forget(self) -> None:
@@ -45,6 +49,7 @@ class MidiClock:
         self._tick = -1  # number of the last tick that came
         self._ticked_at = float("-inf")
         self._origin = 0  # the tick that is beat 0
+        self._waiting = False  # whether the ticks ceased while stopped, so the next one is where it goes on
         self._stopped_at = -1  # the last tick played before a stop, counted from beat 0
         self._samples: deque[tuple[float, int]] = deque()  # when a frame looked, and the last tick then
         self._line: tuple[float, float, float] | None = None  # position in ticks at a time, and ticks a second
@@ -54,8 +59,15 @@ class MidiClock:
         """Take in the messages that have come, each with the name of its device."""
         for device, message in messages:
             kind = getattr(message, "type", None)
-            if kind in _KINDS and self._listens_to(device, kind, now):
-                self._receive(kind, message, now)
+            if kind not in _KINDS:
+                continue
+            if kind == "songpos":
+                self._positions[device] = message.pos
+            position = self._positions.get(device)
+            if kind in ("start", "stop", "continue"):  # the device moves on from there, followed or not
+                self._positions.pop(device, None)
+            if self._listens_to(device, kind, now):
+                self._receive(kind, position, now)
         self._sample(now)
 
     def _listens_to(self, device: str, kind: str, now: float) -> bool:
@@ -70,12 +82,11 @@ class MidiClock:
             return True
         return False
 
-    def _receive(self, kind: str, message: Any, now: float) -> None:
+    def _receive(self, kind: str, position: int | None, now: float) -> None:
         if kind == "clock":
             self._count(now)
-        elif kind == "songpos":  # in sixteenths
-            self._stopped_at = message.pos * TICKS // 4 - 1
-            self._beat = message.pos / 4
+        elif kind == "songpos":
+            self._locate(position)
             if self.playing:
                 self._resume()
         elif kind == "stop":
@@ -84,20 +95,29 @@ class MidiClock:
             self.playing, self._started = False, True
         else:
             if kind == "start":
-                self._stopped_at, self._beat = -1, 0.0
+                self._locate(0)
+            elif position is not None:
+                self._locate(position)
             self._resume()
+
+    def _locate(self, position: int) -> None:
+        """Go on from *position*, in sixteenths, at the next tick."""
+        self._stopped_at = position * TICKS // 4 - 1
+        self._beat = position / 4
 
     def _resume(self) -> None:
         self._origin = self._tick - self._stopped_at
         self.playing = self._started = True
 
     def _count(self, now: float) -> None:
-        if now - self._ticked_at > LOST:
+        if self._waiting or now - self._ticked_at > LOST:
             self._samples.clear()
             if self._line is not None:
-                if self.playing and self._tick >= self._origin:  # it was lost, and went on meanwhile
+                # If ticks were lost while it played, it went on meanwhile.
+                if self.playing and not self._waiting and self._tick >= self._origin:
                     self._tick = max(self._tick, round(self._expected(now)) - 1)
                 self._line = (now, self._tick + 1.0, self._line[2])
+        self._waiting = False
         self._tick += 1
         self._ticked_at = now
         if not self._started:
@@ -107,6 +127,8 @@ class MidiClock:
         silence = now - self._ticked_at
         samples = self._samples
         if silence > LOST or (self._line is not None and silence * self._line[2] > 1.5):
+            if not self.playing:
+                self._waiting = True
             # A tick is overdue. Frames that waited for it would make the clock seem slow.
             due = self._ticked_at + 1.0 / self._line[2] if self._line is not None else self._ticked_at
             if samples and samples[-1][0] > due:
@@ -143,7 +165,7 @@ class MidiClock:
         """The position at *now*, which may be a little ahead. ``None`` until the tempo is known."""
         if self._line is None:
             return None
-        if self.playing:
+        if self.playing and not self._waiting:
             beat = max(0.0, (self._expected(now) - self._origin) / TICKS)
             self._beat = max(self._beat, beat)
         synced = now - self._ticked_at <= LOST
