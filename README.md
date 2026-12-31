@@ -38,6 +38,9 @@ UMBRA_TRACK=/path/to/set.wav oblique live projects.umbra.patch
 UMBRA_DEVICE=Digitakt oblique live projects.umbra.patch      # a sound input, by part of its name
 ```
 
+On a Mac you can also play patches from an app, without the terminal: `macos/build.sh` builds `Oblique.app`
+([more](macos/README.md)).
+
 More to open:
 
 | Patch | What it is |
@@ -72,6 +75,9 @@ run `oblique path` without naming a patch. Light flows down the page, from the f
 shows it alone at the full size of the patch.
 
 ![A chosen module, FlowField, shown large with its values, what it takes in and what it goes into](docs/readme/light-path-step.jpg)
+
+**Back** in the browser returns to what you chose before, and `?` lists the keys. On the track, the sound so far is
+lighter than what is to come. Live sound has no track, so the page keeps the last two minutes of it.
 
 **Choose an input** to light up the modules it drives. The row at the top has the sound, each feature that the patch
 hears in it, the MIDI controls and the clock of your gear.

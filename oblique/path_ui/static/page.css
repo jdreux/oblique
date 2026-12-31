@@ -90,11 +90,17 @@ footer { grid-row: 5; display: flex; align-items: center; gap: 18px; padding: 10
 #end { color: var(--quiet); }
 #track { position: relative; flex: 1; height: 52px; }
 #wave { position: absolute; inset: 0; width: 100%; height: 100%; }
-#wave .level { fill: var(--edge); }
-#wave .kick { stroke: var(--sound); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#wave line { stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#wave .level.past { stop-color: var(--side); }
+#wave .level.coming { stop-color: var(--edge); }
+#wave .kick.past { stop-color: var(--sound); }
+#wave .kick.coming { stop-color: #5b5080; }
 #moment { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; }
 #moment::-webkit-slider-runnable-track { height: 52px; }
 #moment::-webkit-slider-thumb { appearance: none; width: 3px; height: 52px; background: var(--text); }
+#moment:disabled { cursor: default; }
+#moment:disabled::-webkit-slider-thumb { visibility: hidden; }
+#moment:disabled::-moz-range-thumb { visibility: hidden; }
 #moment::-moz-range-thumb { width: 3px; height: 52px; border: 0; border-radius: 0; background: var(--text); }
 
 @media (max-width: 800px) {
@@ -108,6 +114,17 @@ footer { grid-row: 5; display: flex; align-items: center; gap: 18px; padding: 10
 .heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .heading button { flex: none; background: none; border: 1px solid var(--side); padding: 4px 12px; cursor: pointer; }
 .heading button:hover { border-color: var(--text); }
+.caps { margin-left: 10px; color: var(--quiet); }
+.caps:only-child { margin-left: 0; }
+kbd { display: inline-block; min-width: 1.4em; font: 12px/1.4 system-ui, sans-serif; text-align: center; }
+#keys { border: 0; padding: 4px; cursor: pointer; }
+#keys:hover .caps { color: var(--text); }
+dialog { width: min(380px, 90vw); padding: 20px 28px 26px; border: 1px solid var(--side); background: var(--ground); color: var(--text); }
+dialog:focus { outline: none; }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+dialog h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 400; color: var(--quiet); }
+dialog h2:first-child { margin-top: 0; }
+dialog dl div { display: flex; justify-content: space-between; padding: 3px 0; }
 #alone:not(:fullscreen) { display: none; }
 #alone { display: grid; place-items: center; background: #000; cursor: none; }
 #alone canvas { width: 100vw; height: 100vh; object-fit: contain; }

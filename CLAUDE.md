@@ -227,11 +227,14 @@ oblique live projects.umbra.patch --preset warm     # also render, sheet and che
 
 ```bash
 # The light path in the browser, live: every module's picture, its values and what moves it. Served to this
-# computer only, until Ctrl-C. Arrow keys follow the lines, f shows the chosen module full screen
+# computer only, until Ctrl-C. Arrow keys follow the lines, f shows the chosen module full screen, ? lists the keys
 oblique path projects.umbra.patch                 # play a patch without a window, with sound, drawn 640 wide
 oblique path                                      # follow the running show
 oblique live projects.umbra.patch --path          # both at once
 oblique path projects.studies.skin --t 12 --no-browser   # begin there; only print the link
+
+# The same in a Mac app, with menus for the patch and the sound (macos/README.md)
+macos/build.sh
 
 # The tools, with the JSON Schema of their parameters
 oblique tools
@@ -612,7 +615,8 @@ from `reporting_reads`, and `MidiMapper.controls()`.
 control socket. `play_patch` plays a patch without a window and opens it. `PathServer` answers on other threads, only on
 127.0.0.1, under a secret in the address, and refuses other hosts and sites: keep `_inside` in front of every
 answer. The page is plain HTML, CSS and JavaScript without a build, sets names and messages as text only, and uses
-violet for what the sound moves and nothing else.
+violet for what the sound moves and nothing else. Its keys are few and all in `ACTIONS` in `page.js`, from which the
+hints on buttons and the `?` list are drawn. The chosen module or input is in the address, so Back works.
 
 ### Debug Mode
 
