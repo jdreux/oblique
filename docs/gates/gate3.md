@@ -3,6 +3,9 @@
 > On the Mac at 1080p, the six reference patches and Umbra hold 60 fps with a 99th-percentile frame
 > time under 16.7 ms. A 20-minute soak grows memory by under 5%. 100 reloads leave the texture count
 > flat. A patch that throws never blanks the output.
+>
+> Proposed on 2026-12-31, not yet agreed: in the soak, frames reach the screen evenly. In every 10 seconds at least
+> 59 frames a second, and a 99th percentile of the time between two frames under 25 ms (1.5 frame periods).
 
 `tools/gate3.sh` checks this: in a container as it is, and on the Mac with `--mac`.
 
@@ -52,6 +55,35 @@ data is in [gate3-mac/](gate3-mac/).
 The `targets` rule failed on the one sample of 15. The first reload comes at 60 s, when the rule's
 baseline ends, so another run could fail in the same way.
 
+## Uneven frames
+
+The time to draw a frame was never the problem: p99 was 5 ms, on the processor, all through the soak, also in the dip.
+The time between frames was. The run would have failed the proposed limit in most of its stretches, and says why:
+
+- **58.5 frames a second throughout, p99 20 ms.** The numbers fit the frame limiter as it was before a0c7689, which waited
+  from the end of the last swap and so lost what each swap took. That commit fixed it for displays over 60 Hz and
+  carries this soak too; whether the soak ran before or after
+  the fix was not written down. The runs of 2026-12-31 have a p50 of 16.65 and 16.67 ms; the soak's average was 17.1.
+- **33 to 44 a second from about 424 to 440 s.** This fits a window that was covered, by another window, another space or a
+  locked screen. macOS does not hold the swaps of such a window to the display, so GLFW sleeps to the next 1/60 s
+  (`swapBuffersNSGL`), always a little too long. The limiter then waited past the next 1/60 s, and frames took two. A model of
+  this swap gives 30 to 37 frames a second and p99 34 to 35 ms with the old limiter; the soak had 33.5 and 36.5.
+  It was not the reload at 420 s: that came about 4 s earlier, and the other 24 had no dip. That the window was covered is
+  inferred, not known.
+- A display of 60 Hz, such as most projectors, still had the second fault. The limiter now notices a wait that ran past a
+  refresh and leaves more room. With the model it holds 60 a second.
+
+Not the cause, as far as the container shows: garbage collection (none of the oldest generation in 3,000 frames of Umbra; one
+takes 9 ms). A reload does hold up one frame, by 84 ms there with Umbra at 320x180.
+
+`tools/soak.py` now has the rule `pacing`, records how long the window was covered, and leaves frames that a reload held
+up out of that rule (`reload_ms` has them). It says `NOT MEASURED` without a window or a graphics card.
+
+**Only a Mac can show** whether a covered window behaves like the model, whether the limit holds on a real display, and
+what the map page costs. `python tools/pacing.py` tries the likely causes one after another in 5 minutes
+([mac-checks.md](../mac-checks.md#which-cause)). No program sees when a frame lights up: it has the times at which swaps
+returned. At 120 Hz a frame can still stay for 8 or 25 ms without a trace in the numbers, so watching stays part of the check.
+
 ## Running it again on the Mac
 
 From the repository root, on a display of at least 1920x1080 points, with sound on and the Mac plugged in:
@@ -69,6 +101,6 @@ about 72,000 at 60 fps.
 - On a built-in display 1800 points wide, macOS shrinks the window. For `1920x1080`, make a second display the main one
   first (System Settings, Displays).
 - If `targets` is the only FAIL and `samples.csv` goes back to 10, it is the spike described above.
-- Look whether `samples.csv` shows a dip in speed again.
+- If `pacing` is a FAIL, its line names the stretches. `covered` in `samples.csv` says whether the window was hidden then.
 
 Record the lines and numbers here and attach `samples.csv` and `summary.json`.

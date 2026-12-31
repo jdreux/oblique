@@ -279,6 +279,9 @@ tools/gate3.sh
 python tools/soak.py --patch projects.umbra.patch --minutes 20 --size 1920x1080 --reload-every 60
 python tools/soak.py --patch projects.umbra.patch --minutes 1 --size 320x180 --reload-every 5 --headless
 
+# Which likely cause makes frames uneven, on a Mac: 5 minutes in one window, by itself (docs/mac-checks.md, 1)
+python tools/pacing.py
+
 # Gate 4: the stage checklist (docs/stage-checklist.md) against a running show. Samples stats.get every
 # 10 s to .oblique/rehearsal/<time>/samples.csv and writes docs/gates/gate4.md. Manual items are asked
 # only on a terminal; otherwise NOT RUN. --results FILE writes elsewhere

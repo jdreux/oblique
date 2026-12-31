@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from oblique.core import playback
-from oblique.core.pacing import FrameIntervals, FrameLimiter
+from oblique.core.pacing import FrameIntervals, FrameLimiter, is_steady, rate_and_p99
 from oblique.core.playback import AudioPlayback
 from oblique.core.runner import AudioClock
 
@@ -32,6 +32,11 @@ class Time:
     def sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
         self.at += seconds
+
+
+def _covered(time: Time, noise: random.Random) -> None:
+    """A covered window's swap on macOS (GLFW 3.4, ``swapBuffersNSGL``): a sleep to the next 1/60 s, and too long."""
+    time.at = (time.at // REFRESH + 1) * REFRESH + noise.uniform(0.001, 0.0035)
 
 
 def _swap_times(fps: float, vsync: bool, *, blocking: bool = False, draw: float = 0.003, frames: int = 300, refresh=0):
@@ -84,6 +89,42 @@ def test_with_vsync_only_a_faster_display_is_paced_by_the_schedule(fps: int, ref
     assert np.allclose(np.diff(swaps), share / fps, atol=5e-5)
 
 
+@pytest.mark.parametrize("refresh", [60, 120])
+@pytest.mark.parametrize("fps", [30, 60])
+def test_a_covered_window_keeps_the_frame_rate(fps: int, refresh: int) -> None:
+    time, noise, swaps = Time(), random.Random(3), []
+    limiter = FrameLimiter(fps, True, now=time.now, sleep=time.sleep, refresh=refresh)
+
+    def swap() -> None:
+        _covered(time, noise)
+        swaps.append(time.at)
+
+    for _ in range(600):
+        time.at += noise.uniform(0.003, 0.0055)
+        limiter.present(swap)
+    rate, p99 = rate_and_p99(np.diff(swaps[60:]).tolist())
+    assert is_steady(rate, p99, fps)
+
+
+def test_once_it_has_left_more_room_the_limiter_still_bounds_swaps_that_stop_blocking() -> None:
+    time, noise, swaps = Time(), random.Random(3), []
+    limiter = FrameLimiter(60, True, now=time.now, sleep=time.sleep, refresh=60)
+    for frame in range(400):
+        time.at += 0.004
+        limiter.present(lambda: _covered(time, noise) if frame < 200 else swaps.append(time.at))
+    assert np.allclose(np.diff(swaps[5:]), 0.9 / 60, atol=5e-5)
+
+
+def test_the_limiter_says_where_the_time_went() -> None:
+    time = Time()
+    limiter = FrameLimiter(50, False, now=time.now, sleep=lambda seconds: time.sleep(seconds + 0.004))
+    for _ in range(2):
+        time.at += 0.005
+        limiter.present(lambda: time.sleep(0.001))
+    spent = limiter.waited, limiter.overslept, limiter.swapped
+    assert spent == pytest.approx((0.014, 0.002, 0.001), abs=1e-4)
+
+
 def test_a_late_frame_is_not_followed_by_a_burst() -> None:
     time = Time()
     limiter = FrameLimiter(50, False, now=time.now, sleep=time.sleep)
@@ -105,6 +146,7 @@ def test_frame_intervals_give_percentiles_of_the_last_600_and_count_the_drops() 
         intervals.presented(at)
     assert intervals.percentiles_ms() == pytest.approx((10.0, 14.0))
     assert (intervals.count, intervals.dropped) == (700, 104)
+    assert intervals.last == pytest.approx(0.016)
     assert intervals.summary() == "Frame pacing: 700 intervals, p50 10.00 ms, p99 14.00 ms, 104 dropped"
 
 
