@@ -12,8 +12,8 @@ SHADER_BANDS_SIZE = 512
 
 
 @dataclass
-class RyojiLinesParams(BaseAVParams):
-    """Parameters for the RyojiLines module."""
+class BandLinesParams(BaseAVParams):
+    """Parameters for the BandLines module."""
 
     num_bands: ParamInt = param(SHADER_BANDS_SIZE, min=1, max=SHADER_BANDS_SIZE, doc="Number of FFT bands drawn.")
     fade_rate: ParamFloat = param(
@@ -33,7 +33,7 @@ class RyojiLinesParams(BaseAVParams):
     )
 
 
-class RyojiLinesUniforms(Uniforms, total=True):
+class BandLinesUniforms(Uniforms, total=True):
     u_bands: List[float]
     u_num_bands: int
     u_spectral_brightness: float
@@ -49,31 +49,31 @@ class RyojiLinesUniforms(Uniforms, total=True):
     tags=["minimal", "audio-reactive", "frequency-split", "rhythmic", "monochrome"],
     cost_hint="low",
     example=(
-        "lines = RyojiLines(\n"
-        "    RyojiLinesParams(width=width, height=height, num_bands=128),\n"
+        "lines = BandLines(\n"
+        "    BandLinesParams(width=width, height=height, num_bands=128),\n"
         "    FFTBands(audio, num_bands=512),\n"
         "    SpectralCentroid(audio),\n"
         ")"
     ),
     output="linear",
 )
-class RyojiLines(BaseAVModule[RyojiLinesParams, RyojiLinesUniforms]):
+class BandLines(BaseAVModule[BandLinesParams, BandLinesUniforms]):
     """
-    RyojiLines - Renders animated parallel lines representing FFT frequency bands.
+    BandLines - Renders animated parallel lines representing FFT frequency bands.
     Each line corresponds to a frequency band and animates based on the band's amplitude.
     Lines are arranged horizontally and animate vertically with varying intensity.
     """
 
     metadata = {
-        "name": "RyojiLines",
+        "name": "BandLines",
         "description": "Renders animated parallel lines representing FFT frequency bands with vertical animation.",
-        "parameters": RyojiLinesParams.__annotations__,
+        "parameters": BandLinesParams.__annotations__,
     }
-    frag_shader_path: str = "modules/audio_reactive/shaders/ryoji-lines.frag"
+    frag_shader_path: str = "modules/audio_reactive/shaders/band-lines.frag"
 
     def __init__(
         self,
-        params: RyojiLinesParams,
+        params: BandLinesParams,
         band_levels_processor: Optional[FFTBands] = None,
         spectral_centroid_processor: Optional[SpectralCentroid] = None,
     ):
@@ -83,9 +83,9 @@ class RyojiLines(BaseAVModule[RyojiLinesParams, RyojiLinesUniforms]):
         self.band_levels_processor = band_levels_processor or params.band_levels_processor
         self.spectral_centroid_processor = spectral_centroid_processor or params.spectral_centroid_processor
         if self.band_levels_processor is None or self.spectral_centroid_processor is None:
-            raise ValueError("RyojiLines needs a band_levels_processor and a spectral_centroid_processor.")
+            raise ValueError("BandLines needs a band_levels_processor and a spectral_centroid_processor.")
 
-    def prepare_uniforms(self, t: float) -> RyojiLinesUniforms:
+    def prepare_uniforms(self, t: float) -> BandLinesUniforms:
         """
         Return the uniforms needed for rendering.
         """
@@ -102,7 +102,7 @@ class RyojiLines(BaseAVModule[RyojiLinesParams, RyojiLinesUniforms]):
             bands = bands.copy()
         spectral_brightness = self.spectral_centroid_processor.process()
 
-        uniforms: RyojiLinesUniforms = {
+        uniforms: BandLinesUniforms = {
             "u_time": t,
             "u_resolution": self._resolve_resolution(),
             "u_bands": bands,  # Always 512 bands now

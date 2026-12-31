@@ -174,7 +174,7 @@ class TestTo:
         assert result.params.contrast == 2.0
 
     def test_motif_texture_field(self):
-        """PauricSquaresModule uses motif_texture."""
+        """Any texture field will do, whatever its name."""
         base_mod = _get_base_mod()
         source = _make_source(base_mod)
         MotifModule, _ = _make_effect_cls(base_mod, field_name="motif_texture")

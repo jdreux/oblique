@@ -1,50 +1,42 @@
-# What looks good
+# Looking at a patch
 
-Oblique has no look of its own. The artist or the brief sets it, and these pages say how to tell whether a patch does
-it well: clear, precise, with contrast and rhythm, in step with the sound, and legible on a large screen.
-
-- [rubric.md](rubric.md): six criteria from 1 to 5, and what makes a patch good or excellent.
-- [references.md](references.md): how to work from a direction, and techniques for different kinds of picture.
-- [`projects/precise`](../../projects/precise/README.md): four studies that are drawn pixel by pixel.
-
-**Sign-off by Julien: pending.** Until then, treat the rubric and the scores of its worked examples as a draft. After
-the sign-off, note the date here.
-
-## Judging a patch
+Oblique has no look of its own, and whether a patch looks good is the artist's to say. This page is about what to
+look at, and about the faults that can be measured. [references.md](references.md) is about working from a direction,
+with techniques for different kinds of picture.
 
 ```bash
-oblique critique projects.umbra.patch                        # the packet: about as slow as a contact sheet
-oblique critique projects.umbra.patch --record verdict.json  # check a verdict and store it
+oblique critique projects.umbra.patch   # about as slow as a contact sheet
 ```
 
-The packet holds a contact sheet, two bursts, the hard checks below, a few metrics, the rubric and the
-JSON Schema of a verdict. It is also written as `packet.json` beside the images. No model is called:
-whoever asked for it looks at the images and is the judge. A verdict is:
+It gives a contact sheet, two bursts of consecutive frames, the fault checks below and a few metrics, also as
+`packet.json` beside the images. It gives no score.
 
-```json
-{
-  "scores": {"composition": 4, "tonal_range": 3, "colour": 4, "motion": 4, "music": 4, "finish": 4},
-  "overall": "One to three sentences.",
-  "top_fixes": [{"criterion": "tonal_range", "observation": "What is seen, and where", "change": "What to do"}]
-}
-```
+## What to look at
 
-`--record` prints the mean and `excellent`, `good` or `not good`, and stores the verdict in
-`.oblique/critiques/` with a hash of the patch: its file, plus the source and shaders of its own
-modules. Helper files that it imports and Oblique's own modules are not in the hash. Give the same
-`--set` and `--params` as for the packet; they are stored too.
+- **Direction:** does it do what the artist asked for, clearly and precisely? No look is better than another: bright or
+  dark, hard or soft, flat or deep, sparse or dense.
+- **Form:** what is the one thing to look at, and does it still read when the picture is small? Detail everywhere is
+  the same as detail nowhere.
+- **Placing:** a form that sits in the middle at one size throughout is the default, not a choice.
+- **Tone:** is black really black, and is the brightest light where the eye should go? Bloom and feedback lift the blacks.
+- **Colour:** does each change of colour mark something?
+- **Motion:** in a burst, can you follow a form from frame to frame? Across the sheet, does the picture travel, or
+  could its end be swapped with its start? A picture may also hold still and then cut, by a rule you can see.
+- **Music:** could you guess the sections from the pictures alone? A hit is stronger small and sharp than as a flash
+  of the whole frame. It shows in its own frame or the next, and each sound does one thing.
+- **Data:** if there are figures or codes, are they true, can they be read, and does the sound move them?
+- **Finish:** in the bursts, are thin lines free of steps, gradients free of bands, and all four edges clean?
 
-## Hard checks
+## Fault checks
 
-They need no model and do not change the scores. A failed one is a question, not a verdict: the
-command still exits with 0. Values are measured on the frames as shown (display-encoded, 0 to 1), with
-the luminance of `frame_analysis`; 0.02 is 5 of 255. In linear light the same number would be a much
-lighter grey.
+A failed one is a question, not a verdict: the command still exits with 0. Values are measured on the frames as
+shown (display-encoded, 0 to 1), with the luminance of `frame_analysis`; 0.02 is 5 of 255. In linear light the same
+number would be a much lighter grey.
 
 Hard-edged black and white fails `HIGHLIGHT_CLIP` by design, as white is one of its two colours. A pattern that
 changes on every hit at an even brightness can fail `AUDIO_LINK`. `FLASH_RATE` counts for every look, and most
-where hard pictures follow each other: cut between patterns of equal brightness, and keep large white fields from blinking. It measures the
-mean of the frame only, so passing it does not make a fast flicker safe for everyone.
+where hard pictures follow each other: cut between patterns of equal brightness, and keep large white fields from
+blinking. It measures the mean of the frame only, so passing it does not make a fast flicker safe for everyone.
 
 | Code | Passes when | Notes |
 | --- | --- | --- |
@@ -61,23 +53,8 @@ Measured on 2026-12-29 at the default size, on llvmpipe:
 | Patch | TRUE_BLACK | HIGHLIGHT_CLIP | HUE_FAMILIES | FLASH_RATE | AUDIO_LINK | SECTION_CONTRAST | DEAD_AREA |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `projects.umbra.patch` | **0.30** | 0.004 | 2 | 1 | 0.34 | 18.3 | 0 |
-| `evals/gate2/shell/patch.py` | 0.67 | 0 | 2 | 0 | **0.20** | 20.6 | 0 |
-| `evals/gate2/mcp/patch.py` | 0.98 | 0 | 2 | 1 | **0.13** | 21.9 | 0 |
-| `projects.demo.demo_rotating_cube` | 1.00 | 0.048 | 2 | 0 | **0.21** | **8.9** | 0 |
 | `tests/check_fixtures/ugly.py` | **0** | **0.30** | 1 | 0 | **0.02** | 31.0 | 0 |
 
 Bold is a fail. Umbra fails `TRUE_BLACK`: its strata and lattice scenes hold almost no pixel under
 0.02. Noise passes `SECTION_CONTRAST`, because every two frames of noise differ: the checks do not
 replace looking.
-
-## Other judges
-
-- **Any agent** can judge a packet and store the verdict with `--record`.
-- **Several verdicts**: `oblique.toolkit.critique.median_verdict([...])` returns the median score of
-  each criterion, with the words of the nearest verdict. `rate(verdict)` gives the mean and the rating.
-- **The Anthropic API**, for the eval suite: `oblique.toolkit.judge(packet)` sends the images and the
-  rubric three times and returns the median. Needs `pip install -e '.[judge]'` and
-  `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`.
-  The model is the `model` argument, else `OBLIQUE_JUDGE_MODEL`, else `claude-opus-5-6` (which needs an
-  account with 30-day data retention). Each call costs money, so it is never run in CI. It has only
-  been tested against a fake client.

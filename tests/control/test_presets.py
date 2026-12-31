@@ -223,10 +223,9 @@ def test_a_show_starts_with_a_preset_and_values_over_it(chain) -> None:
     assert [item["name"] for item in seen] == ["look"]
 
 
-def test_start_and_live_take_a_preset(chain, capsys) -> None:
-    for command in ("start", "live"):
-        assert cli.main([command, chain, "--preset", "look", "--dry-run", "--json"]) == 0
-        assert json.loads(capsys.readouterr().out)["result"]["preset"] == "look"
+def test_live_takes_a_preset(chain, capsys) -> None:
+    assert cli.main(["live", chain, "--preset", "look", "--dry-run", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["preset"] == "look"
 
 
 def test_a_preset_that_is_not_there(chain) -> None:

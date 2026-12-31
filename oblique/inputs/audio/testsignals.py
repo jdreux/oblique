@@ -4,6 +4,7 @@
 Name                  Signal (all 44.1 kHz stereo, 16-bit WAV)
 ====================  =========================================================
 ``groove``            An original 126 BPM track, about 47 s
+``phrases``           Plucked notes, held chords and a few low drum hits, 48 s, no steady beat
 ``click120``          A full-scale click, 1 ms long, every 0.5 s, for 10 s
 ``silence``           10 s of zeros
 ``sweep``             A 20 Hz to 16 kHz exponential sine sweep over 10 s
@@ -128,7 +129,7 @@ def _groove() -> np.ndarray:  # noqa: C901
             cutoff = 700 + 2_600 * (bar % 12) / 12
             _add(stab, _filter(saw, 150, cutoff) * np.exp(-s / 0.09), t0 + step * BEAT / 4, 0.06)
 
-    # Dub delay: dotted eighths
+    # Echo: dotted eighths
     echo, wet = int(0.75 * BEAT * SR), stab.copy()
     for k in range(1, 6):
         wet[echo * k :] += stab[: n - echo * k] * 0.55**k
@@ -148,6 +149,53 @@ def _groove() -> np.ndarray:  # noqa: C901
     mix = dry[:, None] + 0.4 * space * duck[:, None] ** 0.5
     fade = np.interp(time, [0, 0.05, BARS * BAR, total], [0, 1, 1, 0])
     mix = np.tanh(mix * 1.1 * fade[:, None])
+    return (mix / np.max(np.abs(mix)) * 0.92).astype(np.float32)
+
+
+# Where each part of ``test:phrases`` begins, and where the last one ends, in seconds
+PHRASES = {"sparse": 0.0, "dense": 12.0, "hush": 26.0, "full": 33.0, "end": 46.0}
+_DRUM_HITS = (13.0, 15.7, 17.2, 20.6, 22.3, 24.9, 33.0, 34.9, 36.2, 39.5, 41.1, 44.0)  # never a steady pulse
+
+
+def _phrases() -> np.ndarray:
+    """Four parts told apart by density, register and loudness instead of by a kick. 48 seconds."""
+    rng = np.random.default_rng(19)
+    total = PHRASES["end"] + 2.0
+    n = int(total * SR)
+    time = np.arange(n) / SR
+    scale = (220.0, 246.9, 293.7, 329.6, 392.0, 440.0, 493.9, 587.3, 659.3, 784.0)
+
+    def pluck(note: float, seconds: float) -> np.ndarray:
+        s = _tone(seconds)
+        partials = sum(np.sin(2 * np.pi * note * k * s) * np.exp(-s * (2.0 + 1.6 * k)) / k for k in range(1, 7))
+        return partials * np.minimum(s / 0.004, 1.0)
+
+    plucks = np.zeros(n)
+    # Seconds between notes in each part, and how loud they are
+    for start, end, gap, gain in ((0.5, 12, 1.3, 0.22), (12, 26, 0.24, 0.17), (27, 33, 2.4, 0.13), (33, 46, 0.17, 0.2)):
+        at = float(start)
+        step = 0
+        while at < end:
+            step += int(rng.integers(-2, 4))
+            _add(plucks, pluck(scale[step % len(scale)], 1.6), at, gain * (0.6 + 0.4 * rng.random()))
+            at += gap * (0.7 + 0.6 * rng.random())
+
+    s = _tone(0.9)
+    drum = np.sin(2 * np.pi * (52 * s + 1.6 * (1 - np.exp(-s / 0.03)))) * np.exp(-s / 0.22)
+    drums = np.zeros(n)
+    for at in _DRUM_HITS:
+        _add(drums, drum, at, 0.6)
+
+    held = np.zeros(n)
+    for note in (110.0, 165.0, 220.0, 329.6):
+        for detune in (0.997, 1.003):
+            held += sum(np.sin(2 * np.pi * note * detune * k * time) / k**1.5 for k in range(1, 5))
+    held *= np.interp(time, [0, 6, 12, 19, 25, 27, 32, 38, 44, total], [0, 0.3, 0.2, 0.6, 0.3, 0.05, 0.25, 1, 0.8, 0])
+
+    dry = plucks + drums + 0.035 * held
+    mix = dry[:, None] + 0.35 * _reverb(plucks + 0.02 * held, 2.8, seed=23)
+    fade = np.interp(time, [0, 0.05, PHRASES["end"], total], [0, 1, 1, 0])
+    mix = np.tanh(mix * fade[:, None])
     return (mix / np.max(np.abs(mix)) * 0.92).astype(np.float32)
 
 
@@ -175,6 +223,7 @@ def _sweep() -> np.ndarray:
 
 _SIGNALS: dict[str, Callable[[], np.ndarray]] = {
     "groove": _groove,
+    "phrases": _phrases,
     "click120": _click120,
     "silence": _silence,
     "sweep": _sweep,
@@ -191,7 +240,7 @@ def _cache_dir() -> Path:
 def ensure_test_audio(name: str) -> Path:
     """Return the path of a test signal, writing the WAV file on first use.
 
-    Raises :class:`ValueError` for a name that is not one of the four signals.
+    Raises :class:`ValueError` for a name that is not one of the signals.
     """
     if name not in _SIGNALS:
         raise ValueError(f"Unknown test signal '{name}'. Choose from: {', '.join(_SIGNALS)}.")

@@ -63,12 +63,12 @@ def test_a_module_built_without_a_store_is_added():
 
 
 def test_a_module_without_numbers_can_be_shown_twice(store):
-    from oblique.modules.experimental.protoplasm import ProtoplasmModule, ProtoplasmParams
+    from oblique.modules.audio_reactive.noise_bars import NoiseBarsModule, NoiseBarsParams
 
-    module = ProtoplasmModule(ProtoplasmParams(**SIZE))
+    module = NoiseBarsModule(NoiseBarsParams(**SIZE))
     for _ in range(2):
         live_api.controls(module)
-    assert module.name == "protoplasm" and len(store) == 0
+    assert module.name == "noise_bars" and len(store) == 0
 
 
 def test_controls_does_nothing_outside_a_run():

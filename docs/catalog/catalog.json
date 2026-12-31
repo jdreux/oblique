@@ -1,6 +1,67 @@
 {
   "modules": [
     {
+      "name": "BandLines",
+      "category": "audio_reactive",
+      "tags": [
+        "minimal",
+        "audio-reactive",
+        "frequency-split",
+        "rhythmic",
+        "monochrome"
+      ],
+      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bands drawn."
+        },
+        {
+          "name": "fade_rate",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 0.99,
+          "unit": "",
+          "choices": null,
+          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
+        },
+        {
+          "name": "band_levels_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "FFT processor supplying band amplitudes, if not given to the module."
+        },
+        {
+          "name": "spectral_centroid_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid that sets the speed, if not given to the module."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
+      "preview_values": {},
+      "ms_per_frame": 291.3,
+      "preview": "BandLines.png"
+    },
+    {
       "name": "BarrelDistortionModule",
       "category": "effects",
       "tags": [
@@ -264,36 +325,6 @@
       "preview": "BlurModule.png"
     },
     {
-      "name": "BrokenCirclesModule",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "audio-reactive",
-        "pulsing",
-        "minimal"
-      ],
-      "description": "Five thick noise-shaded rings, each lit and sized by its own modulation operator.",
-      "values": [
-        {
-          "name": "modulators",
-          "type": "array",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "List of five modulation operators, one per circle ring."
-        }
-      ],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "rings = BrokenCirclesModule(\n    BrokenCirclesParams(width=width, height=height, modulators=[kick, bass, mid, hat, energy])\n)",
-      "preview_values": {},
-      "ms_per_frame": 14.7,
-      "preview": "BrokenCirclesModule.png"
-    },
-    {
       "name": "CalabiYau",
       "category": "generative",
       "tags": [
@@ -384,48 +415,6 @@
       "preview_values": {},
       "ms_per_frame": 57.3,
       "preview": "CalabiYau.png"
-    },
-    {
-      "name": "CircleEcho",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "audio-reactive",
-        "pulsing",
-        "rhythmic"
-      ],
-      "description": "Thin concentric rings with echoes, deformed by FFT bands.",
-      "values": [
-        {
-          "name": "n_circles",
-          "type": "number",
-          "default": 8,
-          "min": 1,
-          "max": 16,
-          "unit": "",
-          "choices": null,
-          "description": "Number of concentric circles to render."
-        },
-        {
-          "name": "mod_depth",
-          "type": "number",
-          "default": 0.8,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "Depth of radial modulation applied to each circle."
-        }
-      ],
-      "inputs": [
-        "audio_level"
-      ],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "rings = CircleEcho(CircleEchoParams(width=width, height=height, n_circles=12), FFTBands(audio, num_bands=16))",
-      "preview_values": {},
-      "ms_per_frame": 36.0,
-      "preview": "CircleEcho.png"
     },
     {
       "name": "CompositeModule",
@@ -1263,7 +1252,7 @@
       "category": "audio_reactive",
       "tags": [
         "geometric",
-        "glitch",
+        "fragmented",
         "rhythmic"
       ],
       "description": "Cuts its input into a grid and swaps cells around on a timer.",
@@ -1402,99 +1391,6 @@
       "preview": "GrowthModule.png"
     },
     {
-      "name": "IkedaTestPatternModule",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "minimal",
-        "glitch",
-        "monochrome"
-      ],
-      "description": "Flickering rows of black and white bars, in the manner of a data test pattern.",
-      "values": [],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))",
-      "preview_values": {},
-      "ms_per_frame": 37.1,
-      "preview": "IkedaTestPatternModule.png"
-    },
-    {
-      "name": "IkedaTinyBarcodeModule",
-      "category": "audio_reactive",
-      "tags": [
-        "glitch",
-        "geometric",
-        "audio-reactive",
-        "rhythmic",
-        "monochrome",
-        "dense"
-      ],
-      "description": "Fine-grained flickering barcode whose density follows 512 FFT bands.",
-      "values": [
-        {
-          "name": "speed_scale",
-          "type": "number",
-          "default": 1.0,
-          "min": 0.0,
-          "max": 4.0,
-          "unit": "",
-          "choices": null,
-          "description": "Time multiplier controlling pattern animation speed."
-        },
-        {
-          "name": "pattern_intensity",
-          "type": "number",
-          "default": 1.0,
-          "min": 0.0,
-          "max": 4.0,
-          "unit": "",
-          "choices": null,
-          "description": "Brightness multiplier applied to the final binary pattern."
-        },
-        {
-          "name": "barcode_width",
-          "type": "number",
-          "default": 32.0,
-          "min": 1.0,
-          "max": 512.0,
-          "unit": "",
-          "choices": null,
-          "description": "Horizontal scaling factor for barcode element width."
-        },
-        {
-          "name": "noise_scale",
-          "type": "number",
-          "default": 512.0,
-          "min": 8.0,
-          "max": 2048.0,
-          "unit": "",
-          "choices": null,
-          "description": "Vertical quantization scale used by the hash noise function."
-        },
-        {
-          "name": "threshold",
-          "type": "number",
-          "default": 0.1,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "Threshold subtracted from FFT values before pattern gating."
-        }
-      ],
-      "inputs": [
-        "fft_bands"
-      ],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "barcode = IkedaTinyBarcodeModule(\n    IkedaTinyBarcodeParams(width=width, height=height, fft_bands=FFTBands(audio, num_bands=512))\n)",
-      "preview_values": {},
-      "ms_per_frame": 34.9,
-      "preview": "IkedaTinyBarcodeModule.png"
-    },
-    {
       "name": "LevelModule",
       "category": "effects",
       "tags": [
@@ -1577,87 +1473,6 @@
       },
       "ms_per_frame": 12.8,
       "preview": "LevelModule.png"
-    },
-    {
-      "name": "MITParticlesModule",
-      "category": "audio_reactive",
-      "tags": [
-        "particle",
-        "geometric",
-        "minimal",
-        "flowing",
-        "monochrome"
-      ],
-      "description": "A ring of orbiting white particles, simulated on the GPU. Drive its values from audio.",
-      "values": [
-        {
-          "name": "num_particles",
-          "type": "number",
-          "default": 200,
-          "min": 1,
-          "max": 2000,
-          "unit": "",
-          "choices": null,
-          "description": "Number of simulated particles (higher values increase GPU cost)."
-        },
-        {
-          "name": "circle_radius",
-          "type": "number",
-          "default": 200.0,
-          "min": 1.0,
-          "max": 4000.0,
-          "unit": "",
-          "choices": null,
-          "description": "Radius of the orbit, in pixels of a frame 900 high."
-        },
-        {
-          "name": "gravity_strength",
-          "type": "number",
-          "default": 6.0,
-          "min": 0.0,
-          "max": 50.0,
-          "unit": "",
-          "choices": null,
-          "description": "Radial spring force pulling particles toward the orbit."
-        },
-        {
-          "name": "swirl_strength",
-          "type": "number",
-          "default": 140.0,
-          "min": 0.0,
-          "max": 800.0,
-          "unit": "",
-          "choices": null,
-          "description": "Tangential swirl acceleration applied to particles."
-        },
-        {
-          "name": "noise_strength",
-          "type": "number",
-          "default": 20.0,
-          "min": 0.0,
-          "max": 400.0,
-          "unit": "",
-          "choices": null,
-          "description": "Random acceleration noise injected into particle motion."
-        },
-        {
-          "name": "particle_size",
-          "type": "number",
-          "default": 3.0,
-          "min": 0.1,
-          "max": 24.0,
-          "unit": "",
-          "choices": null,
-          "description": "Size of a particle, in pixels of a frame 900 high."
-        }
-      ],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "high",
-      "example": "ring = MITParticlesModule(MITParticlesParams(width=width, height=height, circle_radius=250.0))",
-      "preview_values": {},
-      "ms_per_frame": 116.2,
-      "preview": "MITParticlesModule.png"
     },
     {
       "name": "MatteModule",
@@ -1826,6 +1641,25 @@
       "preview": "MeshShroudModule.png"
     },
     {
+      "name": "NoiseBarsModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "fragmented",
+        "monochrome"
+      ],
+      "description": "Flickering rows of black and white bars, cut by slowly moving noise.",
+      "values": [],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
+      "preview_values": {},
+      "ms_per_frame": 37.1,
+      "preview": "NoiseBarsModule.png"
+    },
+    {
       "name": "PaletteModule",
       "category": "effects",
       "tags": [
@@ -1891,37 +1725,6 @@
       "preview_values": {},
       "ms_per_frame": 18.0,
       "preview": "PaletteModule.png"
-    },
-    {
-      "name": "PauricSquaresModule",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "minimal",
-        "dense"
-      ],
-      "description": "Repeats its input in a grid of small squares.",
-      "values": [
-        {
-          "name": "tile_size",
-          "type": "number",
-          "default": 8,
-          "min": 1,
-          "max": 128,
-          "unit": "",
-          "choices": null,
-          "description": "Copies of the input per axis."
-        }
-      ],
-      "inputs": [
-        "motif_texture"
-      ],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "tiled = source.to(PauricSquaresModule, tile_size=8)",
-      "preview_values": {},
-      "ms_per_frame": 29.0,
-      "preview": "PauricSquaresModule.png"
     },
     {
       "name": "PolkaDotsModule",
@@ -2014,26 +1817,6 @@
       "preview_values": {},
       "ms_per_frame": 10.2,
       "preview": "PolkaDotsModule.png"
-    },
-    {
-      "name": "ProtoplasmModule",
-      "category": "experimental",
-      "tags": [
-        "experimental",
-        "organic",
-        "flowing",
-        "chaotic",
-        "evolving"
-      ],
-      "description": "Slow ray-marched organic forms. Fine detail changes with the frame size, and it is slow to draw.",
-      "values": [],
-      "inputs": [],
-      "output": "display",
-      "cost_hint": "medium",
-      "example": "ProtoplasmModule(ProtoplasmParams(width=width, height=height))",
-      "preview_values": {},
-      "ms_per_frame": 123.2,
-      "preview": "ProtoplasmModule.png"
     },
     {
       "name": "ReliefModule",
@@ -2159,158 +1942,6 @@
       "preview_values": {},
       "ms_per_frame": 111.7,
       "preview": "ReliefModule.png"
-    },
-    {
-      "name": "RotatingCube",
-      "category": "generative",
-      "tags": [
-        "geometric",
-        "wireframe",
-        "3d",
-        "audio-reactive",
-        "minimal"
-      ],
-      "description": "Wireframe tesseract (4D cube) turning. Bass grows it, amplitude adds glow, centroid warms the glow.",
-      "values": [
-        {
-          "name": "speed",
-          "type": "number",
-          "default": 1.0,
-          "min": 0.0,
-          "max": 5.0,
-          "unit": "",
-          "choices": null,
-          "description": "Rotation speed multiplier."
-        },
-        {
-          "name": "edge_width",
-          "type": "number",
-          "default": 2.0,
-          "min": 0.5,
-          "max": 8.0,
-          "unit": "",
-          "choices": null,
-          "description": "Width of the edges, in pixels of a 900 px high frame."
-        },
-        {
-          "name": "cube_size",
-          "type": "number",
-          "default": 0.2,
-          "min": 0.1,
-          "max": 0.8,
-          "unit": "",
-          "choices": null,
-          "description": "Size of the cube relative to the viewport."
-        },
-        {
-          "name": "amplitude",
-          "type": "number",
-          "default": 0.0,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "Overall audio amplitude (RMS)."
-        },
-        {
-          "name": "bass",
-          "type": "number",
-          "default": 0.0,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "Low-frequency energy for bass-driven effects."
-        },
-        {
-          "name": "centroid",
-          "type": "number",
-          "default": 0.0,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "Spectral centroid for color temperature."
-        },
-        {
-          "name": "explode",
-          "type": "number",
-          "default": 0.0,
-          "min": 0.0,
-          "max": 1.0,
-          "unit": "",
-          "choices": null,
-          "description": "How far amplitude pushes the corners out."
-        }
-      ],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "RotatingCube(RotatingCubeParams(width=width, height=height, cube_size=0.4)).finish()",
-      "preview_values": {},
-      "ms_per_frame": 46.1,
-      "preview": "RotatingCube.png"
-    },
-    {
-      "name": "RyojiLines",
-      "category": "audio_reactive",
-      "tags": [
-        "minimal",
-        "audio-reactive",
-        "frequency-split",
-        "rhythmic",
-        "monochrome"
-      ],
-      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
-      "values": [
-        {
-          "name": "num_bands",
-          "type": "number",
-          "default": 512,
-          "min": 1,
-          "max": 512,
-          "unit": "",
-          "choices": null,
-          "description": "Number of FFT bands drawn."
-        },
-        {
-          "name": "fade_rate",
-          "type": "number",
-          "default": 0.3,
-          "min": 0.0,
-          "max": 0.99,
-          "unit": "",
-          "choices": null,
-          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
-        },
-        {
-          "name": "band_levels_processor",
-          "type": "generic",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "FFT processor supplying band amplitudes, if not given to the module."
-        },
-        {
-          "name": "spectral_centroid_processor",
-          "type": "generic",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "Spectral centroid that sets the speed, if not given to the module."
-        }
-      ],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "lines = RyojiLines(\n    RyojiLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
-      "preview_values": {},
-      "ms_per_frame": 291.3,
-      "preview": "RyojiLines.png"
     },
     {
       "name": "ShadertoyModule",
@@ -2845,7 +2476,7 @@
       "name": "TearModule",
       "category": "effects",
       "tags": [
-        "glitch",
+        "fragmented",
         "rhythmic",
         "distortion"
       ],

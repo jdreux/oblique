@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 # Arguments by name that name a patch or a file, wherever a tool has them.
 _PATCH_ARGUMENTS = ("patch", "a", "b")
-_PATH_ARGUMENTS = ("out_dir", "output", "params", "dest", "compare", "record")
+_PATH_ARGUMENTS = ("out_dir", "output", "params", "dest", "compare")
 _WRITE_BESIDE_PATCH = ("note", "take_save", "take_restore")  # tools
 _OPTIONS_ARGUMENT = "options"  # of variations: some name a patch
 _AUDIO_ARGUMENT = "audio"

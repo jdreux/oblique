@@ -1,10 +1,11 @@
 # Gate 5: ten briefs
 
-A mid-tier agent builds a patch for each of the ten briefs in [evals/briefs/](../../evals/briefs/).
+A mid-tier agent builds a patch for each of ten briefs. The eval suite, its briefs and the rubric
+are removed since; they are in [the repository's history](https://github.com/jdreux/oblique/tree/77043a3/evals).
 
 Gate 5 was to be met when all of these hold:
 
-- At least 8 of the 10 score “good” or better against [the rubric](../look/rubric.md) (mean at least
+- At least 8 of the 10 score “good” or better against the rubric (mean at least
   3.5, no criterion under 3).
 - All 10 pass `oblique check`.
 - Julien, scoring without seeing the judge's scores, makes the same good or not-good call as the judge
@@ -23,12 +24,12 @@ Nothing waits for this gate any more.
 | All 10 pass `oblique check` | 10 of 10; 4 with warnings |
 | Julien makes the same call as the judge on at least 8 of 10 | **Dropped**, not measured |
 
-The scores are by the rubric as it stood that day. Its wording changed later on 2026-12-30, so scores given from then
-on do not compare exactly with these.
+Six briefs were renamed or reworded later that day (02, 03, 04, 08, 09 and 10), so these scores belong to the earlier
+wording. The table uses the later names; the kept results use the old ones. The briefs have since been removed.
 
 How far to trust the 10 of 10:
 
-- Two scores have no margin. 01-mono-grid and 02-warm-ambient have a mean of exactly 3.50, and one of
+- Two scores have no margin. 01-mono-grid and 02-warm-slow have a mean of exactly 3.50, and one of
   the three judges of 02 gave 3.33, which is not good. Without them it would be 8.
 - One patch was built per brief. A second run would give other patches and other scores.
 - Agents and judges are models of one family, and nobody has compared the judge with a person.
@@ -39,7 +40,7 @@ How far to trust the 10 of 10:
 
 ## How the run was made
 
-By hand, as in [evals/README.md](../../evals/README.md), as no signed-in headless agent or API key was
+By hand, as in `evals/README.md`, as no signed-in headless agent or API key was
 available: `--stage prepare`, one fresh agent per prompt, `--stage score`, three fresh judges per brief
 who saw only the images and the rubric, then `--stage score` again. Every patch was scored as first
 delivered: no agent was asked for a second try, and no prompt, rubric or threshold was changed.
@@ -59,15 +60,15 @@ delivered: no agent was asked for a second try, and no prompt, rubric or thresho
 | Brief | Minutes | `check` | Failed hard checks | Composition | Tonal range | Colour | Motion | Music | Finish | Mean | Judge | Julien |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 01-mono-grid | 14.9 | warn NOT_AUDIO_REACTIVE STATIC | SECTION_CONTRAST DEAD_AREA | 4 | 3 | 5 | 3 | 3 | 3 | 3.50 | good | - |
-| 02-warm-ambient | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | - |
-| 03-hard-techno | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | - |
-| 04-glitch | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | - |
+| 02-warm-slow | 32.6 | pass | - | 3 | 3 | 4 | 4 | 4 | 3 | 3.50 | good | - |
+| 03-hard-fast | 33.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 4 | 4.33 | excellent | - |
+| 04-broken-signal | 30.5 | pass | AUDIO_LINK | 5 | 4 | 5 | 4 | 4 | 4 | 4.33 | excellent | - |
 | 05-organic | 83.0 | warn TEXTURE_MEMORY | - | 4 | 4 | 5 | 5 | 5 | 4 | 4.50 | excellent | - |
 | 06-geometric | 39.7 | warn TEXTURE_MEMORY | AUDIO_LINK SECTION_CONTRAST | 4 | 5 | 5 | 4 | 5 | 4 | 4.50 | excellent | - |
 | 07-two-scenes | 80.6 | pass | - | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | - |
 | 08-line-field | 46.3 | pass | AUDIO_LINK | 4 | 4 | 5 | 4 | 5 | 3 | 4.17 | good | - |
-| 09-one-red | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | - |
-| 10-dub-haze | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | - |
+| 09-one-accent | 39.4 | warn STATIC | - | 4 | 3 | 5 | 4 | 3 | 3 | 3.67 | good | - |
+| 10-long-echoes | 38.7 | pass | AUDIO_LINK SECTION_CONTRAST | 4 | 4 | 5 | 3 | 4 | 4 | 4.00 | good | - |
 
 - Good or better: 10 of 10
 - Pass `check`: 10 of 10

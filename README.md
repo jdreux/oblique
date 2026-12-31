@@ -97,7 +97,7 @@ oblique live projects.umbra.patch --with-agent
 ```
 
 [Building a patch together](docs/building-together.md) explains the way of working, [the MCP page](docs/mcp.md) covers
-other clients, and [the agent guide](docs/agent-guide.md) is for an agent that works from a written brief.
+other clients, and [the agent guide](docs/agent-guide.md) tells your agent how patches work.
 
 ## Write a patch
 
@@ -110,19 +110,20 @@ Sound, modules and picture go one way: **input → processing → modules → ou
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
-from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
+from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
 from oblique.modules.effects.blur_module import BlurModule
 from oblique.modules.effects.feedback import FeedbackModule
 from oblique.processing.fft_bands import FFTBands
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
     audio = AudioFileInput(str(ensure_test_audio("groove")))  # or the path of your own file
-    fft = FFTBands(audio, n_fft=1024)
-    circle = CircleEcho(CircleEchoParams(width=width, height=height), fft)
+    fft = FFTBands(audio, num_bands=64)
+    params = SpectralVisualizerParams(width=width, height=height, num_bands=64)
+    spectrum = SpectralVisualizerModule(params, fft)
 
     # Chain API: pipe through effects fluently
     scene = (
-        circle
+        spectrum
         .to(BlurModule, kernel_size=5)
         .to(FeedbackModule, feedback_strength=0.92)
     )
@@ -147,7 +148,7 @@ and [building blocks](docs/blocks.md) says which one to reach for. From a shell:
 
 ```bash
 oblique list-modules
-oblique describe CircleEcho
+oblique describe CalabiYau
 oblique new module Halo --category generative      # a module of your own
 ```
 
@@ -178,7 +179,7 @@ def digitakt_input():
     return audio_device_like("Digitakt")
 ```
 
-`ensure_test_audio` makes `groove`, `click120`, `silence` or `sweep` the first time you use it.
+`ensure_test_audio` makes `groove`, `phrases`, `click120`, `silence` or `sweep` the first time you use it.
 
 ### MIDI and Elektron machines
 
@@ -232,7 +233,7 @@ python tools/checks.py --extended   # and the slow ones, before a major release
 | `oblique/` | The package: engine, modules, inputs, processing, toolkit, control socket and light path |
 | `projects/` | Patches: Umbra, the triptych, the precise studies, studies, cookbook and demos |
 | `docs/` | Guides, module catalogue and cookbook |
-| `tests/`, `evals/` | The test suite; briefs for judging what agents build |
+| `tests/` | The test suite |
 | `tools/` | Developer scripts |
 
 [CLAUDE.md](CLAUDE.md) has the architecture, the conventions and the checklist for a new module.

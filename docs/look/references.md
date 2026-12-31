@@ -46,16 +46,3 @@ far between sections. See `projects/studies/skin.py`.
 
 **Broken up.** Hold the picture whole between the breaks, so that a break is an event. See
 `projects/studies/signal.py`.
-
-## Where the rubric uses it
-
-| Trait | Rubric |
-| --- | --- |
-| One idea that generates the picture | Composition: the form or rule can be named in a few words |
-| Detail inside a larger order | Composition 5, and the trap "even texture is not composition" |
-| Tones used on purpose | Tonal range 5; the check `TRUE_BLACK` |
-| Few hues, each with a job | Colour 5; the check `HUE_FAMILIES` |
-| Hold, then change on the hit | Motion 5 and music 5; the trap "everything pulsing at once" |
-| Sections that look different | Music 5; the check `SECTION_CONTRAST` |
-| Stillness on purpose | Rule 7, and how to score music without drums |
-| Exact edges | Finish 5; the trap "effects in place of an idea" |

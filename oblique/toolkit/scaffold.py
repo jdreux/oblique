@@ -119,7 +119,7 @@ def _module(name: str, category: str, root: Path) -> ScaffoldResult:
 
 
 def _snake(name: str) -> str:
-    """CamelCase to snake_case: CircleEcho to circle_echo, and ABCd to abc_d."""
+    """CamelCase to snake_case: PolkaDots to polka_dots, and ABCd to abc_d."""
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
     return re.sub(r"([A-Z])([A-Z][a-z])", r"\1_\2", spaced).lower()
 
