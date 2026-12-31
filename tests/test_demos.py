@@ -9,7 +9,7 @@ import pytest
 from tests.conftest import create_gpu_context
 
 _DEMO_DIR = Path(__file__).resolve().parents[1] / "projects" / "demo"
-_HARDWARE = ("demo_midi", "demo_syntakt")
+_HARDWARE = ("demo_midi",)
 _WIDTH, _HEIGHT = 320, 180
 
 

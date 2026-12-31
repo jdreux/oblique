@@ -36,7 +36,7 @@ such as `/path/to/.venv/bin/oblique`.
 
 ## Running shows
 
-These tools reach shows that `oblique start` or `oblique live` run on this machine, over their
+These tools reach shows that `oblique live` runs on this machine, over their
 [control socket](control-protocol.md). A show is named by its `session` handle, its process id as
 text. There is no current show: take the handle from `live_sessions` or `live_start`.
 
@@ -57,7 +57,7 @@ text. There is no current show: take the handle from `live_sessions` or `live_st
 | `live_reload` | write | `reload`, and reports `ok` or `failed` with the errors | `session` |
 | `live_scene_go` | write | `scene.go` | `session`, `name`, `fade_s` |
 | `live_preset_load` | write | `preset.load` | `session`, `name`, `morph_s` |
-| `live_start` | write | Runs `oblique start` as a process of its own | `patch`, `width`, `height`, `fps` |
+| `live_start` | write | Runs `oblique live` as a process of its own | `patch`, `width`, `height`, `fps` |
 | `live_stop` | write | Stops a show this server started | `session` |
 
 The write tools work on a show that the artist opened to an agent, with `oblique live <patch> --with-agent`
@@ -109,10 +109,6 @@ Memory that a patch itself takes is not limited.
 - A failure is a result with `isError: true`, the text `CODE: message. hint` and the error object as
   `structuredContent`.
 
-`critique` returns the rubric as `rubric` and the shape of a verdict as `verdict_schema`. Look at its
-images, score them, write the verdict to a file in the working directory and call `critique` again with
-`record` set to that path. See [look/README.md](look/README.md).
-
 ## Resources
 
 - `oblique://building-together`: `docs/building-together.md`
@@ -130,7 +126,7 @@ Code it is `/mcp__oblique__build_together`.
 
 Relative paths are resolved against `--workdir` (the current directory by default). A call that names
 a path outside it is refused: patch files, `git:<rev>:<file>` and `take:<number>:<file>`, also in the `options` of `variations`, audio files, `out_dir`, `output`,
-`params`, `record`, `dest` and the `compare` file of `bench`. Module references such as `projects.umbra.patch`
+`params`, `dest` and the `compare` file of `bench`. Module references such as `projects.umbra.patch`
 are looked up by Python and are not restricted, except where a tool writes beside the patch (`note`,
 `take_save`, `take_restore`): there the file has to be inside too.
 

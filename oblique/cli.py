@@ -1,6 +1,6 @@
 """The ``oblique`` command: parse the arguments, call a function, print its result.
 
-Every command but ``start``, ``live``, ``calibrate``, ``ctl``, ``path`` and ``mcp`` comes from the table in
+Every command but ``live``, ``calibrate``, ``ctl``, ``path`` and ``mcp`` comes from the table in
 :mod:`oblique.toolkit.registry`.
 Nothing here may import the graphics stack: a command loads what it needs when it runs.
 """
@@ -93,33 +93,26 @@ def run_ctl(args: argparse.Namespace) -> None:
 
 def run_path(args: argparse.Namespace) -> None:
     """Run ``path``."""
-    from oblique.path_ui.moments import Moments
-    from oblique.path_ui.server import serve, serve_show
-
     if args.patch is None:
         configure_logging(level=args.log_level, log_to_file=False)
+        from oblique.path_ui.server import serve_show
+
         serve_show(args.session or "latest", port=args.port, browser=args.browser)
         return
     if args.session is not None:
         raise ObliqueError("USAGE_ERROR", "Give a patch or --session, not both.", "Without a patch it follows a show.")
-    if args.t is not None and not args.t >= 0:
+    if not args.t >= 0:
         raise ObliqueError("USAGE_ERROR", f"--t must be >= 0, got {args.t}.")
     configure_logging(level=args.log_level, log_to_file=False)
-    values = getattr(args, "set", None)
-    if args.stills:
-        size = {"width": args.width or 960, "height": args.height or 540}
-        moments = Moments(args.patch, **size, audio=args.audio, set=values, params=args.params, preset=args.preset)
-        serve(moments, t=8.0 if args.t is None else args.t, port=args.port, browser=args.browser)
-        return
     from oblique.core.param_store import merge_values
     from oblique.path_ui.play import play_patch
 
     play_patch(
         args.patch,
-        size=(args.width or 1920, args.height or 1080),
-        t=args.t or 0.0,
+        size=(args.width, args.height),
+        t=args.t,
         audio=args.audio,
-        values=merge_values(values, args.params),
+        values=merge_values(getattr(args, "set", None), args.params),
         preset=args.preset,
         midi=args.midi,
         browser=args.browser,
@@ -127,10 +120,10 @@ def run_path(args: argparse.Namespace) -> None:
 
 
 def run_window(args: argparse.Namespace) -> None:
-    """Run ``start`` or ``live``."""
+    """Run ``live``."""
     options = {name: value for name, value in vars(args).items() if name not in _NOT_FOR_LAUNCH}
     with contextlib.redirect_stdout(sys.stderr) if args.json else contextlib.nullcontext():
-        plan = launch.plan_start(**options) if args.command == "start" else launch.plan_live(**options)
+        plan = launch.plan_live(**options)
         if not args.dry_run:
             if args.debug:
                 from oblique.core.renderer import set_debug_mode
@@ -179,13 +172,10 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.required = True
     add_parser = functools.partial(subparsers.add_parser, parents=[common])
 
-    start_parser = add_parser("start", help="Launch a patch in a window")
-    start_parser.add_argument("target", nargs="?", help="Patch module path or patch file")
-    _add_window_arguments(start_parser, hot_reload=False)
-
-    live_parser = add_parser("live", help="Launch a patch in a window and reload it when its files change")
+    live_help = "Launch a patch in a window and reload it when its files change"
+    live_parser = add_parser("live", aliases=["start"], help=live_help, description=live_help)
     live_parser.add_argument("target", nargs="?", help="Patch module path or file (defaults to .oblique/repl_patch.py)")
-    _add_window_arguments(live_parser, hot_reload=True)
+    _add_window_arguments(live_parser)
 
     calibrate_help = "Line a flash up with a click and store the offset for the sound output"
     calibrate_parser = add_parser("calibrate", help=calibrate_help, description=calibrate_help)
@@ -196,8 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     ctl_parser = add_parser(
         "ctl",
         help="Read and steer a running show ('ctl --list' shows them)",
-        description="Call a method of a running 'oblique start' or 'oblique live'. docs/control-protocol.md "
-        "describes the methods.",
+        description="Call a method of a running 'oblique live'. docs/control-protocol.md describes the methods.",
         epilog="examples: oblique ctl params.set key=umbra.intensity value=0.8 ramp_s=2    "
         "oblique ctl frame.grab path=now.png    oblique ctl subscribe events=status,error",
     )
@@ -234,17 +223,10 @@ def build_parser() -> argparse.ArgumentParser:
     path_parser.add_argument(
         "--session", metavar="PID", default=None, help="Process id of the show to follow (default: the last started)"
     )
-    path_parser.add_argument(
-        "--stills", action="store_true", help="Do not play the patch: draw one moment at a time, however slow it is"
-    )
-    path_parser.add_argument("--t", type=float, default=None, help="Where to begin, in seconds (default: 0; stills: 8)")
+    path_parser.add_argument("--t", type=float, default=0.0, help="Where to begin, in seconds (default: 0)")
     path_parser.add_argument("--audio", default="patch", help=SHARED_DOCS["audio"])
-    path_parser.add_argument(
-        "--width", type=int, default=None, help="Full width of the patch, in pixels (default: 1920; stills: 960)"
-    )
-    path_parser.add_argument(
-        "--height", type=int, default=None, help="Full height of the patch, in pixels (default: 1080; stills: 540)"
-    )
+    path_parser.add_argument("--width", type=int, default=1920, help="Full width of the patch, in pixels")
+    path_parser.add_argument("--height", type=int, default=1080, help="Full height of the patch, in pixels")
     path_parser.add_argument("--midi", metavar="NAME", default="all", help="MIDI inputs: part of a name, all or none")
     path_parser.add_argument(
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]
@@ -255,7 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--port",
         type=int,
         default=0,
-        help="Port of the page, with --stills or a running show (default: any that is free)",
+        help="Port of the page of a running show (default: any that is free)",
     )
     path_parser.add_argument(
         "--no-browser", dest="browser", action="store_false", help="Only print the link, do not open it"
@@ -302,7 +284,7 @@ def _render_scale(text: str) -> float:
 
 
 def add_render_size_arguments(parser: argparse.ArgumentParser) -> None:
-    """The flags of ``start`` and ``live`` that set how many pixels are drawn."""
+    """The flags of ``live`` that set how many pixels are drawn."""
     parser.add_argument(
         "--pixel-density",
         type=_pixel_density,
@@ -323,7 +305,7 @@ def _monitor(text: str) -> int | str:
 
 
 def add_monitor_arguments(parser: argparse.ArgumentParser) -> None:
-    """The flags of ``start`` and ``live`` that place the output window."""
+    """The flags of ``live`` that place the output window."""
     parser.add_argument(
         "--monitor",
         type=_monitor,
@@ -339,19 +321,18 @@ def add_monitor_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_window_arguments(parser: argparse.ArgumentParser, hot_reload: bool) -> None:
+def _add_window_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--width", type=int, default=800)
     parser.add_argument("--height", type=int, default=600)
     add_render_size_arguments(parser)
     parser.add_argument("--fps", type=int, default=60)
     add_monitor_arguments(parser)
-    state = "on" if hot_reload else "off"
     for name, what in (("shaders", "GLSL shaders"), ("python", "the patch and the modules it imports")):
         parser.add_argument(
             f"--hot-reload-{name}",
             action=argparse.BooleanOptionalAction,
-            default=hot_reload,
-            help=f"Reload {what} when files change (default: {state})",
+            default=True,
+            help=f"Reload {what} when files change (default: on)",
         )
     parser.add_argument(
         "--set", action=KeyValue, default=argparse.SUPPRESS, metavar="KEY=VALUE", help=SHARED_DOCS["set"]

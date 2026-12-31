@@ -3,8 +3,7 @@
 See [CLAUDE.md](CLAUDE.md) for setup, commands, architecture, conventions, and module creation guide.
 
 To build a patch with a person who directs, follow [docs/building-together.md](docs/building-together.md).
-To build a patch from a brief, follow [docs/agent-guide.md](docs/agent-guide.md): the loop of
-scaffold, edit, check, sheet, look, compare and hand over, with a shell or over MCP.
+[docs/agent-guide.md](docs/agent-guide.md) has the tools, how patches work and the usual fixes, with a shell or over MCP.
 
 ## Rules for implementing agents
 

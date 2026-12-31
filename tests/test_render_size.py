@@ -1,4 +1,4 @@
-"""The size that ``oblique start`` and ``live`` draw at."""
+"""The size that ``oblique live`` draws at."""
 
 from __future__ import annotations
 
@@ -42,21 +42,21 @@ def test_render_size_is_at_least_one_pixel(monkeypatch) -> None:
 
 
 @pytest.mark.parametrize(("flags", "expected"), [([], (1920, 1080)), (["--pixel-density", "auto"], (3840, 2160))])
-def test_start_builds_the_patch_at_the_render_size(retina, monkeypatch, flags, expected) -> None:
+def test_live_builds_the_patch_at_the_render_size(retina, monkeypatch, flags, expected) -> None:
     built: list = []
     patch = Namespace(patch=None)
     monkeypatch.setattr(patch_loader, "load_patch", lambda ref, *size: built.append(size) or patch)
+    monkeypatch.setattr(patch_loader, "load_module", lambda reference: None)
     monkeypatch.setattr(oblique_engine, "ObliqueEngine", lambda **options: Namespace(run=lambda *hooks: None))
     monkeypatch.setattr(launch, "configure_logging", lambda *args, **options: None)
 
-    assert cli.main(["start", "some.patch", "--width", "1920", "--height", "1080", *flags]) == 0
+    assert cli.main(["live", "some.patch", "--width", "1920", "--height", "1080", *flags]) == 0
     assert built == [expected]
 
 
-@pytest.mark.parametrize("command", ["start", "live"])
-def test_dry_run_shows_the_flags(command, capsys) -> None:
+def test_dry_run_shows_the_flags(capsys) -> None:
     patch = "projects.demo.demo_audio_file"
-    assert cli.main([command, patch, "--pixel-density", "auto", "--render-scale", "0.5", "--dry-run"]) == 0
+    assert cli.main(["live", patch, "--pixel-density", "auto", "--render-scale", "0.5", "--dry-run"]) == 0
     assert "Pixel density: auto, render scale: 0.5" in capsys.readouterr().out
 
 

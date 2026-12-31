@@ -156,7 +156,7 @@ def show(gpu, tmp_path, monkeypatch) -> Iterator[Show]:
 def track(tmp_path) -> Callable[[str], str]:
     def write(name: str) -> str:
         path = tmp_path / name
-        sf.write(path, np.full((200_000, 1), 0.5), 1000, subtype="FLOAT")
+        sf.write(path, np.full((60_000, 1), 0.5), 1000, subtype="FLOAT")
         return str(path)
 
     return write
@@ -332,7 +332,7 @@ def test_only_files_of_the_author_are_watched(show, monkeypatch) -> None:
     assert not [file for file in files if "site-packages" in file or f"{os.sep}oblique{os.sep}core" in file]
 
 
-# -- values, panel and MIDI ------------------------------------------------------
+# -- values and MIDI ------------------------------------------------------------
 
 
 def test_set_values_stay_after_a_reload_and_after_a_failed_one(show) -> None:
@@ -350,11 +350,11 @@ def test_set_values_stay_after_a_reload_and_after_a_failed_one(show) -> None:
     assert show.step() == 0.75
 
 
-def test_a_failed_patch_leaves_the_midi_map_the_panel_and_the_log_alone(show, monkeypatch) -> None:
+def test_a_failed_patch_leaves_the_midi_map_the_values_and_the_log_alone(show, monkeypatch) -> None:
     mapper, panel = MidiMapper(show.store), []
-    names = ("_controls_fn", "_slider_fn", "_midi_learn_fn", "_midi_map_fn", "_chart_fn")
+    names = ("_controls_fn", "_slider_fn", "_midi_learn_fn", "_midi_map_fn")
     said = lambda *args, **kwargs: panel.append(args[0])  # noqa: E731
-    for name, function in zip(names, (said, said, mapper.learn, mapper.map, said)):
+    for name, function in zip(names, (said, said, mapper.learn, mapper.map)):
         monkeypatch.setattr(live_api, name, function)
     monkeypatch.setattr(live_api.store, "_store", show.store)
     monkeypatch.setattr("oblique.core.logger.info", panel.append)
@@ -363,14 +363,14 @@ def test_a_failed_patch_leaves_the_midi_map_the_panel_and_the_log_alone(show, mo
     calls = 'live_api.midi_map(7, "flat.level"); live_api.log("built"); live_api.slider("size", default=0.5)'
     show.edit("patch.py", "LEVEL = 0.25", "from oblique.core import live_api\nLEVEL = 0.25")
     show.edit("patch.py", "    return Ob", f"    {calls}\n    return Ob")
-    show.edit("patch.py", "lambda t: flat", 'lambda t: live_api.chart("x", t) or 1 / 0')
+    show.edit("patch.py", "lambda t: flat", 'lambda t: live_api.log("drawn") or 1 / 0')
     show.step()
     assert mapper.mappings == {} and panel == [] and "custom.size" not in show.store
 
     show.edit("patch.py", " or 1 / 0", " or flat")
     show.step()
     assert mapper.mappings == {7: "flat.level"} and show.store.get("custom.size") == 0.5
-    assert panel == ["built", "x"]
+    assert panel[:2] == ["built", "drawn"]
 
 
 # -- shaders ---------------------------------------------------------------------
@@ -558,7 +558,7 @@ def test_an_input_the_patch_starts_itself_is_not_rewound(show, track) -> None:
 
 
 class Card:
-    """A sound card that takes chunks ten times as fast as they sound: a track lasts 20 s, longer than any reload."""
+    """A sound card that plays the 1000 Hz tracks in real time, so that they outlast a slow reload."""
 
     latency = 0.01
     open = 0
@@ -574,7 +574,7 @@ class Card:
         Card.open -= 1
 
     def write(self, chunk) -> None:
-        self.wait(0.01)
+        self.wait(len(chunk) / 1000)
 
 
 def test_playback_runs_through_a_reload_and_changes_with_the_file(show, track, monkeypatch) -> None:

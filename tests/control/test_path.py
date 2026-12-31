@@ -122,12 +122,12 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
     def work(show):
         with served_by(LiveShow(ControlClient.connect(role="artist"))) as server:
             frame = wait_for(lambda: (head := read(server, 0)).get("version") and head)
-            moment = request(server, f"moment/{frame['version']}")[1]
-            assert [node["title"] for node in moment["nodes"]] == ["ring", "level", "finish"]
-            assert request(server, f"moment/{frame['version']}/layout?width=600")[1]["boxes"]
+            path = request(server, f"path/{frame['version']}")[1]
+            assert [node["title"] for node in path["nodes"]] == ["ring", "level", "finish"]
+            assert request(server, f"path/{frame['version']}/layout?width=600")[1]["boxes"]
             wait_for(lambda: request(server, "about")[1]["track"])
             about = request(server, "about")[1]
-            assert about["live"] and about["scenes"] == ["one", "two"]
+            assert about["scenes"] == ["one", "two"]
 
             assert request(server, "choose", {"steps": ["ring"]})[0].status == 200
             wait_for(lambda: read(server, 0)["chosen"] == ["ring"])
@@ -141,7 +141,7 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             wait_for(lambda: read(server, 0)["version"] != frame["version"])
             assert request(server, "scene", {"name": "none"})[0].status == 409
             assert request(server, "choose", {})[0].status == 400
-            assert request(server, "moment", {"t": 1})[0].status == 404
+            assert request(server, "path", {"t": 1})[0].status == 404
             assert request(server, "seek", {"t": 1.0}, headers={"Origin": "https://evil.example"})[0].status == 403
             assert request(server, "live", secret="wrong")[0].status == 403
 

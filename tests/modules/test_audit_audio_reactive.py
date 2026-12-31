@@ -21,17 +21,11 @@ from oblique.core.registry import discover_modules
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from oblique.modules.audio_reactive.band_lines import BandLines, BandLinesParams
 from oblique.modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
-from oblique.modules.audio_reactive.broken_circles import BrokenCirclesModule, BrokenCirclesParams
-from oblique.modules.audio_reactive.circle_echo import CircleEcho, CircleEchoParams
 from oblique.modules.audio_reactive.grid_swap_module import GridSwapModule
 from oblique.modules.audio_reactive.mesh_shroud import MeshShroudModule, MeshShroudParams
-from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
 from oblique.modules.audio_reactive.noise_bars import NoiseBarsModule, NoiseBarsParams
 from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
-from oblique.modules.audio_reactive.spectrum_barcode import SpectrumBarcodeModule, SpectrumBarcodeParams
-from oblique.modules.audio_reactive.tile_module import TileModule
 from oblique.modules.audio_reactive.umbra import UmbraModule, UmbraParams
-from oblique.modules.experimental.protoplasm import ProtoplasmModule, ProtoplasmParams
 from oblique.processing.audio_features import AudioFeatures
 from oblique.processing.fft_bands import FFTBands
 from oblique.processing.normalized_amplitude import NormalizedAmplitudeOperator
@@ -66,15 +60,6 @@ def blue_back(w, h, **values):
     return BlueBackNGrayModule(BlueBackNGrayParams(width=w, height=h, **values))
 
 
-def broken_circles(w, h):
-    levels = [Constant(v) for v in (0.9, 0.5, 0.7, 0.3, 0.6)]
-    return BrokenCirclesModule(BrokenCirclesParams(width=w, height=h, modulators=levels))
-
-
-def circle_echo(w, h, **values):
-    return CircleEcho(CircleEchoParams(width=w, height=h, **values), spectrum(16))
-
-
 def grid_swap(w, h, **values):
     return lines(w, h).to(GridSwapModule, **values)
 
@@ -83,25 +68,8 @@ def noise_bars(w, h):
     return NoiseBarsModule(NoiseBarsParams(width=w, height=h))
 
 
-def barcode(w, h, **values):
-    return SpectrumBarcodeModule(SpectrumBarcodeParams(width=w, height=h, fft_bands=spectrum(512).process, **values))
-
-
 def mesh(w, h, amplitude=1.0):
     return MeshShroudModule(MeshShroudParams(width=w, height=h, amplitude=amplitude, fft_bands=spectrum(64).process))
-
-
-def particles(w, h, **values):
-    return MITParticlesModule(MITParticlesParams(width=w, height=h, **values))
-
-
-def tile(w, h, **values):
-    # A finished source: averaging light above 1 and then clipping it would depend on the size
-    return lines(w, h).finish().to(TileModule, **values)
-
-
-def protoplasm(w, h):
-    return ProtoplasmModule(ProtoplasmParams(width=w, height=h))
 
 
 def band_lines(w, h, **values):
@@ -118,15 +86,9 @@ def umbra(w, h, **values):
 
 BUILDERS: dict[str, Callable] = {
     "BlueBackNGrayModule": blue_back,
-    "BrokenCirclesModule": broken_circles,
-    "CircleEcho": circle_echo,
     "GridSwapModule": grid_swap,
     "NoiseBarsModule": noise_bars,
-    "SpectrumBarcodeModule": barcode,
     "MeshShroudModule": mesh,
-    "MITParticlesModule": particles,
-    "TileModule": tile,
-    "ProtoplasmModule": protoplasm,
     "BandLines": band_lines,
     "SpectralVisualizerModule": spectral,
     "UmbraModule": umbra,
@@ -160,11 +122,7 @@ def test_renders_with_the_uniforms_its_shaders_use(name: str) -> None:
     assert frame.max() > 0.05
 
 
-# Protoplasm is experimental: it does not meet the bar.
-AUDITED = sorted(set(BUILDERS) - {"ProtoplasmModule"})
-
-
-@pytest.mark.parametrize("name", AUDITED)
+@pytest.mark.parametrize("name", BUILDERS)
 def test_every_number_has_a_range_and_a_doc(name: str) -> None:
     module = BUILDERS[name](160, 90)
     while type(module).__name__ != name:
@@ -174,11 +132,11 @@ def test_every_number_has_a_range_and_a_doc(name: str) -> None:
     assert discover_modules()[name].example
 
 
-# GridSwap, Tile and the generators without a case of their own below pass the bar as it is.
+# GridSwap and the generators without a case of their own below pass the bar as it is.
 # MeshShroud: where its lines cross, light exceeds 1 and clipping depends on the size (see below).
-# Umbra: judged through finish(), as it is used. Protoplasm does not pass: docs/module-audit.md.
+# Umbra: judged through finish(), as it is used.
 @pytest.mark.extended
-@pytest.mark.parametrize("name", sorted(set(BUILDERS) - {"MeshShroudModule", "UmbraModule", "ProtoplasmModule"}))
+@pytest.mark.parametrize("name", sorted(set(BUILDERS) - {"MeshShroudModule", "UmbraModule"}))
 def test_meets_the_module_bar(name: str) -> None:
     assert_module_bar(BUILDERS[name])
 
@@ -201,26 +159,11 @@ EFFECTS = [
     (blue_back, "mod_depth", 0.0, 1.0, {"audio_level": 1.0}),
     (blue_back, "audio_level", 0.0, 1.0, {"mod_depth": 1.0}),
     (blue_back, "strip_offset", 0.0, 100.0, {}),
-    (circle_echo, "n_circles", 2, 16, {}),
-    (circle_echo, "mod_depth", 0.0, 1.0, {}),
-    (circle_echo, "audio_level", 0.0, 1.0, {}),
     (grid_swap, "grid_size", 0, 8, {}),
     (grid_swap, "swap_frequency", 0.0, 7.0, {}),
     (grid_swap, "swap_phase", 0.0, 3.0, {}),
     (grid_swap, "num_swaps", 1, 64, {}),
-    (barcode, "speed_scale", 0.0, 3.0, {}),
-    (barcode, "pattern_intensity", 0.5, 1.0, {}),
-    (barcode, "barcode_width", 1.0, 512.0, {}),
-    (barcode, "noise_scale", 8.0, 2048.0, {}),
-    (barcode, "threshold", 0.0, 0.8, {}),
     (mesh, "amplitude", 0.0, 2.0, {}),
-    (particles, "num_particles", 20, 400, {}),
-    (particles, "circle_radius", 100.0, 300.0, {}),
-    (particles, "gravity_strength", 0.0, 50.0, {}),
-    (particles, "swirl_strength", 0.0, 400.0, {}),
-    (particles, "noise_strength", 0.0, 400.0, {}),
-    (particles, "particle_size", 2.0, 12.0, {}),
-    (tile, "tile_size", 1, 6, {}),
     (band_lines, "num_bands", 32, 512, {}),
     (band_lines, "fade_rate", 0.0, 0.99, {}),
     (spectral, "num_bands", 32, 512, {}),
@@ -251,26 +194,13 @@ def test_band_lines_takes_its_analysers_from_its_params() -> None:
         BandLines(BandLinesParams(width=160, height=90))
 
 
-@pytest.mark.extended
-def test_particles_orbit_the_same_at_30_and_60_fps() -> None:
-    def orbit(fps: int) -> tuple[float, float]:
-        light = picture(particles(640, 360), 640, 360, count=int(1.5 * fps) + 1, fps=fps)[..., 0]
-        ys, xs = np.nonzero(light > 0.25)
-        radius = np.hypot(xs - 320, ys - 180)
-        return float(radius.mean()), float(radius.std())
-
-    slow, fast = orbit(30), orbit(60)
-    assert slow[0] == pytest.approx(fast[0], abs=2.0), (slow, fast)
-    assert slow[1] < 3.0 and fast[1] < 3.0  # a ring, not a cloud
-
-
 def test_the_examples_build_and_draw() -> None:
     audio = AudioFileInput(str(ensure_test_audio("groove")))
     names = {cls.__name__: cls for cls in globals().values() if isinstance(cls, type)}
     names |= {"width": 160, "height": 90, "audio": audio, "source": lines(160, 90)}
     names |= {key: NormalizedAmplitudeOperator(audio) for key in ("kick", "bass", "mid", "hat", "energy")}
     assert {FFTBands, SpectralCentroid, AudioFeatures} <= set(names.values())
-    for name in AUDITED:
+    for name in BUILDERS:
         scope = dict(names)
         exec(discover_modules()[name].example, scope)
         module = [value for key, value in scope.items() if key not in names and key != "__builtins__"]

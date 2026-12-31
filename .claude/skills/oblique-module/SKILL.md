@@ -18,7 +18,7 @@ From the repository root:
 2. Edit them. Declare numbers with `param()`, read them with `self.value("x")`, and prefix uniforms
    with `u_`. No wall clock and no unseeded randomness.
 3. `python -m pytest tests/modules/test_<snake_name>.py`
-4. Put it in a patch and run the loop of [docs/agent-guide.md](../../../docs/agent-guide.md). Run
+4. Put it in a patch and follow [docs/agent-guide.md](../../../docs/agent-guide.md). Run
    `oblique check` on that patch: no `UNIFORM_MISSING` or `UNIFORM_EXTRA` for your shader, and no
    `FRAME_NAN`.
 5. `oblique describe <Name>` shows the ranges and text you declared.

@@ -222,20 +222,12 @@ class HeadlessRenderer:
         for t in times:
             yield self._pixels(self._step(t).texture)
 
-    def render_single(
-        self, t: float, fps: float = SINGLE_FRAME_FPS, progress: Callable[[int, int], None] | None = None
-    ) -> np.ndarray:
-        """Render the frame at *t*, after the warm-up at *fps* that leads to it.
-
-        *progress* is called between frames with the number done and the number in all. What it raises
-        ends the render.
-        """
+    def render_single(self, t: float, fps: float = SINGLE_FRAME_FPS) -> np.ndarray:
+        """Render the frame at *t*, after the warm-up at *fps* that leads to it."""
         self._new_run(fps)
         span = max(0.0, min(t, self.warmup))
         count = math.floor(span * fps + 1e-9) + 1
-        for done, earlier in enumerate(frame_times(t - (count - 1) / fps, count - 1, fps)):
-            if progress is not None:
-                progress(done, count)
+        for earlier in frame_times(t - (count - 1) / fps, count - 1, fps):
             self._step(earlier)
         return self._pixels(self._step(t).texture)
 

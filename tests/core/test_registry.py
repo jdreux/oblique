@@ -31,7 +31,7 @@ def test_discover_modules_registers_decorated_classes() -> None:
     assert len(specs) >= 22
     assert "FeedbackModule" in specs
     assert "CompositeModule" in specs
-    assert "CircleEcho" in specs
+    assert "SpectralVisualizerModule" in specs
 
     feedback_spec = specs["FeedbackModule"]
     assert feedback_spec.category == "effects"
@@ -53,7 +53,7 @@ def test_search_modules_filters_query_tag_and_category() -> None:
         tags=["audio-reactive"],
         category="audio_reactive",
     )
-    assert any(spec.name == "CircleEcho" for spec in audio_matches)
+    assert any(spec.name == "SpectralVisualizerModule" for spec in audio_matches)
 
 
 def test_module_spec_to_dict_contains_expected_keys() -> None:
@@ -76,17 +76,11 @@ def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
     annotated_modules = {
         "VisualNoiseModule",
         "MediaModule",
-        "CircleEcho",
         "BandLines",
         "SpectralVisualizerModule",
-        "MITParticlesModule",
-        "ProtoplasmModule",
         "GridSwapModule",
-        "TileModule",
-        "BrokenCirclesModule",
         "BlueBackNGrayModule",
         "NoiseBarsModule",
-        "SpectrumBarcodeModule",
         "MeshShroudModule",
         "FeedbackModule",
         "BlurModule",

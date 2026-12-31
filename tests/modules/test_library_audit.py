@@ -28,7 +28,6 @@ from oblique.modules.effects.grade import GradeModule
 from oblique.modules.effects.level_module import LevelModule
 from oblique.modules.effects.polka_dots import PolkaDotsModule, PolkaDotsParams
 from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
 from oblique.modules.utility.debug import DebugModule, DebugParams
 from oblique.modules.utility.shadertoy_importer import ShadertoyModule, ShadertoyParams
 from oblique.modules.utility.transform import TransformModule
@@ -58,10 +57,6 @@ def noise(width: int, height: int, **values) -> VisualNoiseModule:
     return VisualNoiseModule(VisualNoiseParams(**size(width, height), **values))
 
 
-def cube(width: int, height: int, **values) -> RotatingCube:
-    return RotatingCube(RotatingCubeParams(**size(width, height), **values))
-
-
 def calabi(width: int, height: int, **values) -> CalabiYau:
     return CalabiYau(CalabiYauParams(**size(width, height), **values))
 
@@ -83,7 +78,6 @@ MODULES: dict[str, Build] = {
     "LevelModule": lambda w, h: lines(w, h).to(LevelModule, contrast=1.5),
     "MediaModule": media,
     "PolkaDotsModule": lambda w, h: PolkaDotsModule(PolkaDotsParams(**size(w, h))),
-    "RotatingCube": lambda w, h: cube(w, h, cube_size=0.4),
     "ShadertoyModule": shadertoy,
     # Turned hard edges are resampled and differ by up to 2.5% of pixels between sizes, so the probe only zooms
     "TransformModule": lambda w, h: media(w, h).to(TransformModule, scale=(1.5, 1.5)),
@@ -157,10 +151,9 @@ _PROBES: dict[str, Callable[[int, int, dict], BaseAVModule]] = {
     "CalabiYau": lambda w, h, v: calabi(w, h, **{"amplitude": 0.5, **v}),
     "CompositeModule": lambda w, h, v: lines(w, h).mix(media(w, h), **{"amount": v["mix"]}),
     "DebugModule": lambda w, h, v: DebugModule(DebugParams(**size(w, h), **v)),
-    "FeedbackModule": lambda w, h, v: cube(w, h, speed=3.0).to(FeedbackModule, **v),
+    "FeedbackModule": lambda w, h, v: calabi(w, h, speed=3.0).to(FeedbackModule, **v),
     "LevelModule": lambda w, h, v: media(w, h).to(LevelModule, **v),
     "PolkaDotsModule": lambda w, h, v: PolkaDotsModule(PolkaDotsParams(**size(w, h), **v)),
-    "RotatingCube": lambda w, h, v: cube(w, h, **{"amplitude": 0.8, "explode": 0.5, "cube_size": 0.3, **v}),
     "TransformModule": lambda w, h, v: lines(w, h).to(TransformModule, **{"scale": (0.6, 0.8), "angle": 30.0, **v}),
     "VisualNoiseModule": lambda w, h, v: noise(w, h, **v),
 }
@@ -337,12 +330,12 @@ def test_shadertoy_takes_only_the_uniforms_it_wants(tmp_path: Path) -> None:
 
 _CHAINS = {
     "linear.mix(linear).finish()": (
-        "noise().to(TransformModule).mix(cube().to(FeedbackModule)).finish()",
+        "noise().to(TransformModule).mix(surface().to(FeedbackModule)).finish()",
         set(),
     ),
     "display.to(Transform)": ("dots().to(TransformModule).to(LevelModule)", set()),
-    "linear.to(Transform)": ("cube().to(TransformModule)", {"NOT_FINISHED"}),
-    "display.mix(linear).finish()": ("dots().to(BlurModule).mix(cube()).finish()", {"DOUBLE_FINISH"}),
+    "linear.to(Transform)": ("surface().to(TransformModule)", {"NOT_FINISHED"}),
+    "display.mix(linear).finish()": ("dots().to(BlurModule).mix(surface()).finish()", {"DOUBLE_FINISH"}),
 }
 
 
@@ -358,12 +351,12 @@ def test_check_follows_pass_through_modules(chain: str, tmp_path: Path) -> None:
         "from oblique.modules.effects.feedback import FeedbackModule\n"
         "from oblique.modules.effects.level_module import LevelModule\n"
         "from oblique.modules.effects.polka_dots import PolkaDotsModule, PolkaDotsParams\n"
-        "from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams\n"
+        "from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams\n"
         "from oblique.modules.utility.transform import TransformModule\n\n\n"
         "def oblique_patch(width, height):\n"
         "    size = dict(width=width, height=height)\n"
         "    noise = lambda: VisualNoiseModule(VisualNoiseParams(intensity=0.2, **size))\n"
-        "    cube = lambda: RotatingCube(RotatingCubeParams(cube_size=0.4, **size))\n"
+        "    surface = lambda: CalabiYau(CalabiYauParams(scale=0.4, **size))\n"
         "    dots = lambda: PolkaDotsModule(PolkaDotsParams(**size))\n"
         f"    root = {expression}\n"
         "    return ObliquePatch(tick_callback=lambda t: root)\n"
@@ -383,4 +376,4 @@ def test_experimental_modules_are_listed_only_with_all(monkeypatch) -> None:
 
     assert "Odd" not in [m.name for m in list_modules().modules]
     assert "Odd" in [m.name for m in list_modules(all=True).modules]
-    assert [m.name for m in search_modules(tags=["experimental"])] == ["Odd", "ProtoplasmModule"]
+    assert [m.name for m in search_modules(tags=["experimental"])] == ["Odd"]

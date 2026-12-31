@@ -4,7 +4,7 @@ Import these in your patch files instead of relying on builtins::
 
     from oblique.core.live_api import controls, slider, store, midi_learn, midi_map
 
-The functions are no-ops until ``oblique start`` or ``live`` wires them up, so patches
+The functions are no-ops until ``oblique live`` wires them up, so patches
 can still be loaded by ``oblique render`` or tests without crashing.
 """
 
@@ -26,7 +26,6 @@ _controls_fn: Optional[callable] = None
 _slider_fn: Optional[callable] = None
 _midi_learn_fn: Optional[callable] = None
 _midi_map_fn: Optional[callable] = None
-_chart_fn: Optional[callable] = None
 
 
 class _StoreProxy:
@@ -36,7 +35,7 @@ class _StoreProxy:
 
     def __getattr__(self, name: str):
         if self._store is None:
-            raise RuntimeError("store is not available outside of `oblique start` and `oblique live`")
+            raise RuntimeError("store is not available outside of `oblique live`")
         return getattr(self._store, name)
 
 
@@ -49,23 +48,21 @@ def _wire(
     slider_fn: callable,
     midi_learn_fn: callable,
     midi_map_fn: callable,
-    chart_fn: Optional[callable] = None,
 ) -> None:
     """Called by a show to install the real implementations."""
-    global _controls_fn, _slider_fn, _midi_learn_fn, _midi_map_fn, _chart_fn
+    global _controls_fn, _slider_fn, _midi_learn_fn, _midi_map_fn
     store._store = real_store  # type: ignore[attr-defined]
     _controls_fn = controls_fn
     _slider_fn = slider_fn
     _midi_learn_fn = midi_learn_fn
     _midi_map_fn = midi_map_fn
-    _chart_fn = chart_fn
 
 
 def _unwire() -> None:
     """Make the functions no-ops again."""
-    global _controls_fn, _slider_fn, _midi_learn_fn, _midi_map_fn, _chart_fn
+    global _controls_fn, _slider_fn, _midi_learn_fn, _midi_map_fn
     store._store = None  # type: ignore[attr-defined]
-    _controls_fn = _slider_fn = _midi_learn_fn = _midi_map_fn = _chart_fn = None
+    _controls_fn = _slider_fn = _midi_learn_fn = _midi_map_fn = None
 
 
 _held: Optional[list[Callable[[], None]]] = None
@@ -76,7 +73,7 @@ def hold() -> Iterator[list[Callable[[], None]]]:
     """Hold back what a patch asks of the control clients, the MIDI mapper and the log, for a patch that may yet fail.
 
     Yields the calls, to be made once the patch is shown or else dropped. The store of values changes
-    at once. Points sent to a chart are lost, and clients are not told about new sliders.
+    at once. Clients are not told about new sliders.
     """
     global _held
     previous, _held = _held, []
@@ -138,18 +135,6 @@ def midi_map(cc: int, param_key: str) -> None:
     """Map a MIDI CC number to a parameter."""
     if _midi_map_fn is not None:
         _now_or_held(partial(_midi_map_fn, cc, param_key))
-
-
-def chart(channel: str, value: float) -> None:
-    """Send a data point of a named chart to the clients of the control socket.
-
-    Call this every frame from your tick callback to visualize a value
-    over time without flooding the log::
-
-        chart("amplitude", amplitude)
-    """
-    if _chart_fn is not None and _held is None:
-        _chart_fn(channel, value)
 
 
 def log(*args: object) -> None:
