@@ -23,6 +23,7 @@ shell form and names the tool.
 | --- | --- | --- |
 | Find a module | `oblique list-modules` | `list_modules` |
 | Read a module's inputs and ranges | `oblique describe FeedbackModule` | `describe_module` (`module_name`) |
+| Look up a path the artist pasted | `oblique describe projects/my_patch/patch.py#grade` | `describe_module` (`module_name`) |
 | Start a patch | `oblique new patch my_patch --template audio` | `scaffold` (`kind="patch"`, `name`, `template`) |
 | Is it sound? | `oblique check projects.my_patch.patch` | `check_patch` |
 | See it over the music | `oblique sheet projects.my_patch.patch` | `contact_sheet` |
@@ -58,7 +59,9 @@ within minutes.
 1. **Know what is wanted.** Say in a sentence what you will change and what it should do for the picture. If they
    named an artist or a work, take the quality that is meant (pace, density, light) and work from that. Do
    not rebuild the work.
-2. **Find the module.** `oblique light-path projects.my_patch.patch --t 12` shows what each module of the patch
+2. **Find the module.** A path such as `projects/my_patch/patch.py#grade`, copied from the light path in the browser, names
+   one module: `oblique describe` with it gives the line that makes it, what feeds it and its keys. Otherwise
+   `oblique light-path projects.my_patch.patch --t 12` shows what each module of the patch
    adds. [catalog/index.md](catalog/index.md) has a picture of every module there is (MCP: resource
    `oblique://catalog`, and `describe_module` returns the picture). `oblique describe CalabiYau` gives inputs and ranges.
    It does not name the params class: that is the class name, less a final `Module`, plus `Params`

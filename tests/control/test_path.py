@@ -21,6 +21,7 @@ from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
 from oblique.path_ui.live import Heard, LiveShow
 from oblique.testing.headless_show import HeadlessEngine
+from oblique.toolkit import describe_module
 from tests.control.test_studio import patch  # noqa: F401 - a fixture
 from tests.test_path_ui import PATCH, request, served_by
 
@@ -130,6 +131,8 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             frame = wait_for(lambda: (head := read(server, 0)).get("version") and head)
             path = request(server, f"path/{frame['version']}")[1]
             assert [node["title"] for node in path["nodes"]] == ["ring", "level", "finish"]
+            assert path["patch"] == str(file)
+            assert describe_module(module_name=f"{path['patch']}#ring").place.name == "ring"
             assert request(server, f"path/{frame['version']}/layout?width=600")[1]["boxes"]
             across = request(server, f"path/{frame['version']}/layout")[1]["boxes"]
             assert across[0]["x"] < across[1]["x"] < across[2]["x"]

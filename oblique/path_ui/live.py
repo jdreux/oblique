@@ -49,6 +49,7 @@ class PathVersion:
     """The path as it was from one change to the next."""
 
     id: int
+    patch: str  # its file
     steps: list[dict[str, Any]]
     nodes: list[Node]
     aspect: float
@@ -66,7 +67,7 @@ class PathVersion:
             }
             for node in self.nodes
         ]
-        return {"id": self.id, "steps": self.steps, "nodes": nodes}
+        return {"id": self.id, "patch": self.patch, "steps": self.steps, "nodes": nodes}
 
     def layout(self, width: float | None) -> dict[str, Any]:
         """Where everything goes on the map: from left to right, or down where only *width* pixels are free."""
@@ -254,7 +255,7 @@ class LiveShow:
 
     def _take_path(self, path: dict[str, Any]) -> None:
         nodes = fold([Step.from_dict(step) for step in path["steps"]])
-        version = PathVersion(path["version"], path["steps"], nodes, path["aspect"])
+        version = PathVersion(path["version"], path["patch"], path["steps"], nodes, path["aspect"])
         try:
             scenes = [scene["name"] for scene in self._client.call("scene.list")]
         except ObliqueError:  # it has just ended

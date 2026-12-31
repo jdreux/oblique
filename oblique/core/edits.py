@@ -170,6 +170,7 @@ class _Editor:
         if store is not None:
             store.forget_module(module)  # the new one takes its name
         new = build_swap(module, spec, self._patch.audio_output, outcome)
+        new.made_at = module.made_at  # where the code has the one it replaces
         self._replace(module, new)
 
     # Both
