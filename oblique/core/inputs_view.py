@@ -37,7 +37,7 @@ def as_number(name: str, value: Any, now: float) -> float | None:
             return 0.0
         if name.endswith("_times"):
             return _flash(now - float(value[-1]))
-        if name in ("kicks", "chords"):  # ages, the newest first
+        if name.split()[-1] in ("kicks", "chords", "hits"):  # ages, the newest first
             return _flash(float(value[0]))
         value = np.max(value)
     try:
