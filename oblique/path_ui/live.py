@@ -8,6 +8,7 @@ import json
 import threading
 from collections import OrderedDict, deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -25,6 +26,7 @@ LISTENED_S = 600.0  # of the track, from its start
 WITHOUT_AUDIO_S = 60.0  # length of the time line then
 LEVELS = 600  # points of the loudness curve
 TEXT_LINE = 18  # height of a line of words on the page
+COMMENTS = 30  # that the page lists
 _KEPT = 4  # paths, for requests that were on their way when the path changed
 _HEARD_S = 120.0  # of live sound, that is kept
 _HEARD_STEP_S = 0.2
@@ -115,12 +117,13 @@ class LiveShow:
         self._sheets: dict[str, tuple[int, dict[str, Any]]] = {}  # the newest of each name, with its frame's number
         self._status: dict[str, Any] = {}
         self._scenes: list[str] = []
+        self._written = 0  # id of the newest entry in the journal that came since
         self._track: dict[str, Any] | None = None
         self._audio: str | None = None  # the file that the track is of, "" for none
         self._heard: Heard | None = None  # with live sound, instead of the track
         self._reader = threading.Thread(target=self._follow, name="path-show", daemon=True)
         self._reader.start()
-        client.call("subscribe", events=["path.changed", "path.frame", "status"])
+        client.call("subscribe", events=["path.changed", "path.frame", "status", "journal"])
         path = client.call("path.get")
         if path:
             self._take_path(path)
@@ -166,6 +169,7 @@ class LiveShow:
             state = {name: self._status.get(name) for name in _STATUS}
             newer = {name: sheet for name, (came, sheet) in self._sheets.items() if came > after}
             about = {"number": number, "ended": self.ended, "status": state, "trails": self._trails}
+            about["written"] = self._written
         pictures: list[bytes] = []
         if frame is not None and number != after:
             sheets = []
@@ -210,6 +214,24 @@ class LiveShow:
         """Turn the output black, or bring it back. The pictures of the page go on."""
         self._client.call("blackout")
 
+    def mark(self) -> dict[str, Any]:
+        """Hold on to this moment for a comment that is still to be written."""
+        return self._client.call("note.mark")
+
+    def comment(self, text: str, modules: list[str], mark: int | None) -> None:
+        """Write into the patch's journal, a plain file. *modules* are the names of those it is about."""
+        self._client.call("note.add", text=text, modules=modules, mark=mark)
+
+    def comments(self) -> dict[str, Any]:
+        """The last comments, the newest first, and the file that holds them all."""
+        notes = [entry for entry in self._client.call("journal.list") if entry["kind"] == "note"]
+        told = ("text", "by", "modules", "t")
+        pictures = [Path(entry["picture"]) for entry in notes if "picture" in entry]
+        return {
+            "file": str(pictures[-1].parent.with_name("journal.jsonl")) if pictures else None,
+            "comments": [{name: entry.get(name) for name in told} for entry in reversed(notes[-COMMENTS:])],
+        }
+
     def presets(self) -> list[str]:
         return [preset["name"] for preset in self._client.call("preset.list")]
 
@@ -239,6 +261,8 @@ class LiveShow:
                 with self._changed:
                     if event.name == "status":
                         self._status |= event.data
+                    elif event.name == "journal":
+                        self._written = event.data["id"]
                     else:
                         self._number += 1
                         before, self._frame = self._frame, event.data

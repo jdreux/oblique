@@ -263,10 +263,17 @@ def write_journal(patch_file: str | Path, kind: str, by: str, text: str = "", **
             known = _entries(file)
             entry = {"id": known[-1]["id"] + 1 if known else 1, "kind": kind, "by": by, "created": _now()}
             entry |= {"text": text, **{name: value for name, value in more.items() if value is not None}}
-            file.write(json.dumps(entry) + "\n")
+            line = json.dumps(entry, ensure_ascii=False)  # to be read as it is, by any program or person
+            file.write(line.encode("utf-8", "replace").decode() + "\n")
     except OSError as exc:
         raise ObliqueError("IO_ERROR", f"Cannot write '{path}': {exc}", "Check the folder.") from exc
     return entry
+
+
+def spoken(entry: dict[str, Any]) -> str:
+    """What the entry says, after the names of the modules that it is about."""
+    about = f"[{', '.join(entry['modules'])}] " if entry.get("modules") else ""
+    return f"{about}{entry['text']}"
 
 
 def read_journal(patch_file: str | Path, since: int = 0) -> list[dict[str, Any]]:

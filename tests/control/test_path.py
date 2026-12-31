@@ -9,6 +9,7 @@ import queue
 import tempfile
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -153,6 +154,17 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             assert "kick" in inputs["features"] and len(inputs["sound"]["bands"]) == 32
             assert inputs["controls"] == [] and inputs["gear"] is None
 
+            assert request(server, "comments")[1] == {"file": None, "comments": []}
+            mark = request(server, "mark", {})[1]["mark"]
+            said = {"text": "thinner, café", "modules": ["ring"], "mark": mark}
+            assert request(server, "comment", said)[0].status == 200
+            wait_for(lambda: read(server, 0)["written"] == 1)
+            kept = request(server, "comments")[1]
+            assert (kept["comments"][0]["text"], kept["comments"][0]["modules"]) == ("thinner, café", ["ring"])
+            lines = Path(kept["file"]).read_text().splitlines()
+            assert "café" in lines[0]
+            assert [json.loads(line)["text"] for line in lines] == ["thinner, café"]
+            assert request(server, "comment", {"text": " ", "modules": []})[0].status == 409
             assert request(server, "presets")[1] == []
             assert request(server, "save", {"name": "warm"})[0].status == 200
             assert request(server, "presets")[1] == ["warm"]

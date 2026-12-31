@@ -107,11 +107,15 @@ def test_a_note_has_the_picture_and_values_of_when_it_was_marked(patch, tmp_path
         now = call(show, "note.add", text="and this", by="agent")
         assert red(now["picture"]) == 0
         assert [entry["id"] for entry in call(show, "journal.list", since=1)] == [2]
+        about = call(show, "note.add", text="thinner", modules=["plain"])
+        assert about["modules"] == ["plain"] and "modules" not in now
+        with pytest.raises(ObliqueError, match="list of the names"):
+            call(show, "note.add", text="thinner", modules="plain")
         with pytest.raises(ObliqueError, match="needs words"):
             call(show, "note.add", text="  ")
 
     run(patch, script)
-    assert [entry["text"] for entry in sketchbook.read_journal(patch)] == ["more of this", "and this"]
+    assert [entry["text"] for entry in sketchbook.read_journal(patch)] == ["more of this", "and this", "thinner"]
 
 
 def test_takes_bring_back_files_and_values_and_lose_nothing(patch, tmp_path, monkeypatch) -> None:

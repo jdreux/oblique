@@ -37,10 +37,12 @@ class Sketchbook(Result):
     journal: list[dict[str, Any]]
 
     def summary(self) -> str:
+        from oblique.core.sketchbook import spoken
+
         if not self.takes and not self.journal:
             return "Nothing is kept for this patch yet."
         lines = [f"take {take.number} ({take.by}): {take.note or 'no note'}" for take in self.takes]
-        lines += [f"{entry['id']}. {entry['by']}, {entry['kind']}: {entry['text']}" for entry in self.journal]
+        lines += [f"{entry['id']}. {entry['by']}, {entry['kind']}: {spoken(entry)}" for entry in self.journal]
         return "\n".join(lines)
 
 
@@ -97,7 +99,8 @@ def sketchbook(*, patch: str, since: int = 0) -> Sketchbook:
 
     The journal holds the artist's notes, the options they kept or turned down, and every take kept or
     gone back to. An entry has the time in the track, the values that were set and, for a note from a
-    running show, the path of a picture of that moment.
+    running show, the path of a picture of that moment. A note about one module, or a few,
+    has their names in ``modules``.
 
     Args:
         since: Only journal entries after the one with this id.

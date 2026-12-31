@@ -54,6 +54,11 @@ button beside the arrow lists the changes; from there you can hand them to the a
 code, or discard them. They are kept when you close the page, and only `oblique path` begins with them again: a show
 starts from the code alone and offers to bring them back.
 
+**Comments**, or `c`, is for telling whoever works on the patch what you think. Choose a module, or none for the whole patch,
+write and press Return. The comment goes into the [journal](#the-sketchbook), a plain text file, with the moment you
+began to write: the time in the track, the values you had set and a picture. Nothing is sent to a model. Tell the agent you
+work with, whichever it is, to read the comments. Its answers show in the same list.
+
 **Presets**, or `p`, saves all values under a name and loads them, at once or over up to 16 seconds. The half-filled circle, or
 `b`, turns the output black and back; the pictures of the map go on. To map a MIDI control, press `m` or choose **Map to
 MIDI** under the dials, click a dial, a preset or the blackout, and move the control within 10 seconds. A dial names the
@@ -99,6 +104,19 @@ a smaller size at **Drawn at**; the output window then draws at that size too.
    still hide something. For a value with `multiplies`, put the factor into the function.
    While something is being tuned, put `controls(module)` for it in the patch, which marks its values as `shown`.
 6. **Keep a take** with a note in their words, and go on with the next thing.
+
+### Answering the artist's comments
+
+The artist also writes on the page of `oblique path`, and may only tell you to read the comments. They are the entries of the
+kind `note` by `artist` in the journal: one JSON object per line in `sketchbook/<patch file's name>/journal.jsonl` beside the patch.
+`oblique sketchbook <patch>` and `live_feedback` read it, and any program can.
+
+1. `modules` has the names of the modules a comment is about. Without it, it is about the whole patch.
+2. Look at what the artist saw before you change anything: `pictures/<id>.png` is the finished picture, and
+   `oblique light-path <patch> --t <t> --module <name>` shows the module at that time. `values` were set over the files.
+3. Take the comments in order, the newest word on a matter first. Change what the comment names, and nothing beside it.
+4. Answer each: `oblique note <patch> "comment 12: thinner lines, in ring" --by agent`, or `note` with `by="agent"`. It is
+   in the page's list the next time that opens. A comment with no answer is still open. Do not edit or remove lines of the journal.
 
 ### Writing the artist's swaps and drops into the code
 

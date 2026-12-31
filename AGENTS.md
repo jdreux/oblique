@@ -5,6 +5,9 @@ See [CLAUDE.md](CLAUDE.md) for setup, commands, architecture, conventions, and m
 To build a patch with a person who directs, follow [docs/building-together.md](docs/building-together.md).
 [docs/agent-guide.md](docs/agent-guide.md) has the tools, how patches work and the usual fixes, with a shell or over MCP.
 
+The artist's comments on a patch are in `sketchbook/<patch file's name>/journal.jsonl` beside it, one JSON object per line.
+[Answering the artist's comments](docs/building-together.md#answering-the-artists-comments) says how to take them up.
+
 ## Rules for implementing agents
 
 These apply to every work package of the rework.
