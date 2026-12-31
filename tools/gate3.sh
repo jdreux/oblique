@@ -3,7 +3,7 @@
 #
 #   tools/gate3.sh          in a container, a few minutes: bench at 640x360, a 60 s headless soak
 #   tools/gate3.sh --mac    on the Mac, about half an hour: bench at 1920x1080, a 20 minute soak of Umbra
-#                           with a window and music
+#                           with a window and music, which also fails on uneven frames
 #
 # Run it from anywhere, with the project's virtual environment active. PYTHON picks another
 # interpreter. The p99 line says NOT MEASURED unless the bench ran at 1920x1080 on a GPU.
