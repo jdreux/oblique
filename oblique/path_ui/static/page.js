@@ -18,7 +18,7 @@ const state = {
   choices: null,
   teaching: null, // while MIDI controls are mapped: what was clicked, or an empty object
   preset: null, // the one that was loaded or saved last
-  edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false }, // what the show has that the code does not
+  edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false, unsaved: null }, // what the show has that the code does not
 };
 const app = window.webkit?.messageHandlers?.oblique; // Oblique.app, which has more to go back to than this page
 
@@ -638,22 +638,31 @@ function change(what, body = {}) {
 
 function drawEdits(edits) {
   if (!edits || JSON.stringify(edits) === JSON.stringify(state.edits)) return;
+  if (edits.unsaved && !state.edits.unsaved) say("The change is shown, but not saved");
   state.edits = edits;
-  const { changes, undo, waiting } = edits;
+  const { changes, undo, waiting, unsaved } = edits;
   const count = changes.length || waiting;
   $("undo").hidden = !undo;
-  $("changes").hidden = !count;
-  $("changes").textContent = `${count} ${count === 1 ? "change" : "changes"}${changes.length ? "" : " from last time"}`;
+  $("changes").hidden = !count && !unsaved;
+  const many = `${count} ${count === 1 ? "change" : "changes"}`;
+  $("changes").textContent = unsaved ? `${count ? `${many}, ` : ""}not saved` : `${many}${changes.length ? "" : " from last time"}`;
   if ($("edits").open) {
-    if (count) drawChanges();
+    if (count || unsaved) drawChanges();
     else $("edits").close();
   }
   if (state.path && !state.input && !state.swapping) drawStep();
 }
 
 function drawChanges() {
-  const { changes, waiting, handed, redo } = state.edits;
+  const { changes, waiting, handed, redo, unsaved } = state.edits;
   const button = (text, what) => make("button", { type: "button", onclick: () => change(what) }, text);
+  const trouble = unsaved ? [make("p", {}, `${unsaved}.`.replace(/\.\.$/, ".")),
+    make("p", { class: "quiet" }, "The show is as you see it. Until this is saved, a new show begins with the changes as they were before.")] : [];
+  const again = unsaved ? [button("Save again", "keep")] : [];
+  if (!changes.length && unsaved) {
+    $("edits").replaceChildren(...trouble, make("div", { class: "actions" }, ...again, ...(redo ? [button("Redo", "redo")] : [])));
+    return;
+  }
   if (!changes.length) {
     $("edits").replaceChildren(make("p", {}, `You left ${waiting === 1 ? "a change" : `${waiting} changes`} that the code does not have. The show runs without.`),
       make("div", { class: "actions" }, button("Bring back", "resume"), button("Discard", "discard")));
@@ -666,10 +675,11 @@ function drawChanges() {
   });
   $("edits").replaceChildren(
     make("ul", {}, ...lines),
+    ...trouble,
     make("p", { class: "quiet" }, handed
       ? "Handed over. The agent that works on this patch finds them in its journal, and each goes from this list once the code has it."
       : "The show has these, the patch's code does not."),
-    make("div", { class: "actions" }, ...(handed ? [] : [button("Ask the agent to write them", "hand")]), button("Discard", "discard"),
+    make("div", { class: "actions" }, ...again, ...(handed ? [] : [button("Ask the agent to write them", "hand")]), button("Discard", "discard"),
       ...(redo ? [button("Redo", "redo")] : [])),
   );
 }

@@ -58,6 +58,7 @@ METHODS = (
     "edit.redo",
     "edit.discard",
     "edit.resume",
+    "edit.keep",
     "edit.hand",
 )
 

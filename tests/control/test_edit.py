@@ -120,7 +120,7 @@ def test_a_change_goes_once_the_code_has_it_and_is_told_if_it_no_longer_fits(pat
         )
         patch.write_text(written)
         yield from reload(show)
-        assert edits(show) == {"changes": [], "undo": 0, "redo": 0, "waiting": 0, "handed": False}
+        assert edits(show) == {"changes": [], "undo": 0, "redo": 0, "waiting": 0, "handed": False, "unsaved": None}
         assert sketchbook.read_edits(patch) == ([], False)
 
         call(show, "edit.swap", module="ring", to="FieldModule")
@@ -202,3 +202,62 @@ def test_the_choices_are_drawn_beside_the_patch_without_touching_it(patch) -> No
         path.release()
 
     run(patch, script)
+
+
+def test_a_change_that_cannot_be_saved_is_shown_told_and_undone(patch) -> None:
+    folder = sketchbook.sketchbook_folder(patch)
+
+    def script(show):
+        yield
+        code = shown(show)
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.write_text("in the way")
+        told = call(show, "edit.swap", module="ring", to="CalabiYau")
+        assert shown(show)["ring"] == "CalabiYau" and told["undo"] == 1
+        assert "edits.json" in told["unsaved"]
+        with pytest.raises(ObliqueError, match="edits.json"):
+            call(show, "edit.keep")
+        assert call(show, "edit.undo")["redo"] == 1 and shown(show) == code
+        call(show, "edit.redo")
+        assert call(show, "edit.discard")["unsaved"] and shown(show) == code
+        call(show, "edit.undo")
+        yield
+        assert show.runner.last.error is None
+        folder.unlink()
+        assert call(show, "edit.keep")["unsaved"] is None
+        assert sketchbook.read_edits(patch) == ([Edit("ring", "CalabiYau")], False)
+
+    run(patch, script)
+
+
+def test_a_change_is_saved_as_the_show_ends_if_that_failed_before(patch) -> None:
+    folder = sketchbook.sketchbook_folder(patch)
+
+    def script(show):
+        yield
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        folder.write_text("in the way")
+        call(show, "edit.drop", module="level")
+        folder.unlink()
+
+    run(patch, script)
+    assert sketchbook.read_edits(patch) == ([Edit("level")], False)
+
+
+def test_changes_of_last_time_that_cannot_be_discarded_stay_on_offer(patch, monkeypatch) -> None:
+    sketchbook.write_edits(patch, [Edit("level")])
+
+    def refuse(*_):
+        raise ObliqueError("IO_ERROR", "Cannot write.")
+
+    def script(show):
+        yield
+        with monkeypatch.context() as broken:
+            broken.setattr(sketchbook, "write_edits", refuse)
+            with pytest.raises(ObliqueError, match="Cannot write"):
+                call(show, "edit.discard")
+        assert edits(show)["waiting"] == 1
+        assert call(show, "edit.discard")["waiting"] == 0
+
+    run(patch, script)
+    assert sketchbook.read_edits(patch) == ([], False)

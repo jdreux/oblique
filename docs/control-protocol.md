@@ -399,7 +399,8 @@ Returns its `url`, which holds a secret. The server ends with the show.
 Changes to the modules of the running patch. Its files stay as they are: the changes are kept in
 `sketchbook/<patch>/edits.json` beside it until an agent writes them into the code or they are discarded, and are
 made again after every reload. The changed patch is drawn off screen first; if that fails, the method fails with
-`EDIT_NOT_POSSIBLE`, or the error of the patch, and nothing changes. A module is named as in its keys.
+`EDIT_NOT_POSSIBLE`, or the error of the patch, and nothing changes. If the show has a change that cannot be saved, the
+method does not fail: the change can be undone like any other, and `unsaved` says what went wrong until a later save works. A module is named as in its keys.
 
 All but `edit.choices` and `edit.hand` return the `edits` entry of [`status`](#status).
 
@@ -434,6 +435,11 @@ No parameters. Shows the code alone. `edit.undo` brings the changes back.
 
 No parameters. Makes the changes that an earlier show was left with. A show starts from the code alone, apart
 from one that `oblique path <patch>` plays.
+
+#### `edit.keep`
+
+No parameters. Saves the changes again after that has failed, and fails with `IO_ERROR` if it still does not work.
+Does nothing when they are saved. Every further change, and the end of the show, tries again too.
 
 #### `edit.hand`
 
@@ -473,7 +479,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
 | `take` | `number` of the take on screen, or the one it was changed from (`null` if in none), and `changed` |
 | `options` | `question`, `names` and `showing` (`null` for how it was) while options are on offer, else `null` |
-| `edits` | `changes`, `undo` and `redo` (how many steps there are), `waiting` (changes of an earlier show that are not shown) and `handed` (an agent was asked to write them). Each change has `module`, `to` (`null`: dropped), `was` (the class in the code), `also` (modules that went with it), `kept` and `lost` (values and inputs that did and did not carry over), `values` (what else the new one starts from), `sound` (what it hears) and `problem` (why it is not shown, or `null`) |
+| `edits` | `changes`, `undo` and `redo` (how many steps there are), `waiting` (changes of an earlier show that are not shown), `handed` (an agent was asked to write them) and `unsaved` (why the last change could not be saved, or `null`). Each change has `module`, `to` (`null`: dropped), `was` (the class in the code), `also` (modules that went with it), `kept` and `lost` (values and inputs that did and did not carry over), `values` (what else the new one starts from), `sound` (what it hears) and `problem` (why it is not shown, or `null`) |
 | `loop` | `start` and `end`, or `null` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
