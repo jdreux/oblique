@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import select
 import socket
 import stat
 import time
@@ -26,6 +27,7 @@ from oblique.core.patch_loader import load_patch
 from oblique.core.reload import Reloader
 from oblique.core.runner import FrameRunner, OfflineClock
 from oblique.core.targets import read_pixels
+from tests.utils.waiting import wait_until
 
 REFERENCE = Path(__file__).resolve().parents[1] / "reference_patches"
 CHAIN = str(REFERENCE / "ref_chain.py")
@@ -411,8 +413,7 @@ def test_bad_lines(stage) -> None:
 
         def ask(line: bytes) -> dict:
             connection.sendall(line)
-            time.sleep(0.05)
-            stage.server.pump()
+            stage.until(lambda: select.select([connection], [], [], 0)[0])
             return json.loads(answers.readline())
 
         for line in (b"nonsense\n", b"[1]\n", b'{"id": 3}\n', b'{"method": "hello", "params": [1]}\n', b"\xff\n"):
@@ -462,11 +463,11 @@ def test_the_files_are_private_and_go_with_the_show(open_stage) -> None:
     assert written["started"] == pytest.approx(time.time(), abs=60)
 
     client = stage.connect()
-    stage.server._methods["scene.list"] = lambda: {"said": "bye"}
+    asked = []
+    stage.server._methods["scene.list"] = lambda: asked.append(True) or {"said": "bye"}
     connection = raw_connection()
     connection.sendall(protocol.encode({"id": 1, "method": "scene.list"}))
-    time.sleep(0.1)
-    stage.server.pump()
+    wait_until(lambda: stage.server.pump() or asked)  # a frame can end before its last request is answered
     stage.server.close()  # the answer still goes out
     with connection, connection.makefile("rb") as answers:
         assert json.loads(answers.readline())["result"] == {"said": "bye"}
