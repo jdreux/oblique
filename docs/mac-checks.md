@@ -247,14 +247,16 @@ oblique path projects.umbra.patch
 ```
 
 1. Expected: the browser opens within a few seconds, the sound plays, and every picture moves in time with it. Note
-   the frames a second at the top right, at 640 x 360 and at 1920 x 1080 (**Drawn at**).
+   the frames a second at the bottom right, at 640 x 360 and at 1920 x 1080 (**Drawn at**).
 2. The same for `projects.studies.skin`, `projects.studies.shore` and the three of `projects.triptych`. Note the frames
    a second. The aim is 30 or more at one of the sizes.
-3. Click in the path, then use the arrow keys. Expected: the chosen step follows the lines and moves large.
+3. Click a module, then use the arrow keys. Expected: the map glides to each, and its panel shows it large and moving.
+   Escape shows the whole patch. Drag the map, and scroll and pinch on the trackpad. Expected: it follows the hand.
+   Turn a dial. Expected: the picture changes at once, and a double click on the dial takes that back.
 4. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
 5. Click in the track. Expected: picture and sound go there together.
 6. Open the link in Safari and in Chrome. Expected: the same page in both.
-7. With a controller connected, turn a knob. Expected: it appears in the row of inputs at the top and its line moves.
+7. With a controller connected, turn a knob. Expected: it appears under **Inputs** and its line moves.
    Choose **kick** there. Expected: the steps it drives get a violet outline.
 8. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 
