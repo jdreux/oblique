@@ -8,7 +8,7 @@ Written by `oblique catalog`; do not edit. Modules with a texture input are show
 
 Soft vertical columns of light, one per FFT band, with waves running down them.
 
-- audio_reactive; cost low, 291.3 ms per frame
+- audio_reactive; cost low, 60.0 ms per frame
 - Tags: minimal, audio-reactive, frequency-split, rhythmic, monochrome
 - Inputs: none; output linear
 
@@ -33,7 +33,7 @@ lines = BandLines(
 
 Applies barrel or pincushion distortion to texture UV coordinates.
 
-- effects; cost low, 13.5 ms per frame
+- effects; cost low, 5.0 ms per frame
 - Tags: distortion, transform, geometric
 - Inputs: input_texture; output linear
 - Shown with: strength=0.5
@@ -47,13 +47,38 @@ Applies barrel or pincushion distortion to texture UV coordinates.
 source.to(BarrelDistortionModule, strength=0.2)
 ```
 
+## BitsModule
+
+![BitsModule](BitsModule.png)
+
+Writes a picture out in binary: each column is a number, each row one of its bits, mirrored about a middle line. Smooth slopes become clean bars.
+
+- effects; cost low, 22.4 ms per frame
+- Tags: data, precise, barcode, monochrome, geometric
+- Inputs: input_texture; output display
+- Shown with: strips=8, depth=6
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| depth | 12 | 1 to 16 | Rows of bits, from the coarsest by the middle to the finest. |
+| strips | 1 | 1 to 64 | How many times the rows are repeated down the frame, each reading its own line. |
+| column | 1 | 1 to 240 | Width of a number, in pixels of a frame 1080 high. |
+| taper | 0.88 | 0.3 to 1 | Height of a row over that of its inner neighbour. |
+| gap | 2.0 | 0 to 40 | Black between rows, in pixels of a frame 1080 high. |
+| gain | 1.0 | 0 to 8 | Brightness that is written for the same picture. |
+| signed | False | 0 to 1 | Read what is darker than black too, and give the sign the inner row. For a waveform. |
+
+```python
+waveform.to(BitsModule, signed=True)  # or any picture: source.to(BitsModule, depth=6, strips=8)
+```
+
 ## BloomGradeModule
 
 ![BloomGradeModule](BloomGradeModule.png)
 
 Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.
 
-- effects; cost high, 53.3 ms per frame
+- effects; cost high, 16.1 ms per frame
 - Tags: bloom, color-grade, clean
 - Inputs: input_texture; output display
 
@@ -74,7 +99,7 @@ source.to(BloomGradeModule, bloom=0.8, exposure=1.1)  # new patches: source.fini
 
 Soft glow around bright parts, in linear light. Follow it with GradeModule, or use finish().
 
-- effects; cost high, 56.7 ms per frame
+- effects; cost high, 19.7 ms per frame
 - Tags: bloom, glow, clean
 - Inputs: input_texture; output linear
 
@@ -95,7 +120,7 @@ source.to(BloomModule, threshold=1.0, intensity=0.8).to(GradeModule)  # or sourc
 
 Thin grey rings on white, cut into shifted vertical strips.
 
-- audio_reactive; cost low, 15.5 ms per frame
+- audio_reactive; cost low, 5.3 ms per frame
 - Tags: geometric, audio-reactive, minimal, monochrome
 - Inputs: audio_level; output display
 
@@ -117,7 +142,7 @@ rings = BlueBackNGrayModule(
 
 Gaussian blur, the same at any size. Light above 1 is kept.
 
-- effects; cost medium, 65.9 ms per frame
+- effects; cost medium, 19.1 ms per frame
 - Tags: blur, muted, organic
 - Inputs: input_texture; output linear
 - Shown with: blur_amount=20.0
@@ -137,7 +162,7 @@ source.to(BlurModule, blur_amount=12.0)
 
 Turning wireframe of a lobed Calabi-Yau-like surface; amplitude, bass and centroid drive it.
 
-- generative; cost low, 57.3 ms per frame
+- generative; cost low, 16.8 ms per frame
 - Tags: geometric, 3d, raymarching, wireframe, audio-reactive, organic
 - Inputs: none; output linear
 
@@ -161,7 +186,7 @@ CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()
 
 Blends two pictures: add, screen, multiply, alpha-over and more. Light above 1 is kept.
 
-- composition; cost low, 12.9 ms per frame
+- composition; cost low, 4.9 ms per frame
 - Tags: composite, clean, transform
 - Inputs: top_texture, bottom_texture; output linear
 
@@ -180,7 +205,7 @@ top.mix(bottom, amount=0.5, op=CompositeOp.SCREEN)
 
 Test pattern: a grid of coloured squares that moves with number.
 
-- utility; cost low, 7.3 ms per frame
+- utility; cost low, 2.6 ms per frame
 - Tags: test-pattern, colorful, static
 - Inputs: none; output display
 
@@ -198,7 +223,7 @@ DebugModule(DebugParams(width=width, height=height, number=t))
 
 Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.
 
-- effects; cost low, 29.7 ms per frame
+- effects; cost low, 10.0 ms per frame
 - Tags: warp, distortion, fluid
 - Inputs: input_texture, map_texture; output linear
 
@@ -219,7 +244,7 @@ source.to(DisplaceModule, mode="radial", amount=0.02, scale=8.0).finish()
 
 Shows delayed copies of its input, each dimmer and optionally zoomed, turned and recoloured.
 
-- effects; cost medium, 26.3 ms per frame
+- effects; cost medium, 8.3 ms per frame
 - Tags: echo, trails, rhythmic, feedback
 - Inputs: input_texture; output linear
 
@@ -243,7 +268,7 @@ source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()
 
 Trails: each frame is added to what is left of the ones before. Fades at the same rate at any fps.
 
-- effects; cost low, 16.2 ms per frame
+- effects; cost low, 4.8 ms per frame
 - Tags: feedback, trails, evolving
 - Inputs: input_texture; output linear
 
@@ -262,7 +287,7 @@ source.to(FeedbackModule, feedback_strength=0.92, direction=(0.0, 0.002))
 
 Clouds, branching veins or packed grains, from mist to hard islands: material, matte or map.
 
-- generative; cost low, 20.5 ms per frame
+- generative; cost low, 4.9 ms per frame
 - Tags: texture, organic, generator, evolving
 - Inputs: none; output linear
 - Shown with: kind=vein, warp=0.4
@@ -286,13 +311,36 @@ Clouds, branching veins or packed grains, from mist to hard islands: material, m
 FieldModule(FieldParams(width=width, height=height, kind="vein", warp=0.6)).to(ReliefModule).finish()
 ```
 
+## FiguresModule
+
+![FiguresModule](FiguresModule.png)
+
+Prints a picture as a table of two-digit figures that can be read, one number to a cell. Bright cells are printed in reverse.
+
+- effects; cost medium, 31.1 ms per frame
+- Tags: data, precise, grid, monochrome, text
+- Inputs: input_texture; output display
+- Shown with: cell=(40.0, 28.0)
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| cell | (20.0, 14.0) | 10 to 400 | Width and height of a cell, in pixels of a frame 1080 high. A figure fits from 10 by 7 on. |
+| gain | 1.0 | 0 to 8 | Number that is printed for the same brightness. |
+| floor | 0.08 | 0 to 1 | Below this a cell holds only a dot. Below black, nothing. |
+| reverse | 0.75 | 0 to 1.01 | From here on a figure is printed black on white. |
+| depth | 1.0 | 0 to 1 | How much greyer low numbers are. 0 prints all in white. |
+
+```python
+history.to(FiguresModule)  # or any picture: source.to(FiguresModule, gain=1.5)
+```
+
 ## FlowFieldModule
 
 ![FlowFieldModule](FlowFieldModule.png)
 
 Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().
 
-- effects; cost medium, 283.2 ms per frame
+- effects; cost medium, 67.5 ms per frame
 - Tags: flow, trails, fluid, evolving
 - Inputs: source, velocity; output linear
 
@@ -314,7 +362,7 @@ source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()
 
 Frames its input like a camera: what to look at, where it sits, how close. Black outside.
 
-- composition; cost low, 17.7 ms per frame
+- composition; cost low, 6.6 ms per frame
 - Tags: transform, camera, clean
 - Inputs: input_texture; output linear
 - Shown with: zoom=1.8, look_at=(0.2, 0.1), place=(-0.3, 0.0), angle=15.0
@@ -337,7 +385,7 @@ source.to(FramingModule, look_at=(0.2, 0.1), place=(-0.4, 0.0), zoom=lambda: 1.5
 
 Fronts of light that set out on each hit, spread, and show the input only where they pass.
 
-- effects; cost low, 15.0 ms per frame
+- effects; cost low, 5.9 ms per frame
 - Tags: rhythmic, audio-reactive, reveal, waves
 - Inputs: input_texture, distance_texture; output linear
 - Shown with: ages=[0.1, 0.45], rest=0.05, intensity=3.0
@@ -364,7 +412,7 @@ stone.to(FrontsModule, ages=lambda: score.kicks, tail=0.3, rest=0.03).finish()
 
 Finishing step: exposure, contrast, tone map, lens effects and dither, from linear light to sRGB.
 
-- effects; cost low, 13.0 ms per frame
+- effects; cost low, 4.9 ms per frame
 - Tags: color-grade, tonemap, clean
 - Inputs: input_texture; output display
 
@@ -389,7 +437,7 @@ source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap="rein
 
 Cuts its input into a grid and swaps cells around on a timer.
 
-- audio_reactive; cost low, 16.5 ms per frame
+- audio_reactive; cost low, 7.3 ms per frame
 - Tags: geometric, fragmented, rhythmic
 - Inputs: swapped_texture; output linear
 
@@ -410,7 +458,7 @@ swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)
 
 Tissue that divides, folds, heals or starves by one chemical rule, planted and cut by pictures.
 
-- generative; cost high, 350.9 ms per frame
+- generative; cost high, 108.5 ms per frame
 - Tags: organic, growth, evolving, generator
 - Inputs: seed_texture, wound_texture; output linear
 - Shown with: speed=30.0, rows=180
@@ -427,13 +475,34 @@ Tissue that divides, folds, heals or starves by one chemical rule, planted and c
 GrowthModule(GrowthParams(width=width, height=height, rule="folds", seed_texture=ring)).to(ReliefModule, ground=0.0).finish()
 ```
 
+## HistoryModule
+
+![HistoryModule](HistoryModule.png)
+
+Writes a list of numbers as a row of grey cells, row under row, and begins again at the top. With a spectrum it is a spectrogram that does not scroll.
+
+- generative; cost low, 4.6 ms per frame
+- Tags: data, precise, grid, monochrome, audio-reactive
+- Inputs: none; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| levels |  |  | The numbers of a row, from 0 to 1, such as lambda: features.spectrum. As many as you like. |
+| cell | (20.0, 14.0) | 2 to 400 | Width and height of a number, in pixels of a frame 1080 high. |
+| rate | 15.0 | 0 to 120 Hz | Rows written in a second. |
+| gain | 1.0 | 0 to 8 | Level that is written for the same number. |
+
+```python
+HistoryModule(HistoryParams(width=width, height=height, levels=lambda: features.spectrum)).to(FiguresModule)
+```
+
 ## LevelModule
 
 ![LevelModule](LevelModule.png)
 
 Black level, contrast, brightness, gamma, invert and opacity. Light above 1 is kept.
 
-- effects; cost low, 12.8 ms per frame
+- effects; cost low, 5.0 ms per frame
 - Tags: clean, composite, transform
 - Inputs: parent_module; output linear
 - Shown with: contrast=1.8, gamma=0.6
@@ -457,7 +526,7 @@ source.to(LevelModule, contrast=1.4, black_level=0.02)
 
 Shows the input where a matte is bright and another picture, or black, where it is dark, with an optional line of light along the cut.
 
-- composition; cost low, 23.4 ms per frame
+- composition; cost low, 6.6 ms per frame
 - Tags: composite, mask, clean
 - Inputs: input_texture, matte_texture, under_texture; output linear
 - Shown with: level=0.4, edge=1.5
@@ -481,7 +550,7 @@ lit.to(MatteModule, matte_texture=cloud, under_texture=lines, level=lambda: 1 - 
 
 An image file as linear light, fitted to the frame. End the chain with finish().
 
-- core; cost low, 12.0 ms per frame
+- core; cost low, 3.6 ms per frame
 - Tags: image, static, clean, composite
 - Inputs: none; output linear
 
@@ -500,7 +569,7 @@ MediaModule(MediaParams(width=width, height=height, file_path="logo.png")).finis
 
 Sixty-four fine white lines stacked into a rippling ribbon that follows FFT bands.
 
-- audio_reactive; cost low, 43.1 ms per frame
+- audio_reactive; cost low, 11.9 ms per frame
 - Tags: audio-reactive, flowing, dense, evolving, monochrome
 - Inputs: fft_bands; output linear
 - Shown with: amplitude=1.0
@@ -521,7 +590,7 @@ shroud = MeshShroudModule(
 
 Rows of black and white bars that open, close and join at random.
 
-- audio_reactive; cost low, 3.9 ms per frame
+- audio_reactive; cost low, 4.0 ms per frame
 - Tags: geometric, minimal, fragmented, monochrome
 - Inputs: none; output linear
 
@@ -535,7 +604,7 @@ pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
 
 Colours the input by its brightness through a palette (ember, ultraviolet, bone, ice, mono or your colours), keeping how bright each pixel is.
 
-- effects; cost low, 18.0 ms per frame
+- effects; cost low, 4.9 ms per frame
 - Tags: color-grade, palette, clean
 - Inputs: input_texture; output linear
 
@@ -556,7 +625,7 @@ source.to(PaletteModule, palette="ice").finish()  # or palette=["#140022", "#ff3
 
 A grid of polka dots in 55 colours, on a transparent background or over the input.
 
-- effects; cost low, 10.2 ms per frame
+- effects; cost low, 3.1 ms per frame
 - Tags: geometric, pattern, colorful, overlay
 - Inputs: input_texture; output display
 
@@ -574,13 +643,67 @@ A grid of polka dots in 55 colours, on a transparent background or over the inpu
 PolkaDotsModule(PolkaDotsParams(width=width, height=height, grid_cols=16, grid_rows=9))
 ```
 
+## RatioModule
+
+![RatioModule](RatioModule.png)
+
+Whole-number sums, (x² + shear·y²)·n modulo 15360, lit where the remainder is small. Near a simple fraction they fall into bars, lattices and rings. It also prints a picture as such a raster.
+
+- generative; cost low, 19.2 ms per frame
+- Tags: data, precise, barcode, monochrome, geometric, pattern
+- Inputs: input_texture; output display
+- Shown with: share=1.0, cell=(4.0, 4.0), gap=(0.0, 0.0), offset=9
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| fraction | (1.0, 3.0) | 0 to 64 | Whole numbers. 1/3 gives rings, 2/5 stripes. Take another at each kick. |
+| offset | 1 | -7680 to 7680 | Steps away from that fraction, which open the pattern out. |
+| cell | (4.0, 4.0) | 1 to 4096 | Width and height of a cell, in pixels of a frame 1080 high. |
+| gap | (1.0, 1.0) | 0 to 400 | Black at the right and upper side of a cell, in the same pixels. |
+| shear | 1 | -16 to 16 | What the rows add. 1 closes rings, 0 draws upright bars only. |
+| share | 0.3 | 0 to 4 | Share of the sums that are lit. For a picture, 1 or more. |
+| center | (0.0, 0.0) | -2 to 2 | Where the sums begin, right and up from the middle, in frame heights. |
+| raw | False | 0 to 1 | Show the remainders themselves, from black to white, for BitsModule or FiguresModule. |
+
+```python
+RatioModule(RatioParams(width=width, height=height, cell=(2, 90), gap=(0, 2), offset=lambda: 7 * features.hat_count))  # or source.to(RatioModule, share=1.0)
+```
+
+## ReadoutModule
+
+![ReadoutModule](ReadoutModule.png)
+
+At each hit finds the cell of a picture that just lit up, crosses it with hairlines over the whole frame, and shows its number large.
+
+- effects; cost low, 11.1 ms per frame
+- Tags: data, precise, rhythmic, accent, text
+- Inputs: input_texture, values_texture; output display
+- Shown with: hits=1, rise=0.0, line=4
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| hits | 0 | 0 to 100000 | Looks again each time this changes. Bind it to `kick_count`. Nothing shows at 0. |
+| find | change |  | change: the brightest cell of those that just got brighter. bright: of all. |
+| rise | 0.07 | 0 to 1 s | How long after a hit it goes on looking for a brighter cell. |
+| cell | (20.0, 14.0) | 4 to 400 | Width and height of a cell, in pixels of a frame 1080 high. |
+| size | 40 | 0 to 200 | Dot of the large figures, in the same pixels. 0 leaves them out. |
+| place | (0.4, 0.2) | -2 to 2 | Where the large figures stand, right and up from the middle, in frame heights. |
+| invert | False | 0 to 1 | Large figures in black on white. Keep them small then. |
+| line | 2 | 0 to 40 | Width of the hairlines, in pixels of a frame 1080 high. 0 is none. |
+| color | #ffffff |  | Colour of the hairlines, as #rrggbb. |
+| show | True | 0 to 1 | Off leaves the picture alone, such as while the drums rest. |
+
+```python
+history.to(FiguresModule).to(ReadoutModule, values_texture=history, hits=lambda: features.kick_count)
+```
+
 ## ReliefModule
 
 ![ReliefModule](ReliefModule.png)
 
 Lights a picture as a surface whose height is its brightness, with one lamp, cast shadows and gloss.
 
-- effects; cost medium, 111.7 ms per frame
+- effects; cost medium, 27.9 ms per frame
 - Tags: lighting, material, depth, 3d
 - Inputs: input_texture; output linear
 
@@ -607,7 +730,7 @@ field.to(ReliefModule, lamp=(-0.8, 0.4), lamp_height=0.2, gloss=0.7).finish()
 
 Runs your Shadertoy-style fragment shader file with iTime, iResolution and iChannel0..3.
 
-- utility; cost low, 13.2 ms per frame
+- utility; cost low, 3.0 ms per frame
 - Tags: custom-shader, evolving
 - Inputs: iChannel0, iChannel1, iChannel2, iChannel3, audio_tex; output display
 
@@ -625,7 +748,7 @@ ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path="my
 
 Thin, precise rings, lines, grids, dot lattices and nested polygons on true black, in linear white light. Colour it with PaletteModule.
 
-- generative; cost low, 26.7 ms per frame
+- generative; cost low, 6.6 ms per frame
 - Tags: geometric, minimal, generator, clean
 - Inputs: none; output linear
 - Shown with: shape=polygon, count=12, spread=0.028, rotation=5.0, thickness_px=3.5
@@ -654,7 +777,7 @@ ShapesModule(ShapesParams(width=width, height=height, shape="polygon", count=12,
 
 Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.
 
-- audio_reactive; cost low, 34.7 ms per frame
+- audio_reactive; cost low, 9.5 ms per frame
 - Tags: audio-reactive, frequency-split, colorful, rhythmic
 - Inputs: none; output linear
 
@@ -674,7 +797,7 @@ spectrum = SpectralVisualizerModule(
 
 Lines, wireframes and soft bodies from a list, flat or in perspective, in one pass.
 
-- generative; cost low, 8.2 ms per frame
+- generative; cost low, 2.4 ms per frame
 - Tags: geometric, generator, clean, 3d
 - Inputs: none; output linear
 - Shown with: strokes=[(-1, -1, -1, -1, -1, 1, 5.0, 1.0), (-1, -1, -1, -1, 1, -1, 5.0, 1.0), (-1, -1, -1, 1, -1, -1, 5.0, 1.0), (-1, -1, 1, -1, 1, 1, 5.0, 1.0), (-1, -1, 1, 1, -1, 1, 5.0, 1.0), (-1, 1, -1, -1, 1, 1, 5.0, 1.0), (-1, 1, -1, 1, 1, -1, 5.0, 1.0), (-1, 1, 1, 1, 1, 1, 5.0, 1.0), (1, -1, -1, 1, -1, 1, 5.0, 1.0), (1, -1, -1, 1, 1, -1, 5.0, 1.0), (1, -1, 1, 1, 1, 1, 5.0, 1.0), (1, 1, -1, 1, 1, 1, 5.0, 1.0)], distance=4.5, orbit=28.0, tilt=22.0, haze=0.5
@@ -705,7 +828,7 @@ StrokesModule(StrokesParams(width=width, height=height, distance=4.0, tilt=20.0,
 
 Mirrors the input left to right, top to bottom, in quarters, or as a kaleidoscope.
 
-- effects; cost low, 16.9 ms per frame
+- effects; cost low, 5.4 ms per frame
 - Tags: transform, geometric, kaleidoscope, clean
 - Inputs: input_texture; output linear
 
@@ -726,7 +849,7 @@ source.to(SymmetryModule, mode="kaleido", segments=8, rotation=lambda: 10 * feat
 
 Slips slabs of the picture sideways, a new break for every hit, with clean edges and split colours.
 
-- effects; cost low, 17.4 ms per frame
+- effects; cost low, 5.9 ms per frame
 - Tags: fragmented, rhythmic, distortion
 - Inputs: input_texture; output linear
 - Shown with: amount=0.25, share=0.5, split=0.02
@@ -751,7 +874,7 @@ source.to(TearModule, amount=lambda: 0.2 * features.kick, pattern=lambda: featur
 
 Scales, rotates and moves where the input is sampled, so scale above 1 shows it smaller.
 
-- utility; cost low, 15.4 ms per frame
+- utility; cost low, 4.5 ms per frame
 - Tags: transform, clean, static
 - Inputs: input_texture; output linear
 - Shown with: angle=20.0, scale=(0.75, 0.75)
@@ -775,7 +898,7 @@ source.to(TransformModule, angle=20.0, scale=(1.3, 1.3))
 
 Luminous dye advected through a flow field, with three morphing emitter scenes.
 
-- audio_reactive; cost medium, 46.4 ms per frame
+- audio_reactive; cost medium, 11.9 ms per frame
 - Tags: audio-reactive, feedback, fluid, evolving
 - Inputs: audio; output linear
 - Shown with: sim_height=270
@@ -800,7 +923,7 @@ umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(
 
 Generates animated grayscale or RGBA procedural noise.
 
-- core; cost low, 6.9 ms per frame
+- core; cost low, 2.1 ms per frame
 - Tags: noisy, evolving, monochrome, colorful
 - Inputs: none; output linear
 
@@ -821,7 +944,7 @@ VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size="smal
 
 Puts black water under a picture: it mirrors it, breaks it up in waves, and rings spread from drops.
 
-- effects; cost low, 22.8 ms per frame
+- effects; cost low, 7.1 ms per frame
 - Tags: reflection, fluid, depth, rhythmic
 - Inputs: input_texture; output linear
 - Shown with: drops=[0.7], horizon=0.0
@@ -840,4 +963,24 @@ Puts black water under a picture: it mirrors it, breaks it up in waves, and ring
 ```python
 score = Score(features)
 source.to(WaterModule, drops=lambda: score.kicks, horizon=-0.1).finish()
+```
+
+## WaveformModule
+
+![WaveformModule](WaveformModule.png)
+
+The newest samples of the sound, one to a column: left channel above, right below. The lower half of the wave is darker than black, for BitsModule(signed=True) to read.
+
+- audio_reactive; cost low, 4.1 ms per frame
+- Tags: audio-reactive, data, precise, monochrome
+- Inputs: audio_input; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| gain | 1.0 | 0 to 16 | Level of the samples. |
+| even | 0.85 | 0 to 1 | How far quiet sounds are raised to loud ones. 0 is the bare samples, and flashes. |
+| hold | 0.6 | 0 to 4 s | How long the last sound stands in a gap. Black between hits is a flash. |
+
+```python
+WaveformModule(WaveformParams(width=width, height=height, audio_input=audio)).to(BitsModule, signed=True)
 ```

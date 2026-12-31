@@ -46,8 +46,8 @@ More to open:
 | Patch | What it is |
 | --- | --- |
 | `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
-| `projects.precise.bits` | The sound written out in binary. One of [four studies](projects/precise/README.md) drawn pixel by pixel, best in full screen |
-| `projects.studies.shore` | One of five studies of the [building blocks](docs/blocks.md) |
+| `projects.precise.ratio` | Patterns from one whole-number sum. One of [two studies](projects/precise/README.md) drawn pixel by pixel, best in full screen |
+| `projects.studies.shore` | One of ten studies of the [building blocks](docs/blocks.md) |
 | `projects.demo.demo_scenes` | A patch with several scenes, to choose from on its light path |
 
 ## While it plays

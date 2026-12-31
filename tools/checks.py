@@ -47,20 +47,24 @@ LONG: dict[str, tuple[str, ...]] = {
     "tests/toolkit/test_mcp_live.py": (),
     "tests/toolkit/test_toolkit_tools.py": (),
 }
-# This one writes a module into the real tree for a moment, which others would find: it runs alone, last.
-SCAFFOLD, WRITES_TO_THE_TREE = "tests/toolkit/test_scaffold.py", "generated_module"
+# These run last, one at a time. The first writes a module into the real tree for a moment, which others would
+# find. The second compares two ways of timing the graphics card, which differ more while others use it.
+ALONE = {
+    "tests/toolkit/test_scaffold.py": "generated_module",
+    "tests/test_profiler.py": "the_passes_add_up",
+}
 
 
 def parts() -> list[list[str]]:
-    """The arguments of each pytest process. Together they select every test file once."""
+    """The arguments of each parallel pytest process. With ``ALONE`` they select every test once."""
     found = sorted(str(path.relative_to(ROOT)) for path in (ROOT / "tests").rglob("test_*.py"))
-    jobs = [[SCAFFOLD, "-k", f"not {WRITES_TO_THE_TREE}"]]
+    jobs = [[name, "-k", f"not {alone}"] for name, alone in ALONE.items()]
     for name, splits in LONG.items():
         if name not in found:
             continue
         jobs += [[name, "-k", split] for split in splits]
         jobs.append([name, "-k", " and ".join(f"not ({split})" for split in splits)] if splits else [name])
-    rest = [name for name in found if name not in LONG and name != SCAFFOLD]
+    rest = [name for name in found if name not in LONG and name not in ALONE]
     return jobs + [rest[i : i + FILES_PER_PART] for i in range(0, len(rest), FILES_PER_PART)]
 
 
@@ -96,7 +100,8 @@ def main() -> int:
     jobs = [["ruff", "check", "."], ["ruff", "format", "--check", "."], *(pytest + part for part in parts())]
     with ThreadPoolExecutor(options.jobs) as pool:
         list(pool.map(run, range(len(jobs)), jobs))
-    run(len(jobs), [*pytest, SCAFFOLD, "-k", WRITES_TO_THE_TREE])
+    for number, (name, alone) in enumerate(ALONE.items(), len(jobs)):
+        run(number, [*pytest, name, "-k", alone])
 
     for fault in failed:
         print(f"FAIL {fault}")

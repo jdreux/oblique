@@ -58,7 +58,7 @@
       "cost_hint": "low",
       "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
       "preview_values": {},
-      "ms_per_frame": 291.3,
+      "ms_per_frame": 60.0,
       "preview": "BandLines.png"
     },
     {
@@ -104,8 +104,104 @@
       "preview_values": {
         "strength": 0.5
       },
-      "ms_per_frame": 13.5,
+      "ms_per_frame": 5.0,
       "preview": "BarrelDistortionModule.png"
+    },
+    {
+      "name": "BitsModule",
+      "category": "effects",
+      "tags": [
+        "data",
+        "precise",
+        "barcode",
+        "monochrome",
+        "geometric"
+      ],
+      "description": "Writes a picture out in binary: each column is a number, each row one of its bits, mirrored about a middle line. Smooth slopes become clean bars.",
+      "values": [
+        {
+          "name": "depth",
+          "type": "number",
+          "default": 12,
+          "min": 1,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "Rows of bits, from the coarsest by the middle to the finest."
+        },
+        {
+          "name": "strips",
+          "type": "number",
+          "default": 1,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "How many times the rows are repeated down the frame, each reading its own line."
+        },
+        {
+          "name": "column",
+          "type": "number",
+          "default": 1,
+          "min": 1,
+          "max": 240,
+          "unit": "",
+          "choices": null,
+          "description": "Width of a number, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "taper",
+          "type": "number",
+          "default": 0.88,
+          "min": 0.3,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of a row over that of its inner neighbour."
+        },
+        {
+          "name": "gap",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "Black between rows, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness that is written for the same picture."
+        },
+        {
+          "name": "signed",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Read what is darker than black too, and give the sign the inner row. For a waveform."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "waveform.to(BitsModule, signed=True)  # or any picture: source.to(BitsModule, depth=6, strips=8)",
+      "preview_values": {
+        "strips": 8,
+        "depth": 6
+      },
+      "ms_per_frame": 22.4,
+      "preview": "BitsModule.png"
     },
     {
       "name": "BloomGradeModule",
@@ -165,7 +261,7 @@
       "cost_hint": "high",
       "example": "source.to(BloomGradeModule, bloom=0.8, exposure=1.1)  # new patches: source.finish()",
       "preview_values": {},
-      "ms_per_frame": 53.3,
+      "ms_per_frame": 16.1,
       "preview": "BloomGradeModule.png"
     },
     {
@@ -226,7 +322,7 @@
       "cost_hint": "high",
       "example": "source.to(BloomModule, threshold=1.0, intensity=0.8).to(GradeModule)  # or source.finish()",
       "preview_values": {},
-      "ms_per_frame": 56.7,
+      "ms_per_frame": 19.7,
       "preview": "BloomModule.png"
     },
     {
@@ -278,7 +374,7 @@
       "cost_hint": "low",
       "example": "rings = BlueBackNGrayModule(\n    BlueBackNGrayParams(width=width, height=height, audio_level=NormalizedAmplitudeOperator(audio))\n)",
       "preview_values": {},
-      "ms_per_frame": 15.5,
+      "ms_per_frame": 5.3,
       "preview": "BlueBackNGrayModule.png"
     },
     {
@@ -321,7 +417,7 @@
       "preview_values": {
         "blur_amount": 20.0
       },
-      "ms_per_frame": 65.9,
+      "ms_per_frame": 19.1,
       "preview": "BlurModule.png"
     },
     {
@@ -413,7 +509,7 @@
       "cost_hint": "low",
       "example": "CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()",
       "preview_values": {},
-      "ms_per_frame": 57.3,
+      "ms_per_frame": 16.8,
       "preview": "CalabiYau.png"
     },
     {
@@ -484,7 +580,7 @@
       "cost_hint": "low",
       "example": "top.mix(bottom, amount=0.5, op=CompositeOp.SCREEN)",
       "preview_values": {},
-      "ms_per_frame": 12.9,
+      "ms_per_frame": 4.9,
       "preview": "CompositeModule.png"
     },
     {
@@ -513,7 +609,7 @@
       "cost_hint": "low",
       "example": "DebugModule(DebugParams(width=width, height=height, number=t))",
       "preview_values": {},
-      "ms_per_frame": 7.3,
+      "ms_per_frame": 2.6,
       "preview": "DebugModule.png"
     },
     {
@@ -579,7 +675,7 @@
       "cost_hint": "low",
       "example": "source.to(DisplaceModule, mode=\"radial\", amount=0.02, scale=8.0).finish()",
       "preview_values": {},
-      "ms_per_frame": 29.7,
+      "ms_per_frame": 10.0,
       "preview": "DisplaceModule.png"
     },
     {
@@ -671,7 +767,7 @@
       "cost_hint": "medium",
       "example": "source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()",
       "preview_values": {},
-      "ms_per_frame": 26.3,
+      "ms_per_frame": 8.3,
       "preview": "EchoModule.png"
     },
     {
@@ -715,7 +811,7 @@
       "cost_hint": "low",
       "example": "source.to(FeedbackModule, feedback_strength=0.92, direction=(0.0, 0.002))",
       "preview_values": {},
-      "ms_per_frame": 16.2,
+      "ms_per_frame": 4.8,
       "preview": "FeedbackModule.png"
     },
     {
@@ -865,8 +961,89 @@
         "kind": "vein",
         "warp": 0.4
       },
-      "ms_per_frame": 20.5,
+      "ms_per_frame": 4.9,
       "preview": "FieldModule.png"
+    },
+    {
+      "name": "FiguresModule",
+      "category": "effects",
+      "tags": [
+        "data",
+        "precise",
+        "grid",
+        "monochrome",
+        "text"
+      ],
+      "description": "Prints a picture as a table of two-digit figures that can be read, one number to a cell. Bright cells are printed in reverse.",
+      "values": [
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            20.0,
+            14.0
+          ],
+          "min": 10.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a cell, in pixels of a frame 1080 high. A figure fits from 10 by 7 on."
+        },
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Number that is printed for the same brightness."
+        },
+        {
+          "name": "floor",
+          "type": "number",
+          "default": 0.08,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Below this a cell holds only a dot. Below black, nothing."
+        },
+        {
+          "name": "reverse",
+          "type": "number",
+          "default": 0.75,
+          "min": 0.0,
+          "max": 1.01,
+          "unit": "",
+          "choices": null,
+          "description": "From here on a figure is printed black on white."
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much greyer low numbers are. 0 prints all in white."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "medium",
+      "example": "history.to(FiguresModule)  # or any picture: source.to(FiguresModule, gain=1.5)",
+      "preview_values": {
+        "cell": [
+          40.0,
+          28.0
+        ]
+      },
+      "ms_per_frame": 31.1,
+      "preview": "FiguresModule.png"
     },
     {
       "name": "FlowFieldModule",
@@ -938,7 +1115,7 @@
       "cost_hint": "medium",
       "example": "source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()",
       "preview_values": {},
-      "ms_per_frame": 283.2,
+      "ms_per_frame": 67.5,
       "preview": "FlowFieldModule.png"
     },
     {
@@ -1026,7 +1203,7 @@
         ],
         "angle": 15.0
       },
-      "ms_per_frame": 17.7,
+      "ms_per_frame": 6.6,
       "preview": "FramingModule.png"
     },
     {
@@ -1139,7 +1316,7 @@
         "rest": 0.05,
         "intensity": 3.0
       },
-      "ms_per_frame": 15.0,
+      "ms_per_frame": 5.9,
       "preview": "FrontsModule.png"
     },
     {
@@ -1244,7 +1421,7 @@
       "cost_hint": "low",
       "example": "source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap=\"reinhard\")",
       "preview_values": {},
-      "ms_per_frame": 13.0,
+      "ms_per_frame": 4.9,
       "preview": "GradeModule.png"
     },
     {
@@ -1305,7 +1482,7 @@
       "cost_hint": "low",
       "example": "swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)",
       "preview_values": {},
-      "ms_per_frame": 16.5,
+      "ms_per_frame": 7.3,
       "preview": "GridSwapModule.png"
     },
     {
@@ -1387,8 +1564,72 @@
         "speed": 30.0,
         "rows": 180
       },
-      "ms_per_frame": 350.9,
+      "ms_per_frame": 108.5,
       "preview": "GrowthModule.png"
+    },
+    {
+      "name": "HistoryModule",
+      "category": "generative",
+      "tags": [
+        "data",
+        "precise",
+        "grid",
+        "monochrome",
+        "audio-reactive"
+      ],
+      "description": "Writes a list of numbers as a row of grey cells, row under row, and begins again at the top. With a spectrum it is a spectrogram that does not scroll.",
+      "values": [
+        {
+          "name": "levels",
+          "type": "array",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "The numbers of a row, from 0 to 1, such as lambda: features.spectrum. As many as you like."
+        },
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            20.0,
+            14.0
+          ],
+          "min": 2.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a number, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "default": 15.0,
+          "min": 0.0,
+          "max": 120.0,
+          "unit": "Hz",
+          "choices": null,
+          "description": "Rows written in a second."
+        },
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Level that is written for the same number."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "HistoryModule(HistoryParams(width=width, height=height, levels=lambda: features.spectrum)).to(FiguresModule)",
+      "preview_values": {},
+      "ms_per_frame": 4.6,
+      "preview": "HistoryModule.png"
     },
     {
       "name": "LevelModule",
@@ -1471,7 +1712,7 @@
         "contrast": 1.8,
         "gamma": 0.6
       },
-      "ms_per_frame": 12.8,
+      "ms_per_frame": 5.0,
       "preview": "LevelModule.png"
     },
     {
@@ -1557,7 +1798,7 @@
         "level": 0.4,
         "edge": 1.5
       },
-      "ms_per_frame": 23.4,
+      "ms_per_frame": 6.6,
       "preview": "MatteModule.png"
     },
     {
@@ -1602,7 +1843,7 @@
       "cost_hint": "low",
       "example": "MediaModule(MediaParams(width=width, height=height, file_path=\"logo.png\")).finish()",
       "preview_values": {},
-      "ms_per_frame": 12.0,
+      "ms_per_frame": 3.6,
       "preview": "MediaModule.png"
     },
     {
@@ -1637,7 +1878,7 @@
       "preview_values": {
         "amplitude": 1.0
       },
-      "ms_per_frame": 43.1,
+      "ms_per_frame": 11.9,
       "preview": "MeshShroudModule.png"
     },
     {
@@ -1656,7 +1897,7 @@
       "cost_hint": "low",
       "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
       "preview_values": {},
-      "ms_per_frame": 3.9,
+      "ms_per_frame": 4.0,
       "preview": "NoiseBarsModule.png"
     },
     {
@@ -1723,7 +1964,7 @@
       "cost_hint": "low",
       "example": "source.to(PaletteModule, palette=\"ice\").finish()  # or palette=[\"#140022\", \"#ff3d00\", \"#fff1dd\"]",
       "preview_values": {},
-      "ms_per_frame": 18.0,
+      "ms_per_frame": 4.9,
       "preview": "PaletteModule.png"
     },
     {
@@ -1815,8 +2056,269 @@
       "cost_hint": "low",
       "example": "PolkaDotsModule(PolkaDotsParams(width=width, height=height, grid_cols=16, grid_rows=9))",
       "preview_values": {},
-      "ms_per_frame": 10.2,
+      "ms_per_frame": 3.1,
       "preview": "PolkaDotsModule.png"
+    },
+    {
+      "name": "RatioModule",
+      "category": "generative",
+      "tags": [
+        "data",
+        "precise",
+        "barcode",
+        "monochrome",
+        "geometric",
+        "pattern"
+      ],
+      "description": "Whole-number sums, (x\u00b2 + shear\u00b7y\u00b2)\u00b7n modulo 15360, lit where the remainder is small. Near a simple fraction they fall into bars, lattices and rings. It also prints a picture as such a raster.",
+      "values": [
+        {
+          "name": "fraction",
+          "type": "number",
+          "default": [
+            1.0,
+            3.0
+          ],
+          "min": 0.0,
+          "max": 64.0,
+          "unit": "",
+          "choices": null,
+          "description": "Whole numbers. 1/3 gives rings, 2/5 stripes. Take another at each kick."
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "default": 1,
+          "min": -7680,
+          "max": 7680,
+          "unit": "",
+          "choices": null,
+          "description": "Steps away from that fraction, which open the pattern out."
+        },
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            4.0,
+            4.0
+          ],
+          "min": 1.0,
+          "max": 4096.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a cell, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "gap",
+          "type": "number",
+          "default": [
+            1.0,
+            1.0
+          ],
+          "min": 0.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Black at the right and upper side of a cell, in the same pixels."
+        },
+        {
+          "name": "shear",
+          "type": "number",
+          "default": 1,
+          "min": -16,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "What the rows add. 1 closes rings, 0 draws upright bars only."
+        },
+        {
+          "name": "share",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Share of the sums that are lit. For a picture, 1 or more."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the sums begin, right and up from the middle, in frame heights."
+        },
+        {
+          "name": "raw",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Show the remainders themselves, from black to white, for BitsModule or FiguresModule."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "RatioModule(RatioParams(width=width, height=height, cell=(2, 90), gap=(0, 2), offset=lambda: 7 * features.hat_count))  # or source.to(RatioModule, share=1.0)",
+      "preview_values": {
+        "share": 1.0,
+        "cell": [
+          4.0,
+          4.0
+        ],
+        "gap": [
+          0.0,
+          0.0
+        ],
+        "offset": 9
+      },
+      "ms_per_frame": 19.2,
+      "preview": "RatioModule.png"
+    },
+    {
+      "name": "ReadoutModule",
+      "category": "effects",
+      "tags": [
+        "data",
+        "precise",
+        "rhythmic",
+        "accent",
+        "text"
+      ],
+      "description": "At each hit finds the cell of a picture that just lit up, crosses it with hairlines over the whole frame, and shows its number large.",
+      "values": [
+        {
+          "name": "hits",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "unit": "",
+          "choices": null,
+          "description": "Looks again each time this changes. Bind it to `kick_count`. Nothing shows at 0."
+        },
+        {
+          "name": "find",
+          "type": "generic",
+          "default": "change",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "change: the brightest cell of those that just got brighter. bright: of all."
+        },
+        {
+          "name": "rise",
+          "type": "number",
+          "default": 0.07,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "s",
+          "choices": null,
+          "description": "How long after a hit it goes on looking for a brighter cell."
+        },
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            20.0,
+            14.0
+          ],
+          "min": 4.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a cell, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "default": 40,
+          "min": 0,
+          "max": 200,
+          "unit": "",
+          "choices": null,
+          "description": "Dot of the large figures, in the same pixels. 0 leaves them out."
+        },
+        {
+          "name": "place",
+          "type": "number",
+          "default": [
+            0.4,
+            0.2
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the large figures stand, right and up from the middle, in frame heights."
+        },
+        {
+          "name": "invert",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Large figures in black on white. Keep them small then."
+        },
+        {
+          "name": "line",
+          "type": "number",
+          "default": 2,
+          "min": 0,
+          "max": 40,
+          "unit": "",
+          "choices": null,
+          "description": "Width of the hairlines, in pixels of a frame 1080 high. 0 is none."
+        },
+        {
+          "name": "color",
+          "type": "generic",
+          "default": "#ffffff",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Colour of the hairlines, as #rrggbb."
+        },
+        {
+          "name": "show",
+          "type": "number",
+          "default": true,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Off leaves the picture alone, such as while the drums rest."
+        }
+      ],
+      "inputs": [
+        "input_texture",
+        "values_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "history.to(FiguresModule).to(ReadoutModule, values_texture=history, hits=lambda: features.kick_count)",
+      "preview_values": {
+        "hits": 1,
+        "rise": 0.0,
+        "line": 4
+      },
+      "ms_per_frame": 11.1,
+      "preview": "ReadoutModule.png"
     },
     {
       "name": "ReliefModule",
@@ -1940,7 +2442,7 @@
       "cost_hint": "medium",
       "example": "field.to(ReliefModule, lamp=(-0.8, 0.4), lamp_height=0.2, gloss=0.7).finish()",
       "preview_values": {},
-      "ms_per_frame": 111.7,
+      "ms_per_frame": 27.9,
       "preview": "ReliefModule.png"
     },
     {
@@ -1974,7 +2476,7 @@
       "cost_hint": "low",
       "example": "ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path=\"my.frag\"))",
       "preview_values": {},
-      "ms_per_frame": 13.2,
+      "ms_per_frame": 3.0,
       "preview": "ShadertoyModule.png"
     },
     {
@@ -2119,7 +2621,7 @@
         "rotation": 5.0,
         "thickness_px": 3.5
       },
-      "ms_per_frame": 26.7,
+      "ms_per_frame": 6.6,
       "preview": "ShapesModule.png"
     },
     {
@@ -2149,7 +2651,7 @@
       "cost_hint": "low",
       "example": "spectrum = SpectralVisualizerModule(\n    SpectralVisualizerParams(width=width, height=height), FFTBands(audio, num_bands=512)\n)",
       "preview_values": {},
-      "ms_per_frame": 34.7,
+      "ms_per_frame": 9.5,
       "preview": "SpectralVisualizerModule.png"
     },
     {
@@ -2399,7 +2901,7 @@
         "tilt": 22.0,
         "haze": 0.5
       },
-      "ms_per_frame": 8.2,
+      "ms_per_frame": 2.4,
       "preview": "StrokesModule.png"
     },
     {
@@ -2469,7 +2971,7 @@
       "cost_hint": "low",
       "example": "source.to(SymmetryModule, mode=\"kaleido\", segments=8, rotation=lambda: 10 * features.energy)",
       "preview_values": {},
-      "ms_per_frame": 16.9,
+      "ms_per_frame": 5.4,
       "preview": "SymmetryModule.png"
     },
     {
@@ -2564,7 +3066,7 @@
         "share": 0.5,
         "split": 0.02
       },
-      "ms_per_frame": 17.4,
+      "ms_per_frame": 5.9,
       "preview": "TearModule.png"
     },
     {
@@ -2671,7 +3173,7 @@
           0.75
         ]
       },
-      "ms_per_frame": 15.4,
+      "ms_per_frame": 4.5,
       "preview": "TransformModule.png"
     },
     {
@@ -2765,7 +3267,7 @@
       "preview_values": {
         "sim_height": 270
       },
-      "ms_per_frame": 46.4,
+      "ms_per_frame": 11.9,
       "preview": "UmbraModule.png"
     },
     {
@@ -2832,7 +3334,7 @@
       "cost_hint": "low",
       "example": "VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size=\"small\", intensity=0.3))",
       "preview_values": {},
-      "ms_per_frame": 6.9,
+      "ms_per_frame": 2.1,
       "preview": "VisualNoiseModule.png"
     },
     {
@@ -2942,8 +3444,60 @@
         ],
         "horizon": 0.0
       },
-      "ms_per_frame": 22.8,
+      "ms_per_frame": 7.1,
       "preview": "WaterModule.png"
+    },
+    {
+      "name": "WaveformModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "data",
+        "precise",
+        "monochrome"
+      ],
+      "description": "The newest samples of the sound, one to a column: left channel above, right below. The lower half of the wave is darker than black, for BitsModule(signed=True) to read.",
+      "values": [
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 16.0,
+          "unit": "",
+          "choices": null,
+          "description": "Level of the samples."
+        },
+        {
+          "name": "even",
+          "type": "number",
+          "default": 0.85,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far quiet sounds are raised to loud ones. 0 is the bare samples, and flashes."
+        },
+        {
+          "name": "hold",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "s",
+          "choices": null,
+          "description": "How long the last sound stands in a gap. Black between hits is a flash."
+        }
+      ],
+      "inputs": [
+        "audio_input"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "WaveformModule(WaveformParams(width=width, height=height, audio_input=audio)).to(BitsModule, signed=True)",
+      "preview_values": {},
+      "ms_per_frame": 4.1,
+      "preview": "WaveformModule.png"
     }
   ],
   "failed": []

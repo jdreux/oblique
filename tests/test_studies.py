@@ -10,9 +10,9 @@ from oblique.core.frame_analysis import analyze_frame
 from oblique.core.headless_renderer import HeadlessRenderer
 from tests.conftest import create_gpu_context
 
-_STUDIES = sorted(
-    path.stem for path in (Path(__file__).parents[1] / "projects/studies").glob("*.py") if path.stem != "__init__"
-)
+_PROJECTS = Path(__file__).parents[1] / "projects"
+_STUDIES = sorted(f"studies.{path.stem}" for path in (_PROJECTS / "studies").glob("*.py") if path.stem != "__init__")
+_STUDIES += ["personal.interference", "personal.ledger"]
 
 
 @pytest.mark.extended
@@ -20,7 +20,7 @@ _STUDIES = sorted(
 def test_study_renders(name: str, monkeypatch: pytest.MonkeyPatch, audio_cache: Path) -> None:
     monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(audio_cache))
     create_gpu_context().release()
-    study = importlib.import_module(f"projects.studies.{name}")
+    study = importlib.import_module(f"projects.{name}")
     with HeadlessRenderer(study.oblique_patch, 160, 90) as renderer:
         frames = list(renderer.iter_frames([12.8 + i / 15 for i in range(10)], 15))
 
