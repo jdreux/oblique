@@ -11,7 +11,7 @@ New Mac checks go here too (see [AGENTS.md](../AGENTS.md)).
 
 Without gear, about an hour:
 
-- [ ] 1. [Judder and frame rate](#1-judder-and-frame-rate)
+- [ ] 1. [Judder and frame rate](#1-judder-and-frame-rate), first the five minutes of [which cause](#which-cause)
 - [ ] 2. [Dark gradients and sharpness](#2-dark-gradients-and-sharpness)
 - [ ] 3. [Sound sync](#3-sound-sync)
 - [ ] 4. [The studies in a window](#4-the-studies-in-a-window)
@@ -66,6 +66,29 @@ Each ends with a line `Frame pacing: N intervals, p50 … ms, p99 … ms, N drop
 dropped. The numbers are [in](#done-on-the-mac), about 60 fps for both on 2026-12-31. Left: watching them.
 
 If a 60 Hz display or projector is at hand, repeat the first there: only the 120 Hz screen has been tried.
+
+### Which cause
+
+Five minutes, once, with the Mac plugged in and awake. Leave the window in front and the machine alone; music plays, and
+for 45 seconds a black window covers the picture.
+
+```bash
+caffeinate -dims python tools/pacing.py
+```
+
+It goes through seven parts by itself and prints a table with a row for each: normal, covered, map, reloads, no vsync,
+silent, normal again. How to read it against `normal`:
+
+- `normal` FAILs the limit: the unevenness is there with nothing else going on. `held up by` says where: the swap (macOS or
+  the display), sleeping too long (timers), drawing, or work before the frame.
+- `covered` WORSE: hiding the window explains the dip of the Gate 3 soak, and the limiter does not make up for it on
+  this display. No clear difference: the fix holds. "says nothing": macOS did not count it as covered; then cover it by hand.
+- `map` WORSE: the light path page costs frames, by copying pictures or by its threads.
+- `reloads`: one late frame for each is expected. `longest` is how long the picture stood still.
+- `no vsync` better: waiting for the display causes it. `silent` better: the sound thread or the audio clock does.
+- `normal again` WORSE than `normal`: the machine changed, for example by getting warm.
+
+Keep `summary.json` and `frames.csv` from the folder that it prints last. Repeat it on a 60 Hz display if there is one.
 
 ## 2. Dark gradients and sharpness
 

@@ -14,6 +14,9 @@ there says pass or fail for each rule, and the exit status is 0 only if all pass
   70 seconds, the most seen in the first 30 seconds. Fewer is fine: idle ones are released.
 * errors: none. Counted are frames on which the patch failed, exceptions from the engine, failed
   reloads, sound that stops and a run that ends early.
+* pacing, with a window on a graphics card: in every stretch between two rows the show holds 59 of 60 frames
+  a second, and the 99th percentile of the time between frames stays under 1.5 frame periods (25 ms). The limit
+  is a proposal (docs/gates/gate3.md). The first row, and frames that a reload held up, do not count.
 * reloads, with ``--reload-every``: every touch of the patch file is followed by a good reload.
 
 Needs psutil (``pip install -e '.[dev]'``).
@@ -36,8 +39,10 @@ import numpy as np
 
 from oblique.core import renderer
 from oblique.core.bench import parse_size
+from oblique.core.covered import is_covered
 from oblique.core.errors import CliError, ObliqueError, format_error
 from oblique.core.logger import configure_logging
+from oblique.core.pacing import STEADY_P99, STEADY_RATE, is_steady, rate_and_p99
 from oblique.core.param_store import ParamStore, use_store
 from oblique.core.patch_loader import LoadedPatch, load_patch, stop_inputs
 from oblique.core.reload import Reloader, ReloadEvent, default_roots
@@ -90,6 +95,12 @@ class Sample:
     errors: int
     reloads_ok: int
     reloads_failed: int
+    # Of the frames since the sample before, without those that a reload held up
+    fps: float = 0.0
+    p99_ms: float = 0.0  # between two presented frames
+    longest_ms: float = 0.0
+    reload_ms: float = 0.0  # the longest interval with a reload in it
+    covered: int = 0  # frames while nothing of the window could be seen (macOS)
 
 
 @dataclass(frozen=True)
@@ -105,13 +116,19 @@ def judge(
     touches: int | None,
     reloads_ok: int,
     reloads_failed: int,
+    paced: bool = False,
 ) -> dict[str, Rule]:
-    """The rules, for a run that was meant to last *seconds*. *touches* is None without ``--reload-every``."""
+    """The rules, for a run that was meant to last *seconds*. *touches* is None without ``--reload-every``.
+
+    *paced* says that the frames went to a display, so that their pacing can be judged.
+    """
     rules = {
         "memory": _judge_memory(samples, 300.0 if seconds >= 600 else 30.0),
         "targets": _judge_targets(samples, 60.0 if seconds >= 70 else 30.0),
         "errors": Rule(errors == 0, f"{errors} errors"),
     }
+    if paced:
+        rules["pacing"] = _judge_pacing(samples)
     if touches is not None:
         passed = touches > 0 and reloads_ok >= touches and reloads_failed == 0
         rules["reloads"] = Rule(passed, f"{touches} touches, {reloads_ok} reloads, {reloads_failed} failed")
@@ -146,6 +163,25 @@ def _judge_targets(samples: Sequence[Sample], baseline_at: float) -> Rule:
     return Rule(later <= peak, f"at most {peak} up to {before[-1].seconds:.0f} s, at most {later} after")
 
 
+def _judge_pacing(samples: Sequence[Sample]) -> Rule:
+    # The first holds the start. In a short rest at the end one late frame would be the 99th percentile.
+    judged = [b for a, b in zip(samples, samples[1:]) if b.seconds - a.seconds >= SAMPLE_SECONDS / 2]
+    if not judged:
+        return Rule(False, "no sample after the first")
+    uneven = [sample for sample in judged if not is_steady(sample.fps, sample.p99_ms, FPS)]
+    detail = (
+        f"slowest stretch {min(sample.fps for sample in judged):.1f} fps (limit {STEADY_RATE * FPS:g}), "
+        f"worst p99 {max(sample.p99_ms for sample in judged):.1f} ms (limit {STEADY_P99 * 1000 / FPS:g})"
+    )
+    if uneven:
+        times = ", ".join(f"{sample.seconds:.0f}" for sample in uneven[:5])
+        more = ", ..." if len(uneven) > 5 else ""
+        detail += f"; {len(uneven)} of {len(judged)} stretches uneven, ending at {times}{more} s"
+    if covered := sum(sample.covered for sample in judged):
+        detail += f"; the window was covered for {covered} frames"
+    return Rule(not uneven, detail)
+
+
 class Soak:
     """The work around the frames of a run: reloading, sampling and telling when the time is up."""
 
@@ -173,6 +209,11 @@ class Soak:
         self._next_touch = reload_every
         self._render_ms: list[float] = []
         self._interval_p99 = 0.0
+        self._intervals: list[float] = []  # seconds, since the last sample
+        self._held_up = 0.0  # seconds, the longest interval with a reload in it
+        self._reloading = False  # in this frame
+        self._covered = 0
+        self.window: object = None  # set by run_window
         self._silent = False
         import psutil
 
@@ -215,13 +256,22 @@ class Soak:
             self.touches += 1
             self._next_touch += self.reload_every
         if self.reloader is not None:
+            before = self.reloads_ok + self.reloads_failed
             self.reloader.poll()
+            self._reloading = self.reloads_ok + self.reloads_failed > before
         return True
 
     def after_frame(self, result: StepResult, render_ms: float) -> None:
         self.frames += 1
         self._render_ms.append(render_ms)
         self._interval_p99 = result.stats.interval_p99_ms
+        interval = self.runner.intervals.last
+        if self._reloading:
+            self._held_up = max(self._held_up, interval)
+        elif interval > 0:  # 0 is the first frame
+            self._intervals.append(interval)
+        if self.window is not None and is_covered(self.window):
+            self._covered += 1
         if result.error is not None:
             self.fail(format_error(result.error))
 
@@ -237,7 +287,9 @@ class Soak:
         if not self.done:
             self.fail(f"The run ended early, after {self.elapsed if self.runner else 0:.0f} of {self.seconds:g} s.")
         touches = None if self.reload_every is None else self.touches
-        rules = judge(self.samples, self.seconds, self.errors, touches, self.reloads_ok, self.reloads_failed)
+        paced = self.sound and not any(name in self.renderer_name for name in ("llvmpipe", "softpipe", "SwiftShader"))
+        counts = self.reloads_ok, self.reloads_failed
+        rules = judge(self.samples, self.seconds, self.errors, touches, *counts, paced=paced)
         passed = all(rule.passed for rule in rules.values())
         summary = {
             "pass": passed,
@@ -256,6 +308,8 @@ class Soak:
         path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         for name, rule in rules.items():
             print(f"{'PASS' if rule.passed else 'FAIL'}  {name}: {rule.detail}")
+        if not paced:
+            print("NOT MEASURED  pacing: it takes a window and a graphics card")
         for message, count in self.messages.items():
             print(f"error ({count}x): {message}")
         print(f"{self.frames} frames. Results in {self.output}")
@@ -275,6 +329,7 @@ class Soak:
             self.fail("The sound stopped.")
         self.size = self.runner.size
         pool = renderer.target_pool().stats
+        fps, p99_ms = rate_and_p99(self._intervals)
         sample = Sample(
             seconds=round(elapsed, 2),
             rss_bytes=self._process.memory_info().rss,
@@ -287,15 +342,22 @@ class Soak:
             errors=self.errors,
             reloads_ok=self.reloads_ok,
             reloads_failed=self.reloads_failed,
+            fps=round(fps, 2),
+            p99_ms=round(p99_ms, 2),
+            longest_ms=round(max(self._intervals, default=0.0) * 1000, 2),
+            reload_ms=round(self._held_up * 1000, 2),
+            covered=self._covered,
         )
         self._render_ms.clear()
+        self._intervals.clear()
+        self._held_up, self._covered = 0.0, 0
         self.samples.append(sample)
         self._csv.writerow(asdict(sample))
         self._csv_file.flush()
         print(
             f"{sample.seconds:7.0f} s  {sample.rss_bytes / 1e6:7.1f} MB  {sample.targets_alive} targets  "
-            f"{sample.frames} frames  p99 {sample.interval_p99_ms:.1f} ms (render {sample.render_p99_ms:.1f} ms)  "
-            f"{sample.reloads_ok} reloads  {sample.errors} errors",
+            f"{sample.frames} frames  {sample.fps:.1f} fps  p99 {sample.p99_ms:.1f} ms "
+            f"(render {sample.render_p99_ms:.1f} ms)  {sample.reloads_ok} reloads  {sample.errors} errors",
             flush=True,
         )
 
@@ -307,6 +369,7 @@ def run_window(soak: Soak, width: int, height: int) -> None:
     engine = ObliqueEngine(soak.loaded.patch, width, height, title="Oblique soak", target_fps=FPS)
 
     def before_frame() -> None:
+        soak.window = engine.window
         if not soak.before_frame(engine.runner):
             engine.stop()
 
