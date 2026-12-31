@@ -8,10 +8,14 @@ for with the same arguments as a running one *is* the running one, so a reload i
 from __future__ import annotations
 
 import inspect
+import os
+import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+
+from oblique.core.paths import package_root
 
 if TYPE_CHECKING:
     from oblique.inputs.base_input import BaseInput
@@ -29,6 +33,8 @@ class Built:
 
 
 _open: Built | None = None
+_PACKAGE = os.path.join(package_root(), "")
+_LOADER = os.path.join(package_root(), "core", "patch_loader.py")
 
 
 @contextmanager
@@ -44,7 +50,21 @@ def recording(running: Sequence[BaseInput] = ()) -> Iterator[Built]:
 
 def note_module(module: BaseAVModule) -> None:
     if _open is not None:
+        module.made_at = _lines_that_make(module)
         _open.modules.append(module)
+
+
+def _lines_that_make(module: BaseAVModule) -> list[tuple[str, int]]:
+    """The file and line of the patch that build *module*, and then those that called for it, innermost first."""
+    found = []
+    frame = sys._getframe(2)  # what called the module's constructor or one that extends it
+    while frame is not None and frame.f_code.co_filename != _LOADER:
+        file = frame.f_code.co_filename
+        own = frame.f_code.co_name == "__init__" and frame.f_locals.get("self") is module
+        if not own and not file.startswith((_PACKAGE, "<")):
+            found.append((file, frame.f_lineno))
+        frame = frame.f_back
+    return found
 
 
 def make_input(cls: type, make: Callable[..., BaseInput], args: tuple, kwargs: dict[str, Any]) -> BaseInput:

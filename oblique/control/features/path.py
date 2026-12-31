@@ -26,6 +26,7 @@ from oblique.core.errors import ObliqueError
 from oblique.core.inputs_view import sound
 from oblique.core.live_path import LivePath, PathFrame, Sheet
 from oblique.core.logger import warning
+from oblique.core.patch_loader import file_reference
 from oblique.core.renderer import target_pool
 
 if TYPE_CHECKING:
@@ -75,7 +76,8 @@ class _Path:
         data = self._path.to_dict() if self._path is not None else None
         audio = self._runner.source
         path = getattr(getattr(audio, "source", None), "path", None)
-        return data and {**data, "audio": path, "live_audio": bool(getattr(audio, "is_live", False))}
+        patch = file_reference(self._show.loaded)
+        return data and {**data, "patch": patch, "audio": path, "live_audio": bool(getattr(audio, "is_live", False))}
 
     def choose(self, steps: list[str] | None = None, alone: bool = False) -> dict[str, Any]:
         steps = [] if steps is None else steps

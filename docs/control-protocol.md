@@ -373,7 +373,8 @@ client is subscribed to [`path.frame`](#pathframe).
 #### `path.get`
 
 No parameters. Returns the path as it is now, `null` while nobody is subscribed: `version` (goes up when the
-modules, their links or what moves them change), `aspect` (width over height), `steps`, `trails` (names of the
+modules, their links or what moves them change), `patch` (its file; with `#` and the name of a step, the path that
+`oblique describe` takes), `aspect` (width over height), `steps`, `trails` (names of the
 steps that keep pictures from frame to frame), `audio` (the file that is playing, or `null`) and `live_audio`
 (whether the sound comes in from a device). Each step comes after its inputs and the picture is last; it has the fields of a step of `oblique light-path --json`.
 

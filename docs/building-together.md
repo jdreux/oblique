@@ -47,6 +47,11 @@ its sound and without a window. Choose a module to see it large, with its dials,
 what the sound moves. A dial sets the value in the running show, as `oblique ctl params.set` does. **Full screen**, or `f`, shows that step alone at the full size of the patch. Click in the
 track to move the show there.
 
+**Copy path**, or `c`, copies a line such as `projects/my_patch/patch.py#grade`: the patch and the chosen module. Paste it into
+what you tell the agent, "make `projects/my_patch/patch.py#grade` colder", and it is clear which one you mean. The agent looks it up
+with `oblique describe`, without the page. Modules of the same kind that the code does not name are told apart by a
+number (`blur`, `blur_2`), in the order they are made, so such a path can mean another one after the code has changed.
+
 **Swap**, or `s`, shows the modules of the library that fit in the place of the chosen one, live, each drawn with what
 feeds it now. Click one to put it there. **Drop**, or backspace, takes the module out, and its main input goes on to
 the next step. The arrow at the top, `u` or `⌘Z` takes a swap or drop back. The patch's files do not change. The

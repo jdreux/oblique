@@ -547,7 +547,7 @@ function aboutStep(number_) {
     make("button", { type: "button", class: "face", "aria-label": "Full screen", onclick: fill }, face),
     make("div", { class: "heading" }, make("h2", {}, both ? FINISH : step.name),
       ...(both ? [make("button", { type: "button", onclick: fill }, "Full screen", caps(byId.fill.show))] : [])),
-    ...(both ? [] : [make("div", { class: "actions" }, ...["fill", "swap", "drop"].map((id) => make("button",
+    ...(both ? [] : [make("div", { class: "actions" }, ...["fill", "swap", "drop", "copy"].map((id) => make("button",
       { type: "button", title: byId[id].label, onclick: byId[id].run }, byId[id].word, caps(byId[id].show))))]),
     ...aboutKind(step, kind),
   ];
@@ -571,6 +571,18 @@ function aboutStep(number_) {
     parts.push(make("h3", {}, "Inputs with nothing in them"), make("p", { class: "quiet" }, step.empty_inputs.join(", ")));
   }
   return parts;
+}
+
+// Its patch file and name, which any agent can read, and look up with `oblique describe`.
+async function copyPath() {
+  const { patch, steps } = state.path;
+  const place = `${patch}#${steps[shownStep()].name}`;
+  try {
+    await navigator.clipboard.writeText(place);
+    say(`Copied ${place}`);
+  } catch {
+    say(`The browser did not allow copying ${place}`);
+  }
 }
 
 // -- swap and drop ---------------------------------------------------------
@@ -1078,6 +1090,7 @@ const ACTIONS = [
     run: () => (state.swapping ? out() : startSwapping()) },
   { id: "drop", group: "Change", word: "Drop", label: "Drop the module", keys: ["Backspace", "Delete"], show: ["\u232b"], can: isModule,
     run: () => change("drop", { module: state.path.steps[shownStep()].name }) },
+  { id: "copy", group: "Go", word: "Copy path", label: "Copy the path of the module, for an agent", keys: ["c"], show: ["C"], can: isModule, run: copyPath },
   { id: "undo", group: "Change", label: "Undo a swap or drop", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo") },
   { id: "presets", group: "Play", label: "Presets", keys: ["p"], show: ["P"], can: () => state.path, run: () => showPresets() },
   { id: "teach", group: "Play", label: "Map MIDI controls", keys: ["m"], show: ["M"], can: () => state.path,

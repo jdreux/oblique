@@ -15,7 +15,8 @@ A round, from the repository root:
 
 1. `oblique sketchbook projects.<name>.patch`: what was tried, said and chosen. Then look at the running show, or at
    `oblique sheet projects.<name>.patch`.
-2. Take one thing the artist wants. `oblique light-path projects.<name>.patch` shows which module does what.
+2. Take one thing the artist wants. If they paste a path such as `projects/<name>/patch.py#grade`, `oblique describe` with it
+   says which module that is and where the code makes it. Otherwise `oblique light-path projects.<name>.patch` shows which module does what.
 3. Offer it as options when the way is open: `live_offer` in a running show, else `oblique variations`. When they said
    exactly what they want, do that.
 4. Edit `projects/<name>/patch.py`: swap a module, add one, set a value. Pick modules from
