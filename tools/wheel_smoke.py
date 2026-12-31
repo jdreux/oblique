@@ -32,14 +32,12 @@ assert "site-packages" in oblique.__file__, oblique.__file__
 from oblique.core.paths import resolve_asset_path
 from oblique.core.registry import discover_modules
 from oblique.mcp_server import _RESOURCES, Worker, build_server
-from oblique.toolkit.critique import read_rubric
 from oblique.toolkit.modules import describe_module
 
-assert len(read_rubric()) > 500
 server = build_server(Path.cwd(), Worker())
 for uri in _RESOURCES:
     assert asyncio.run(server.read_resource(uri)), uri
-assert describe_module(module_name="CircleEcho").preview, "no preview picture"
+assert describe_module(module_name="CalabiYau").preview, "no preview picture"
 assert len(discover_modules()) > 20
 """
 
@@ -96,7 +94,7 @@ def main() -> int:
             run(venv / "bin" / "oblique", "render", patch, "--t", "1", "--output", empty / "frame.png", cwd=empty)
 
         check("the wheel holds every tracked file of its packages", complete)
-        check("guide, catalogue, rubric and previews are found", lambda: run(inside, "-c", INSIDE, cwd=empty))
+        check("guide, catalogue and previews are found", lambda: run(inside, "-c", INSIDE, cwd=empty))
         for patch in PATCHES:
             check(f"{patch} renders", lambda patch=patch: render(patch))
     return int(failed)

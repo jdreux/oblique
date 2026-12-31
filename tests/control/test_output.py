@@ -19,7 +19,7 @@ from oblique.core.param_store import ParamStore
 from oblique.core.patch_loader import load_patch
 from oblique.core.runner import FrameRunner, OfflineClock
 from oblique.core.targets import read_pixels
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 from oblique.testing.headless_show import HeadlessEngine
 from tests.conftest import create_gpu_context
 
@@ -111,12 +111,12 @@ def test_freeze_holds_present_while_the_patch_and_its_analysis_go_on(make, tmp_p
     sf.write(tmp_path / "kicks.wav", track, rate)
     audio = AudioFileInput(str(tmp_path / "kicks.wav"))
     features = AudioFeatures(audio)
-    cube = RotatingCube(RotatingCubeParams(width=SIZE[0], height=SIZE[1], speed=3.0))
+    surface = CalabiYau(CalabiYauParams(width=SIZE[0], height=SIZE[1], speed=3.0))
     kicks: list[int] = []
 
     def tick(t: float):
         kicks.append(features.kick_count)
-        return cube
+        return surface
 
     audio.start()
     try:
@@ -153,9 +153,9 @@ def test_after_a_panic_the_trails_are_as_from_a_fresh_start(make, frames_blacked
 
 
 def test_blackout_works_while_the_patch_fails(make) -> None:
-    cube = RotatingCube(RotatingCubeParams(width=SIZE[0], height=SIZE[1]))
+    surface = CalabiYau(CalabiYauParams(width=SIZE[0], height=SIZE[1]))
     broken = []
-    runner = make(ObliquePatch(tick_callback=lambda t: broken[0] if broken else cube))
+    runner = make(ObliquePatch(tick_callback=lambda t: broken[0] if broken else surface))
     runner.mode = "live"
     assert draw(runner, 2).max() > 0
     broken.append(None)

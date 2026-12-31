@@ -301,12 +301,11 @@ def test_calibrate_keys_move_the_offset_and_only_enter_keeps_it(monkeypatch) -> 
     assert not keys.save
 
 
-@pytest.mark.parametrize("command", ["start", "live"])
-def test_the_offset_flag_reaches_the_plan(command: str, capsys) -> None:
-    assert cli.main([command, "projects.demo.demo_audio_file", "--av-offset-ms", "-20", "--dry-run", "--json"]) == 0
+def test_the_offset_flag_reaches_the_plan(capsys) -> None:
+    assert cli.main(["live", "projects.demo.demo_audio_file", "--av-offset-ms", "-20", "--dry-run", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["av_offset_ms"] == -20.0
     with pytest.raises(SystemExit):
-        cli.build_parser().parse_args([command, "x", "--av-offset-ms", "nan"])
+        cli.build_parser().parse_args(["live", "x", "--av-offset-ms", "nan"])
 
 
 def test_calibrate_without_a_sound_output_says_so(monkeypatch, capsys) -> None:

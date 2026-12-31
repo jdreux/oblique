@@ -22,15 +22,15 @@ def test_a_section_counts_only_its_own_time(monkeypatch):
             with profiler.gpu("BarrelDistortionModule", 7, "main", 4, 4):
                 take(4)
         for uid in (9, 8):
-            with profiler.gpu("MITParticles", uid, "main", 4, 4):
+            with profiler.gpu("RGBShift", uid, "main", 4, 4):
                 take(uid)
 
     result = run.snapshot()
     assert result["cpu"] == {"tick": 0.0, "uniforms": 1.0, "audio": 2.0, "present": 0.0}
     # Instances of one class are numbered in the order they were made, whatever order they draw in.
     assert [(row["module"], row["gpu_ms"]) for row in result["passes"]] == [
-        ("mit_particles_2", 9.0),
-        ("mit_particles", 8.0),
+        ("rgb_shift_2", 9.0),
+        ("rgb_shift", 8.0),
         ("barrel_distortion", 4.0),
     ]
     assert result["frame_ms"]["p50"] == 24.0

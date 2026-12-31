@@ -3,32 +3,70 @@
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 import threading
 from collections import OrderedDict
-from typing import Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
 
 from oblique.control.client import ControlClient
+from oblique.core.contact_sheet import analyse_audio
 from oblique.core.errors import ObliqueError
 from oblique.core.light_path import Step
-from oblique.core.light_path_layout import fold
-from oblique.path_ui.moments import Moment, listen_to
+from oblique.core.light_path_layout import Node, fold, lay_out, sound_lines
 
+if TYPE_CHECKING:
+    from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
+
+LISTENED_S = 600.0  # of the track, from its start
+WITHOUT_AUDIO_S = 60.0  # length of the time line then
+LEVELS = 600  # points of the loudness curve
+TEXT_LINE = 18  # height of a line of words on the page
 _KEPT = 4  # paths, for requests that were on their way when the path changed
 _WAIT_S = 1.0  # for a new frame, before the page is told that there is none
 _STATUS = ("error", "scene", "reload", "audio", "frozen", "drawing", "midi", "gear")  # the entries that the page shows
 
 
+@dataclass
+class PathVersion:
+    """The path as it was from one change to the next."""
+
+    id: int
+    steps: list[dict[str, Any]]
+    nodes: list[Node]
+    aspect: float
+
+    def to_dict(self) -> dict[str, Any]:
+        """What the page gets: everything but the pictures, which come with the frames."""
+        number = {step["name"]: index for index, step in enumerate(self.steps)}
+        nodes = [
+            {
+                "title": node.title,
+                "kind": node.kind,
+                "steps": [number[step.name] for step in node.steps],
+                "inputs": node.inputs,
+                "words": [{"text": text, "heard": heard} for text, heard in sound_lines(node)],
+            }
+            for node in self.nodes
+        ]
+        return {"id": self.id, "steps": self.steps, "nodes": nodes}
+
+    def layout(self, width: float) -> dict[str, Any]:
+        """Where everything goes on a page with *width* pixels for the path."""
+        return dataclasses.asdict(lay_out(self.nodes, self.aspect, width=width, text_line=TEXT_LINE))
+
+
 class LiveShow:
     """What the page asks of the show at the other end of *client*. Any thread may call it."""
-
-    live = True
 
     def __init__(self, client: ControlClient) -> None:
         self._client = client
         self.patch = client.call("hello")["patch"]
         self._changed = threading.Condition()  # guards what follows
-        self._paths: OrderedDict[int, Moment] = OrderedDict()  # by version
+        self._paths: OrderedDict[int, PathVersion] = OrderedDict()  # by version
         self._trails: list[str] = []
         self._frame: dict[str, Any] | None = None
         self._number = 0  # of the frame, from 1
@@ -62,13 +100,12 @@ class LiveShow:
             scene = (self._status.get("scene") or {}).get("name")
             return {
                 "patch": self.patch,
-                "live": True,
                 "scenes": self._scenes,
                 "initial_scene": scene,
                 "track": self._track,
             }
 
-    def get(self, number: int) -> Moment | None:
+    def get(self, number: int) -> PathVersion | None:
         with self._changed:
             return self._paths.get(number)
 
@@ -125,16 +162,16 @@ class LiveShow:
             self._changed.notify_all()
 
     def _take_path(self, path: dict[str, Any]) -> None:
-        moment = Moment(path["version"], 0.0, None, state="done", steps=path["steps"], aspect=path["aspect"])
-        moment.nodes = fold([Step.from_dict(step) for step in path["steps"]])
+        nodes = fold([Step.from_dict(step) for step in path["steps"]])
+        version = PathVersion(path["version"], path["steps"], nodes, path["aspect"])
         try:
             scenes = [scene["name"] for scene in self._client.call("scene.list")]
         except ObliqueError:  # it has just ended
             scenes = []
         audio = path["audio"] or ""
         with self._changed:
-            self._paths[moment.id] = moment
-            self._paths.move_to_end(moment.id)
+            self._paths[version.id] = version
+            self._paths.move_to_end(version.id)
             while len(self._paths) > _KEPT:
                 self._paths.popitem(last=False)
             self._trails, self._scenes = path["trails"], scenes
@@ -152,3 +189,14 @@ class LiveShow:
         with self._changed:
             if file == self._audio:
                 self._track = track
+
+
+def listen_to(audio: BaseAudioInput | None) -> dict[str, Any]:
+    """Loudness and kicks of *audio*, for the line along the bottom of the page. This moves its head."""
+    length = None if audio is None or audio.is_live else getattr(audio.source, "length", None)
+    if not length:
+        return {"duration": WITHOUT_AUDIO_S, "levels": [], "kicks": []}
+    duration = min(LISTENED_S, length / audio.timeline.samplerate)
+    heard = analyse_audio(audio, list(np.arange(0.0, duration, 0.25)), duration)
+    levels = [round(float(level), 3) for level in heard.rms(0.0, duration, LEVELS)]
+    return {"duration": duration, "levels": levels, "kicks": [round(kick, 3) for kick in heard.kicks]}

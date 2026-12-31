@@ -20,17 +20,17 @@ from tests.conftest import create_gpu_context
 from tests.control.test_midi import Backend
 
 PATCH = """from oblique import BeatClock, ObliquePatch, Scene
-from oblique.modules.generative.rotating_cube import RotatingCube, RotatingCubeParams
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
 
 beat = BeatClock(bpm=77)
 
 def oblique_patch(width, height):
-    def cube(name):
-        return RotatingCube(RotatingCubeParams(width=width, height=height, name=name, speed=lambda: beat.beat))
+    def surface(name):
+        return CalabiYau(CalabiYauParams(width=width, height=height, name=name, speed=lambda: beat.beat))
     return ObliquePatch(scenes={
-        "one": Scene(cube("one"), pattern="A01"),
-        "two": Scene(cube("two"), pattern=["A02", "B01"], fade_s=0),
-        "three": cube("three"),
+        "one": Scene(surface("one"), pattern="A01"),
+        "two": Scene(surface("two"), pattern=["A02", "B01"], fade_s=0),
+        "three": surface("three"),
     })
 """
 

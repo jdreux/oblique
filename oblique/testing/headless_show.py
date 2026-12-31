@@ -2,7 +2,7 @@
 
     python -m oblique.testing.headless_show projects.umbra.patch --size 320x180 --seconds 120
 
-It runs what ``oblique start`` runs, with its control socket, drawing off screen in real time and in
+It runs what ``oblique live`` runs, with its control socket, drawing off screen in real time and in
 silence. ``oblique ctl`` and :class:`~oblique.control.client.ControlClient` reach it like any other.
 """
 

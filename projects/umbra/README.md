@@ -15,7 +15,7 @@ by the music, in three scenes that melt into each other.
 oblique live projects.umbra.patch --width 1920 --height 1080
 UMBRA_TRACK=/path/to/track.wav oblique live projects.umbra.patch
 UMBRA_DEVICE=Digitakt oblique live projects.umbra.patch
-python -m projects.umbra.render --output renders/umbra.mp4
+oblique render projects.umbra.patch --duration 47 --width 1920 --height 1080 --fps 60 --output umbra.mp4
 ```
 
 Without a track or device it plays the 47-second `groove` test track, which
