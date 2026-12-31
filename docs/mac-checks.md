@@ -22,7 +22,8 @@ With Claude Code on the Mac:
 
 - [ ] 7. [Building a patch together](#7-building-a-patch-together), with the gap in the sound when a loop turns
 - [ ] 8. [Shows that an agent starts](#8-shows-that-an-agent-starts)
-- [ ] 9. [Light path](#9-light-path)
+- [ ] 9. [Light path](#9-light-path). Swap and drop ([PR 102](https://github.com/jdreux/oblique/pull/102)), and presets, MIDI learn and blackout
+  ([PR 103](https://github.com/jdreux/oblique/pull/103)), have never run on a Mac: step 3 and step 7, once in Oblique.app
 
 With an audio interface, a MIDI controller and a second display:
 
