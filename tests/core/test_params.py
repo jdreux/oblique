@@ -134,7 +134,7 @@ def test_value_without_a_store():
     [
         ("LevelModule", "level"),
         ("RGBShiftModule", "rgb_shift"),
-        ("RyojiLines", "ryoji_lines"),
+        ("BandLines", "band_lines"),
         ("Module", "module"),
     ],
 )

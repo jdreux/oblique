@@ -1,6 +1,67 @@
 {
   "modules": [
     {
+      "name": "BandLines",
+      "category": "audio_reactive",
+      "tags": [
+        "minimal",
+        "audio-reactive",
+        "frequency-split",
+        "rhythmic",
+        "monochrome"
+      ],
+      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bands drawn."
+        },
+        {
+          "name": "fade_rate",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 0.99,
+          "unit": "",
+          "choices": null,
+          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
+        },
+        {
+          "name": "band_levels_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "FFT processor supplying band amplitudes, if not given to the module."
+        },
+        {
+          "name": "spectral_centroid_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid that sets the speed, if not given to the module."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
+      "preview_values": {},
+      "ms_per_frame": 291.3,
+      "preview": "BandLines.png"
+    },
+    {
       "name": "BarrelDistortionModule",
       "category": "effects",
       "tags": [
@@ -1191,7 +1252,7 @@
       "category": "audio_reactive",
       "tags": [
         "geometric",
-        "glitch",
+        "fragmented",
         "rhythmic"
       ],
       "description": "Cuts its input into a grid and swaps cells around on a timer.",
@@ -1328,25 +1389,6 @@
       },
       "ms_per_frame": 350.9,
       "preview": "GrowthModule.png"
-    },
-    {
-      "name": "IkedaTestPatternModule",
-      "category": "audio_reactive",
-      "tags": [
-        "geometric",
-        "minimal",
-        "glitch",
-        "monochrome"
-      ],
-      "description": "Flickering rows of black and white bars, in the manner of a data test pattern.",
-      "values": [],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))",
-      "preview_values": {},
-      "ms_per_frame": 37.1,
-      "preview": "IkedaTestPatternModule.png"
     },
     {
       "name": "LevelModule",
@@ -1597,6 +1639,25 @@
       },
       "ms_per_frame": 43.1,
       "preview": "MeshShroudModule.png"
+    },
+    {
+      "name": "NoiseBarsModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "fragmented",
+        "monochrome"
+      ],
+      "description": "Flickering rows of black and white bars, cut by slowly moving noise.",
+      "values": [],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
+      "preview_values": {},
+      "ms_per_frame": 37.1,
+      "preview": "NoiseBarsModule.png"
     },
     {
       "name": "PaletteModule",
@@ -1881,67 +1942,6 @@
       "preview_values": {},
       "ms_per_frame": 111.7,
       "preview": "ReliefModule.png"
-    },
-    {
-      "name": "RyojiLines",
-      "category": "audio_reactive",
-      "tags": [
-        "minimal",
-        "audio-reactive",
-        "frequency-split",
-        "rhythmic",
-        "monochrome"
-      ],
-      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
-      "values": [
-        {
-          "name": "num_bands",
-          "type": "number",
-          "default": 512,
-          "min": 1,
-          "max": 512,
-          "unit": "",
-          "choices": null,
-          "description": "Number of FFT bands drawn."
-        },
-        {
-          "name": "fade_rate",
-          "type": "number",
-          "default": 0.3,
-          "min": 0.0,
-          "max": 0.99,
-          "unit": "",
-          "choices": null,
-          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
-        },
-        {
-          "name": "band_levels_processor",
-          "type": "generic",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "FFT processor supplying band amplitudes, if not given to the module."
-        },
-        {
-          "name": "spectral_centroid_processor",
-          "type": "generic",
-          "default": null,
-          "min": null,
-          "max": null,
-          "unit": "",
-          "choices": null,
-          "description": "Spectral centroid that sets the speed, if not given to the module."
-        }
-      ],
-      "inputs": [],
-      "output": "linear",
-      "cost_hint": "low",
-      "example": "lines = RyojiLines(\n    RyojiLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
-      "preview_values": {},
-      "ms_per_frame": 291.3,
-      "preview": "RyojiLines.png"
     },
     {
       "name": "ShadertoyModule",
@@ -2476,7 +2476,7 @@
       "name": "TearModule",
       "category": "effects",
       "tags": [
-        "glitch",
+        "fragmented",
         "rhythmic",
         "distortion"
       ],

@@ -1,16 +1,16 @@
-# Ambient
+# Beatless
 
 **Brief:** A slow sea of fine strata for music without drums.
 
 Thin lines under two warps of different sizes. Nothing follows a beat.
 
-![Contact sheet of ambient over its own audio](ambient.jpg)
+![Contact sheet of beatless over its own audio](beatless.jpg)
 
-Code: [`projects/cookbook/ambient/patch.py`](../../projects/cookbook/ambient/patch.py)
+Code: [`projects/cookbook/beatless/patch.py`](../../projects/cookbook/beatless/patch.py)
 
 ```bash
-oblique sheet projects.cookbook.ambient.patch
-oblique live projects.cookbook.ambient.patch
+oblique sheet projects.cookbook.beatless.patch
+oblique live projects.cookbook.beatless.patch
 ```
 
 ## What drives what
@@ -57,4 +57,4 @@ sea = eddies.to(TransformModule, angle=90.0)
 
 ## Checks
 
-`oblique check projects.cookbook.ambient.patch --duration 48 --strict` passes. All hard checks of `oblique critique` pass.
+`oblique check projects.cookbook.beatless.patch --duration 48 --strict` passes. All hard checks of `oblique critique` pass.

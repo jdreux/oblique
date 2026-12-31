@@ -1,7 +1,7 @@
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
+from oblique.modules.audio_reactive.band_lines import BandLines, BandLinesParams
 from oblique.modules.audio_reactive.grid_swap_module import GridSwapModule
-from oblique.modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
 from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
 from oblique.modules.composition.composite_module import CompositeOp
 from oblique.modules.core.media_module import AspectMode, MediaModule, MediaParams
@@ -30,8 +30,8 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
     spectral_visualizer_module = SpectralVisualizerModule(  # noqa: F841
         SpectralVisualizerParams(width=width, height=height), fft_bands_processor512
     )
-    ryoji_lines_module = RyojiLines(
-        RyojiLinesParams(width=width, height=height, num_bands=2**7),
+    band_lines_module = BandLines(
+        BandLinesParams(width=width, height=height, num_bands=2**7),
         fft_bands_processor512,
         spectral_centroid_processor,
     )
@@ -48,7 +48,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:  # type: ignore
     # --- Effect chain using .to() / .mix() ---
 
     composite_transform = (
-        ryoji_lines_module.to(TransformModule, transform_order="SRT")
+        band_lines_module.to(TransformModule, transform_order="SRT")
         .to(BarrelDistortionModule)
         .to(GridSwapModule, grid_size=0, swap_frequency=2.0, swap_phase=0.0, num_swaps=128)
         .to(FeedbackModule, feedback_strength=0.9)

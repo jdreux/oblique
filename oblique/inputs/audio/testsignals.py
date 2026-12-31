@@ -128,7 +128,7 @@ def _groove() -> np.ndarray:  # noqa: C901
             cutoff = 700 + 2_600 * (bar % 12) / 12
             _add(stab, _filter(saw, 150, cutoff) * np.exp(-s / 0.09), t0 + step * BEAT / 4, 0.06)
 
-    # Dub delay: dotted eighths
+    # Echo: dotted eighths
     echo, wet = int(0.75 * BEAT * SR), stab.copy()
     for k in range(1, 6):
         wet[echo * k :] += stab[: n - echo * k] * 0.55**k

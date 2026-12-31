@@ -76,11 +76,11 @@ def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
     annotated_modules = {
         "VisualNoiseModule",
         "MediaModule",
-        "RyojiLines",
+        "BandLines",
         "SpectralVisualizerModule",
         "GridSwapModule",
         "BlueBackNGrayModule",
-        "IkedaTestPatternModule",
+        "NoiseBarsModule",
         "MeshShroudModule",
         "FeedbackModule",
         "BlurModule",

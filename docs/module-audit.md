@@ -25,9 +25,9 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 |---|---|---|---|---|---|---|---|---|---|
 | BlueBackNGrayModule | param(); strip_offset may be negative, as the demo sets it | yes | display (grey on white, picked by eye) | added | added | yes: was 43% of pixels off; now one pass, strips and offsets relative to height | yes | fixed | low (was medium) |
 | GridSwapModule | param(); grid_size 0 (pass through) is now in range | yes | linear, passes light | added | added | yes | yes | fixed: it takes one texture and no audio | low (was medium) |
-| IkedaTestPatternModule | no numbers. Removed an unused debug pass that lacked a uniform | yes | linear, plain light | added | added | yes: the noise is now computed in the one shader, area-averaged when small | yes | fixed | low (was medium) |
+| NoiseBarsModule | no numbers. Removed an unused debug pass that lacked a uniform | yes | linear, plain light | added | added | yes: the noise is now computed in the one shader, area-averaged when small | yes | fixed | low (was medium) |
 | MeshShroudModule | amplitude did nothing, now scales the movement (required, so no default) | yes | linear: gamma step removed | added | added | yes in linear light. On screen, unfinished, clipping where lines cross puts 2.0% of pixels off (limit 1.5%) | yes, shown with amplitude=1 | fixed | low (was high) |
-| RyojiLines | param(); fade_rate did nothing, now works (default 0.3, the value the shader used); the two analyser params now work | yes | linear: clamp removed | added | added | yes | yes | fixed | low (was medium) |
+| BandLines | param(); fade_rate did nothing, now works (default 0.3, the value the shader used); the two analyser params now work | yes | linear: clamp removed | added | added | yes | yes | fixed | low (was medium) |
 | SpectralVisualizerModule | param() | yes | linear, plain light | added | added | yes: was 22% of pixels off; area-averaged below 900 high | yes | fixed | low (was medium) |
 | UmbraModule | param(); unused uniforms removed; picture unchanged | yes | linear (already) | added | added | yes through `finish()`; unfinished, 2.3% of pixels off (limit 1.5%), left so that its picture does not change | yes | yes | medium |
 

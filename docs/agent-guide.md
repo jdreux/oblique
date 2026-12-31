@@ -225,7 +225,7 @@ Most sources take only their params. These need more:
 | --- | --- |
 | `UmbraModule` | `UmbraParams(audio=AudioFeatures(audio))`; see `projects/umbra/patch.py` |
 | `SpectralVisualizerModule` | `SpectralVisualizerModule(params, FFTBands(audio, num_bands=512))` |
-| `RyojiLines` | `RyojiLines(params, FFTBands(audio, num_bands=512), SpectralCentroid(audio))` |
+| `BandLines` | `BandLines(params, FFTBands(audio, num_bands=512), SpectralCentroid(audio))` |
 | `MeshShroudModule` | `amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64)` in its params |
 | `MediaModule` | `file_path=` an image |
 

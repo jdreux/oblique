@@ -2,6 +2,31 @@
 
 Written by `oblique catalog`; do not edit. Modules with a texture input are shown before and after on a test card, the others at 1, 3 and 5 seconds of `test:groove`. Times are per frame at 480x270 on the machine that built this, so compare them with each other only.
 
+## BandLines
+
+![BandLines](BandLines.png)
+
+Soft vertical columns of light, one per FFT band, with waves running down them.
+
+- audio_reactive; cost low, 291.3 ms per frame
+- Tags: minimal, audio-reactive, frequency-split, rhythmic, monochrome
+- Inputs: none; output linear
+
+| Value | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| num_bands | 512 | 1 to 512 | Number of FFT bands drawn. |
+| fade_rate | 0.3 | 0 to 0.99 | Height, from the bottom of its cycle, at which a line starts to fade. |
+| band_levels_processor |  |  | FFT processor supplying band amplitudes, if not given to the module. |
+| spectral_centroid_processor |  |  | Spectral centroid that sets the speed, if not given to the module. |
+
+```python
+lines = BandLines(
+    BandLinesParams(width=width, height=height, num_bands=128),
+    FFTBands(audio, num_bands=512),
+    SpectralCentroid(audio),
+)
+```
+
 ## BarrelDistortionModule
 
 ![BarrelDistortionModule](BarrelDistortionModule.png)
@@ -365,7 +390,7 @@ source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap="rein
 Cuts its input into a grid and swaps cells around on a timer.
 
 - audio_reactive; cost low, 16.5 ms per frame
-- Tags: geometric, glitch, rhythmic
+- Tags: geometric, fragmented, rhythmic
 - Inputs: swapped_texture; output linear
 
 | Value | Default | Range | Meaning |
@@ -400,20 +425,6 @@ Tissue that divides, folds, heals or starves by one chemical rule, planted and c
 
 ```python
 GrowthModule(GrowthParams(width=width, height=height, rule="folds", seed_texture=ring)).to(ReliefModule, ground=0.0).finish()
-```
-
-## IkedaTestPatternModule
-
-![IkedaTestPatternModule](IkedaTestPatternModule.png)
-
-Flickering rows of black and white bars, in the manner of a data test pattern.
-
-- audio_reactive; cost low, 37.1 ms per frame
-- Tags: geometric, minimal, glitch, monochrome
-- Inputs: none; output linear
-
-```python
-pattern = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))
 ```
 
 ## LevelModule
@@ -504,6 +515,20 @@ shroud = MeshShroudModule(
 )
 ```
 
+## NoiseBarsModule
+
+![NoiseBarsModule](NoiseBarsModule.png)
+
+Flickering rows of black and white bars, cut by slowly moving noise.
+
+- audio_reactive; cost low, 37.1 ms per frame
+- Tags: geometric, minimal, fragmented, monochrome
+- Inputs: none; output linear
+
+```python
+pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
+```
+
 ## PaletteModule
 
 ![PaletteModule](PaletteModule.png)
@@ -574,31 +599,6 @@ Lights a picture as a surface whose height is its brightness, with one lamp, cas
 
 ```python
 field.to(ReliefModule, lamp=(-0.8, 0.4), lamp_height=0.2, gloss=0.7).finish()
-```
-
-## RyojiLines
-
-![RyojiLines](RyojiLines.png)
-
-Soft vertical columns of light, one per FFT band, with waves running down them.
-
-- audio_reactive; cost low, 291.3 ms per frame
-- Tags: minimal, audio-reactive, frequency-split, rhythmic, monochrome
-- Inputs: none; output linear
-
-| Value | Default | Range | Meaning |
-| --- | --- | --- | --- |
-| num_bands | 512 | 1 to 512 | Number of FFT bands drawn. |
-| fade_rate | 0.3 | 0 to 0.99 | Height, from the bottom of its cycle, at which a line starts to fade. |
-| band_levels_processor |  |  | FFT processor supplying band amplitudes, if not given to the module. |
-| spectral_centroid_processor |  |  | Spectral centroid that sets the speed, if not given to the module. |
-
-```python
-lines = RyojiLines(
-    RyojiLinesParams(width=width, height=height, num_bands=128),
-    FFTBands(audio, num_bands=512),
-    SpectralCentroid(audio),
-)
 ```
 
 ## ShadertoyModule
@@ -727,7 +727,7 @@ source.to(SymmetryModule, mode="kaleido", segments=8, rotation=lambda: 10 * feat
 Slips slabs of the picture sideways, a new break for every hit, with clean edges and split colours.
 
 - effects; cost low, 17.4 ms per frame
-- Tags: glitch, rhythmic, distortion
+- Tags: fragmented, rhythmic, distortion
 - Inputs: input_texture; output linear
 - Shown with: amount=0.25, share=0.5, split=0.02
 

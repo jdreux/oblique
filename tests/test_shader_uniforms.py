@@ -141,7 +141,7 @@ class _ConstantProcessor:
 
 # Modules that the minimal params above cannot construct.
 _BUILDERS = {
-    "RyojiLines": lambda cls, params_cls: cls(
+    "BandLines": lambda cls, params_cls: cls(
         params_cls(width=64, height=64), _ConstantProcessor([0.0]), _ConstantProcessor(0.0)
     ),
     "ShadertoyModule": lambda cls, params_cls: cls(

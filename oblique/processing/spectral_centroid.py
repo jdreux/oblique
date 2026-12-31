@@ -10,20 +10,20 @@ from oblique.processing.base_processing_operator import HopOperator
 class SpectralCentroid(HopOperator[float]):
     """
     Computes the spectral centroid (brightness) of the audio signal.
-    Returns a float in [0, 1] humanized for techno music. ``centroid_hz`` holds the same
+    Returns a float in [0, 1] shaped so that 8 kHz counts as bright. ``centroid_hz`` holds the same
     centroid in Hz. Each is taken over the last ``window`` samples, under a Hann window.
     """
 
     metadata: Dict[str, Any] = {
         "name": "SpectralCentroid",
-        "description": "Computes the spectral centroid (brightness) of the audio signal, humanized for techno music.",
+        "description": "Computes the spectral centroid (brightness) of the audio signal, where 8 kHz counts as bright.",
         "parameters": {},
     }
 
     def __init__(self, audio_input: BaseAudioInput):
         super().__init__()
         self.audio_input = audio_input
-        # Techno music typically has meaningful brightness content up to ~8kHz
+        # The centroid of most music stays under ~8kHz, far below Nyquist
         # We'll use this as our "bright" reference instead of Nyquist
         self.bright_freq_threshold = 8000.0  # Hz
         self.sample_rate = float(audio_input.timeline.samplerate)
@@ -45,12 +45,12 @@ class SpectralCentroid(HopOperator[float]):
         total = np.sum(spectrum)
         centroid = self.centroid_hz = float(np.sum(freqs * spectrum) / total) if total > 0 else 0.0
 
-        # Humanize the centroid for techno music:
+        # Shape the centroid to how bright it sounds:
         # 1. Normalize by our "bright" threshold instead of Nyquist
         # 2. Apply a non-linear curve that emphasizes the musically relevant range
-        # 3. Clamp to [0, 1] with a curve that makes "bright" techno closer to 1
+        # 3. Clamp to [0, 1] with a curve that brings bright sound closer to 1
 
-        # Normalize by bright threshold (8kHz for techno)
+        # Normalize by bright threshold (8kHz)
         norm_centroid = centroid / self.bright_freq_threshold
 
         # Apply non-linear mapping to emphasize musically relevant brightness

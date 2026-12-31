@@ -61,8 +61,10 @@ a smaller size at **Drawn at**; the output window then draws at that size too.
 1. Call `sketchbook` for the patch. Its journal has the direction, what was said, chosen and turned
    down, and its takes are what was tried. Do not ask again what is in it.
 2. Call `live_sessions`, and `live_watch` for a running show, and look at it.
-3. Without a direction, ask for one, in one message: what it should feel like, a reference (an artist, a
-   film, a photograph, a place), what must be in it, and what must not. Ask what the set is for.
+3. Without a direction, ask for one, in one message: what it should feel like, a reference (a
+   photograph, a film, a material, a place), what must be in it, and what must not. Ask what the set is for.
+   If they name another artist or a work, ask what they like in it, and work from that quality: its pace, its
+   density, its light. Do not rebuild the work, and do not bring up artists or genres yourself.
    Then say in a few lines how you read it, in terms of form, space, movement, colour and what the music
    does. Write the artist's words down with `note` (`by="artist"`).
 

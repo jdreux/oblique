@@ -19,11 +19,11 @@ from oblique.core.headless_renderer import HeadlessRenderer
 from oblique.core.params import numeric_fields
 from oblique.core.registry import discover_modules
 from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.audio_reactive.band_lines import BandLines, BandLinesParams
 from oblique.modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
 from oblique.modules.audio_reactive.grid_swap_module import GridSwapModule
-from oblique.modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
 from oblique.modules.audio_reactive.mesh_shroud import MeshShroudModule, MeshShroudParams
-from oblique.modules.audio_reactive.ryoji_lines import RyojiLines, RyojiLinesParams
+from oblique.modules.audio_reactive.noise_bars import NoiseBarsModule, NoiseBarsParams
 from oblique.modules.audio_reactive.spectral_visualizer import SpectralVisualizerModule, SpectralVisualizerParams
 from oblique.modules.audio_reactive.umbra import UmbraModule, UmbraParams
 from oblique.processing.audio_features import AudioFeatures
@@ -64,16 +64,16 @@ def grid_swap(w, h, **values):
     return lines(w, h).to(GridSwapModule, **values)
 
 
-def ikeda_pattern(w, h):
-    return IkedaTestPatternModule(IkedaTestPatternParams(width=w, height=h))
+def noise_bars(w, h):
+    return NoiseBarsModule(NoiseBarsParams(width=w, height=h))
 
 
 def mesh(w, h, amplitude=1.0):
     return MeshShroudModule(MeshShroudParams(width=w, height=h, amplitude=amplitude, fft_bands=spectrum(64).process))
 
 
-def ryoji(w, h, **values):
-    return RyojiLines(RyojiLinesParams(width=w, height=h, **values), spectrum(512), Constant(0.6))
+def band_lines(w, h, **values):
+    return BandLines(BandLinesParams(width=w, height=h, **values), spectrum(512), Constant(0.6))
 
 
 def spectral(w, h, **values):
@@ -87,9 +87,9 @@ def umbra(w, h, **values):
 BUILDERS: dict[str, Callable] = {
     "BlueBackNGrayModule": blue_back,
     "GridSwapModule": grid_swap,
-    "IkedaTestPatternModule": ikeda_pattern,
+    "NoiseBarsModule": noise_bars,
     "MeshShroudModule": mesh,
-    "RyojiLines": ryoji,
+    "BandLines": band_lines,
     "SpectralVisualizerModule": spectral,
     "UmbraModule": umbra,
 }
@@ -164,8 +164,8 @@ EFFECTS = [
     (grid_swap, "swap_phase", 0.0, 3.0, {}),
     (grid_swap, "num_swaps", 1, 64, {}),
     (mesh, "amplitude", 0.0, 2.0, {}),
-    (ryoji, "num_bands", 32, 512, {}),
-    (ryoji, "fade_rate", 0.0, 0.99, {}),
+    (band_lines, "num_bands", 32, 512, {}),
+    (band_lines, "fade_rate", 0.0, 0.99, {}),
     (spectral, "num_bands", 32, 512, {}),
     (umbra, "scene", 0.0, 1.0, {}),
     (umbra, "shot", 0.0, 1.0, {"scene": 0.0}),
@@ -185,13 +185,13 @@ def test_every_value_changes_the_picture(build, name, low, high, others) -> None
     assert np.abs(first - second).max() > 0.05
 
 
-def test_ryoji_lines_takes_its_analysers_from_its_params() -> None:
-    params = RyojiLinesParams(
+def test_band_lines_takes_its_analysers_from_its_params() -> None:
+    params = BandLinesParams(
         width=160, height=90, band_levels_processor=spectrum(512), spectral_centroid_processor=Constant(0.6)
     )
-    assert np.array_equal(picture(RyojiLines(params)), picture(ryoji(160, 90)))
+    assert np.array_equal(picture(BandLines(params)), picture(band_lines(160, 90)))
     with pytest.raises(ValueError, match="band_levels_processor"):
-        RyojiLines(RyojiLinesParams(width=160, height=90))
+        BandLines(BandLinesParams(width=160, height=90))
 
 
 def test_the_examples_build_and_draw() -> None:
