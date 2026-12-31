@@ -10,8 +10,11 @@ site sent it.
 ``GET  /<secret>/about``                The patch, its scenes, and the track once it is listened to
 ``GET  /<secret>/live``                 The newest frame but ``?after=<number>``; waits up to a second
 ``GET  /<secret>/path/<version>``       The steps and nodes of the path that a frame belongs to
-``GET  /<secret>/path/<version>/layout``  Where its pictures and lines go, for ``?width=<pixels>``
+``GET  /<secret>/path/<version>/layout``  Where its pictures and lines go: across, or down for ``?width=<pixels>``
+``GET  /<secret>/values``               The values that can be set, by key, each with its range
 ``POST /<secret>/choose``               ``{"steps": ["water"], "alone": false}``: copy these large, or nothing else
+``POST /<secret>/set``                  ``{"key": "water.depth", "value": 0.4}``: set a value of the running show
+``POST /<secret>/reset``                ``{"keys": ["water.depth"]}``: let the patch decide them again
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
@@ -129,6 +132,11 @@ class _Handler(BaseHTTPRequestHandler):
             return "application/json", _json(show.about())
         if parts == ["live"]:
             return "application/octet-stream", show.newest(_number(query.get("after", ["0"])[0]))
+        if parts == ["values"]:
+            try:
+                return "application/json", _json(show.values())
+            except ObliqueError as exc:  # it has just ended
+                raise _Refused(409, exc.message) from exc
         if parts[0] != "path" or len(parts) not in (2, 3) or parts[2:] not in ([], ["layout"]):
             raise _Refused(404, "There is nothing here.")
         version = show.get(_number(parts[1]))
@@ -137,7 +145,7 @@ class _Handler(BaseHTTPRequestHandler):
         return "application/json", _json(version.layout(_width(query)) if parts[2:] else version.to_dict())
 
     def _post(self, parts: list[str], query: dict[str, list[str]]) -> tuple[str, bytes]:
-        if len(parts) != 1 or parts[0] not in ("choose", "scale", "seek", "scene"):
+        if len(parts) != 1 or parts[0] not in ("choose", "set", "reset", "scale", "seek", "scene"):
             raise _Refused(404, "There is nothing here.")
         length = _number(self.headers.get("Content-Length", ""))
         if length > _MOST_BYTES:
@@ -154,6 +162,10 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if what == "choose":
                 show.choose(asked["steps"], asked.get("alone", False))
+            elif what == "set":
+                show.set(asked["key"], asked["value"])
+            elif what == "reset":
+                show.reset(asked["keys"])
             elif what == "scale":
                 show.scale(asked["scale"])
             elif what == "seek":
@@ -178,10 +190,12 @@ def _number(text: str) -> int:
     return int(text)
 
 
-def _width(query: dict[str, list[str]]) -> float:
+def _width(query: dict[str, list[str]]) -> float | None:
+    if "width" not in query:
+        return None
     try:
         width = float(query["width"][0])
-    except (KeyError, ValueError):
+    except ValueError:
         width = math.nan
     if not _WIDTHS[0] <= width <= _WIDTHS[1]:
         raise _Refused(400, f"Give a width from {_WIDTHS[0]:g} to {_WIDTHS[1]:g} pixels.")

@@ -4,7 +4,7 @@ Oblique turns music into live visuals. You write a patch in Python, out of modul
 and it plays in time with a track, a sound input, MIDI or the clock of an Elektron machine. You can build
 it on your own, or direct an AI agent that writes the code while the music plays.
 
-![The light path of a patch: each module's live picture joined by lines on the left, the finished picture on the right, the inputs above and the track below](docs/readme/light-path.jpg)
+![The light path of a patch: a map of every module's live picture, joined by lines, with the finished picture last and largest](docs/readme/light-path.jpg)
 
 *The light path of `projects.studies.shore`, live in the browser: what each module adds, from a plain ring to the
 finished picture.*
@@ -70,25 +70,26 @@ oblique ctl quit
 ## The light path
 
 `oblique path projects.studies.shore` plays a patch without a window and opens its light path. For a running show,
-run `oblique path` without naming a patch. Light flows down the page, from the first module to the finished picture.
+run `oblique path` without naming a patch. It is a map: light flows across it, from
+the first module to the finished picture. Drag to move, scroll or pinch to go closer, and press `0` for the whole patch.
 
-**Choose a module** to see it large, with its values, what goes into it and where it goes. **Full screen**, or `f`,
-shows it alone at the full size of the patch.
+**Choose a module** to open its panel, with a larger picture, its dials, what feeds it and what it feeds. Turn a dial by
+dragging it up or down. It changes the running show and not the patch's files, and a double click gives the value back to
+the patch. **Full screen**, or `f`, shows the module alone at the full size of the patch. In a large patch, modules of a
+kind are stacked: choose a stack to open it.
 
-![A chosen module, FlowField, shown large with its values, what it takes in and what it goes into](docs/readme/light-path-step.jpg)
+![A chosen module, FlowField, centred on the map, with its larger picture and its dials in the panel](docs/readme/light-path-step.jpg)
 
-**Back** in the browser returns to what you chose before, and `?` lists the keys. On the track, the sound so far is
+**Back** returns to what you chose before, and `?` lists the keys. On the track, the sound so far is
 lighter than what is to come. Live sound has no track, so the page keeps the last two minutes of it.
 
-**Choose an input** to light up the modules it drives. The row at the top has the sound, each feature that the patch
+**Choose an input** to light up the modules it drives. **Inputs**, or `i`, shows them: the sound, each feature that the patch
 hears in it, the MIDI controls and the clock of your gear.
 
-![The kick chosen in the row of inputs: its curve over the last four seconds, and the ring lit up as what it drives](docs/readme/light-path-inputs.jpg)
+![The kick chosen among the inputs: its curve over the last four seconds, and the ring lit up as what it drives](docs/readme/light-path-inputs.jpg)
 
-The page shows a patch and does not edit it. It takes some of the frame rate, and the show gets that back when you
+The page does not edit the patch's files. It takes some of the frame rate, and the show gets that back when you
 close the page.
-
-*These screenshots are from a machine without a graphics card, so their frame rates are far below those of a Mac.*
 
 ## Build with an agent
 

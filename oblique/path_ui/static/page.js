@@ -1,16 +1,19 @@
 // The light path page, live beside a running show.
-// It draws what the server read from the patch and changes nothing in it.
+// It draws what the server read from the patch. A dial sets a value of the running show, never of the patch's files.
 // Names and messages come from the patch, so they are only ever set as text.
 
 const $ = (id) => document.getElementById(id);
+const rows = new Map(); // of the values in the panel, by name
 const state = {
   path: null, // the version shown: steps and nodes
-  node: null, // the chosen node, and in a pile the chosen step
-  step: null,
+  node: null, // the chosen node, or null for the whole patch
+  step: null, // in a pile, the chosen step
   chosen: null, // its name, to choose it again in the next version
   frame: null, // what came with the last one
-  input: null, // the key of the chosen input, while the right side shows that and not the step
+  input: null, // the key of the chosen input, while the panel shows that and not the module
   wanted: null, // the key of the input to choose once it is there
+  values: {}, // those that can be set, by key
+  everything: false, // the panel shows every dial
 };
 const app = window.webkit?.messageHandlers?.oblique; // Oblique.app, which has more to go back to than this page
 
@@ -26,7 +29,7 @@ async function ask(address, body) {
 }
 
 function make(tag, attributes = {}, ...children) {
-  const svg = ["path", "polygon", "line", "linearGradient", "stop"].includes(tag);
+  const svg = ["path", "polygon", "line", "circle", "linearGradient", "stop"].includes(tag);
   const element = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
     if (name === "onclick") element.addEventListener("click", value);
@@ -39,15 +42,19 @@ function make(tag, attributes = {}, ...children) {
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
-// A picture: that of a node, or of a step in the chosen one. drawFrame fills it from the sheet it names.
-function picture(kind, index, alt = "") {
-  const { nodes } = state.path;
-  const node = nodes[state.node];
-  const [sheet, cell] = kind === "node" && !alt ? ["path", index]
-    : alt ? ["chosen", 0] : ["members", node.steps.indexOf(index)];
+const FINISH = "finish"; // bloom and grade, which are drawn as one
+const isPile = (index) => {
+  const { steps, title } = state.path.nodes[index];
+  return steps.length > 1 && title !== FINISH;
+};
+const nodeOf = (step) => state.path.nodes.findIndex((node) => node.steps.includes(step));
+// The step that the panel is about, or null while it is closed.
+const shownStep = () => (state.node === null ? null : state.step ?? (isPile(state.node) ? null : state.path.nodes[state.node].steps.at(-1)));
+
+// A canvas that drawFrame fills from the sheet it names.
+function picture(sheet, cell, alt = "") {
   const canvas = make("canvas", { "data-sheet": sheet, "data-cell": cell, "aria-label": alt || null, role: alt ? "img" : null });
   canvas.style.aspectRatio = state.path.aspect;
-  if (sheet === "chosen") paint(canvas, "path", kind === "node" ? index : state.node); // until its own has come
   return canvas;
 }
 
@@ -61,87 +68,254 @@ function number(value) {
 
 // Draw another version, with the step that was chosen before if it is still there.
 async function show(path) {
+  const layout = await ask(`path/${path.id}/layout${wide() ? "" : "?width=360"}`);
   state.path = path;
-  const found = path.nodes.findIndex((node) => node.steps.some((step) => path.steps[step].name === state.chosen));
-  state.node = found >= 0 ? found : path.nodes.length - 1;
-  const { steps } = path.nodes[state.node];
-  if (state.step !== null) state.step = steps.find((step) => path.steps[step].name === state.chosen) ?? null;
-  await drawPath();
+  const step = path.steps.findIndex(({ name }) => name === state.chosen);
+  state.node = step < 0 ? null : nodeOf(step);
+  if (state.step !== null) state.step = step < 0 ? null : step;
+  drawMap(layout);
   if (inputs.has(state.input)) drawInput();
   else drawStep();
 }
 
 function stale(old) {
-  $("field").classList.toggle("old", old);
+  $("map").classList.toggle("old", old);
   $("step").classList.toggle("old", old);
 }
 
-// -- the path --------------------------------------------------------------
+// -- the map ---------------------------------------------------------------
 
-async function drawPath() {
+const PANEL = 400; // its width in page.css
+const NAMED = 62; // the least width of a picture that has its name under it
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const wide = () => $("map").clientWidth >= 760; // else the light runs down
+const map = {
+  layout: null, // boxes and lines on the plane
+  across: true,
+  inside: new Map(), // the boxes of the steps of the open pile
+  lines: [], // each with its path, its light and points along it
+  cam: { x: 0, y: 0, z: 0, left: 0, top: 0 }, // the point of the plane that is seen at left, top, and how large
+  goal: null, // where the camera is going
+  size: "", // of the plane, to look at it afresh when it changes
+};
+
+function drawMap(layout) {
   const { path } = state;
-  const pane = $("path");
-  const style = getComputedStyle(pane);
-  const room = pane.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  const layout = await ask(`path/${path.id}/layout?width=${Math.max(200, room)}`);
-  if (path !== state.path) return;
   const field = $("field");
   const focused = field.contains(document.activeElement);
-  field.style.width = `${layout.width}px`;
-  field.style.height = `${layout.height}px`;
-
-  $("lines").replaceChildren(...layout.lines.flatMap(({ points, main, source, target }) => {
+  map.layout = layout;
+  map.across = wide();
+  const known = new Map([...field.querySelectorAll("[data-node]")].map((button) => [button.dataset.title, button]));
+  field.replaceChildren(...path.nodes.map((node, index) => {
+    const title = node.steps.map((step) => path.steps[step].name).join("\n");
+    const before = known.get(title); // keeps its picture until the next one comes
+    const button = nodeButton(node.title, node.kind,
+      before?.querySelector("canvas") ?? picture("path", index), featuresOf(node.steps), () => choose(index));
+    button.querySelector("canvas").dataset.cell = index;
+    button.dataset.node = index;
+    button.dataset.title = title;
+    button.classList.toggle("pile", isPile(index));
+    return button;
+  }));
+  const lines = layout.lines.map(({ points, source, target }) => {
     let d = `M${points[0]}`;
     for (let i = 1; i < points.length; i++) {
       const [[x, y], [X, Y]] = [points[i - 1], points[i]];
-      const middle = (y + Y) / 2;
-      d += `C${x} ${middle} ${X} ${middle} ${X} ${Y}`;
+      d += map.across ? `C${(x + X) / 2} ${y} ${(x + X) / 2} ${Y} ${X} ${Y}` : `C${x} ${(y + Y) / 2} ${X} ${(y + Y) / 2} ${X} ${Y}`;
     }
-    const [x, y] = points.at(-1);
-    return [
-      make("path", { d, class: main ? "main" : "side", "data-ends": `${source} ${target}` }),
-      make("polygon", { points: `${x},${y} ${x - 4},${y - 7} ${x + 4},${y - 7}` }),
-    ];
-  }));
-  field.querySelectorAll(".node").forEach((old) => old.remove());
-  layout.boxes.forEach((box, index) => {
-    const node = path.nodes[index];
-    const button = nodeButton(node.title, node.kind, picture("node", index), node.words, () => choose(index));
-    button.dataset.node = index;
-    button.classList.toggle("pile", node.steps.length > 1 && node.title !== "finish");
-    Object.assign(button.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px` });
-    button.querySelector("canvas").style.height = `${box.height}px`;
-    field.append(button);
+    return { source, target, line: make("path", { d }), light: make("circle", { r: 1.7 }) };
   });
+  map.lines = lines;
+  $("plane").replaceChildren(...lines.map(({ line }) => line));
+  $("lines").replaceChildren($("plane"), ...lines.map(({ light }) => light));
+  for (const each of lines) { // where its light passes
+    const length = each.line.getTotalLength();
+    each.points = Array.from({ length: 33 }, (_, i) => each.line.getPointAtLength((length * i) / 32));
+  }
+  openPile();
   mark();
-  if (focused) nodeAt(state.node).focus();
+  const size = `${layout.width} ${layout.height} ${path.nodes.length}`;
+  if (size !== map.size) look();
+  map.size = size;
+  putAll();
+  if (focused) nodeAt(state.node ?? path.nodes.length - 1).focus({ preventScroll: true });
 }
 
-function nodeButton(title, kind, still, words, onclick) {
-  const name = make("span", { class: "name" }, title);
-  if (kind) name.append(" ", make("i", {}, kind));
-  return make("button", { type: "button", class: "node", onclick },
-    still, name,
-    ...words.map(({ text, heard }) => make("span", { class: heard ? "heard" : "quiet", title: text }, text)));
+const featuresOf = (steps) => [...new Set(steps.flatMap((step) => state.path.steps[step].sound.flatMap(({ features }) => features)))];
+
+// Whether the name says already which module it is.
+const says = (title, kind) => kind.toLowerCase() === title.replace(/_\d+$/, "").replaceAll("_", "").toLowerCase();
+
+// A picture with its name under it, and a violet dot if the sound moves it.
+function nodeButton(title, kind, still, features, onclick) {
+  const name = make("span", { class: "name" }, make("span", {}, title));
+  const same = says(title, kind);
+  if (kind && !same) name.append(make("span", { class: "quiet" }, kind));
+  if (features.length) name.append(make("b", { "data-hears": features.join(" ") }));
+  const about = [title, same ? "" : kind, features.length ? `hears ${features.join(", ").replaceAll("_", " ")}` : ""];
+  return make("button", { type: "button", class: "node", title: about.filter(Boolean).join(", "), onclick }, still, name);
 }
 
 const nodeAt = (index) => $("field").querySelector(`[data-node="${index}"]`);
+const memberAt = (step) => $("field").querySelector(`[data-step="${step}"]`);
+
+// An open pile shows its steps in its own place, side by side.
+function openPile() {
+  const field = $("field");
+  const { nodes, steps } = state.path;
+  const open = state.node !== null && isPile(state.node) ? state.node : null;
+  const now = field.querySelector("[data-step]")?.dataset.pile ?? null;
+  field.querySelectorAll("[data-node]").forEach((button) => button.classList.toggle("open", Number(button.dataset.node) === open));
+  if (String(now) === String(open)) return;
+  field.querySelectorAll("[data-step]").forEach((old) => old.remove());
+  map.inside.clear();
+  if (open === null) return;
+  const inside = nodes[open].steps;
+  const { x, y, width, height } = map.layout.boxes[open];
+  const across = columnsOf(inside.length);
+  const [cell, tall] = [width / across, height / across];
+  const above = (across - Math.ceil(inside.length / across)) / 2;
+  inside.forEach((step, index) => {
+    const button = nodeButton(steps[step].name, "", picture("members", index), featuresOf([step]), () => choose(open, step));
+    Object.assign(button.dataset, { step, pile: open });
+    map.inside.set(step, {
+      x: x + (index % across) * cell + cell * 0.06, y: y + (Math.floor(index / across) + above) * tall,
+      width: cell * 0.88, height: tall * 0.88 * 0.9,
+    });
+    field.append(button);
+  });
+  marked = false;
+}
+const columnsOf = (count) => Math.ceil(Math.sqrt(count));
+
+// The part of the map that the panel leaves free.
+function room() {
+  const { clientWidth: width, clientHeight: height } = $("map");
+  if (!panelShown()) return { width, height };
+  return wide() ? { width: width - PANEL, height } : { width, height: height * 0.34 };
+}
+
+// Send the camera to what is chosen, or to the whole patch.
+function look(at_once = false) {
+  if (!map.layout) return;
+  const { width, height } = room();
+  if (!width || !height) return;
+  const goal = { left: width / 2, top: height / 2 };
+  const { boxes } = map.layout;
+  const chosen = state.input || state.node === null ? null : map.inside.get(state.step) ?? boxes[state.node];
+  if (!chosen) {
+    const all = { width: map.layout.width, height: map.layout.height };
+    goal.z = Math.min((width * 0.92) / all.width, (height - 76) / all.height, 1.4);
+    if (!map.across) goal.z = Math.max(goal.z, Math.min((width * 0.92) / all.width, 1));
+    goal.x = all.width / 2;
+    goal.y = Math.max(all.height / 2, all.height - (height / 2 - 40) / goal.z); // the end of a long path
+  } else {
+    const pile = !panelShown();
+    const across = pile ? width * 0.94 : Math.min(460, Math.max(120, width * 0.4));
+    goal.z = Math.min(across / chosen.width, (height * (pile ? 0.94 : 0.6)) / chosen.height);
+    goal.x = chosen.x + chosen.width / 2;
+    goal.y = chosen.y + chosen.height / 2 + 10 / goal.z;
+  }
+  map.goal = goal;
+  if (at_once || calm.matches || !map.cam.z) {
+    map.cam = { ...goal };
+    putAll();
+  }
+}
+
+const seen = ({ x, y }) => ({ x: (x - map.cam.x) * map.cam.z + map.cam.left, y: (y - map.cam.y) * map.cam.z + map.cam.top });
+
+function putAll() {
+  if (!map.layout) return;
+  const { cam } = map;
+  const put = (button, box) => {
+    const { x, y } = seen(box);
+    const across = box.width * cam.z;
+    button.style.transform = `translate(${x}px, ${y}px)`;
+    button.style.width = `${across}px`;
+    button.firstChild.style.height = `${box.height * cam.z}px`;
+    button.classList.toggle("small", across < NAMED);
+  };
+  $("field").querySelectorAll("[data-node]").forEach((button) => put(button, map.layout.boxes[button.dataset.node]));
+  map.inside.forEach((box, step) => put(memberAt(step), box));
+  $("plane").setAttribute("transform", `translate(${cam.left - cam.x * cam.z} ${cam.top - cam.y * cam.z}) scale(${cam.z})`);
+}
+
+// Between the frames of the show: move the camera, and the light along the lines.
+let ticked = 0;
+function tick(now) {
+  requestAnimationFrame(tick);
+  const past = Math.min(0.1, (now - ticked) / 1000);
+  ticked = now;
+  const { cam, goal } = map;
+  if (goal) {
+    const part = 1 - Math.exp(-past * 8);
+    let far = 0;
+    for (const name of Object.keys(cam)) {
+      const left = name === "z" ? Math.log(goal.z / cam.z) : goal[name] - cam[name];
+      far = Math.max(far, Math.abs(left) * (name === "z" ? 1000 : name === "x" || name === "y" ? goal.z : 1));
+      cam[name] = name === "z" ? cam.z * Math.exp(left * part) : cam[name] + left * part;
+    }
+    if (far < 0.3) {
+      map.cam = { ...goal };
+      map.goal = null;
+    }
+    putAll();
+  }
+  const { frame } = state;
+  if (!frame || calm.matches) return;
+  const kick = Math.min(1, Math.max(0, frame.inputs.features.kick ?? 0.4));
+  map.lines.forEach(({ line, light, points }, index) => {
+    const at = (frame.t + index * 0.25) % 1;
+    const { x, y } = seen(points[Math.floor(at * 32)]);
+    light.setAttribute("cx", x);
+    light.setAttribute("cy", y);
+    light.setAttribute("opacity", Math.sin(Math.PI * at) * (0.45 + 0.55 * kick) * (line.classList.contains("far") ? 0.15 : 1));
+  });
+}
+requestAnimationFrame(tick);
 
 function mark() {
+  const { nodes } = state.path;
+  const { node: chosen, input } = state;
+  const near = new Set(chosen === null ? [] : [...nodes[chosen].inputs, ...[...nodes.keys()].filter((index) => nodes[index].inputs.includes(chosen))]);
+  const inPile = chosen !== null && isPile(chosen);
+  const focus = chosen ?? nodes.length - 1;
   $("field").querySelectorAll(".node").forEach((button) => {
-    const chosen = Number(button.dataset.node) === state.node;
-    button.setAttribute("aria-pressed", chosen && !state.input);
-    button.tabIndex = chosen ? 0 : -1; // Tab reaches the path once, the arrows move in it
+    const step = button.dataset.step && Number(button.dataset.step);
+    const index = Number(button.dataset.node);
+    const me = step === undefined ? index === chosen && !inPile : step === state.step;
+    button.setAttribute("aria-pressed", me && !input);
+    const other = !input && chosen !== null && !me && (step === undefined || state.step !== null);
+    button.classList.toggle("next", other && (step !== undefined || near.has(index)));
+    button.classList.toggle("far", other && step === undefined && !near.has(index));
+    // Tab reaches the map once, the arrows move in it
+    button.tabIndex = (step === undefined ? index === focus && !inPile : step === (state.step ?? nodes[chosen].steps[0])) ? 0 : -1;
   });
-  $("lines").querySelectorAll("path").forEach((line) => {
-    line.classList.toggle("near", !state.input && line.dataset.ends.split(" ").includes(String(state.node)));
+  map.lines.forEach(({ line, source, target }) => {
+    const mine = source === chosen || target === chosen;
+    line.classList.toggle("near", !input && mine);
+    line.classList.toggle("far", !input && chosen !== null && !mine);
   });
+  drawCrumbs();
   markInputs();
+}
+
+// The way to what is chosen, in the bar at the top.
+function drawCrumbs() {
+  const { node, step, input } = state;
+  const { nodes, steps } = state.path;
+  const parts = input ? [inputs.get(input)?.title ?? ""]
+    : node === null ? []
+      : step === null ? [nodes[node].title]
+        : [make("button", { type: "button", onclick: () => choose(node) }, nodes[node].title), steps[step].name];
+  $("crumbs").replaceChildren(...parts.flatMap((part) => ["/ ", part, " "]));
+  $("back").disabled = !(history.state?.depth > 0);
 }
 
 function choose(index, step = null, walking = false) {
   place(index, step);
-  remember(`${step === null ? "node" : "step"}=${encodeURIComponent(state.chosen)}`, walking);
+  remember(index === null ? "" : `${step === null ? "node" : "step"}=${encodeURIComponent(state.chosen)}`, walking);
 }
 
 function place(index, step = null) {
@@ -149,32 +323,128 @@ function place(index, step = null) {
   state.node = index;
   state.step = step;
   const { nodes, steps } = state.path;
-  state.chosen = steps[step ?? nodes[index].steps.at(-1)].name;
+  state.chosen = index === null ? null : steps[step ?? nodes[index].steps.at(-1)].name;
+  openPile();
   mark();
   drawStep();
   tellChosen();
-  nodeAt(index).scrollIntoView({ block: "nearest", inline: "nearest" });
+  look();
+  putAll();
 }
 
-// Follow the lines from the chosen step, or start from the last one.
+const whole = () => {
+  choose(null);
+  nodeAt(state.path.nodes.length - 1).focus({ preventScroll: true });
+};
+
+// One step out: from a module in a pile to the pile, and from there to the whole patch.
+function out() {
+  const { node, step, input } = state;
+  if (node === null && !input) return;
+  if (input || step === null) return whole();
+  choose(node);
+  (isPile(node) ? memberAt(step) : nodeAt(node)).focus({ preventScroll: true });
+}
+
+// Follow the lines from the chosen module, or start from the finished picture.
 function walk(key) {
   const { nodes } = state.path;
-  const at = (index) => nodeAt(index).getBoundingClientRect();
-  const here = at(state.node);
+  const { boxes } = map.layout;
+  const go = (index, step = null) => {
+    choose(index, step, true);
+    (step !== null && isPile(index) ? memberAt(step) : nodeAt(index)).focus({ preventScroll: true });
+  };
+  if (state.node === null || state.input) return go(key === "Home" ? 0 : state.node ?? nodes.length - 1);
+  if (isPile(state.node)) return walkInside(key, go);
+  const turned = { ArrowLeft: "ArrowUp", ArrowRight: "ArrowDown", ArrowUp: "ArrowLeft", ArrowDown: "ArrowRight" };
+  const way = map.across ? turned[key] ?? key : key;
   let next;
-  if (key === "ArrowUp") next = nodes[state.node].inputs[0];
-  else if (key === "ArrowDown") next = nodes.findIndex((node) => node.inputs.includes(state.node));
-  else if (key === "Home") next = 0;
-  else if (key === "End") next = nodes.length - 1;
+  if (way === "ArrowUp") next = nodes[state.node].inputs[0];
+  else if (way === "ArrowDown") next = nodes.findIndex((node) => node.inputs.includes(state.node));
+  else if (way === "Home") next = 0;
+  else if (way === "End") next = nodes.length - 1;
   else {
-    const side = key === "ArrowLeft" ? -1 : 1;
-    next = nodes.map((_, index) => index)
-      .filter((index) => Math.abs(at(index).top - here.top) < 2 && side * (at(index).left - here.left) > 0)
-      .sort((a, b) => side * (at(a).left - at(b).left))[0];
+    const side = way === "ArrowLeft" ? -1 : 1;
+    const [along, beside, size] = map.across ? ["x", "y", "width"] : ["y", "x", "height"];
+    const here = boxes[state.node];
+    const end = (box) => (map.across ? box[along] + box[size] : box[along]);
+    next = [...nodes.keys()]
+      .filter((index) => Math.abs(end(boxes[index]) - end(here)) < 2 && side * (boxes[index][beside] - here[beside]) > 0)
+      .sort((a, b) => side * (boxes[a][beside] - boxes[b][beside]))[0];
   }
   if (next === undefined || next < 0) return;
-  choose(next, null, true);
-  nodeAt(next).focus({ preventScroll: true });
+  go(next);
+}
+
+function walkInside(key, go) {
+  const { steps } = state.path.nodes[state.node];
+  const across = columnsOf(steps.length);
+  const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -across, ArrowDown: across }[key];
+  const here = steps.indexOf(state.step);
+  const next = key === "Home" || here < 0 ? 0 : key === "End" ? steps.length - 1 : here + by;
+  if (steps[next] !== undefined) go(state.node, steps[next]);
+}
+
+// A drag moves the map, and a scroll or a pinch goes closer. A click beside the pictures shows the whole patch.
+let held = null;
+let dragged = false;
+$("map").addEventListener("pointerdown", (event) => {
+  if (event.button) return;
+  held = { x: event.clientX, y: event.clientY };
+  dragged = false;
+});
+$("map").addEventListener("pointermove", (event) => {
+  if (!held) return;
+  const [x, y] = [event.clientX - held.x, event.clientY - held.y];
+  if (!dragged && Math.hypot(x, y) < 6) return;
+  if (!dragged) $("map").setPointerCapture(event.pointerId);
+  dragged = true;
+  $("map").classList.add("held");
+  held = { x: event.clientX, y: event.clientY };
+  shift(x, y);
+});
+for (const end of ["pointerup", "pointercancel"]) {
+  $("map").addEventListener(end, () => {
+    held = null;
+    $("map").classList.remove("held");
+  });
+}
+$("map").addEventListener("click", (event) => {
+  if (dragged) event.stopPropagation(); // the end of a drag
+  else if (!event.target.closest(".node") && state.path && (state.node !== null || state.input)) choose(null);
+  dragged = false;
+}, true);
+
+function shift(x, y) {
+  map.goal = null;
+  map.cam.x -= x / map.cam.z;
+  map.cam.y -= y / map.cam.z;
+  putAll();
+}
+
+function zoom(by, event) {
+  if (!map.layout) return;
+  const { cam } = map;
+  const edge = $("map").getBoundingClientRect();
+  const [left, top] = [event.clientX - edge.left, event.clientY - edge.top];
+  const z = Math.min(12, Math.max(0.05, cam.z * by));
+  map.goal = null;
+  map.cam = { x: cam.x + (left - cam.left) / cam.z, y: cam.y + (top - cam.top) / cam.z, z, left, top };
+  putAll();
+}
+$("map").addEventListener("wheel", (event) => {
+  event.preventDefault();
+  if (event.ctrlKey || Math.abs(event.deltaY) >= Math.abs(event.deltaX)) {
+    zoom(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : event.deltaMode ? 0.05 : 0.002)), event);
+  } else shift(-event.deltaX, 0);
+}, { passive: false });
+let pinched = 1; // Safari and the app tell a pinch in their own way
+for (const kind of ["gesturestart", "gesturechange"]) {
+  $("map").addEventListener(kind, (event) => {
+    event.preventDefault();
+    if (kind === "gesturechange") zoom(event.scale / pinched, event);
+    pinched = event.scale;
+  });
 }
 
 // -- where you are ---------------------------------------------------------
@@ -186,13 +456,17 @@ function remember(where, walking = false) {
   const again = walking && walked;
   walked = walking;
   const address = `#${where}`;
-  if (address === location.hash) return;
-  if (again) history.replaceState(null, "", address);
-  else history.pushState(null, "", address);
-  app?.postMessage({ place: address, walking: again });
+  if (address === (location.hash || "#")) return;
+  const depth = history.state?.depth ?? 0;
+  if (again) history.replaceState({ depth }, "", address);
+  else history.pushState({ depth: depth + 1 }, "", address);
+  app?.postMessage({ place: where && address, walking: again });
+  drawCrumbs();
 }
+$("back").hidden = Boolean(app); // which has its own
+$("back").addEventListener("click", () => history.back());
 
-// Show the place in the address. One that is gone, as the patch was edited, is the finished picture.
+// Show the place in the address. One that is gone, as the patch was edited, is the whole patch.
 function read() {
   const [, kind, name] = location.hash.match(/^#(node|step|input)=(.+)$/) ?? [];
   let chosen = null;
@@ -209,143 +483,280 @@ function visit() {
   walked = false;
   const kind = read();
   if (!state.path) return;
-  const { steps, nodes } = state.path;
+  const { steps } = state.path;
   if (state.wanted && inputs.has(state.wanted)) {
     showInput(state.wanted);
     return;
   }
   const step = steps.findIndex(({ name }) => name === state.chosen);
-  const index = nodes.findIndex((node) => node.steps.includes(step));
   const { wanted } = state;
-  place(index < 0 ? nodes.length - 1 : index, kind === "step" && index >= 0 ? step : null);
+  place(step < 0 ? null : nodeOf(step), kind === "step" && step >= 0 ? step : null);
   state.wanted = wanted;
 }
 addEventListener("popstate", visit);
 addEventListener("hashchange", visit); // both may come, and the second changes nothing
 
-// -- the chosen step -------------------------------------------------------
+// -- the panel -------------------------------------------------------------
+
+const panelShown = () => Boolean(state.input) || shownStep() !== null;
+
+function drawPanel(...parts) {
+  const panel = $("step");
+  panel.classList.toggle("shown", panelShown());
+  panel.inert = !panelShown();
+  if (!parts.length) return; // what it showed goes with it
+  panel.replaceChildren(...parts);
+  panel.scrollTop = 0;
+}
 
 function drawStep() {
-  const { path, node: index } = state;
-  const node = path.nodes[index];
-  const pile = node.steps.length > 1;
   rows.clear();
-  const only = pile ? state.step : node.steps[0];
-  $("step").replaceChildren(...(only === null ? aboutPile(node, index) : aboutStep(only, pile ? node : null, index)));
-  $("step").scrollTop = 0;
-}
-
-function aboutPile(node, index) {
-  const { steps } = state.path;
-  const kinds = node.title === "finish" ? "Bloom and grade, which make the picture" : `${node.steps.length} modules drawn as one step`;
-  return [
-    picture("node", index, `Picture of ${node.title}`),
-    heading(node.title),
-    make("p", { class: "quiet" }, kinds),
-    make("h3", {}, "In this step"),
-    make("div", { class: "members" }, ...node.steps.map((step) => {
-      const words = steps[step].sound.map(({ field, features }) => ({ text: soundWords(field, features), heard: true }));
-      return nodeButton(steps[step].name, "", picture("step", step), words, () => {
-        choose(index, step);
-        $("step").querySelector("button").focus();
-      });
-    })),
-  ];
-}
-
-function heading(title) {
-  return make("div", { class: "heading" }, make("h2", {}, title),
-    make("button", { type: "button", onclick: fill }, "Full screen", caps(byId.fill.show)));
+  const step = shownStep();
+  if (step === null) drawPanel();
+  else drawPanel(...aboutStep(step));
 }
 
 const soundWords = (field, features) =>
   (field ? `${features.join(", ")}: ${field}` : `hears ${features.join(", ")}`).replaceAll("_", " ");
 
-function aboutStep(number_, pile, index) {
+const DIALS = 8; // that are shown at first
+
+function aboutStep(number_) {
   const { path } = state;
   const step = path.steps[number_];
-  const parts = [picture("step", number_, `Picture of ${step.name}`)];
-  if (pile) {
-    parts.push(make("p", {}, link(`Back to ${pile.title}`, () => {
-      choose(index);
-      nodeAt(index).focus();
-    })));
-  }
-  parts.push(
-    heading(step.name),
-    make("p", { class: "quiet" }, `${step.module.replace(/Module$/, "")}, module ${number_ + 1} of ${path.steps.length}`),
-  );
+  const node = path.nodes[state.node];
+  const both = node.title === FINISH && state.step === null; // bloom and grade, shown as one
+  const kind = step.module.replace(/Module$/, "");
+  const face = picture("chosen", 0, `Picture of ${step.name}`);
+  if (!isPile(state.node)) paint(face, "path", state.node); // until its own has come
+  const parts = [
+    make("button", { type: "button", class: "face", "aria-label": "Full screen", onclick: fill }, face),
+    make("div", { class: "heading" }, make("h2", {}, both ? FINISH : step.name),
+      make("button", { type: "button", onclick: fill }, "Full screen", caps(byId.fill.show))),
+    ...(says(step.name, kind) ? [] : [make("p", { class: "quiet" }, kind)]),
+  ];
 
-  const left = make("div");
-  if (step.sound.length || step.moves.length) {
-    left.append(make("h3", {}, "What moves it"), make("ul", {},
-      ...step.sound.map(({ field, features }) => make("li", { class: "heard" }, soundWords(field, features))),
-      ...(step.moves.length ? [make("li", { class: "quiet" }, `moves: ${step.moves.join(", ")}`)] : [])));
-  }
-  if (step.inputs.length) {
-    left.append(make("h3", {}, "Takes in"), make("ul", {}, ...step.inputs.map(({ source, field }) =>
-      make("li", {}, link(source, () => chooseName(source)), ...(field ? [" ", make("span", { class: "quiet" }, `as ${field}`)] : [])))));
-  }
-  const users = path.steps.filter((other) => other.inputs.some(({ source }) => source === step.name));
-  if (users.length) {
-    left.append(make("h3", {}, "Goes into"), make("ul", {}, ...users.map(({ name }) =>
-      make("li", {}, link(name, () => chooseName(name))))));
-  }
+  const shown = new Set(step.values.map(({ name }) => name.replace(/\.[xy]$/, "")));
+  const alone = step.sound.filter(({ field }) => !shown.has(field)); // no dial says so
+  if (alone.length) parts.push(...alone.map(({ field, features }) => make("p", { class: "heard" }, soundWords(field, features))));
+  parts.push(...aboutValues(step));
+
+  const beside = (words, others) => others.length && parts.push(make("h3", {}, words), make("div", { class: "members" }, ...others));
+  const mini = (other) => {
+    const at = nodeOf(other);
+    return nodeButton(path.steps[other].name, "", copyOf(at), featuresOf([other]), () => chooseStep(other));
+  };
+  if (both) beside("Made of", node.steps.map((other) => nodeButton(path.steps[other].name, "", picture("members", node.steps.indexOf(other)), [], () => choose(state.node, other))));
+  const sources = new Set((both ? node.steps.map((other) => path.steps[other]) : [step]).flatMap(({ inputs: from }) => from.map(({ source }) => source)));
+  const others = [...path.steps.keys()].filter((other) => !both || !node.steps.includes(other));
+  beside("Fed by", others.filter((other) => sources.has(path.steps[other].name)).map(mini));
+  beside("Feeds", others.filter((other) => path.steps[other].inputs.some(({ source }) => source === step.name)).map(mini));
   if (step.empty_inputs.length) {
-    left.append(make("h3", {}, "Inputs with nothing in them"), make("p", { class: "quiet" }, step.empty_inputs.join(", ")));
+    parts.push(make("h3", {}, "Inputs with nothing in them"), make("p", { class: "quiet" }, step.empty_inputs.join(", ")));
   }
-
-  const right = make("div");
-  if (step.values.length) {
-    const heard = new Set(step.sound.map(({ field }) => field));
-    right.append(make("h3", {}, "Values"), make("dl", {}, ...step.values.map((value) => valueRow(value, heard))));
-  }
-  parts.push(make("div", { class: "columns" }, left, right));
   return parts;
 }
 
-function valueRow(about, heard) {
-  const { name, value, min, max, kind, doc, bound } = about;
-  const bar = make("div", { class: "bar" });
-  if (!bound && kind !== "bool" && max > min) {
-    const dot = make("b");
-    dot.style.left = `${Math.min(100, Math.max(0, (100 * (value - min)) / (max - min)))}%`;
-    bar.append(dot);
+function copyOf(node) {
+  const canvas = picture("path", node);
+  paint(canvas, "path", node);
+  return canvas;
+}
+
+const link = (words, onclick) => make("button", { type: "button", class: "link", onclick }, words);
+
+function chooseStep(step) {
+  const index = nodeOf(step);
+  choose(index, state.path.nodes[index].steps.length > 1 ? step : null);
+  (memberAt(step) ?? nodeAt(index)).focus({ preventScroll: true });
+}
+
+// -- values ----------------------------------------------------------------
+
+const keyOf = (name) => `${state.path.steps[shownStep()].name}.${name}`;
+
+// A dial for each number, those that move first. The rest is said in words.
+function aboutValues(step) {
+  const heard = new Map(step.sound.map(({ field, features }) => [field, features]));
+  const field = ({ name }) => name.replace(/\.[xy]$/, "");
+  const rank = (about) => (heard.has(field(about)) ? 0 : step.moves.includes(field(about)) || about.bound ? 1 : 2);
+  const used = step.values.filter(({ value }) => value !== null).sort((a, b) => rank(a) - rank(b));
+  const numbers = used.filter(({ kind }) => kind !== "bool");
+  const shown = state.everything ? numbers : numbers.slice(0, DIALS);
+  const parts = [];
+  if (shown.length) parts.push(make("div", { class: "dials" }, ...shown.map((about) => dial(about, heard.get(field(about)) ?? []))));
+  const more = make("p", { class: "more" });
+  if (numbers.length > DIALS) {
+    more.append(link(state.everything ? "Show fewer" : `Show all ${numbers.length} dials`, () => {
+      state.everything = !state.everything;
+      const { scrollTop } = $("step");
+      drawStep();
+      $("step").scrollTop = scrollTop;
+    }));
   }
-  const moved = heard.has(name.replace(/\.[xy]$/, ""));
-  const middle = bound && kind !== "bool" ? make("canvas", { class: "trace", width: 240, height: 48 })
-    : bound || kind === "bool" ? make("span") : bar;
-  const row = make("div", { class: moved ? "value heard" : "value", title: doc || null },
-    make("dt", {}, name), middle, make("dd", {}, valueWords(about, value)));
-  rows.set(name, { about, row, middle, past: [] });
-  return row;
+  const reset = link("", () => {
+    const keys = [...rows.values()].map(({ key }) => key).filter((key) => state.values[key]?.set);
+    steer("reset", { keys }).then(readValues);
+  });
+  reset.id = "reset";
+  reset.title = "Let the patch decide again. A double click on a dial does it for that one.";
+  reset.hidden = true;
+  more.append(reset);
+  parts.push(more);
+  const switches = used.filter(({ kind }) => kind === "bool");
+  if (switches.length) {
+    parts.push(make("dl", {}, ...switches.map((about) => {
+      const now = make("dd");
+      const row = { about, key: keyOf(about.name), number: now };
+      now.append(link("", () => set(row, row.value ? 0 : 1)));
+      rows.set(about.name, row);
+      drawValue(row, about.value);
+      return make("div", { class: "value", title: about.doc || null }, make("dt", {}, about.name.replaceAll("_", " ")), now);
+    })));
+  }
+  readValues();
+  return parts;
+}
+
+// Which values can be set, and which were.
+async function readValues() {
+  state.values = await ask("values").catch(() => state.values);
+  let changed = 0;
+  rows.forEach((row) => {
+    const { key, face, note } = row;
+    const { set: was = false, value, bound } = state.values[key] ?? {};
+    changed += was;
+    if (!note) return;
+    face.setAttribute("aria-disabled", !(key in state.values));
+    note.textContent = [row.features.join(", ").replaceAll("_", " "), was ? (bound ? `\u00d7 ${number(value)}` : "set") : ""].filter(Boolean).join(" ") || "\u00a0";
+  });
+  const reset = $("reset");
+  if (!reset) return;
+  reset.hidden = !changed;
+  reset.textContent = changed === 1 ? "Reset the value you set" : `Reset the ${changed} values you set`;
+}
+
+const TURN = 220; // pixels of a drag over the whole range
+
+function dial(about, features) {
+  const { name, doc, min, max, kind } = about;
+  const canvas = make("canvas", { "aria-hidden": true });
+  const number_ = make("span");
+  const note = make("span", { class: features.length ? "heard" : "quiet" }, "\u00a0");
+  const words = name.replace(/_px$/, "").replaceAll(/[_.]/g, " ");
+  const face = make("div", { class: "dial", role: "slider", tabindex: 0, "aria-label": words, "aria-valuemin": min, "aria-valuemax": max,
+    title: [words, doc].filter(Boolean).join(": ") }, canvas, make("span", {}, words), number_, note);
+  const row = { about, key: keyOf(name), face, canvas, number: number_, note, features, value: about.value };
+  rows.set(name, row);
+
+  // A bound value goes on following its source, and what is set multiplies it.
+  const range = () => {
+    const entry = state.values[row.key];
+    return entry && (entry.bound ? { low: entry.min, high: entry.max, now: entry.value } : { low: entry.min, high: entry.max, now: row.value ?? entry.value });
+  };
+  let turning = null;
+  face.addEventListener("pointerdown", (event) => {
+    const at = range();
+    if (event.button || !at) return;
+    face.setPointerCapture(event.pointerId);
+    turning = { ...at, y: event.clientY };
+  });
+  face.addEventListener("pointermove", (event) => {
+    if (!turning) return;
+    const by = ((turning.y - event.clientY) / TURN) * (turning.high - turning.low) * (event.shiftKey ? 0.1 : 1);
+    if (!by) return;
+    turning.y = event.clientY;
+    turning.now = Math.min(turning.high, Math.max(turning.low, turning.now + by));
+    set(row, turning.now);
+  });
+  for (const end of ["pointerup", "pointercancel"]) face.addEventListener(end, () => { turning = null; });
+  const reset = () => steer("reset", { keys: [row.key] }).then(readValues);
+  face.addEventListener("dblclick", reset);
+  face.addEventListener("keydown", (event) => {
+    const way = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
+    const at = range();
+    if (!at || !(way || event.key === "Backspace")) return;
+    event.preventDefault();
+    event.stopPropagation(); // the arrows walk the map elsewhere
+    if (!way) return reset();
+    const least = kind === "int" && !about.bound ? 1 : (at.high - at.low) / (event.shiftKey ? 400 : 40);
+    set(row, Math.min(at.high, Math.max(at.low, at.now + way * least)));
+  });
+  requestAnimationFrame(() => drawValue(row, row.value));
+  return face;
+}
+
+// Set a value of the running show. While one is on its way only the newest waits.
+let sending = false;
+const waiting = new Map();
+async function set({ key }, value) {
+  if (state.values[key]) state.values[key].value = value;
+  waiting.set(key, value);
+  if (sending) return;
+  sending = true;
+  while (waiting.size) {
+    const [[next, last]] = waiting;
+    waiting.delete(next);
+    if (!await steer("set", { key: next, value: last })) waiting.clear();
+  }
+  sending = false;
+  readValues();
+}
+
+function drawValue(row, value) {
+  const { about, canvas, number: number_, face, features } = row;
+  row.value = value;
+  const words = valueWords(about, value);
+  const line = canvas ? number_ : number_.firstChild;
+  if (line.textContent !== words) line.textContent = words;
+  if (!canvas) return;
+  const size = Math.round(canvas.clientWidth * devicePixelRatio);
+  if (!size || (row.drawn === value && canvas.width === size)) return;
+  row.drawn = value;
+  if (canvas.width !== size) Object.assign(canvas, { width: size, height: size });
+  if (value !== null) face.setAttribute("aria-valuenow", value);
+  const style = getComputedStyle(canvas);
+  const [edge, text, sound] = ["--edge", "--text", "--sound"].map((name) => style.getPropertyValue(name));
+  const [low, high] = [Math.min(about.min, value ?? about.min), Math.max(about.max, value ?? about.max)];
+  const turn = (part) => Math.PI * (0.75 + 1.5 * part);
+  const at = turn(((value ?? low) - low) / (high - low || 1));
+  const pen = canvas.getContext("2d");
+  const [middle, reach] = [size * 0.53, size * 0.36];
+  const arc = (from, to, colour) => {
+    pen.strokeStyle = colour;
+    pen.beginPath();
+    pen.arc(size / 2, middle, reach, from, to);
+    pen.stroke();
+  };
+  pen.clearRect(0, 0, size, size);
+  pen.lineWidth = 2 * devicePixelRatio;
+  arc(turn(0), turn(1), edge);
+  if (value === null) return;
+  const colour = features.length ? sound : text;
+  arc(turn(0), at, colour);
+  pen.beginPath();
+  pen.moveTo(size / 2 + Math.cos(at) * reach * 0.45, middle + Math.sin(at) * reach * 0.45);
+  pen.lineTo(size / 2 + Math.cos(at) * reach, middle + Math.sin(at) * reach);
+  pen.stroke();
 }
 
 function valueWords({ kind, unit }, value) {
   if (value === null || value === undefined) return "not used";
   if (kind === "bool") return value ? "on" : "off";
-  return `${number(value)}${unit ? ` ${unit}` : ""}`;
-}
-
-const link = (words, onclick) => make("button", { type: "button", class: "link", onclick }, words);
-
-function chooseName(name) {
-  const { steps, nodes } = state.path;
-  const step = steps.findIndex((other) => other.name === name);
-  const index = nodes.findIndex((node) => node.steps.includes(step));
-  choose(index, nodes[index].steps.length > 1 ? step : null);
-  nodeAt(index).focus();
+  return `${number(value)}${unit && unit.length < 5 ? ` ${unit}` : ""}`;
 }
 
 // -- live ------------------------------------------------------------------
 
-const rows = new Map(); // of the values of the chosen step, by name
 const sheets = new Map(); // the last pictures, by the name of their sheet
 const TRACE_S = 4;
 
+// What the server copies large. Of nothing, it is the finished picture.
 const chosenNames = () => {
   const { steps, nodes } = state.path;
-  return (state.step === null ? nodes[state.node].steps : [state.step]).map((step) => steps[step].name);
+  if (state.node === null) return [];
+  const step = shownStep();
+  return (step === null ? nodes[state.node].steps : [step]).map((each) => steps[each].name);
 };
 
 // Full screen, the show draws at its full size and sends no other picture.
@@ -373,7 +784,10 @@ $("alone").addEventListener("click", () => document.exitFullscreen());
 // each a plain key; those with Command belong to the browser or the app.
 const ACTIONS = [
   { id: "walk", group: "Look", label: "Follow the path", keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"],
-    show: ["\u2191", "\u2193", "\u2190", "\u2192"], repeat: true, can: () => state.path, run: walk },
+    show: ["\u2190", "\u2192", "\u2191", "\u2193"], repeat: true, can: () => state.path, run: walk },
+  { id: "out", group: "Look", label: "One step out", keys: ["Escape"], show: ["Esc"],
+    can: () => state.path && !document.fullscreenElement, run: out },
+  { id: "whole", group: "Look", label: "The whole patch", keys: ["0"], show: ["0"], can: () => state.path, run: () => (choose(null), look()) },
   { id: "fill", group: "Look", label: "Full screen, and back", keys: ["f"], show: ["F"], can: () => state.path,
     run: () => (document.fullscreenElement ? document.exitFullscreen() : fill()) },
   { id: "toggle", group: "Hear", label: "Stop or play", keys: [" "], show: ["Space"], can: () => app,
@@ -382,10 +796,14 @@ const ACTIONS = [
     run: () => ($("moment").disabled ? say("Live sound has no start to go back to") : seek(0)) },
   { id: "scene", group: "Hear", label: "Go to a scene", keys: [..."123456789"], show: ["1\u20139"],
     can: () => $("scene").options.length, run: (key) => goScene(Number(key) - 1) },
+  { id: "inputs", group: "Hear", label: "Show what comes in", keys: ["i"], show: ["I"], can: () => state.path, run: () => showInputs() },
   { id: "help", group: "Go", label: "This list", keys: ["?"], show: ["?"], can: () => true, run: () => toggleHelp() },
 ];
 const byId = Object.fromEntries(ACTIONS.map((action) => [action.id, action]));
-const ELSEWHERE = [ // the keys of the browser and the app
+const ELSEWHERE = [ // the mouse, and the keys of the browser and the app
+  { group: "Look", label: "Move the map", show: ["Drag"], can: () => true },
+  { group: "Look", label: "Closer or further", show: ["Scroll"], can: () => true },
+  { group: "Look", label: "Reset a dial", show: ["Double click"], can: () => true },
   { group: "Go", label: "Back", show: ["\u2318", "["], can: () => true },
   { group: "Go", label: "Patch above or below in the list", show: ["\u2318", "\u2191", "\u2193"], can: () => app },
 ];
@@ -397,7 +815,7 @@ document.addEventListener("keydown", (event) => {
   const { target } = event;
   if ($("help").open && event.key !== "?") return; // its own keys, such as Escape
   if (target.closest("input, select, textarea")) return;
-  // They press the button that Tab reached. In the path, Space does what it does everywhere.
+  // They press the button that Tab reached. On the map, Space does what it does everywhere.
   if (event.key === "Enter" || (event.key === " " && target.closest("button, a") && !target.closest("#field"))) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   const action = ACTIONS.find(({ keys }) => keys.includes(key));
@@ -429,6 +847,8 @@ function toggleHelp() {
 $("help").addEventListener("click", (event) => event.target === $("help") && $("help").close());
 $("keys").append(caps(byId.help.show));
 $("keys").addEventListener("click", toggleHelp);
+$("fit").addEventListener("click", byId.whole.run);
+$("patch").addEventListener("click", byId.whole.run);
 
 const SCALES = [1, 1 / 2, 1 / 3, 1 / 4];
 function drawSizes({ size, scale }) {
@@ -493,20 +913,30 @@ async function follow() {
 
 function drawFrame(frame) {
   state.frame = frame;
-  const names = chosenNames();
-  const current = names.length === frame.chosen.length && names.every((name, index) => name === frame.chosen[index]);
+  const { steps, nodes } = state.path;
+  const wanted = state.node === null ? [steps.at(-1).name] : chosenNames();
+  const current = wanted.join("\n") === frame.chosen.join("\n");
+  const pile = nodeOf(steps.findIndex(({ name }) => name === frame.chosen.at(-1)));
   for (const sheet of frame.sheets) {
-    if (sheet.name !== "path" && !current) {
+    if ((sheet.name === "chosen" && !current) || (sheet.name === "members" && pile !== state.node)) {
       sheet.image.close();
-      continue; // of the step chosen before
+      continue; // of what was chosen before
     }
     sheets.get(sheet.name)?.image.close();
     sheets.set(sheet.name, sheet);
-    document.querySelectorAll(`canvas[data-sheet="${sheet.name}"]`)
+    if (sheet.name === "chosen") $("field").querySelectorAll("canvas.large").forEach((canvas) => canvas.classList.remove("large"));
+    document.querySelectorAll(`canvas[data-sheet="${sheet.name}"]:not(.large)`)
       .forEach((canvas) => paint(canvas, sheet.name, Number(canvas.dataset.cell)));
+    if (sheet.name === "chosen") { // the map has it too, as sharp
+      const place = state.step === null ? nodeAt(state.node ?? nodes.length - 1) : memberAt(state.step);
+      const canvas = place?.querySelector("canvas");
+      canvas?.classList.add("large");
+      if (canvas) paint(canvas, "chosen", 0);
+    }
   }
   drawInputs(frame);
-  if (current) rows.forEach((row, name) => drawValue(row, frame.values[name], frame.t));
+  document.querySelectorAll("[data-hears]").forEach((dot) => { dot.style.opacity = loudness(dot.dataset.hears.split(" ")); });
+  if (current) rows.forEach((row, name) => name in frame.values && drawValue(row, frame.values[name]));
   if (!moving) {
     if (!$("moment").disabled) $("moment").value = frame.t;
     $("time").textContent = clock(frame.t);
@@ -514,13 +944,12 @@ function drawFrame(frame) {
   }
 }
 
-function drawValue({ about, row, middle, past }, value, t) {
-  row.lastChild.textContent = valueWords(about, value);
-  if (!middle.getContext || value === null || value === undefined) return;
-  if (past.length && t < past.at(-1)[0]) past.length = 0; // the show moved back
-  past.push([t, value]);
-  while (past[0][0] < t - TRACE_S) past.shift();
-  trace(middle, past, t, about.min, about.max, row.classList.contains("heard"));
+// How strongly the loudest of these features sounds now, from 0.3 to 1. A count or a clock has no strength.
+function loudness(features) {
+  const parts = features.map((name) => inputs.get(`feature ${name}`)?.past)
+    .filter((past, index) => past?.length && !/count|times|age|phase|tempo|section/.test(features[index]))
+    .map((past) => past.at(-1)[1] / Math.max(0.001, ...past.map(([, value]) => value)));
+  return parts.length ? 0.3 + 0.7 * Math.max(0, ...parts) : 0.6;
 }
 
 // Draw what a number did over the last seconds. The range grows to hold it.
@@ -591,7 +1020,8 @@ function drawInputs({ inputs: now, t, status }) {
     const focused = document.activeElement;
     $("inputs").replaceChildren(...[...inputs.values()].map(({ button }) => button));
     if ($("inputs").contains(focused)) focused.focus();
-    $("inputs").hidden = !inputs.size;
+    $("show-inputs").hidden = !inputs.size;
+    showInputs(!$("inputs").hidden || Boolean(state.wanted));
     marked = false;
     if (state.input && !inputs.has(state.input)) {
       state.input = null;
@@ -607,6 +1037,7 @@ function drawInputs({ inputs: now, t, status }) {
       input.past.push([t, value]);
       while (input.past[0][0] < t - TRACE_S) input.past.shift();
     }
+    if ($("inputs").hidden) return;
     drawInputPicture(input, input.button.querySelector("canvas"), now, t);
     const words = inputWords(input, now, status);
     const line = input.button.lastChild;
@@ -668,6 +1099,13 @@ function inputButton(key, { kind, title }) {
     make("span", { class: kind === "feature" ? "heard" : null, title }, title), make("span", { class: "quiet" }));
 }
 
+function showInputs(shown = $("inputs").hidden) {
+  $("inputs").hidden = !shown || !inputs.size;
+  $("show-inputs").setAttribute("aria-expanded", !$("inputs").hidden);
+  if (!shown && state.input) choose(null);
+}
+$("show-inputs").addEventListener("click", () => showInputs());
+
 function chooseInput(key) {
   if (state.input === key) return choose(state.node, state.step);
   showInput(key);
@@ -677,8 +1115,10 @@ function chooseInput(key) {
 function showInput(key) {
   state.input = key;
   state.wanted = null;
+  showInputs(true);
   mark();
   drawInput();
+  look();
 }
 
 function drawInput() {
@@ -687,7 +1127,7 @@ function drawInput() {
   const by = new Map(); // fields, by step
   for (const [step, field] of drives(input)) by.set(step, [...(by.get(step) ?? []), field]);
   const { steps } = state.path;
-  const list = [...by].map(([step, fields]) => make("li", {}, link(steps[step].name, () => chooseName(steps[step].name)), " ",
+  const list = [...by].map(([step, fields]) => make("li", {}, link(steps[step].name, () => chooseStep(step)), " ",
     make("span", { class: "quiet" }, fields.filter(Boolean).join(", ") || "listens itself")));
   const none = {
     control: input.control?.action ? `It runs ${input.control.action}.`
@@ -695,14 +1135,13 @@ function drawInput() {
         : "Nothing is mapped to it. To map it, run: oblique ctl midi.learn key=<value>",
     clock: "No module reads it directly.",
   }[input.kind] ?? "The patch works with it in its own code, so the page cannot tell which values it moves.";
-  $("step").replaceChildren(
-    make("h2", {}, input.title),
+  drawPanel(
+    make("canvas", { class: "long face", width: 1280, height: 384, "aria-hidden": true }),
+    make("div", { class: "heading" }, make("h2", {}, input.title)),
     make("p", { class: "quiet", id: "input-words" }),
-    make("canvas", { class: "long", width: 1280, height: 240, "aria-hidden": true }),
     make("h3", {}, "Drives"),
     list.length ? make("ul", {}, ...list) : make("p", { class: "quiet" }, none),
   );
-  $("step").scrollTop = 0;
 }
 
 // Light up what the chosen input drives, or the inputs of the chosen step.
@@ -714,10 +1153,13 @@ function markInputs() {
   const input = inputs.get(state.input);
   const driven = new Set(input ? drives(input).map(([step]) => step) : []);
   $("field").querySelectorAll(".node").forEach((button) => {
-    button.classList.toggle("driven", nodes[button.dataset.node].steps.some((step) => driven.has(step)));
+    const mine = button.dataset.step ? [Number(button.dataset.step)] : nodes[button.dataset.node].steps;
+    const moved = mine.some((step) => driven.has(step));
+    button.classList.toggle("driven", moved);
+    if (input) button.classList.toggle("far", !moved);
     button.classList.toggle("by-sound", ["sound", "feature"].includes(input?.kind));
   });
-  const own = new Set(state.step === null ? nodes[state.node].steps : [state.step]);
+  const own = new Set(state.node === null ? [] : state.step === null ? nodes[state.node].steps : [state.step]);
   inputs.forEach((other, key) => {
     const to = drives(other);
     other.button.setAttribute("aria-pressed", key === state.input);
@@ -741,8 +1183,8 @@ function drawState({ status, trails, fps }) {
     if (!state.path) $("state").textContent = "Waiting for the show";
     return;
   }
-  const words = [`Live, ${fps.toFixed(0)} frames a second`];
-  if (fps < 55 && trails.length) words.push("trails look shorter than at 60");
+  const words = [`${fps.toFixed(0)} fps`];
+  $("state").title = fps < 55 && trails.length ? "Trails look shorter than at 60 frames a second" : "";
   if (status.audio === "lost") words.push("sound lost");
   if (status.frozen) words.push("output frozen");
   $("state").textContent = words.join(", ");
@@ -864,18 +1306,21 @@ $("size").addEventListener("change", async () => {
   if (await steer("scale", { scale })) app?.postMessage({ scale }); // for the patches after this one
 });
 
-let width = 0;
-new ResizeObserver(() => {
-  const now = $("path").clientWidth;
-  if (now === width || !state.path) return;
-  width = now;
-  drawPath();
-}).observe($("path"));
+new ResizeObserver(async () => {
+  const { path } = state;
+  if (!path) return;
+  if (wide() !== map.across) {
+    await show(path);
+    look();
+  }
+  look(true);
+}).observe($("map"));
 
 async function start() {
   const { patch } = await ask("about");
   document.title = `${patch}, light path`;
-  $("patch").textContent = patch;
+  $("patch").textContent = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
+  $("patch").title = `${patch}: show the whole patch`;
   if (read() === "step") state.step = 0; // show() finds which
   return follow();
 }

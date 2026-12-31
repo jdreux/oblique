@@ -138,3 +138,15 @@ def test_a_failure_of_the_copying_does_not_reach_the_show(ctx, monkeypatch):
     for _ in range(2):
         assert runner.step().error is None
     assert path.collect() is None
+
+
+def test_a_module_of_a_stack_comes_with_the_others_of_the_stack(ctx):
+    runner, path = runner_of(ctx), LivePath(ctx, renderer.target_pool())
+    runner.observer = path.frame
+    path.chosen = ["bloom"]
+    runner.step()
+    frame = path.collect()
+    names = [step.name for step in path.steps]
+    assert frame.chosen == ["bloom"]
+    assert frame.sheets["members"][0].cells == [[names.index("bloom")], [names.index("grade")]]
+    assert frame.sheets["chosen"][0].cells == [[names.index("bloom")]]
