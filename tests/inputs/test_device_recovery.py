@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 import time
@@ -416,3 +417,117 @@ def test_audio_required_wants_a_sound_output(monkeypatch) -> None:
     monkeypatch.setattr(oblique_engine, "output_device_name", lambda: None)
     with pytest.raises(AudioDeviceError, match="--audio-required"):
         engine._start_audio()
+
+
+# -- closing a show whose output is gone --------------------------------------
+
+
+def test_stop_ends_a_write_that_hangs_and_looks_for_no_other_output(monkeypatch) -> None:
+    speakers, runner = playing(monkeypatch)
+    refreshes = []
+    monkeypatch.setattr(devices, "refresh", lambda *_: refreshes.append(1))
+    speakers.hang = True
+    until(lambda: runner.playback._writing_since is not None, 1)
+    time.sleep(0.05)
+    runner.playback.stop()
+    assert not runner.playback._thread.is_alive()
+    assert speakers.streams == 1 and not refreshes
+
+
+def test_a_stream_is_not_closed_while_it_is_being_aborted(monkeypatch) -> None:
+    """PortAudio frees a stream on closing it, and its abort goes on using it for up to 100 ms."""
+    monkeypatch.setattr(playback, "_HUNG_SECONDS", 0.2)
+    aborting, closed_during = threading.Event(), []
+
+    def abort(self) -> None:
+        if self.sd.unblock.is_set():
+            return  # stopped already
+        aborting.set()
+        self.sd.unblock.set()  # the write returns at once
+        time.sleep(0.2)
+        aborting.clear()
+
+    monkeypatch.setattr(Output, "abort", abort)
+    monkeypatch.setattr(Output, "__exit__", lambda self, *_: closed_during.append(aborting.is_set()))
+    speakers, runner = playing(monkeypatch)
+    speakers.hang = True
+    time.sleep(0.4)
+    runner.playback.position()
+    until(lambda: speakers.streams == 2, 3)
+    assert closed_during == [False]
+    runner.playback.stop()
+
+
+@pytest.fixture
+def exiting(monkeypatch):
+    """:mod:`devices` as at the exit of a process, without what other tests left behind."""
+    monkeypatch.setattr(devices, "lock", threading.RLock())
+    monkeypatch.setattr(devices, "_holders", [])
+    monkeypatch.setattr(devices, "_closing", False)
+    monkeypatch.setattr(devices, "_refreshed", float("-inf"))
+    monkeypatch.setattr(devices, "_EXIT_SECONDS", 0.5)
+
+
+def test_exit_waits_for_a_refresh_and_allows_no_other(exiting) -> None:
+    calls = []
+    started = threading.Event()
+
+    def initialize() -> None:
+        started.set()
+        time.sleep(0.2)
+        calls.append("initialized")
+
+    sd = SimpleNamespace(_terminate=lambda: calls.append("terminated"), _initialize=initialize)
+    threading.Thread(target=devices.refresh, args=(sd,), daemon=True).start()
+    assert started.wait(1)
+    assert devices.shut_down(lambda: calls.append("ended"))
+    assert calls == ["terminated", "initialized", "ended"]
+    assert not devices.refresh(sd) and len(calls) == 3
+
+
+def test_exit_leaves_portaudio_alone_while_a_thread_is_stuck_in_it(exiting) -> None:
+    release, held = threading.Event(), threading.Event()
+
+    def stuck() -> None:
+        with devices.lock:
+            held.set()
+            release.wait(5)
+
+    thread = threading.Thread(target=stuck, daemon=True)
+    thread.start()
+    assert held.wait(1)
+    ended = []
+    assert not devices.shut_down(lambda: ended.append(1))
+    release.set()
+    thread.join(1)
+
+    # A holder that cannot be stopped, as a write that hangs even when it is aborted
+    devices.add(SimpleNamespace(stop=lambda: None, lost=True, healthy=False))
+    assert not devices.shut_down(lambda: ended.append(1))
+    assert not ended
+
+
+def test_oblique_ends_portaudio_in_the_place_of_sounddevice() -> None:
+    """Python exits with a thread inside a refresh: PortAudio must not end before that is over."""
+    code = """
+import threading, time
+import sounddevice as sd
+real = sd._lib
+class Lib:
+    def __getattr__(self, name): return getattr(real, name)
+    def Pa_Terminate(self):
+        print("terminate", threading.current_thread() is threading.main_thread(), flush=True)
+        return 0
+    def Pa_Initialize(self):
+        print("in", flush=True); time.sleep(0.5); print("out", flush=True)
+        return 0
+sd._lib = Lib()
+import oblique.core.playback
+from oblique.inputs.audio import devices
+threading.Thread(target=devices.refresh, args=(sd,), daemon=True).start()
+time.sleep(0.2)
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    said = [line for line in done.stdout.splitlines() if line.split()[0] in ("terminate", "in", "out")]
+    assert done.returncode == 0, done.stderr
+    assert said == ["terminate False", "in", "out", "terminate True"]
