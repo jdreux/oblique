@@ -75,7 +75,7 @@ class FFTBands(HopOperator[List[float]]):
                 band_bins = np.array([closest_idx])
             self.band_bins.append(band_bins)
 
-        # dB scale parameters - much more conservative for electronic music
+        # dB scale parameters - a wide range, so that dense, loud music does not reach the top
         self.db_floor = -60.0  # silence → 0.0 (much lower floor)
         self.db_ceil = 60.0  # full‑scale sine → 1.0 (much lower ceiling)
         self.scale = 1.0 / (self.db_ceil - self.db_floor)

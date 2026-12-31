@@ -1,4 +1,4 @@
-"""Ambient: a slow sea of thin strata, moved by a drone with no drums at all."""
+"""Beatless: a slow sea of thin strata, moved by a drone with no drums at all."""
 
 from pathlib import Path
 

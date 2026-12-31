@@ -1,4 +1,4 @@
-"""What ``oblique start``, ``live`` and ``calibrate`` do once their command line is parsed."""
+"""What ``oblique live`` and ``calibrate`` do once their command line is parsed."""
 
 from __future__ import annotations
 
@@ -87,23 +87,6 @@ def _plan(  # type: ignore[no-untyped-def]
     from oblique.core.param_store import merge_values
 
     return LaunchPlan(values=merge_values(set, params), **options)
-
-
-def plan_start(target: str | None, *, hot_reload_python: bool, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
-    """Resolve ``oblique start``."""
-    if target is None:
-        raise ObliqueError(
-            "USAGE_ERROR",
-            "No patch was provided to 'oblique start'.",
-            "Pass a module path like 'projects.demo.demo_audio_file' or a patch file path.",
-        )
-    if hot_reload_python:
-        raise ObliqueError(
-            "USAGE_ERROR",
-            "'oblique start' cannot reload Python.",
-            "Use 'oblique live <patch>'.",
-        )
-    return _plan(patch=target, hot_reload_python=False, **options)
 
 
 def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]

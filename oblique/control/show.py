@@ -1,8 +1,7 @@
-"""What ``oblique start`` and ``oblique live`` share: a patch that runs, and the work around its frames."""
+"""What ``oblique live`` runs: a patch, and the work around its frames."""
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -23,8 +22,6 @@ if TYPE_CHECKING:
     from oblique.core.oblique_engine import ObliqueEngine
     from oblique.core.patch_loader import LoadedPatch
     from oblique.core.runner import FrameRunner, StepResult
-
-_CHART_SECONDS = 0.05  # between two points of one chart
 
 
 class Show:
@@ -75,7 +72,6 @@ class Show:
         self._hooks: list[Callable[[float], None]] = []
         self._failing: set[int] = set()  # hooks, by position
         self._closing: list[Callable[[], None]] = []
-        self._charted: dict[str, float] = {}
         self._frame_time: FrameTime | None = None
         self._store_before: ParamStore | None = None
 
@@ -110,7 +106,7 @@ class Show:
         """End the show before the next frame."""
         self.engine.stop()
 
-    # -- For start and live ---------------------------------------------------
+    # -- For the launcher ----------------------------------------------------
 
     def load(
         self, size: tuple[int, int], values: Mapping[str, float] | None = None, preset: str | None = None
@@ -224,12 +220,4 @@ class Show:
             make_slider_fn(self.store),
             make_midi_learn_fn(self.midi),
             make_midi_map_fn(self.midi),
-            chart_fn=self._chart,
         )
-
-    def _chart(self, channel: str, value: float) -> None:
-        now = time.monotonic()
-        if self.server is None or now - self._charted.get(channel, 0.0) < _CHART_SECONDS:
-            return
-        self._charted[channel] = now
-        self.server.publish("chart", {"channel": channel, "value": value})

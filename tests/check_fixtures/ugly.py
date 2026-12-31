@@ -1,4 +1,4 @@
-"""Clipped magenta noise that ignores its music: what the look rubric must score low. Not one of the check's codes."""
+"""Clipped magenta noise that ignores its music: ``oblique critique`` finds faults in it. No code of the check."""
 
 from oblique import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio

@@ -47,8 +47,8 @@ show stays in core however long it takes.
 
 ## Commands
 
-To build a patch with a person who directs, follow
-[docs/building-together.md](docs/building-together.md). To build a patch from a brief, follow [docs/agent-guide.md](docs/agent-guide.md).
+To work on a patch with the artist, who directs, follow [docs/building-together.md](docs/building-together.md).
+[docs/agent-guide.md](docs/agent-guide.md) has the tools and how patches work.
 
 ### Tools
 
@@ -87,15 +87,14 @@ oblique compare git:HEAD~1:projects.umbra.patch projects.umbra.patch --audio tes
 oblique sheet projects.demo.demo_audio_file --audio test:groove
 oblique sheet projects.umbra.patch --audio test:groove --start 8 --duration 12 --bursts kicks --bursts 9.5 --json
 
-# critique: Gather the images, checks and rubric to judge how a patch looks.
-# Contact sheet, two bursts, hard checks and docs/look/rubric.md; no model is called. --record checks
-# a verdict and stores it in .oblique/critiques/. See docs/look/README.md
+# critique: Show a patch over time and up close, and check it for faults such as clipping and flashing.
+# Contact sheet, two bursts and fault checks (docs/look/README.md); no score, no model is called
 oblique critique projects.umbra.patch
-oblique critique projects.umbra.patch --record verdict.json --json
+oblique critique projects.umbra.patch --start 8 --duration 12 --json
 
 # describe_module: Show everything about one module: parameters, inputs and shader.
-oblique describe CircleEcho
-oblique describe CircleEcho --json
+oblique describe CalabiYau
+oblique describe CalabiYau --json
 
 # light_path: Show what each module of a patch adds: its pictures, joined by lines.
 # One moment (--t) as a path, light flowing down. Violet: what the sound moves. --module also saves one still
@@ -133,7 +132,7 @@ oblique render projects.demo.demo_audio_file --t 1.0 --output /tmp/frame.png --w
 oblique render projects.demo.demo_audio_file --t 1.0 --inspect   # print stats without saving
 oblique render projects.demo.demo_audio_file --t 30 --audio test:groove --inspect
 oblique render projects.umbra.patch --t 5 --set grade.exposure=1.5 --set umbra.palette=2
-oblique render projects.umbra.patch --t 5 --params look.json   # {"grade.exposure": 1.5}; also on start and live
+oblique render projects.umbra.patch --t 5 --params look.json   # {"grade.exposure": 1.5}; also on live
 oblique render projects.demo.demo_audio_file --t 1.0 --debug --inspect   # report uniform mismatches
 
 # render_video: Render a stretch of a patch to a video with its sound, or to PNG frames.
@@ -195,28 +194,24 @@ on standard error. `--debug` adds the traceback of a failure.
 ### Running a patch
 
 ```bash
-# Live mode: a window with file watching and hot reload (preferred)
-oblique live
+# A window that reloads the patch and its shaders when files change. 'oblique start' is another name for it
 oblique live projects.demo.demo_audio_file
-oblique live --width 1920 --height 1080 --no-hot-reload-python
+oblique live                                            # the sandbox patch, .oblique/repl_patch.py
 oblique live projects.umbra.patch --with-agent   # build together: the MCP server's agent may change this show
-
-# Launch in a window
-oblique start projects.demo.demo_audio_file
-oblique start projects.demo.demo_audio_file --width 1920 --height 1080 --fps 60 --hot-reload-shaders
-oblique start projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
+oblique live projects.umbra.patch --width 1920 --height 1080 --fps 60
+oblique live projects.umbra.patch --no-hot-reload-python --no-hot-reload-shaders   # leave the files alone
+oblique live projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
 oblique calibrate                                       # line a flash up with a click, store the offset
-oblique start projects.demo.demo_audio_file --av-offset-ms 20   # picture 20 ms earlier, this run only
-# Pixels drawn, for start and live: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
-oblique start projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
-oblique start projects.demo.demo_audio_file --dry-run   # inspect config without launching
-oblique start projects.demo.demo_audio_file --debug
-oblique start my_project.live:build_patch   # custom factory (module:function)
-# Fill a display (start and live): --monitor takes an index or part of a name ('oblique list-monitors')
-oblique start projects.demo.demo_audio_file --fullscreen --monitor 1
-oblique live --fullscreen --monitor hdmi
+oblique live projects.demo.demo_audio_file --av-offset-ms 20   # picture 20 ms earlier, this run only
+# Pixels drawn: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
+oblique live projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
+oblique live projects.demo.demo_audio_file --dry-run   # inspect config without launching
+oblique live projects.demo.demo_audio_file --debug
+oblique live my_project.live:build_patch   # custom factory (module:function)
+# Fill a display: --monitor takes an index or part of a name ('oblique list-monitors')
+oblique live projects.demo.demo_audio_file --fullscreen --monitor 1
 
-# Read and steer a running start or live from another shell (docs/control-protocol.md; --no-control turns it off)
+# Read and steer a running show from another shell (docs/control-protocol.md; --no-control turns it off)
 oblique ctl --list
 oblique ctl params.set key=grade.exposure value=1.4 ramp_s=2   # the show started last, or --session PID
 oblique ctl frame.grab path=now.png --json
@@ -230,7 +225,7 @@ oblique live projects.demo.demo_clock --midi tonverk          # follow its clock
 # Presets: values saved under a name in presets/<name>.json beside the patch
 oblique ctl preset.save name=warm slot=1
 oblique ctl preset.load name=warm morph_s=4
-oblique start projects.umbra.patch --preset warm    # also live, render, sheet and check; --set wins
+oblique live projects.umbra.patch --preset warm     # also render, sheet and check; --set wins
 ```
 
 ### Other commands
@@ -241,7 +236,7 @@ oblique start projects.umbra.patch --preset warm    # also live, render, sheet a
 oblique path projects.umbra.patch                 # play a patch without a window, with sound, drawn 640 wide
 oblique path                                      # follow the running show
 oblique live projects.umbra.patch --path          # both at once
-oblique path projects.studies.skin --stills --t 12 --no-browser   # one moment at a time; only print the link
+oblique path projects.studies.skin --t 12 --no-browser   # begin there; only print the link
 
 # The tools, with the JSON Schema of their parameters
 oblique tools
@@ -273,11 +268,6 @@ tools/gate1.sh
 # Packaging: build the wheel, install it in a fresh environment and use it outside the checkout
 python tools/wheel_smoke.py                      # --python python3.11 for another interpreter
 
-# Eval suite (by hand, costs model usage): agents build ten briefs, a judge scores them; evals/README.md
-python evals/run.py --stage prepare --out evals/results/gate5   # or --agent-cmd '... {prompt}'
-python evals/run.py --stage score --out evals/results/gate5 --video
-python evals/agreement.py evals/results/gate5                    # Julien's calls against the judge's
-
 # Gate 3: bench suite, 100 reloads, a patch that throws, and a soak. --mac runs the 20-minute one
 tools/gate3.sh
 
@@ -300,7 +290,7 @@ Data flows unidirectionally: **Input → Processing → AV Module → Output**
 ### Core Components
 
 - **`ObliquePatch`** (`oblique/core/oblique_patch.py`) – User-authored descriptor that wires inputs, processors, and modules together. It holds a `tick_callback(t: float) -> BaseAVModule` called every frame, or named scenes.
-- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique start` and `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it. With `fullscreen` it covers one monitor (`pick_monitor` in `oblique/core/monitors.py`); if that one is disconnected it goes on in a window and calls `on_status({"display": "lost", "monitor": name, "fullscreen": False})`. On macOS it runs `caffeinate` so the display stays on.
+- **`ObliqueEngine`** (`oblique/core/oblique_engine.py`) – The live loop, for `oblique live`: creates the GLFW/OpenGL window, shows the runner's frames, manages audio playback on a background thread. `run(before_frame, after_frame)` takes per-frame hooks, and `stop()` ends it. With `fullscreen` it covers one monitor (`pick_monitor` in `oblique/core/monitors.py`); if that one is disconnected it goes on in a window and calls `on_status({"display": "lost", "monitor": name, "fullscreen": False})`. On macOS it runs `caffeinate` so the display stays on.
 - **`FrameRunner`** (`oblique/core/runner.py`) – Draws one frame per `step()`, live and offline. See [Frame Runner](#frame-runner).
 - **`BaseAVModule`** (`oblique/modules/core/base_av_module.py`) – Abstract base for all visual units. Subclasses implement `prepare_uniforms(t)` and declare `frag_shader_path`. The base class handles `TexturePass` dependency resolution, ping-pong buffering and calling `oblique.core.renderer.render_to_texture`.
 - **`TexturePass`** – Declarative off-screen pass descriptor. Nest them in `prepare_uniforms` uniforms to build multi-pass pipelines; the framework resolves them depth-first each frame. Supports `inherit_parent_uniforms` (default `True`) to opt in/out of receiving parent uniforms.
@@ -329,13 +319,13 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 
 ### Frame Pacing
 
-`oblique start` and `live` wait for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. `start` logs the frame intervals when it ends, and `stats.get` has them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
+`oblique live` waits for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. it logs the frame intervals when it ends, and `stats.get` has them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
 
 ### Audio Latency
 
 Live with a file, `audio_time` is what is coming out of the speakers (audio handed to the sound card less the output stream's latency) plus the A/V offset; with nothing playing it is `t` plus the offset. It never goes back, and may run ahead of playback or be below zero (silence). Live with a device, it is what has been captured; a negative offset delays it (`frame.audio_delay`), a positive one cannot look ahead, and `FrameStats.audio_lag_ms` estimates the lag.
 
-The offset is in milliseconds, positive for a picture that reacts earlier. `oblique calibrate` stores it per sound output in `~/.config/oblique/config.toml` (`$XDG_CONFIG_HOME`), table `[av_offset_ms]` (`oblique/core/av_config.py`); `start` and `live` use it, and `--av-offset-ms` replaces it for one run.
+The offset is in milliseconds, positive for a picture that reacts earlier. `oblique calibrate` stores it per sound output in `~/.config/oblique/config.toml` (`$XDG_CONFIG_HOME`), table `[av_offset_ms]` (`oblique/core/av_config.py`); `live` uses it, and `--av-offset-ms` replaces it for one run.
 
 ### Determinism
 
@@ -343,7 +333,7 @@ The same patch, audio and settings give the same frames. In the render path (`ob
 
 - Take time from `current_frame()` (`t`, `dt`) and random numbers from `rng()`. `tests/test_no_wallclock.py` fails on `time`, `datetime`, `random`, `uuid`, `os.urandom`, `glfw.get_time` and unseeded `np.random`. A module that draws random numbers in its constructor, where there is no frame, seeds them with a constant: `np.random.default_rng(7)`.
 - State that advances by itself is scaled by `frame.dt`, never by a fixed step per call.
-- Patches without feedback look the same at 30 and 60 fps at equal times. Feedback patches (a ping-pong pass: `FeedbackModule`, `UmbraModule`, `MITParticlesModule`) differ across frame rates by design, as each frame adds one step of history.
+- Patches without feedback look the same at 30 and 60 fps at equal times. Feedback patches (a ping-pong pass: `FeedbackModule`, `UmbraModule`, `GrowthModule`) differ across frame rates by design, as each frame adds one step of history.
 - `tests/test_determinism.py` renders every reference patch and Umbra twice. `tests/test_click.py` checks that `ref_click` flashes on the first frame after every click of `test:click120`. Analysis advances in 5.8 ms hops, so a frame less than about 11 ms after a sound may not see it yet.
 
 `tools/gate1.sh` runs these checks and the video soundtrack tests, and prints a pass or fail line for each. It needs ffmpeg.
@@ -384,7 +374,7 @@ is whichever machine is plugged in. In a show it waits for the machine, offline 
 
 ### Gear Clock
 
-In `start` and `live`, `MidiClock` (`oblique/inputs/midi/core/midi_clock.py`) follows the MIDI clock, start, stop and
+In `live`, `MidiClock` (`oblique/inputs/midi/core/midi_clock.py`) follows the MIDI clock, start, stop and
 continue of one device, and the midi feature puts its `GearTime(beat, bpm, playing, synced)` on `runner.gear`, which each
 frame carries as `frame.gear` (`None` offline and without a clock). Patches read it with `BeatClock`
 (`oblique/processing/beat_clock.py`), which without gear counts at its own `bpm` from `t`. `Scene(module, pattern="A02")`
@@ -400,11 +390,12 @@ from oblique.core.registry import oblique_module
 
 @oblique_module(
     category="audio_reactive",
-    description="Draws concentric circles whose modulation responds to audio bands.",
-    tags=["geometric", "audio-reactive", "pulsing", "rhythmic"],
-    cost_hint="medium",
+    description="Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.",
+    tags=["audio-reactive", "frequency-split", "colorful", "rhythmic"],
+    cost_hint="low",
+    output="linear",
 )
-class CircleEcho(BaseAVModule[CircleEchoParams, CircleEchoUniforms]):
+class SpectralVisualizerModule(BaseAVModule[SpectralVisualizerParams, SpectralVisualizerUniforms]):
     ...
 ```
 
@@ -632,15 +623,14 @@ Each frame also carries the inputs: the sound (`core/inputs_view.py`), the featu
 from `reporting_reads`, and `MidiMapper.controls()`.
 
 `oblique path` is the page, in `oblique/path_ui/`. It runs in a process of its own, `LiveShow`, a client of the
-control socket. `play_patch` plays a patch without a window and opens it. With `--stills`, `Moments` draws one moment
-at a time on the main thread, which owns the graphics context; the newest request ends the one before. `PathServer` answers on other threads, only on
+control socket. `play_patch` plays a patch without a window and opens it. `PathServer` answers on other threads, only on
 127.0.0.1, under a secret in the address, and refuses other hosts and sites: keep `_inside` in front of every
 answer. The page is plain HTML, CSS and JavaScript without a build, sets names and messages as text only, and uses
 violet for what the sound moves and nothing else.
 
 ### Debug Mode
 
-Enable with `--debug` on `start` or `render` commands, or call `set_debug_mode(True)` from `oblique.core.renderer`. When active, the renderer reports:
+Enable with `--debug` on `live` or `render` commands, or call `set_debug_mode(True)` from `oblique.core.renderer`. When active, the renderer reports:
 - Extra uniforms provided by Python but not consumed by the shader
 - Missing uniforms expected by the shader but not provided by Python
 
@@ -655,14 +645,14 @@ Each is a `UNIFORM_EXTRA` or `UNIFORM_MISSING` warning with the module class and
 5. Create the GLSL shader at `oblique/modules/<category>/shaders/my_module.frag`.
 6. Ensure the module works with the chain API — include a `ParamTexture` / `BaseAVModule` field in your params if the module accepts a texture input.
 
-See `oblique/modules/audio_reactive/circle_echo.py` as a minimal reference.
+See `oblique/modules/audio_reactive/spectral_visualizer.py` as a minimal reference.
 
 ### Control Socket
 
-Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--no-control`: none) that speaks JSON lines. [docs/control-protocol.md](docs/control-protocol.md) describes every method and event; `oblique ctl` and `ControlClient` (`oblique/control/client.py`) are its clients. Code in `oblique/control/`:
+Every `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--no-control`: none) that speaks JSON lines. [docs/control-protocol.md](docs/control-protocol.md) describes every method and event; `oblique ctl` and `ControlClient` (`oblique/control/client.py`) are its clients. Code in `oblique/control/`:
 
-- **`show.py`** — `Show`, the shared work around the frames of `start` and `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
-- **`features/`** — one file per feature with `install(show)`, found by itself, for both commands. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
+- **`show.py`** — `Show`, the shared work around the frames of `live`: values, loading, `Reloader`, `ControlServer` and hooks. Before each frame it calls `server.pump()`, then `reloader.poll()`, then the hooks of `show.on_frame(hook)`, which get `dt`.
+- **`features/`** — one file per feature with `install(show)`, found by itself. Add methods with `show.server.register(method, handler)` and describe them in the protocol document (a test compares the names).
 - **`server.py`** — `ControlServer(runner, store, reloader=None)`. Handlers run on the render thread between frames with the request's `params` as keyword arguments, return JSON-ready data and raise `ObliqueError`; `server.defer(work, *args)` runs slow work on a thread, and its future may be returned. `server.publish(event, data)` and `server.set_status(name, value)` work from any thread; event names are in `protocol.EVENTS`. `server.call(method, **params)` calls a method in-process. The loop never waits for a client.
 - **Roles** — a connection may only watch until `hello` shows a key from `<pid>.artist` or `<pid>.agent` beside the socket. `protocol.may_call(role, method)` has the lists, and a new method is the artist's until it is added to one. `ControlClient.connect(role=...)` shows the key.
 - **`actions.py`** — `register_action(name, fn)`, `run_action(name, **kw)`: what a MIDI note can trigger. A feature registers a closure over `show` in its `install`.
@@ -673,11 +663,11 @@ Every `start` and `live` opens a Unix socket at `~/.oblique/run/<pid>.sock` (`--
 
 `python -m oblique.testing.headless_show <patch> --size 320x180 --seconds 120` is such a show without a window or sound, for containers and tests.
 
-### Start and Live
+### Live
 
-`oblique start` and `oblique live` are one function, `launch()` in `oblique/launch.py`: a [`Show`](#control-socket) in an
-`ObliqueEngine` window, with the log in the terminal. `live` differs in its defaults: it reloads shaders and Python when
-files change (`--no-hot-reload-*` turns that off), and without a patch it opens the sandbox `.oblique/repl_patch.py`.
+`oblique live` is `launch()` in `oblique/launch.py`: a [`Show`](#control-socket) in an `ObliqueEngine` window, with the
+log in the terminal. It reloads shaders and Python when files change (`--no-hot-reload-*` turns that off), and without a
+patch it opens the sandbox `.oblique/repl_patch.py`. `oblique start` is an alias, kept for programs that call it.
 There is no control surface in the terminal: controls are clients of the [control socket](#control-socket).
 
 ### Blackout, Freeze and Panic
@@ -720,12 +710,12 @@ Audio source strings, for `open_source(spec)` and overrides:
 | String | Meaning |
 |---|---|
 | `patch` | Whatever the patch itself opens (the default) |
-| `test:groove`, `test:click120`, `test:silence`, `test:sweep` | Synthesised test signals |
+| `test:groove`, `test:phrases`, `test:click120`, `test:silence`, `test:sweep` | Synthesised test signals |
 | a file path | Any WAV, FLAC, AIFF or OGG file |
 | `device:<name>` | A live device, matched like `audio_device_like` (live modes only) |
 
 `with oblique.inputs.audio.override(spec):` (or `set_audio_override(spec)`) makes every `AudioFileInput`, `AudioDeviceInput` and `audio_device_like` built inside use that source, so a patch that opens a sound card runs without one. They share one source and so one clock; requested channel `i` maps to source channel `i % n`.
-- **Device recovery** – In `start` and `live` a sound or MIDI device that goes away, or is not there
+- **Device recovery** – In `live` a sound or MIDI device that goes away, or is not there
   at the start, is looked for by name once a second; meanwhile analysis hears silence and
   `status.audio` / `status.midi` say `lost`. `--audio-required` makes a missing sound device an error.
   PortAudio is only opened and listed under `oblique.inputs.audio.devices.lock`.
@@ -738,7 +728,7 @@ Audio source strings, for `open_source(spec)` and overrides:
 - Prefer absolute imports (`from oblique.core...`).
 - Prefer `.to()` / `.mix()` over nested module constructors.
 - Prefer adding new modules over modifying the core engine.
-- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — `start` and `live` pass the window size times `--pixel-density` (default 1; `auto` is 2 on Retina) times `--render-scale` (default 1.0).
+- Patch factory functions (default name `oblique_patch`) always have signature `(width: int, height: int) -> ObliquePatch` — `live` passes the window size times `--pixel-density` (default 1; `auto` is 2 on Retina) times `--render-scale` (default 1.0).
 - Targets macOS / Apple Silicon (Linux renders headless for development and CI); GLSL 330 required.
 - Target 60 FPS at 1080p; avoid blocking CPU calls and large CPU↔GPU transfers.
 

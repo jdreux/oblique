@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from oblique import cli, launch
-from oblique.core.errors import ExitCode, ObliqueError
+from oblique.core.errors import ExitCode
 from oblique.toolkit.registry import all_commands
 from tests.conftest import create_gpu_context
 
@@ -55,48 +55,42 @@ def rendered(monkeypatch):
     return calls
 
 
-@pytest.mark.parametrize("arguments", [[], [PATCH, "--hot-reload-python"]])
-def test_start_refuses(arguments, capsys) -> None:
-    assert cli.main(["start", *arguments, "--dry-run"]) == ExitCode.USAGE
-    assert "error[USAGE_ERROR]" in capsys.readouterr().err
-
-
-def test_start_takes_one_patch(capsys) -> None:
+def test_live_takes_one_patch(capsys) -> None:
     with pytest.raises(SystemExit) as stopped:
-        cli.main(["start", PATCH, "extra", "--dry-run"])
+        cli.main(["live", PATCH, "extra", "--dry-run"])
     assert stopped.value.code == ExitCode.USAGE
     assert "unrecognized arguments: extra" in capsys.readouterr().err
 
 
-def test_plan_start_requires_a_patch() -> None:
-    with pytest.raises(ObliqueError) as err:
-        launch.plan_start(None, hot_reload_python=False, **OPTIONS)
-    assert err.value.exit_code == ExitCode.USAGE
+def test_start_is_another_name_for_live(capsys) -> None:
+    plans = []
+    for command in ("live", "start"):
+        assert cli.main([command, PATCH, "--hot-reload-shaders", "--dry-run", "--json"]) == 0
+        plans.append(json.loads(capsys.readouterr().out)["result"])
+    assert plans[0] == plans[1] and plans[0]["hot_reload_python"] is True
 
 
-def test_start_dry_run_prints_the_plan(capsys) -> None:
-    assert cli.main(["start", PATCH, "--width", "640", "--dry-run"]) == 0
+def test_dry_run_prints_the_plan(capsys) -> None:
+    assert cli.main(["live", PATCH, "--width", "640", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert f"Patch: {PATCH}" in out and "Window: 640x600 @ 60 fps" in out
 
-    assert cli.main(["start", PATCH, "--dry-run", "--json"]) == 0
+    assert cli.main(["live", PATCH, "--no-hot-reload-python", "--dry-run", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)["result"]
-    assert result["patch"] == PATCH and result["hot_reload_python"] is False
+    assert result["patch"].startswith(PATCH) and result["hot_reload_python"] is False
 
 
 def test_values_for_a_window(tmp_path, capsys) -> None:
     (tmp_path / "look.json").write_text('{"level.gamma": 2, "level.contrast": 0.1}')
     options = ["--params", str(tmp_path / "look.json"), "--set", "level.contrast=1.5"]
     expected = {"level.gamma": 2.0, "level.contrast": 1.5}
-    for command in ("start", "live"):
-        assert cli.main([command, CHAIN, *options, "--dry-run", "--json"]) == 0
-        assert json.loads(capsys.readouterr().out)["result"]["values"] == expected
+    assert cli.main(["live", CHAIN, *options, "--dry-run", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["values"] == expected
 
 
-@pytest.mark.parametrize("command", ["start", "live"])
-def test_vsync_is_on_unless_turned_off(command, capsys) -> None:
-    assert cli.build_parser().parse_args([command, PATCH]).vsync is True
-    assert cli.main([command, PATCH, "--no-vsync", "--dry-run"]) == 0
+def test_vsync_is_on_unless_turned_off(capsys) -> None:
+    assert cli.build_parser().parse_args(["live", PATCH]).vsync is True
+    assert cli.main(["live", PATCH, "--no-vsync", "--dry-run"]) == 0
     assert "vsync off" in capsys.readouterr().out
 
 
@@ -210,9 +204,9 @@ def test_parser_supports_module_registry_commands() -> None:
 
 def test_parser_supports_debug_flags() -> None:
     parser = cli.build_parser()
-    start_args = parser.parse_args(["start", PATCH, "--debug"])
-    assert start_args.command == "start"
-    assert start_args.debug is True
+    live_args = parser.parse_args(["live", PATCH, "--debug"])
+    assert live_args.command == "live"
+    assert live_args.debug is True
 
     render_args = parser.parse_args(["render", PATCH, "--debug", "--inspect"])
     assert render_args.command == "render"

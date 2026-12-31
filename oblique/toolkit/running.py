@@ -377,7 +377,7 @@ def live_preset_load(*, session: str, name: str, morph_s: float | None = None) -
 
 @tool("live_start", "Start a show in its own window and process. Needs --allow-live-control.")
 def live_start(*, patch: str, width: int = 800, height: int = 600, fps: int = 60) -> LiveStarted:
-    """Run 'oblique start' on a patch and return the handle of its show.
+    """Run 'oblique live' on a patch and return the handle of its show.
 
     The show goes on when this server ends; live_stop ends it.
 
@@ -392,7 +392,7 @@ def live_start(*, patch: str, width: int = 800, height: int = 600, fps: int = 60
     if patch.startswith("-"):
         raise ObliqueError("USAGE_ERROR", f"'{patch}' does not name a patch.")
     log = output_folder("live_start", None) / "show.log"
-    command = [sys.executable, "-m", "oblique.cli", "start", patch]
+    command = [sys.executable, "-m", "oblique.cli", "live", patch]
     command += ["--width", str(width), "--height", str(height), "--fps", str(fps)]
     with log.open("wb") as output:
         # Its own process group: an interrupt meant for the client of this server does not end the show.

@@ -50,7 +50,7 @@ class TearUniforms(Uniforms, total=True):
 @oblique_module(
     category="effects",
     description="Slips slabs of the picture sideways, a new break for every hit, with clean edges and split colours.",
-    tags=["glitch", "rhythmic", "distortion"],
+    tags=["fragmented", "rhythmic", "distortion"],
     cost_hint="low",
     output="linear",
     example="source.to(TearModule, amount=lambda: 0.2 * features.kick, pattern=lambda: features.kick_count)",

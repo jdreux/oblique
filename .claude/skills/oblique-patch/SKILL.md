@@ -1,29 +1,28 @@
 ---
 name: oblique-patch
-description: Build or change an Oblique patch (audio-reactive visuals) from a brief. Use when asked to make, adjust, tune or review a patch, a visual for a track or a set, or anything under projects/.
+description: Work on an Oblique patch (audio-reactive visuals) together with the artist, one change at a time. Use when asked to start, change, tune or look at a patch, a visual for a track or a set, or anything under projects/.
 ---
 
-# Build an Oblique patch
+# Work on an Oblique patch
 
-Read [docs/agent-guide.md](../../../docs/agent-guide.md) and follow its loop. It has the commands and
-MCP tool names, how to read a contact sheet, how to map music to picture and the usual fixes.
+The artist directs. Read [docs/building-together.md](../../../docs/building-together.md) for how to work with them
+and [docs/agent-guide.md](../../../docs/agent-guide.md) for the tools, the MCP tool names, how music becomes picture
+and the usual fixes. Do not build a patch from start to finish on your own.
 
-What makes it look good: true black around one form you can name, one palette, sections that differ
-in form or density, hits spent on something small and sharp, and one slow change.
+A round, from the repository root:
 
-The short form, from the repository root:
+1. `oblique sketchbook projects.<name>.patch`: what was tried, said and chosen. Then look at the running show, or at
+   `oblique sheet projects.<name>.patch`.
+2. Take one thing the artist wants. `oblique light-path projects.<name>.patch` shows which module does what.
+3. Offer it as options when the way is open: `live_offer` in a running show, else `oblique variations`. When they said
+   exactly what they want, do that.
+4. Edit `projects/<name>/patch.py`: swap a module, add one, set a value. Pick modules from
+   `docs/catalog/index.md` and `docs/blocks.md`; `oblique describe <Name>`. End the chain with `.finish()`.
+5. `oblique check projects.<name>.patch --duration 24`, and look at the picture yourself.
+6. Show it beside the version before (`oblique compare`), ask, and keep a take of what they choose.
 
-1. Write down what the brief asks for: mood, colours, hits, slow change, section changes.
-2. Pick the nearest recipe in `docs/cookbook/index.md` and copy its folder from `projects/cookbook/`
-   to `projects/<name>/`. If none is near, `oblique new patch <name> --template audio`, or `--template elektron` for
-   the tracks of an Elektron machine by name.
-3. Edit `projects/<name>/patch.py`. Pick modules from `docs/catalog/index.md`;
-   `oblique describe <Name>`. End the chain with `.finish()`.
-4. `oblique check projects.<name>.patch --duration 24`
-5. `oblique critique projects.<name>.patch`, then open its images, look, and score them by
-   `docs/look/rubric.md`.
-6. Adjust (`oblique params`, `--set`), and `oblique compare` with the version before.
-7. Hand over the patch, the check report, the sheet, your verdict and what remains open.
+For a new patch, `oblique new patch <name> --template audio` (or `elektron`, for the tracks of an Elektron machine
+by name), or copy the nearest recipe in `docs/cookbook/index.md`. Get a rough version up first.
 
 Use the toolkit's commands or tools. Do not write your own render scripts, and do not edit modules,
 shaders or other projects for a patch.

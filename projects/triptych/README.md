@@ -1,12 +1,12 @@
 # Triptych
 
-Three pieces set to one 72-second dub techno track, each in a look of its own.
+Three pieces set to one 72-second track, each in a look of its own.
 
-| Piece | What you see | After |
-| --- | --- | --- |
-| `halo` | A ring of light over black water, with someone standing before it | Umbra |
-| `morphogen` | A pattern that divides and folds on a sphere by one chemical rule | Max Cooper |
-| `sounding` | A dark vaulted hall that only waves of sound can show | Work featured in Rendah Mag |
+| Piece | What you see |
+| --- | --- |
+| `halo` | A ring of light over black water, with someone standing before it |
+| `morphogen` | A pattern that divides and folds on a sphere by one chemical rule |
+| `sounding` | A dark vaulted hall that only waves of sound can show |
 
 | Time | Music | Halo | Morphogen | Sounding |
 | --- | --- | --- | --- | --- |

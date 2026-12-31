@@ -52,8 +52,7 @@ the MIDI controls. Choose one to light up the steps it drives and list the value
 nothing. A feature that the patch works with in its own code shows, but not what it moves.
 
 The page takes some of the frame rate, and the show gets it back when the page is closed. If a patch is slow, choose
-a smaller size at **Drawn at**; the output window then draws at that size too. `--stills` draws single moments of a
-patch that is too slow to play.
+a smaller size at **Drawn at**; the output window then draws at that size too.
 
 ## For the agent
 
@@ -62,8 +61,10 @@ patch that is too slow to play.
 1. Call `sketchbook` for the patch. Its journal has the direction, what was said, chosen and turned
    down, and its takes are what was tried. Do not ask again what is in it.
 2. Call `live_sessions`, and `live_watch` for a running show, and look at it.
-3. Without a direction, ask for one, in one message: what it should feel like, a reference (an artist, a
-   film, a photograph, a place), what must be in it, and what must not. Ask what the set is for.
+3. Without a direction, ask for one, in one message: what it should feel like, a reference (a
+   photograph, a film, a material, a place), what must be in it, and what must not. Ask what the set is for.
+   If they name another artist or a work, ask what they like in it, and work from that quality: its pace, its
+   density, its light. Do not rebuild the work, and do not bring up artists or genres yourself.
    Then say in a few lines how you read it, in terms of form, space, movement, colour and what the music
    does. Write the artist's words down with `note` (`by="artist"`).
 
@@ -101,8 +102,8 @@ patch that is too slow to play.
 - Use their words, and their material if they have some: photographs, footage, drawings, a palette, a
   shader. `MediaModule` takes images.
 - When no module does what they mean, write one for this patch, beside it. Do not settle for the nearest.
-- Do not decide for them that it is done, and do not score it for them. `critique` and its rubric find
-  faults, such as a clipped or flat picture. They do not know what the artist is after.
+- Do not decide for them that it is done, and do not score it for them. `critique` finds
+  faults, such as clipping or flashing. It does not know what the artist is after.
 - What they turned down stays out, also in another form. If you think they are missing something, say so
   once, and show it.
 - `check_patch` before they play it: a good-looking patch can still drop frames or flash too much.

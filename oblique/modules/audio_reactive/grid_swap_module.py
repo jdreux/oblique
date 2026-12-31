@@ -36,7 +36,7 @@ class GridSwapModuleUniforms(Uniforms, total=True):
 @oblique_module(
     category="audio_reactive",
     description="Cuts its input into a grid and swaps cells around on a timer.",
-    tags=["geometric", "glitch", "rhythmic"],
+    tags=["geometric", "fragmented", "rhythmic"],
     cost_hint="low",
     output="linear",
     example=("swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)"),
@@ -44,7 +44,6 @@ class GridSwapModuleUniforms(Uniforms, total=True):
 class GridSwapModule(BaseAVModule[GridSwapModuleParams, GridSwapModuleUniforms]):
     """
     Grid Swap Module - Takes a texture input and performs square swapping operations on an NxN grid.
-    Inspired by Ryoji Ikeda's geometric manipulations.
     """
 
     metadata = {

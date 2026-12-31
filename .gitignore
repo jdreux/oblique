@@ -174,7 +174,7 @@ cython_debug/
 *.aiff
 *.flac
 *.ogg
-!projects/cookbook/ambient/drone.ogg
+!projects/cookbook/beatless/drone.ogg
 *.m4a
 *.mp4
 *.avi
@@ -247,5 +247,3 @@ renders/
 # Frames that did not match their golden image
 tests/golden/_failed/
 
-# Eval suite results
-evals/results/

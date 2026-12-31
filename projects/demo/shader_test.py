@@ -2,13 +2,10 @@ from math import sin
 
 from oblique.core.oblique_patch import ObliquePatch
 from oblique.modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
-from oblique.modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
-from oblique.modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
+from oblique.modules.audio_reactive.noise_bars import NoiseBarsModule, NoiseBarsParams
 from oblique.modules.core.base_av_module import BaseAVModule
 from oblique.modules.effects.barrel_distortion import BarrelDistortionModule
 from oblique.modules.effects.blur_module import BlurModule
-from oblique.modules.effects.feedback import FeedbackModule
-from oblique.modules.experimental.protoplasm import ProtoplasmModule, ProtoplasmParams
 from oblique.modules.utility.debug import DebugModule, DebugParams
 
 
@@ -16,17 +13,11 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
 
     DebugModule(DebugParams(width=width, height=height))
 
-    ikeda_test_pattern_module = IkedaTestPatternModule(IkedaTestPatternParams(width=width, height=height))
-
-    protoplasm_module = ProtoplasmModule(ProtoplasmParams(width=width, height=height))
+    noise_bars_module = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
 
     # --- Effect chains using .to() ---
 
-    ikeda_test_pattern_module.to(BarrelDistortionModule).to(BlurModule, blur_amount=1000000.0, kernel_size=5)
-
-    protoplasm_module.to(FeedbackModule, direction=(0.0, 0.0), feedback_strength=0.9)
-
-    MITParticlesModule(MITParticlesParams(width=width, height=height))
+    noise_bars_module.to(BarrelDistortionModule).to(BlurModule, blur_amount=1000000.0, kernel_size=5)
 
     blue_back_n_gray_module = BlueBackNGrayModule(
         BlueBackNGrayParams(

@@ -19,7 +19,7 @@ oblique sheet projects.my_patch.patch
 | [![Palette shift](thumbs/palette_shift.jpg)](palette_shift.md) | [Palette shift](palette_shift.md) | A horizon of light whose colour tells which part of the music this is. |
 | [![Echo on hats](thumbs/echo_hits.jpg)](echo_hits.md) | [Echo on hats](echo_hits.md) | Every hat throws a pair of lines, and what is left of them draws a star. |
 | [![Safe flash](thumbs/safe_flash.jpg)](safe_flash.md) | [Safe flash](safe_flash.md) | Hard white flashes that stay inside the flash-rate limit. |
-| [![Ambient](thumbs/ambient.jpg)](ambient.md) | [Ambient](ambient.md) | A slow sea of fine strata for music without drums. |
+| [![Beatless](thumbs/beatless.jpg)](beatless.md) | [Beatless](beatless.md) | A slow sea of fine strata for music without drums. |
 | [![Playable](thumbs/playable.jpg)](playable.md) | [Playable](playable.md) | A lattice of points under six MIDI knobs, with four presets. |
 | [![Finish](thumbs/finish.jpg)](finish.md) | [Finish](finish.md) | The same source without and with bloom and grade, side by side. |
 

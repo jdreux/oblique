@@ -2,8 +2,7 @@
 
 Julien named three references: the look of Umbra, the style of Max Cooper, and work from Rendah Mag.
 He sent no image files, and none are copied here. These notes are in our own words, not his. They come
-from the linked pages, which are mostly text about the work, so nothing here is scored except
-Umbra, which can be rendered.
+from the linked pages, which are mostly text about the work. Of these looks only Umbra can be rendered.
 
 ## Umbra
 
@@ -48,19 +47,14 @@ generative systems, light installations and real-time audiovisual work
 To take from it: restraint and tension, near-monochrome with one accent, precise thin light on black,
 stillness used on purpose and then a sharp event, digital texture that is deliberate and never messy.
 
-## What they share, and where the rubric uses it
+## What they share
 
-| Shared trait | Rubric |
-| --- | --- |
-| One idea that generates the picture | Composition: the form can be named in a few words. An ordered field of lines counts, after "Void". |
-| Fine detail inside a large simple form | Composition 5, and the trap "even texture is not composition" |
-| Black as a material | Tonal range 5; the check `TRUE_BLACK` |
-| Few hues; colour is a decision | Colour 5, where black and white alone is enough; the check `HUE_FAMILIES` |
-| Slow evolution | Motion 5: near cells are related, far ones are not the same |
-| Small, sharp events on the music | Music 5, and the trap "everything pulsing at once" |
-| Sections that look different, like chapters | Music 5; the check `SECTION_CONTRAST` |
-| Stillness on purpose | Rule 7, and how to score music without drums |
-| Precise thin light, deliberate digital texture | Finish 5, where even grain or glitch is allowed |
+- One idea that generates the picture, which can be named in a few words. An ordered field of lines counts.
+- Fine detail inside a large simple form.
+- Black as a material, and precise thin light on it.
+- Few hues, where black and white alone is enough.
+- Slow evolution, with small, sharp events on the music.
+- Sections that look different, like chapters, and stillness on purpose.
 
 Not wanted: even texture with no focus, rainbow colour, grey haze, everything pulsing on every kick,
 default primitives on top of a picture, kaleidoscope clutter.

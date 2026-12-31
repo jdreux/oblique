@@ -133,8 +133,8 @@ def test_value_without_a_store():
     ("cls", "expected"),
     [
         ("LevelModule", "level"),
-        ("MITParticlesModule", "mit_particles"),
-        ("CircleEcho", "circle_echo"),
+        ("RGBShiftModule", "rgb_shift"),
+        ("BandLines", "band_lines"),
         ("Module", "module"),
     ],
 )

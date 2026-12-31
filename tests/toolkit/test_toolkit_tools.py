@@ -338,7 +338,7 @@ def test_set_and_params_reach_the_picture(require_gpu, workdir, capsys):
 
 def test_set_holds_for_every_run_of_a_renderer(require_gpu, workdir):
     clip = {"patch": CHAIN, "duration": 0.1, "format": "gif", "metrics": True, **SMALL}
-    still = {"calabi_yau.speed": 0.0, "rotating_cube.speed": 0.0}
+    still = {"calabi_yau.speed": 0.0}
 
     # The metrics are measured in a second run, on a patch built again.
     assert render_video(**clip).metrics["mean_motion"] > 0
