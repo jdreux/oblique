@@ -73,8 +73,9 @@ class _Path:
 
     def describe(self) -> dict[str, Any] | None:
         data = self._path.to_dict() if self._path is not None else None
-        source = getattr(self._runner.source, "source", None)
-        return data and {**data, "audio": getattr(source, "path", None)}
+        audio = self._runner.source
+        path = getattr(getattr(audio, "source", None), "path", None)
+        return data and {**data, "audio": path, "live_audio": bool(getattr(audio, "is_live", False))}
 
     def choose(self, steps: list[str] | None = None, alone: bool = False) -> dict[str, Any]:
         steps = [] if steps is None else steps
