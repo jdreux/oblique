@@ -248,6 +248,15 @@ class MidiMapper:
         info(f"MIDI learn armed for {param_key or action} — move a control...")
         self._tell()
 
+    def cancel(self) -> bool:
+        """Stop waiting for a control. Whether something was being learned."""
+        if self._learning is None:
+            return False
+        self.outcome = {"result": "cancelled", **self._learning.target()}
+        self._learning = None
+        self._tell()
+        return True
+
     @property
     def learning(self) -> Optional[dict[str, Any]]:
         """What the next control is bound to, ``None`` if nothing is being learned."""

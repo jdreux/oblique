@@ -260,6 +260,9 @@ oblique path projects.umbra.patch
 6. Open the link in Safari and in Chrome. Expected: the same page in both.
 7. With a controller connected, turn a knob. Expected: it appears under **Inputs** and its line moves.
    Choose **kick** there. Expected: the steps it drives get a violet outline.
+   Press `m`, click a dial and turn a knob. Expected: the bar at the top names the knob, and the knob moves the dial once it
+   passes its value. Do the same with the blackout and a pad. Press `p`, save a preset, turn a dial and load the preset over 2
+   seconds. Expected: the dial glides back. Do this once in Oblique.app, where typing the name must not run any key.
 8. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 
 Then beside a show, `oblique live projects.umbra.patch --width 1920 --height 1080`: run `oblique path` in a second

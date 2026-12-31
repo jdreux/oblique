@@ -54,6 +54,12 @@ button beside the arrow lists the changes; from there you can hand them to the a
 code, or discard them. They are kept when you close the page, and only `oblique path` begins with them again: a show
 starts from the code alone and offers to bring them back.
 
+**Presets**, or `p`, saves all values under a name and loads them, at once or over up to 16 seconds. The half-filled circle, or
+`b`, turns the output black and back; the pictures of the map go on. To map a MIDI control, press `m` or choose **Map to
+MIDI** under the dials, click a dial, a preset or the blackout, and move the control within 10 seconds. A dial names the
+control that moves it. Click it again in the same way to take the mapping off. Presets and mappings are the files that
+`oblique ctl preset.save` and `midi.learn` write.
+
 **Inputs** at the bottom shows what comes in: the sound, each feature of it that the patch reads, the clock of your gear and
 the MIDI controls. Choose one to light up the steps it drives and list the values. A grey control is mapped to
 nothing. A feature that the patch works with in its own code shows, but not what it moves.

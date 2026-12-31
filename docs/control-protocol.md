@@ -199,6 +199,10 @@ oblique ctl midi.learn key=grade.exposure
 oblique ctl midi.learn action=preset.load args='{"name": "drop"}'
 ```
 
+### `midi.cancel`
+
+No parameters. Stops waiting for a control. Returns `cancelled`, false if nothing was being learned.
+
 ### `midi.unmap`
 
 `key`, or `action` with optional `args` (without them, every mapping of the action). Returns `removed`, the
@@ -461,7 +465,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | Entry | Value |
 |---|---|
 | `audio` | `none`, `ok`, `lost` or `ended`. `lost` while a sound device in use is gone; it is looked for once a second |
-| `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` with the target |
+| `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` or `cancelled` with the target |
 | `gear` | The sequencer that is followed: `device`, `bpm`, `playing`, `synced` (`false` once its clock no longer comes in) and `pattern` (the last program change, as `A01` to `H16`, or `null`). `bpm` and `device` are `null` without a clock. `null` before a clock or a program change |
 | `machines` | The `machine` and `state` of each entry of [`machine.list`](#machinelist) |
 | `blackout` | `true` while blacked out or fading to it |

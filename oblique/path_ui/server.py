@@ -12,6 +12,7 @@ site sent it.
 ``GET  /<secret>/path/<version>``       The steps and nodes of the path that a frame belongs to
 ``GET  /<secret>/path/<version>/layout``  Where its pictures and lines go: across, or down for ``?width=<pixels>``
 ``GET  /<secret>/values``               The values that can be set, by key, each with its range
+``GET  /<secret>/presets``              The names of the presets of the patch
 ``POST /<secret>/choose``               ``{"steps": ["water"], "alone": false}``: copy these large, or nothing else
 ``POST /<secret>/set``                  ``{"key": "water.depth", "value": 0.4}``: set a value of the running show
 ``POST /<secret>/reset``                ``{"keys": ["water.depth"]}``: let the patch decide them again
@@ -24,6 +25,11 @@ site sent it.
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
+``POST /<secret>/blackout``             ``{}``: turn the output black, or bring it back
+``POST /<secret>/save``                 ``{"name": "warm"}``: keep the values as a preset
+``POST /<secret>/load``                 ``{"name": "warm", "morph_s": 4}``: move the values to those of a preset
+``POST /<secret>/learn``                ``{"key": "water.depth"}``, or an action: bind the next MIDI control moved
+``POST /<secret>/cancel``               ``{}``: wait for no control. ``unmap`` takes what ``learn`` does, and undoes it
 ======================================  ==========================================================
 """
 
@@ -34,6 +40,7 @@ import math
 import secrets
 import threading
 import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -61,6 +68,20 @@ _EDITS = {  # and what each needs
     "swap": ("module", "to"),
     "drop": ("module",),
     **dict.fromkeys(("undo", "redo", "discard", "resume", "hand"), ()),
+}
+_STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
+    "choose": lambda show, asked: show.choose(asked["steps"], asked.get("alone", False)),
+    "set": lambda show, asked: show.set(asked["key"], asked["value"]),
+    "reset": lambda show, asked: show.reset(asked["keys"]),
+    "scale": lambda show, asked: show.scale(asked["scale"]),
+    "seek": lambda show, asked: show.seek(asked["t"]),
+    "scene": lambda show, asked: show.go(asked["name"]),
+    "blackout": lambda show, asked: show.blackout(),
+    "save": lambda show, asked: show.save_preset(asked["name"]),
+    "load": lambda show, asked: show.load_preset(asked["name"], asked["morph_s"]),
+    "learn": lambda show, asked: show.learn(_target(asked)),
+    "cancel": lambda show, asked: show.cancel_learning(),
+    "unmap": lambda show, asked: show.unmap(_target(asked)),
 }
 _EDIT_S = 60.0  # that the show may take to draw a patch that was changed
 _MOST_BYTES = 10_000  # of a request's body
@@ -145,9 +166,9 @@ class _Handler(BaseHTTPRequestHandler):
             return "application/json", _json(show.about())
         if parts == ["live"]:
             return "application/octet-stream", show.newest(_number(query.get("after", ["0"])[0]))
-        if parts == ["values"]:
+        if parts in (["values"], ["presets"]):
             try:
-                return "application/json", _json(show.values())
+                return "application/json", _json(show.values() if parts == ["values"] else show.presets())
             except ObliqueError as exc:  # it has just ended
                 raise _Refused(409, exc.message) from exc
         if parts[0] != "path" or len(parts) not in (2, 3) or parts[2:] not in ([], ["layout"]):
@@ -158,7 +179,7 @@ class _Handler(BaseHTTPRequestHandler):
         return "application/json", _json(version.layout(_width(query)) if parts[2:] else version.to_dict())
 
     def _post(self, parts: list[str], query: dict[str, list[str]]) -> tuple[str, bytes]:
-        if len(parts) != 1 or parts[0] not in ("choose", "set", "reset", "scale", "seek", "scene", *_EDITS):
+        if len(parts) != 1 or parts[0] not in {**_STEER, **_EDITS}:
             raise _Refused(404, "There is nothing here.")
         length = _number(self.headers.get("Content-Length", ""))
         if length > _MOST_BYTES:
@@ -175,24 +196,17 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if what in _EDITS:
                 return show.edit(what, **{name: asked[name] for name in _EDITS[what]})
-            if what == "choose":
-                show.choose(asked["steps"], asked.get("alone", False))
-            elif what == "set":
-                show.set(asked["key"], asked["value"])
-            elif what == "reset":
-                show.reset(asked["keys"])
-            elif what == "scale":
-                show.scale(asked["scale"])
-            elif what == "seek":
-                show.seek(asked["t"])
-            else:
-                show.go(asked["name"])
+            return _STEER[what](show, asked) or {}
         except ObliqueError as exc:
             raise _Refused(409, exc.message) from exc
-        return {}
 
     def log_message(self, format: str, *args: Any) -> None:
         """Say nothing: the lines would hold the secret."""
+
+
+def _target(asked: dict[str, Any]) -> dict[str, Any]:
+    """What a MIDI control is for: a value or an action."""
+    return {name: asked[name] for name in ("key", "action", "args") if name in asked}
 
 
 def _json(value: Any) -> bytes:

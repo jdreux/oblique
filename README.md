@@ -86,6 +86,10 @@ backspace, takes the module out. `⌘Z` undoes either. The patch's files stay as
 
 ![Choosing what to swap FlowField for: the panel shows what fits in its place, each drawn live](docs/readme/light-path-swap.jpg)
 
+**Presets**, or `p`, keeps all values under a name and moves back to them, at once or over some seconds. **Blackout**, or `b`,
+turns the output black while the map goes on. To play either from a controller, or a dial, press `m`, click it, and move the
+knob or press the pad that should do it.
+
 **Back** returns to what you chose before, and `?` lists the keys. On the track, the sound so far is
 lighter than what is to come. Live sound has no track, so the page keeps the last two minutes of it.
 
