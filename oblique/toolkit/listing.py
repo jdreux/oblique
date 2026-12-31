@@ -93,8 +93,11 @@ class DeviceList(Result):
     def summary(self) -> str:
         parts = ["No audio devices found.", "No MIDI devices found."]
         if self.audio:
-            rows = [(entry["id"], entry["name"], entry["inputs"], entry["outputs"]) for entry in self.audio]
-            parts[0] = "Audio devices\n" + table(("ID", "Name", "In", "Out"), rows, right=(2, 3))
+            rows = [
+                (entry["id"], entry["name"], entry["inputs"], entry["outputs"], entry["machine"] or "")
+                for entry in self.audio
+            ]
+            parts[0] = "Audio devices\n" + table(("ID", "Name", "In", "Out", "Elektron machine"), rows, right=(2, 3))
         if self.midi:
             rows = [
                 (entry["name"], "yes" if entry["input"] else "-", "yes" if entry["output"] else "-")
@@ -109,6 +112,8 @@ def list_devices() -> DeviceList:
     """List the audio and MIDI devices a patch can open."""
     import sounddevice
 
+    from oblique.inputs.device.elektron.machines import identify
+
     try:
         devices = list(sounddevice.query_devices())
     except Exception as exc:
@@ -119,6 +124,7 @@ def list_devices() -> DeviceList:
             "name": device.get("name", "?"),
             "inputs": int(device.get("max_input_channels", 0)),
             "outputs": int(device.get("max_output_channels", 0)),
+            "machine": (machine := identify(device.get("name", "?"))) and machine.name,
         }
         for index, device in enumerate(devices)
     ]

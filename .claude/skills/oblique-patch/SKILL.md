@@ -23,8 +23,8 @@ A round, from the repository root:
 5. `oblique check projects.<name>.patch --duration 24`, and look at the picture yourself.
 6. Show it beside the version before (`oblique compare`), ask, and keep a take of what they choose.
 
-For a new patch, `oblique new patch <name> --template audio`, or copy the nearest recipe in
-`docs/cookbook/index.md`. Get a rough version up first.
+For a new patch, `oblique new patch <name> --template audio` (or `elektron`, for the tracks of an Elektron machine
+by name), or copy the nearest recipe in `docs/cookbook/index.md`. Get a rough version up first.
 
 Use the toolkit's commands or tools. Do not write your own render scripts, and do not edit modules,
 shaders or other projects for a patch.

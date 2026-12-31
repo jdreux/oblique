@@ -375,7 +375,7 @@ class DeviceSource(_Source):
                 if resample is not None:
                     indata = resample(indata)
                 if indata.shape[1] != self.timeline.channels:
-                    indata = indata[:, np.arange(self.timeline.channels) % indata.shape[1]]
+                    indata = self._fit(indata)
                 self.timeline.write(indata)
                 with self._arrived:
                     self._arrived.notify_all()
@@ -383,6 +383,10 @@ class DeviceSource(_Source):
                 self._failure = f"error in the audio callback: {exc}"
 
         return callback
+
+    def _fit(self, block: np.ndarray) -> np.ndarray:
+        """*block* with as many channels as the timeline."""
+        return block[:, np.arange(self.timeline.channels) % block.shape[1]]
 
     def _finished_for(self, generation: int) -> Any:
         def finished() -> None:

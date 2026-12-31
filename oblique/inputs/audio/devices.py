@@ -23,7 +23,7 @@ _BUSY_REFRESH_SECONDS = 10.0
 
 _holders: list[Holder] = []
 _refreshed = float("-inf")
-_missing_ok = False
+_missing_ok: bool | None = None  # None: no show is running
 
 
 class Holder(Protocol):
@@ -62,8 +62,10 @@ def any_lost() -> bool:
     return any(holder.lost for holder in tuple(_holders))
 
 
-def set_missing_ok(missing_ok: bool) -> bool:
+def set_missing_ok(missing_ok: bool | None) -> bool | None:
     """Say whether a device that is not there is waited for (a show) or is an error (everything else).
+
+    ``None`` says that there is no show.
 
     Returns what was set before.
     """
@@ -73,7 +75,12 @@ def set_missing_ok(missing_ok: bool) -> bool:
 
 
 def missing_ok() -> bool:
-    return _missing_ok
+    return bool(_missing_ok)
+
+
+def in_show() -> bool:
+    """Whether a show is running or being loaded, which may listen to a live device."""
+    return _missing_ok is not None
 
 
 def refresh(sd: Any, caller: Holder | None = None) -> bool:
