@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import queue
+import tempfile
 import threading
 import time
 from types import SimpleNamespace
@@ -53,8 +54,11 @@ def run(patch, work, size=(64, 36)):  # noqa: F811
 
 
 @pytest.fixture(autouse=True)
-def run_dir(tmp_path_factory, monkeypatch):
-    monkeypatch.setenv("OBLIQUE_RUN_DIR", str(tmp_path_factory.mktemp("run")))
+def run_dir(monkeypatch):
+    """A folder of its own for each show. A Mac allows a socket's path 103 bytes, which pytest's folders can exceed."""
+    with tempfile.TemporaryDirectory(prefix="oblique-", dir="/tmp") as folder:
+        monkeypatch.setenv("OBLIQUE_RUN_DIR", folder)
+        yield
 
 
 def wait_for(ready):
