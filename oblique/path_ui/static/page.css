@@ -156,8 +156,8 @@ footer button:hover, footer button[aria-expanded="true"] { border-color: var(--t
 .kind { margin-top: 10px; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 14px; }
 .choices.busy { opacity: 0.45; pointer-events: none; }
-#changes, #show-presets { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
-#changes:hover, #show-presets:hover, #show-presets[aria-expanded="true"] { background: #1f1c17; }
+#changes, #show-presets, #show-comments { padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+#changes:hover, header button[aria-expanded]:hover, header button[aria-expanded="true"] { background: #1f1c17; }
 #edits ul { list-style: none; }
 #edits li { padding: 6px 0; overflow-wrap: anywhere; }
 #edits li p, #edits > p { font-size: 13px; }
@@ -174,10 +174,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 dialog h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 400; color: var(--quiet); }
 dialog h2:first-child { margin-top: 0; }
 dialog dl div { display: flex; justify-content: space-between; padding: 3px 0; }
-#presets[open] { position: fixed; inset: 56px 12px auto auto; z-index: 1; width: 300px; max-height: calc(100vh - 140px); overflow-y: auto; margin: 0; padding: 16px 18px 18px; }
-@media (min-width: 761px) { body:has(#step.shown) #presets { right: 412px; } }
-.teaching #presets { top: 104px; }
-#presets ul { max-height: 40vh; overflow-y: auto; margin: 0 -8px; list-style: none; }
+#presets[open], #comments[open] { position: fixed; inset: 56px 12px auto auto; z-index: 1; width: 300px; max-height: calc(100vh - 140px); overflow-y: auto; margin: 0; padding: 16px 18px 18px; }
+@media (min-width: 761px) { body:has(#step.shown) :is(#presets, #comments) { right: 412px; } }
+.teaching :is(#presets, #comments) { top: 104px; }
+#presets ul, #comments ul { max-height: 40vh; overflow-y: auto; margin: 0 -8px; list-style: none; }
+#comments[open] { width: 340px; }
+#comments label { display: block; font-size: 13px; }
+#comments textarea { display: block; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 1px solid var(--side); border-radius: 0; background: var(--ground); color: var(--text); font: inherit; resize: vertical; }
+#comments ul { margin-top: 14px; }
+#comments li { white-space: pre-wrap; border-top: 1px solid var(--edge); padding: 8px; overflow-wrap: anywhere; }
+#comments li p, #comments .file { font-size: 13px; }
+#comments .file { margin-top: 10px; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #presets li button { display: block; width: 100%; padding: 7px 8px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 #presets li button:hover { background: #1f1c17; }
 #presets li button[aria-current="true"] { font-weight: 600; }

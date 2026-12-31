@@ -17,6 +17,7 @@
   <label id="scene-label" hidden>Scene <select id="scene"></select></label>
   <label id="size-label" hidden>Drawn at <select id="size"></select></label>
   <button id="show-presets" type="button" aria-expanded="false" aria-controls="presets">Presets</button>
+  <button id="show-comments" type="button" aria-expanded="false" aria-controls="comments">Comments</button>
   <button id="blackout" type="button" class="icon" aria-pressed="false" aria-label="Blackout">
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path class="full" d="M10 3.5a6.5 6.5 0 0 1 0 13z"/></svg>
     <span hidden>Black</span>
@@ -54,6 +55,7 @@
 </footer>
 <div id="alone"><canvas id="alone-picture" data-sheet="chosen" data-cell="0" role="img" aria-label="The chosen module"></canvas></div>
 <dialog id="presets" aria-label="Presets"></dialog>
+<dialog id="comments" aria-label="Comments"></dialog>
 <dialog id="edits" aria-label="Changes"></dialog>
 <dialog id="help" aria-label="Keys"></dialog>
 <script src="page.js" type="module"></script>

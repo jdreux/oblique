@@ -198,8 +198,10 @@ class LiveFeedback(Result):
     pictures: list[ImagePath]  # of the last few notes
 
     def summary(self) -> str:
+        from oblique.core.sketchbook import spoken
+
         said = [
-            f"{entry['by']}, {entry['kind']} at {entry.get('t', 0):.1f} s: {entry['text']}" for entry in self.entries
+            f"{entry['by']}, {entry['kind']} at {entry.get('t', 0):.1f} s: {spoken(entry)}" for entry in self.entries
         ]
         values = ", ".join(
             f"{entry['key']} {'x' if entry['multiplies'] else ''}{entry['value']:g} (file {entry['file']:g})"

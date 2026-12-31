@@ -337,6 +337,7 @@ function place(index, step = null) {
   tellChosen();
   look();
   putAll();
+  if ($("comments").open && !comment.text) startComment();
 }
 
 const whole = () => {
@@ -348,6 +349,7 @@ const whole = () => {
 function out() {
   const { node, step, input } = state;
   if ($("presets").open) return showPresets(false);
+  if ($("comments").open) return showComments(false);
   if (state.teaching) return stopTeaching();
   if (state.swapping) {
     stopSwapping();
@@ -964,6 +966,7 @@ async function showPresets(shown = !$("presets").open) {
   const names = await ask("presets").catch((error) => say(error.message));
   if (!names) return $("show-presets").setAttribute("aria-expanded", $("presets").open);
   drawPresets(names);
+  if ($("comments").open) showComments(false);
   if (!$("presets").open) $("presets").show(); // beside the map, to watch the change
 }
 
@@ -1007,6 +1010,85 @@ async function savePreset(name) {
   if (!await steer("save", { name })) return;
   state.preset = name;
   showPresets(true);
+}
+
+// -- comments --------------------------------------------------------------
+
+// They go into the patch's journal, a plain file beside the patch, for whoever works on it next.
+const comment = { text: "", modules: [], mark: null }; // the one that is being written
+let written = 0; // the newest entry of the journal that is shown
+
+async function showComments(shown = !$("comments").open) {
+  $("show-comments").setAttribute("aria-expanded", shown);
+  if (!shown) return $("comments").close();
+  if ($("presets").open) showPresets(false);
+  drawCommentForm();
+  $("comments").show();
+  if (!comment.text) startComment();
+  $("comments").querySelector("textarea").focus();
+  listComments();
+}
+
+// It is about what is chosen, as it looks now and not when the words are done.
+function startComment() {
+  const node = state.input || state.node === null ? null : state.path.nodes[state.node];
+  const steps = !node ? [] : state.step === null ? node.steps : [state.step]; // of a stack, or bloom and grade, all
+  comment.modules = steps.map((step) => state.path.steps[step].name);
+  comment.mark = null;
+  ask("mark", {}).then(({ mark }) => { comment.mark = mark; }).catch(() => {});
+  $("comments").querySelector("label span").textContent = comment.modules.length ? `About ${comment.modules.join(", ")}` : "About the whole patch";
+}
+
+function drawCommentForm() {
+  const words = make("textarea", { maxlength: 2000, placeholder: "What should change, or stay" });
+  words.value = comment.text;
+  const about = make("span", {}, comment.modules.length ? `About ${comment.modules.join(", ")}` : "About the whole patch");
+  const save = make("button", { type: "button", disabled: !comment.text.trim(), onclick: saveComment }, "Save", caps(["\u21b5"]));
+  words.addEventListener("input", () => {
+    if (!comment.text) startComment();
+    comment.text = words.value;
+    save.disabled = !comment.text.trim();
+  });
+  words.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") showComments(false);
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (!save.disabled) save.click();
+  });
+  $("comments").replaceChildren(make("label", {}, about, words), make("div", { class: "actions" }, save), make("ul"), make("p", { class: "quiet file" }));
+}
+
+async function saveComment() {
+  const { text, modules, mark } = comment;
+  const save = $("comments").querySelector(".actions button");
+  save.disabled = true; // a second press would write it twice
+  if (!await steer("comment", { text: text.trim(), modules, mark })) {
+    save.disabled = false;
+    return;
+  }
+  comment.text = "";
+  if (!$("comments").open) return;
+  drawCommentForm();
+  startComment();
+  $("comments").querySelector("textarea").focus();
+  listComments();
+}
+
+async function listComments() {
+  const kept = await ask("comments").catch(() => null);
+  if (!kept || !$("comments").open) return;
+  const lines = kept.comments.map(({ text, by, modules, t }) => {
+    const from = by === "artist" ? "" : by;
+    const about = (modules ?? []).flatMap((name) => {
+      const step = state.path.steps.findIndex((other) => other.name === name);
+      return [", ", step < 0 ? name : link(name, () => chooseStep(step))];
+    });
+    const parts = [...(from ? [`, ${from}`] : []), ...about, ...(t === null ? [] : [`, ${clock(t)}`])];
+    if (typeof parts[0] === "string") parts[0] = parts[0].slice(2); // the comma before the first
+    return make("li", {}, text, make("p", { class: "quiet" }, ...parts));
+  });
+  $("comments").querySelector("ul").replaceChildren(...lines);
+  $("comments").querySelector(".file").textContent = kept.file ?? "";
 }
 
 const blackout = () => (state.teaching ? teach({ action: "blackout" }, "Blackout") : steer("blackout", {}));
@@ -1068,6 +1150,7 @@ const ACTIONS = [
     run: () => (state.swapping ? out() : startSwapping()) },
   { id: "drop", group: "Change", word: "Drop", label: "Drop the module", keys: ["Backspace", "Delete"], show: ["\u232b"], can: isModule,
     run: () => change("drop", { module: state.path.steps[shownStep()].name }) },
+  { id: "comment", group: "Change", label: "Comment on it", keys: ["c"], show: ["C"], can: () => state.path, run: () => showComments() },
   { id: "undo", group: "Change", label: "Undo a swap or drop", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo") },
   { id: "presets", group: "Play", label: "Presets", keys: ["p"], show: ["P"], can: () => state.path, run: () => showPresets() },
   { id: "teach", group: "Play", label: "Map MIDI controls", keys: ["m"], show: ["M"], can: () => state.path,
@@ -1139,6 +1222,7 @@ $("keys").addEventListener("click", toggleHelp);
 $("undo").addEventListener("click", byId.undo.run);
 $("blackout").addEventListener("click", blackout);
 $("show-presets").addEventListener("click", () => showPresets());
+$("show-comments").addEventListener("click", () => showComments());
 $("fit").addEventListener("click", byId.whole.run);
 $("patch").addEventListener("click", byId.whole.run);
 
@@ -1462,7 +1546,11 @@ function markInputs() {
 }
 
 let told = 0;
-function drawState({ status, trails, fps }) {
+function drawState({ status, trails, fps, written: newest }) {
+  if (newest !== written) {
+    written = newest;
+    if ($("comments").open) listComments(); // an agent may have answered
+  }
   drawEdits(status.edits);
   drawBlackout(status.blackout);
   followTeaching(status.midi);

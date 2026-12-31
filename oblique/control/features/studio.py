@@ -99,17 +99,21 @@ class Studio:
         self.marks = (self.mark_count, self._moment())
         return {"mark": self.mark_count, "t": self.marks[1].t}
 
-    def note_add(self, text: str, mark: int | None = None, by: str = "artist") -> Future:
+    def note_add(
+        self, text: str, mark: int | None = None, by: str = "artist", modules: list[str] | None = None
+    ) -> Future:
         text = _text("text", text)
         if not text:
             raise ObliqueError("USAGE_ERROR", "A note needs words.")
+        if modules is not None and not (isinstance(modules, list) and all(isinstance(name, str) for name in modules)):
+            raise ObliqueError("USAGE_ERROR", "modules is a list of the names of modules.")
         moment = self.marks[1] if self.marks is not None and self.marks[0] == mark else self._moment()
         by, take = _text("by", by), self.take
         # The picture first, so that whoever hears of the note finds it.
         drawn = book.picture_path(self.file, 0).with_name(f".{secrets.token_hex(4)}.png")
 
         def write() -> dict[str, Any]:
-            entry = self._write("note", by, text, moment, take=take)
+            entry = self._write("note", by, text, moment, take=take, modules=modules or None)
             path = drawn.replace(book.picture_path(self.file, entry["id"]))
             self.server.publish("journal", entry)
             return {**entry, "picture": str(path)}

@@ -320,14 +320,15 @@ Returns `mark` and `t`. Only the last mark is held.
 
 #### `note.add`
 
-`text`, optional `mark` and `by`. Writes a note about the marked moment, or about now, and its picture.
+`text`, optional `mark`, `by` and `modules` (the names of the modules it is about; without them it is about the whole
+patch). Writes a note about the marked moment, or about now, and its picture.
 Returns the journal entry.
 
 #### `journal.list`
 
 Optional `since` (an entry's `id`). Returns the entries after it, the oldest first. Each has `id`, `kind`
 (`note`, `kept`, `dropped`, `take`, `restored` or `edits`), `by`, `created`, `text`, and mostly `t`, `values` (those that
-were set), `take` and `picture` (a path). `kept` has `question` and `chosen`, the option's values as kept.
+were set), `take`, `modules` and `picture` (a path). `kept` has `question` and `chosen`, the option's values as kept.
 
 #### `take.list`
 
