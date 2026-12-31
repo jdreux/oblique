@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+import time
+import types
 from pathlib import Path
 
 import pytest
@@ -52,7 +54,43 @@ def test_each_part_is_compared_with_the_normal_one(tool) -> None:
     lines = tool.compare([part("normal", 2), part("covered", 400, covered=True), part("map", 5)])
     assert lines == ["covered: WORSE than normal", "map: no clear difference"]
     assert "says nothing" in tool.compare([part("normal"), part("covered")])[0]
-    assert "Run it again" in tool.compare([part("normal", covered=True), part("map")])[-1]
+    assert tool.hidden_parts([part("normal"), part("covered", covered=True), part("map")]) == []
+    assert tool.hidden_parts([part("normal", covered=True), part("map")]) == ["normal (100%)"]
+    assert tool.hidden_parts([part("normal"), part("silent", covered=True)]) == ["silent (100%)"]
+    assert tool.judge([part("normal"), part("covered", covered=True)], True, False)[:2] == (True, True)
+    assert tool.judge([part("normal", covered=True)], True, False)[:2] == (False, False)  # steady, but unseen
+    assert tool.judge([part("normal")], False, True)[:2] == (False, False)
+
+
+@pytest.mark.parametrize("fault", ["locked", "off"])
+def test_nothing_is_run_while_nobody_can_see_the_screen(tool, monkeypatch, capsys, fault) -> None:
+    monkeypatch.setattr(tool, "screen_fault", lambda: fault)
+    assert tool.main(["--patch", "no.such.patch"]) == tool.NOT_VALID
+    assert f"The screen is {fault}" in capsys.readouterr().out
+
+
+def test_a_run_that_starts_hidden_is_stopped(tool) -> None:
+    quits = []
+    show = types.SimpleNamespace(quit=lambda: quits.append(True))
+    for covered_now, stopped in ((False, False), (None, False), (True, True)):
+        trial = tool.Trial(show, {"normal": 60.0})
+        trial._part, trial._started = "normal", time.perf_counter() - 3.5
+        trial.frames = [_frame(tool, covered=covered_now)] * 60
+        trial.before_frame(0.0)
+        assert trial.hidden is stopped and not trial.done
+    assert quits == [True]
+
+
+def test_the_state_of_the_screen_is_only_known_on_macos(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert covered.screen_fault() is None
+
+    def missing() -> str:
+        raise AttributeError("no such function")
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(covered, "_screen_fault", missing)
+    assert covered.screen_fault() is None
 
 
 def test_whether_a_window_is_covered_is_only_known_on_macos(monkeypatch) -> None:
