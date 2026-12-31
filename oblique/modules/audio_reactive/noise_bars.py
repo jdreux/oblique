@@ -15,18 +15,18 @@ class NoiseBarsUniforms(Uniforms, total=True):
 
 @oblique_module(
     category="audio_reactive",
-    description="Flickering rows of black and white bars, cut by slowly moving noise.",
+    description="Rows of black and white bars that open, close and join at random.",
     tags=["geometric", "minimal", "fragmented", "monochrome"],
     cost_hint="low",
     example=("pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))"),
     output="linear",
 )
 class NoiseBarsModule(BaseAVModule[NoiseBarsParams, NoiseBarsUniforms]):
-    """Rows of black and white bars cut by noise."""
+    """Rows of black and white bars whose edges wander at random."""
 
     metadata = {
         "name": "NoiseBarsModule",
-        "description": "Rows of black and white bars cut by slowly moving noise.",
+        "description": "Rows of black and white bars that open, close and join at random.",
         "parameters": NoiseBarsParams.__annotations__,
     }
     frag_shader_path = "modules/audio_reactive/shaders/noise-bars.frag"
