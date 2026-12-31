@@ -178,7 +178,7 @@ def digitakt_input():
     return audio_device_like("Digitakt")
 ```
 
-`ensure_test_audio` makes `groove`, `click120`, `silence` or `sweep` the first time you use it.
+`ensure_test_audio` makes `groove`, `phrases`, `click120`, `silence` or `sweep` the first time you use it.
 
 ### MIDI and Elektron machines
 

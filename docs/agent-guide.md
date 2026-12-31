@@ -196,7 +196,13 @@ Read these from one `AudioFeatures(audio)`; all are 0 to 1 unless noted.
   call `oblique.core.frame.rng()` inside the tick.
 
 `test:groove` is 47 s at 126 BPM: an intro without kicks to 7.6 s, a drop to 22.4 s, a break to
-30.5 s, then a second drop. Look at all four. `--audio` takes `test:groove`,
+30.5 s, then a second drop. Look at all four.
+
+`test:phrases` is 48 s with no steady beat: sparse plucked notes to 12 s, a dense passage to 26 s, a hush to
+33 s, then everything at once. `groove` and `section` stay at 0 in it and `Score` sees only stray hits, so take scene
+changes from `energy`, `mid` and `high`. Look at it over this too unless the patch is only for music with a steady kick.
+
+`--audio` takes `test:groove`, `test:phrases`,
 `test:click120`, `test:silence`, `test:sweep` or a WAV, FLAC, AIFF or OGG file (inside the working
 directory over MCP). `check` and `critique` use `test:groove` by default; `sheet`, `compare` and `render` use
 what the patch opens.

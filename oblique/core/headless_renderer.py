@@ -69,7 +69,7 @@ def resolve_audio(source: str) -> str | None:
     """
     if source == "patch":
         return None
-    hint = "Use test:<groove|click120|silence|sweep>, an audio file path, or 'patch'."
+    hint = "Use test:<groove|phrases|click120|silence|sweep>, an audio file path, or 'patch'."
     if source.startswith("device:"):
         raise CliError("An offline render cannot use a live device.", hint, ExitCode.USAGE, "AUDIO_SOURCE_INVALID")
     if source.startswith("test:"):

@@ -42,7 +42,7 @@ SHARED_DOCS = {
     "width": "Frame width in pixels.",
     "height": "Frame height in pixels.",
     "fps": "Frames per second of patch time.",
-    "audio": "Audio that replaces the patch's file and device inputs: test:groove, test:click120, "
+    "audio": "Audio that replaces the patch's file and device inputs: test:groove, test:phrases, test:click120, "
     "test:silence, test:sweep, a WAV/FLAC/AIFF/OGG path, or patch for the patch's own.",
     "seed": "Seed of the patch's random numbers.",
     "set": "Values to set for the run, by key. 'oblique params <patch>' lists the keys and ranges. A value the "
