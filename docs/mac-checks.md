@@ -62,8 +62,7 @@ Watch each for a minute.
 
 Expected: the stripes glide sideways without judder or tearing. The rings of the second move with the track.
 Each ends with a line `Frame pacing: N intervals, p50 … ms, p99 … ms, N dropped`: p50 near 16.7 ms and hardly any
-dropped. Note both lines. `ref_pan` measured about 60 fps here with p99 about 18 ms, but nobody has watched it.
-The second ran at 41 fps before its effect was made faster and has not run in a window since.
+dropped. The numbers are [in](#done-on-the-mac), about 60 fps for both on 2026-12-31. Left: watching them.
 
 If a 60 Hz display or projector is at hand, repeat the first there: only the 120 Hz screen has been tried.
 
@@ -102,11 +101,12 @@ the kick as heard, also after the change of output device (each uses its own off
 
 ## 4. The studies in a window
 
-They were measured off screen only (3 to 10 ms a frame at 1080p). Give each a minute:
+The five of `projects.studies` hold about 60 fps in a window ([measured](#done-on-the-mac) on 2026-12-31). Left: looking at
+them, and the four of `projects.precise`. Give each a minute:
 
 ```bash
-oblique live projects.studies.monument --width 1920 --height 1080     # then signal, shore, skin, colony
-oblique live projects.precise.bits --width 1920 --height 1080         # then ratio, shift, table: in full screen, are the lines sharp?
+oblique live projects.studies.monument --width 1920 --height 1080     # then signal, shore, skin, colony, strata, drape, loom, chart
+oblique live projects.precise.ratio --width 1920 --height 1080        # then shift: in full screen, are the lines sharp?
 ```
 
 Expected: each starts without an error and stays near 60 fps (`oblique ctl stats.get`). `colony` is the
@@ -160,6 +160,9 @@ Let it run for 5 minutes; it fades to the next scene every 10 seconds. Close the
 
 Expected: every fade is smooth, also the first into each scene, and the frame summary logged on exit
 reports 0 dropped frames.
+
+On 2026-12-31, 39 seconds of it ran at 60 fps with 9 of 2,349 intervals dropped, so not 0. Whether a fade causes them is
+not known. Left: the 5 minutes, and watching the fades.
 
 Then `oblique live projects.demo.demo_scenes`, and from a second terminal `oblique ctl scene.go name=drift`, `lattice` and
 `rings`. Expected: it fades between the scenes, and `ctrl+p` in the window returns to the first one.
@@ -478,6 +481,10 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | Studies at 1080p, off screen | 3.2 to 10.4 ms a frame | `oblique bench projects.studies.colony --size 1920x1080` |
 | 100 reloads, and a patch that throws | Both pass | `tools/gate3.sh --mac` |
 | Gate 3: the soak of Umbra | 25 minutes at 1800x1080, 58 fps, memory +2.2%. Accepted by Julien, who shortened the requirement from 60 to 20 minutes. One dip to 33 to 44 fps for 20 seconds, cause unknown, and one spike of render targets at the first reload ([gate3.md](gates/gate3.md)) | `caffeinate -dims tools/gate3.sh --mac` |
+| `ref_pan` and `demo_audio_file` in a window at 1080p, 2026-12-31 | 60 seconds each at about 60 fps. `ref_pan`: 3,528 intervals, p50 16.65 ms, p99 18.95 ms, 7 dropped. `demo_audio_file`: 3,554 intervals, p50 16.67 ms, p99 20.88 ms, 6 dropped. By eye: number 1 | `oblique live projects.demo.demo_audio_file --width 1920 --height 1080` |
+| The studies in a window at 1080p, 2026-12-31 | About 27 seconds each at about 60 fps, p99 17.8 to 19.5 ms. Dropped: Monument 2, Signal 2, Shore 4, Skin 4, Colony 5. By eye: number 4 | `oblique live projects.studies.colony --width 1920 --height 1080` |
+| Values, blackout, freeze and `scene.go` by command, 2026-12-31 | Each command was accepted and the show stayed at about 60 fps. The picture was not looked at: number 5 | `oblique ctl scene.go name=drift` |
+| Light path page, frames a second, 2026-12-31, in the web view of the app | The page before the map, at 640x360: 60 for Umbra, Skin, Shore, Halo, Morphogen and Sounding. At 1920x1080: 59, 56, 58, 60, 60 and 57. The map ([PR 99](https://github.com/jdreux/oblique/pull/99)): 60 for Shore and Skin at both sizes. Scroll, pinch and a turned dial work with made-up events, and so does the app's Back. By hand: number 9 | `oblique path projects.studies.skin` |
 | Frame timing at 120 Hz | `ref_pan` holds about 60 fps, p99 about 18 ms. By eye: number 1 | `oblique live tests/reference_patches/ref_pan.py` |
 | A named sound device | Opens (BlackHole), silent. With sound: number 10 | `UMBRA_DEVICE=BlackHole oblique live projects.umbra.patch` |
 | Video export, errors in a running patch, remote control, profiler | Reported as working, no figures kept | `oblique profile projects.umbra.patch` |

@@ -96,9 +96,9 @@ def render(build: Build, width: int = 320, height: int = 180, count: int = 8, fp
         for _ in renderer.iter_frames([i / fps for i in range(count)], fps):
             pass
         texture = textures[-1]
-        data = np.frombuffer(texture.read(), dtype="f2" if texture.dtype == "f2" else "u1")
+        data = np.frombuffer(texture.read(), dtype={"f1": "u1"}.get(texture.dtype, texture.dtype))
         pixels = data.reshape(texture.height, texture.width, texture.components).astype(np.float32)
-        return pixels if texture.dtype == "f2" else pixels / 255.0
+        return pixels / 255.0 if texture.dtype == "f1" else pixels
 
 
 @pytest.mark.extended
@@ -128,6 +128,11 @@ def test_every_audited_module_is_covered() -> None:
         "TearModule",
         "MatteModule",
         "FramingModule",
+        "BitsModule",
+        "FiguresModule",
+        "HistoryModule",
+        "RatioModule",
+        "ReadoutModule",
     }  # built to the bar, each with a test file and golden frames of its own
     assert audited == set(MODULES)
 

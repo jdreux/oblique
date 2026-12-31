@@ -1,4 +1,4 @@
-"""The precise studies render, draw hard edges, follow their sound and do not flash."""
+"""The studies drawn pixel by pixel render, draw hard edges, follow their sound and do not flash."""
 
 import importlib
 from pathlib import Path
@@ -11,7 +11,7 @@ from oblique.toolkit.check import FLASHES_PER_SECOND, most_swings
 from projects.precise import track
 from tests.conftest import create_gpu_context
 
-_STUDIES = ("bits", "ratio", "shift", "table")
+_STUDIES = {"ratio": "precise", "shift": "precise", "bits": "personal", "table": "personal"}
 
 
 @pytest.fixture(scope="module")
@@ -28,7 +28,7 @@ def own_sound(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def frames(name: str, times: list[float], fps: int, width: int = 480, height: int = 270) -> list[np.ndarray]:
-    patch = importlib.import_module(f"projects.precise.{name}")
+    patch = importlib.import_module(f"projects.{_STUDIES[name]}.{name}")
     with HeadlessRenderer(patch.oblique_patch, width, height) as renderer:
         return [frame[..., :3].copy() for frame in renderer.iter_frames(times, fps)]
 
@@ -57,7 +57,7 @@ def test_bits_is_black_in_silence_and_stands_still_in_a_short_gap() -> None:
     import soundfile as sf
 
     from oblique.inputs.audio.core.audio_file_input import AudioFileInput
-    from projects.precise.bits import HOLD, Waveform
+    from projects.personal.bits import HOLD, Waveform
 
     path = Path(track.ensure_track()).with_name("tone.wav")
     s = np.arange(2 * track.SR) / track.SR
@@ -76,7 +76,7 @@ def test_bits_is_black_in_silence_and_stands_still_in_a_short_gap() -> None:
 
 def test_table_shows_the_level_that_was_heard() -> None:
     from oblique import AudioFeatures, Score
-    from projects.precise.table import BANDS, TableModule, TableParams
+    from projects.personal.table import BANDS, TableModule, TableParams
 
     score = Score(AudioFeatures(track.audio_input(), num_bands=BANDS))
     table = TableModule(TableParams(width=1920, height=1080, name="table", score=score))

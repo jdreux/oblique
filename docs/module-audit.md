@@ -30,6 +30,7 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 | BandLines | param(); fade_rate did nothing, now works (default 0.3, the value the shader used); the two analyser params now work | yes | linear: clamp removed | added | added | yes | yes | fixed | low (was medium) |
 | SpectralVisualizerModule | param() | yes | linear, plain light | added | added | yes: was 22% of pixels off; area-averaged below 900 high | yes | fixed | low (was medium) |
 | UmbraModule | param(); unused uniforms removed; picture unchanged | yes | linear (already) | added | added | yes through `finish()`; unfinished, 2.3% of pixels off (limit 1.5%), left so that its picture does not change | yes | yes | medium |
+| WaveformModule | param() | yes | linear | yes | yes (`test_number_blocks.py`) | yes | catalogue | yes | low |
 
 ## effects
 
@@ -47,6 +48,9 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 | WaterModule | param() | yes, waves by `phase()` | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
 | FrontsModule | param() | yes | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
 | TearModule | param() | yes | linear, passes light | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
+| BitsModule | param() | yes | display | yes | yes (`test_number_blocks.py`) | yes | catalogue | yes | low |
+| FiguresModule | param() | yes | display | yes | yes (`test_number_blocks.py`) | yes | catalogue | yes | low |
+| ReadoutModule | param() | yes | display | yes | yes (`test_number_blocks.py`) | yes | catalogue | yes | medium (three passes, two of them tiny) |
 
 ## composition
 
@@ -71,6 +75,8 @@ Tests and golden frames are in `tests/modules/test_audit_audio_reactive.py`.
 | StrokesModule | param() | yes | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
 | FieldModule | param() | yes, changes by `phase()` | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | low |
 | GrowthModule | param() | yes, steps by `dt` | linear | yes | yes (`test_blocks.py`) | yes | catalogue | yes | high (one `rgba32f` pass per step) |
+| HistoryModule | param() | yes, rows by `phase()` | linear | yes | yes (`test_number_blocks.py`) | yes | catalogue | yes | low |
+| RatioModule | param() | yes | display | yes | yes (`test_number_blocks.py`) | yes | catalogue | yes | low |
 
 ## utility
 

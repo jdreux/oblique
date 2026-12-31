@@ -30,14 +30,18 @@ _CORNERS = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
 _CAGE = [(*a, *b, 5.0, 1.0) for a in _CORNERS for b in _CORNERS if a < b and sum(p != q for p, q in zip(a, b)) == 1]
 PREVIEW_VALUES: dict[str, dict[str, Any]] = {
     "BarrelDistortionModule": {"strength": 0.5},
+    "BitsModule": {"strips": 8, "depth": 6},
     "BlurModule": {"blur_amount": 20.0},
     "FieldModule": {"kind": "vein", "warp": 0.4},
+    "FiguresModule": {"cell": (40.0, 28.0)},
     "FramingModule": {"zoom": 1.8, "look_at": (0.2, 0.1), "place": (-0.3, 0.0), "angle": 15.0},
     "FrontsModule": {"ages": [0.1, 0.45], "rest": 0.05, "intensity": 3.0},
     "GrowthModule": {"speed": 30.0, "rows": 180},
     "LevelModule": {"contrast": 1.8, "gamma": 0.6},
     "MeshShroudModule": {"amplitude": 1.0},
     "MatteModule": {"level": 0.4, "edge": 1.5},
+    "RatioModule": {"share": 1.0, "cell": (4.0, 4.0), "gap": (0.0, 0.0), "offset": 9},
+    "ReadoutModule": {"hits": 1, "rise": 0.0, "line": 4},
     "ShapesModule": {"shape": "polygon", "count": 12, "spread": 0.028, "rotation": 5.0, "thickness_px": 3.5},
     "StrokesModule": {"strokes": _CAGE, "distance": 4.5, "orbit": 28.0, "tilt": 22.0, "haze": 0.5},
     "TearModule": {"amount": 0.25, "share": 0.5, "split": 0.02},
@@ -78,6 +82,11 @@ def _supply(field: str, required: bool, audio: BaseAudioInput, bands: Callable[[
         return NormalizedAmplitudeOperator(audio)
     if not required:
         return None
+    if field == "audio_input":
+        return audio
+    if field == "levels":
+        features = AudioFeatures(audio)
+        return lambda: features.spectrum
     if field == "fft_bands":
         return bands()
     if field == "modulators":
