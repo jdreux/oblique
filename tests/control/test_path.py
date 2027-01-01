@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import queue
+import sys
 import tempfile
 import threading
 import time
@@ -23,6 +24,7 @@ from oblique.path_ui.live import Heard, LiveShow
 from oblique.testing.headless_show import HeadlessEngine
 from oblique.toolkit import describe_module
 from tests.control.test_studio import patch  # noqa: F401 - a fixture
+from tests.inputs.test_device_recovery import Card
 from tests.test_path_ui import PATCH, request, served_by
 
 
@@ -113,7 +115,7 @@ def test_bad_requests_change_nothing(patch):  # noqa: F811
     run(patch, work)
 
 
-def test_the_page_follows_the_show_and_steers_it(tmp_path):
+def test_the_page_follows_the_show_and_steers_it(tmp_path, monkeypatch):
     file = tmp_path / "patch.py"
     file.write_text(PATCH)
 
@@ -154,7 +156,19 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path):
             assert request(server, "set", {"key": "ring.radius"})[0].status == 400
             inputs = read(server, 0)["inputs"]
             assert "kick" in inputs["features"] and len(inputs["sound"]["bands"]) == 32
-            assert inputs["controls"] == [] and inputs["gear"] is None
+            assert inputs["controls"] == [] and inputs["gear"] is None and inputs["machines"] == []
+            sounds = read(server, 0)["sounds"]
+            with monkeypatch.context() as plugged:
+                plugged.setitem(sys.modules, "sounddevice", Card(True, "Elektron Syntakt", 20))
+                assert request(server, "machine", {"name": "syntakt"})[1] == {"machine": "syntakt"}
+                wait_for(lambda: [one["state"] for one in read(server, 0)["inputs"]["machines"]] == ["ok"])
+                wait_for(lambda: read(server, 0)["sounds"] == sounds + 1)
+                assert read(server, 0)["status"]["plugged_in"]["used"] == "syntakt"
+                assert request(server, "about")[1]["track"]["live"]
+                assert request(server, "machine", {"name": "opsix"})[0].status == 409
+                assert request(server, "machine", {})[0].status == 400
+                assert request(server, "machine", {"name": None})[1] == {"machine": None}
+                wait_for(lambda: read(server, 0)["sounds"] == sounds + 2)
 
             assert request(server, "presets")[1] == []
             assert request(server, "save", {"name": "warm"})[0].status == 200

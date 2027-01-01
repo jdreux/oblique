@@ -96,6 +96,9 @@ lighter than what is to come. Live sound has no track, so the page keeps the las
 **Choose an input** to light up the modules it drives. **Inputs**, or `i`, shows them: the sound, each feature that the patch
 hears in it, the MIDI controls and the clock of your gear.
 
+**Plug in an Elektron machine** and the page offers its sound: one click puts it in the place of the patch's own, and
+shows every track by name with its loudness ([more](docs/elektron.md#on-any-patch-from-the-map)).
+
 ![The kick chosen among the inputs: its curve over the last four seconds, and the ring lit up as what it drives](docs/readme/light-path-inputs.jpg)
 
 The page does not edit the patch's files. It takes some of the frame rate, and the show gets that back when you

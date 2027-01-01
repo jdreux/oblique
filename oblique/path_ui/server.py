@@ -26,6 +26,7 @@ site sent it.
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
+``POST /<secret>/machine``              ``{"name": "tonverk"}``: hear that machine; ``null``: the patch's own sound
 ``POST /<secret>/blackout``             ``{}``: turn the output black, or bring it back
 ``POST /<secret>/save``                 ``{"name": "warm"}``: keep the values as a preset
 ``POST /<secret>/load``                 ``{"name": "warm", "morph_s": 4}``: move the values to those of a preset
@@ -77,6 +78,7 @@ _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "scale": lambda show, asked: show.scale(asked["scale"]),
     "seek": lambda show, asked: show.seek(asked["t"]),
     "scene": lambda show, asked: show.go(asked["name"]),
+    "machine": lambda show, asked: show.use(asked["name"]),
     "blackout": lambda show, asked: show.blackout(),
     "save": lambda show, asked: show.save_preset(asked["name"]),
     "load": lambda show, asked: show.load_preset(asked["name"], asked["morph_s"]),

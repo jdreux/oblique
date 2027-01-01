@@ -28,6 +28,7 @@ from oblique.core.live_path import LivePath, PathFrame, Sheet
 from oblique.core.logger import warning
 from oblique.core.patch_loader import file_reference
 from oblique.core.renderer import target_pool
+from oblique.inputs.device.elektron.machine_input import heard_machines
 
 if TYPE_CHECKING:
     from oblique.control.show import Show
@@ -52,7 +53,7 @@ class _Path:
         self._alone = False
         self._own_scale = show.engine.render_scale
         self._scale: float | None = None  # what the page wants instead
-        self._told = 0  # version of the path that clients know
+        self._told: tuple[int, object] = (0, None)  # version of the path that clients know, and its sound
         self._packers = ThreadPoolExecutor(_PACKERS, thread_name_prefix="light-path")
         self._packing: list[Future] = []
         self._drawn: deque[float] = deque()  # when, over the last second
@@ -114,7 +115,7 @@ class _Path:
         path = self._path
         if path is None:
             path = self._path = LivePath(self._runner.ctx, target_pool())
-            self._told, self._sent = 0, -1
+            self._told, self._sent = (0, None), -1
             self._drawn.clear()
             self._apply()
             self._runner.observer = path.frame
@@ -126,8 +127,8 @@ class _Path:
             self._drawn.popleft()
         fps = (len(self._drawn) - 1) / (now - self._drawn[0]) if now > self._drawn[0] else 0.0
         frame = path.collect()
-        if path.version != self._told:
-            self._told = path.version
+        if path.version and self._told != (path.version, self._runner.source):
+            self._told = path.version, self._runner.source
             self._server.publish("path.changed", self.describe())
         self._server.set_status("drawing", {"size": self._runner.size, "scale": self._show.engine.render_scale})
         self._packing = [job for job in self._packing if not job.done()]
@@ -150,6 +151,7 @@ class _Path:
             "features": frame.features,
             "controls": self._show.midi.controls(),
             "gear": gear,
+            "machines": [heard.describe() for heard in heard_machines(self._show.reloader.patch.inputs)],
         }
 
     def _send(self, frame: PathFrame, about: dict[str, Any]) -> None:

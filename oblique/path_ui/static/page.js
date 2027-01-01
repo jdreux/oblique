@@ -18,6 +18,7 @@ const state = {
   choices: null,
   teaching: null, // while MIDI controls are mapped: what was clicked, or an empty object
   preset: null, // the one that was loaded or saved last
+  sounds: 0, // that the show has had: another has another track
   edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false, unsaved: null }, // what the show has that the code does not
 };
 const app = window.webkit?.messageHandlers?.oblique; // Oblique.app, which has more to go back to than this page
@@ -1221,6 +1222,10 @@ async function follow() {
     if (document.hidden) await pause(500); // nobody looks
     else await new Promise(requestAnimationFrame);
     if (frame.number !== number_ && frame.version === state.path?.id) drawFrame(frame);
+    if (frame.sounds !== state.sounds) {
+      state.sounds = frame.sounds;
+      refresh();
+    }
     number_ = frame.number;
     drawState(frame);
   }
@@ -1296,6 +1301,7 @@ const controlName = (control) => {
 // What comes in, by key. A control that is mapped keeps its key while it is still.
 function inputsOf({ sound, features, controls, gear }) {
   const found = new Map();
+  for (const machine of machinesOf(state.frame)) found.set(`machine ${machine.name}`, { kind: "machine", title: machine.label, machine });
   if (sound) found.set("sound", { kind: "sound", title: "Sound" });
   const read = state.path.steps.flatMap((step) => step.sound.flatMap((one) => one.features));
   for (const name of new Set([...read, ...Object.keys(features)])) {
@@ -1311,9 +1317,20 @@ function inputsOf({ sound, features, controls, gear }) {
   return found;
 }
 
+// The Elektron machines that are plugged in or heard. One that is heard has its channels.
+function machinesOf({ inputs: now, status }) {
+  const { machines, used } = status.plugged_in ?? { machines: [], used: null };
+  const found = new Map(machines.map((machine) => [machine.name, { ...machine, plugged: true }]));
+  for (const { machine: name, label, state: how, channels } of now.machines) {
+    if (name && how !== "stand-in") found.set(name, { name, label, ...found.get(name), how, channels });
+  }
+  return [...found.values()].map((machine) => ({ ...machine, used: machine.name === used }));
+}
+
 // The values that an input drives, as [step, field]. A step that listens itself has no field.
-function drives({ kind, name, control }) {
+function drives({ kind, name, control, machine }) {
   const { steps } = state.path;
+  if (machine) return machine.how ? drives({ kind: "sound" }) : [];
   if (kind === "control") {
     if (!control.key) return [];
     const at = control.key.indexOf(".");
@@ -1345,6 +1362,7 @@ function drawInputs({ inputs: now, t, status }) {
     }
     if (inputs.has(state.wanted)) showInput(state.wanted);
   }
+  drawOffer([...found.values()].flatMap(({ machine }) => machine ?? []), now);
   found.forEach((about, key) => {
     const input = Object.assign(inputs.get(key), about);
     const value = numberOf(about, now);
@@ -1360,6 +1378,7 @@ function drawInputs({ inputs: now, t, status }) {
     if (line.textContent !== words) line.textContent = words;
   });
   const chosen = inputs.get(state.input);
+  if (chosen?.kind === "machine") drawMachine(chosen.machine);
   const long = $("step").querySelector(".long");
   if (chosen && long) {
     drawInputPicture(chosen, long, now, t);
@@ -1369,26 +1388,35 @@ function drawInputs({ inputs: now, t, status }) {
 }
 
 function numberOf({ kind, name, control }, { sound, features, gear }) {
+  if (kind === "machine") return null;
   if (kind === "sound") return sound.level;
   if (kind === "control") return control.value;
   if (kind === "clock") return gear ? gear.beat % 1 : features[name];
   return features[name];
 }
 
-function drawInputPicture({ kind, past }, canvas, { sound }, t) {
+function drawInputPicture({ kind, past, machine }, canvas, { sound }, t) {
   const top = { control: 127, sound: 0.3 }[kind] ?? 0.001;
-  if (kind !== "sound") return trace(canvas, past, t, 0, top, kind === "feature");
+  const bars = kind === "sound" ? sound.bands : machine ? (machine.channels ?? []).map(({ level }) => strength(level)) : null;
+  if (!bars) return trace(canvas, past, t, 0, top, kind === "feature");
   const pen = canvas.getContext("2d");
   pen.clearRect(0, 0, canvas.width, canvas.height);
   pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--sound");
-  const step = canvas.width / sound.bands.length;
-  sound.bands.forEach((band, index) => {
+  const step = canvas.width / bars.length;
+  bars.forEach((band, index) => {
     const height = Math.max(1, band * canvas.height);
     pen.fillRect(index * step, canvas.height - height, step - 1.5, height);
   });
 }
 
+// Loudness from 0 to 1, as the eye wants it: from -60 dB
+const strength = (level) => Math.min(1, Math.max(0, 1 + Math.log10(Math.max(level, 1e-6)) / 3));
+
 function inputWords(input, now, status) {
+  if (input.kind === "machine") {
+    const { how, plugged, inputs: sent } = input.machine;
+    return { ok: "in use", partial: sent > 2 ? "some channels" : "mix only", waiting: plugged ? "connecting" : "unplugged" }[how] ?? "plugged in";
+  }
   if (input.kind === "sound") return status.audio === "lost" ? "lost" : now.sound.level < 0.0005 ? "silent" : "playing";
   if (input.kind === "control") return input.control.key ?? input.control.action ?? "not mapped";
   if (input.kind === "clock") return now.gear ? `${now.gear.bpm.toFixed(1)} bpm` : "own tempo";
@@ -1440,6 +1468,7 @@ function showInput(key) {
 function drawInput() {
   const input = inputs.get(state.input);
   rows.clear();
+  if (input.kind === "machine") return drawMachine(input.machine, true);
   const by = new Map(); // fields, by step
   for (const [step, field] of drives(input)) by.set(step, [...(by.get(step) ?? []), field]);
   const { steps } = state.path;
@@ -1460,6 +1489,82 @@ function drawInput() {
   );
 }
 
+// -- an Elektron machine ----------------------------------------------------
+
+const declined = new Set(); // machines that were offered, until they are unplugged
+let taking = false;
+
+// Say that a machine was plugged in, if the patch hears none.
+function drawOffer(machines, { sound }) {
+  for (const name of declined) if (!machines.some((machine) => machine.name === name && machine.plugged)) declined.delete(name);
+  const heard = machines.some(({ how }) => how === "ok" || how === "partial");
+  const offered = heard || !sound ? undefined : machines.find(({ name, plugged, how }) => plugged && !how && !declined.has(name));
+  const bar = $("offer");
+  bar.hidden = !offered;
+  if (!offered) {
+    delete bar.dataset.name;
+    return;
+  }
+  if (bar.dataset.name === offered.name) return;
+  bar.dataset.name = offered.name;
+  bar.firstChild.textContent = `${offered.label} is plugged in.`;
+  bar.lastChild.replaceChildren(
+    make("button", { type: "button", onclick: () => take(offered.name) }, "Use its sound"),
+    make("button", { type: "button", onclick: () => {
+      declined.add(offered.name);
+      bar.hidden = true;
+    } }, "Not now"),
+  );
+}
+
+// Hear a machine in place of the patch's own sound, or with null that again.
+async function take(name) {
+  if (taking) return;
+  taking = true;
+  document.querySelectorAll("#offer button, .take button").forEach((button) => { button.disabled = true; });
+  const done = await steer("machine", { name });
+  taking = false;
+  document.querySelectorAll("#offer button, .take button").forEach((button) => { button.disabled = false; });
+  if (done && name === null) declined.add(state.input?.replace("machine ", "")); // it was just put away
+  const key = `machine ${name}`;
+  if (done && name && state.input !== key && inputs.has(key)) chooseInput(key);
+}
+
+function aboutMachine({ how, plugged, label, inputs: sent, of }) {
+  if (!how) return `Plugged in, and not used. It sends ${sent} of its ${of} channels.`;
+  if (how === "waiting") return plugged ? "Connecting." : `Unplugged. ${label} is heard again once it is back.`;
+  if (how === "partial") {
+    return "Only part of its channels arrive, so the others are silent. Set USB CONFIG to OVERBRIDGE on the machine, "
+      + "and turn all channels on in Overbridge's control panel.";
+  }
+  return "The patch hears its main mix, and its tracks where the patch names them. You hear it from the machine itself.";
+}
+
+let drawn = ""; // what the panel of a machine was made from
+function drawMachine(machine, afresh = false) {
+  const { name, label, how, used, tested, channels } = machine;
+  const now = JSON.stringify([name, how, used, tested, machine.plugged, channels?.map((channel) => [channel.name, channel.names])]);
+  if (afresh || now !== drawn) {
+    drawn = now;
+    marked = false; // it may drive something only now
+    const button = used ? ["Back to the patch's own sound", null] : how ? null : ["Use its sound", name];
+    drawPanel(
+      make("div", { class: "heading" }, make("h2", {}, label)),
+      make("p", { class: "quiet", id: "input-words" }, aboutMachine(machine)),
+      ...(button ? [make("div", { class: "actions take" }, make("button", { type: "button", onclick: () => take(button[1]) }, button[0]))] : []),
+      ...(channels ? [
+        make("h3", {}, "Channels"),
+        ...(tested === false ? [make("p", { class: "quiet" }, "The names come from Elektron's manual and have not been tried on this machine. "
+          + "Play one track at a time and see that its own bar moves.")] : []),
+        make("ul", { class: "channels" }, ...channels.map((channel) => make("li", { class: "channel", title: channel.label },
+          make("span", {}, [channel.name, ...channel.names].join(", ")), make("div", { class: "meter" }, make("i"))))),
+      ] : []),
+    );
+  }
+  const meters = $("step").querySelectorAll(".meter i");
+  channels?.forEach(({ level }, index) => { meters[index].style.transform = `scaleX(${strength(level)})`; });
+}
+
 // Light up what the chosen input drives, or the inputs of the chosen step.
 let marked = false;
 function markInputs() {
@@ -1473,13 +1578,13 @@ function markInputs() {
     const moved = mine.some((step) => driven.has(step));
     button.classList.toggle("driven", moved);
     if (input) button.classList.toggle("far", !moved);
-    button.classList.toggle("by-sound", ["sound", "feature"].includes(input?.kind));
+    button.classList.toggle("by-sound", ["sound", "feature", "machine"].includes(input?.kind));
   });
   const own = new Set(state.node === null ? [] : state.step === null ? nodes[state.node].steps : [state.step]);
   inputs.forEach((other, key) => {
     const to = drives(other);
     other.button.setAttribute("aria-pressed", key === state.input);
-    other.button.classList.toggle("feeds", !input && other.kind !== "sound" && to.some(([step]) => own.has(step)));
+    other.button.classList.toggle("feeds", !input && !["sound", "machine"].includes(other.kind) && to.some(([step]) => own.has(step)));
     other.button.classList.toggle("unused", other.kind === "control" && !other.control.key && !other.control.action);
   });
 }

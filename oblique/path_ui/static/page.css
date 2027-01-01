@@ -40,9 +40,9 @@ header select:hover { border-color: var(--line); }
 .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 #bars { grid-row: 2; min-width: 0; }
-#teach { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 20px; border-bottom: 1px solid var(--edge); }
-#teach p { flex: 1; min-width: 0; }
-#teach .actions { flex: none; margin: 0; }
+#teach, #offer { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 0 20px; border-bottom: 1px solid var(--edge); }
+#teach p, #offer p { flex: 1; min-width: 0; }
+#teach .actions, #offer .actions { flex: none; margin: 0; }
 #problem { padding: 8px 20px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
 #inputs { grid-row: 4; display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding: 10px 20px; border-top: 1px solid var(--edge); }
 .input { flex: none; width: 116px; padding: 5px 8px; border: 1px solid var(--edge); background: none; text-align: left; font-size: 13px; line-height: 18px; cursor: pointer; }
@@ -53,6 +53,11 @@ header select:hover { border-color: var(--line); }
 .input[aria-pressed="true"] { border-color: var(--text); }
 .input.unused { opacity: 0.55; }
 .input:focus-visible { outline-offset: -1px; }
+.channel { display: grid; grid-template-columns: 9em minmax(0, 1fr); align-items: center; gap: 12px; min-height: 26px; }
+#step p + .channels { margin-top: 10px; }
+.channel span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.channel .meter { height: 8px; background: #1f1c17; }
+.channel .meter i { display: block; height: 100%; background: var(--sound); transform: scaleX(0); transform-origin: left; }
 #step .long { display: block; width: 100%; height: 120px; background: #000; }
 main { grid-row: 3; position: relative; min-height: 0; overflow: hidden; background: #000; }
 
