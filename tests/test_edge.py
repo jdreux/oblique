@@ -21,6 +21,7 @@ from tests.inputs.test_device_recovery import Card, until
 FPS = 15
 START = 4 * track.BAR  # of the drums
 LATER = START + 17 * 4 * track.STEP  # in the scene after 16 kicks
+IMPORTED = {name: module for name, module in sys.modules.items() if name.startswith("projects.edge")}
 
 
 @pytest.fixture(scope="module")
@@ -31,6 +32,8 @@ def cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(autouse=True)
 def own_sound(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OBLIQUE_CACHE_DIR", str(cache))
+    for name, module in IMPORTED.items():  # a test of reloading forgets them, and .to() looks type hints up there
+        monkeypatch.setitem(sys.modules, name, module)
     create_gpu_context().release()
 
 
