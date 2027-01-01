@@ -40,6 +40,7 @@ def plug_in(monkeypatch):
     def plug(name: str, inputs: int, plugged: bool = True) -> Card:
         card = Card(plugged, name, inputs)
         monkeypatch.setitem(sys.modules, "sounddevice", card)
+        monkeypatch.setattr(attached, "_core_audio", attached._port_audio)  # on a Mac, which knows no fake card
         devices.set_missing_ok(True)  # as in a show
         return card
 
