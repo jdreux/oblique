@@ -38,6 +38,7 @@ With Elektron machines:
 - [ ] 15. [Tonverk: clock, patterns, MIDI and Overbridge](#elektron-machine-clock-and-patterns)
 - [ ] 16. [Any machine: its tracks by name](#16-elektron-machine-tracks-by-name)
 - [ ] 17. [Taking a machine from the map](#17-taking-a-machine-from-the-map). Needs no patch of its own: the quickest look at 16 too
+- [ ] 18. [Edge, the main demo, on a machine](#18-edge-on-a-machine)
 
 If time is short, do 1, 3, 7, 14 and 15: they can change what gets built or stop a show.
 
@@ -535,3 +536,25 @@ On 2026-12-30, by an agent on the Mac unless it says otherwise. Do one again onl
 | Video export, errors in a running patch, remote control, profiler | Reported as working, no figures kept | `oblique profile projects.umbra.patch` |
 
 Dropped from the list: the before-and-after bench of the half-float change, since that code is long replaced.
+
+## 18. Edge on a machine
+
+`projects.edge.patch` has not run on a Mac or with a machine. First by itself, in full screen:
+
+```bash
+oblique live projects.edge.patch --width 1920 --height 1080
+```
+
+Expected: 69 seconds through six scenes at a steady 60 fps, with sharp points and lines, then the slanted line alone.
+
+Then with the machine, `USB CONFIG` on `OVERBRIDGE`, and kick, snare, hats, percussion, bass and a tone on tracks 1 to 6
+(or change `TRACKS` in the patch):
+
+```bash
+oblique live projects.edge.patch --width 1920 --height 1080 --audio device:syntakt   # or tonverk
+```
+
+1. Mute all but one track at a time. Expected: each does what the table in `projects/edge/README.md` says, and nothing else.
+2. Let it play. Expected: the scene changes on a kick, every 16 kicks. Stop the kick: within a second the line is alone.
+3. Set `USB CONFIG` to `USB AUDIO/MIDI`. Expected: it still follows the music, from the mix.
+4. With MIDI from the machine, change pattern. Expected: A01 to A06 bring up the six scenes, and the chosen one stays.
