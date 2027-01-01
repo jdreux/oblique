@@ -20,7 +20,7 @@ void main() {
     float far = dot(p, lit) - u_offset, x = dot(p, along);
     float v;
     if (u_draw == 1) v = abs(far);
-    else if (u_draw == 2) v = clamp(0.5 + far / 0.4, 0.0, 1.0);
+    else if (u_draw == 2) v = clamp(0.21404 + far / 0.4, 0.0, 1.0);  // looks like 0.5 on the line, where a matte cuts
     else v = u_level * exp(-abs(far) / u_reach) * exp(-x * x / (u_length * u_length));
     fragColor = vec4(vec3(v), 1.0);
 }

@@ -62,7 +62,7 @@ def test_the_kicks_lead_through_every_scene_and_no_scene_flashes() -> None:
         assert np.isfinite(frame).all()
 
     assert order(seen) == ["line", "points", "sums", "line", "bits", "figures", "line", "all", "line"]
-    assert 0.005 < min(means[FPS:]) and max(means) < 0.6
+    assert 0.003 < min(means[FPS:]) and max(means) < 0.6
     assert most_swings(means, FPS) <= FLASHES_PER_SECOND
 
 
@@ -129,3 +129,16 @@ def test_the_points_are_black_or_white_but_for_the_line() -> None:
     grey = (frame > 0.0) & (frame < 1.0)
     assert grey.mean() < 0.01
     assert 0.1 < (frame >= 1.0).mean() < 0.5
+
+
+def test_the_light_is_strongest_at_the_line() -> None:
+    *_, (scene, frame) = play(6.0, size=(640, 360), fps=10)
+
+    assert scene == "line"
+    lit = frame[..., 0] > 0.0
+    near, further = [], []
+    for row in lit[40:-40]:
+        start = int(np.flatnonzero(row)[0]) + 6  # past the line itself
+        near.append(row[start : start + 20].mean())
+        further.append(row[start + 40 : start + 60].mean())
+    assert np.mean(near) > 1.15 * np.mean(further)
