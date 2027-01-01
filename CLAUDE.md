@@ -377,7 +377,10 @@ See `projects/demo/demo_scenes.py`.
 channels of every machine, from Elektron's manual; `tested` says whether one was heard on hardware. Without a name it
 is whichever machine is plugged in. In a show it waits for the machine, offline it is silent without `--audio`.
 `Hits(audio_input)` (`oblique/processing/hits.py`) finds the hits of a sound that is alone on its input.
-`machine.list` on the control socket lists the channels of a running show. See [docs/elektron.md](docs/elektron.md).
+`machine.list` on the control socket lists the channels of a running show. `machine.use` puts a machine in the place of
+any patch's sound, as the page of `oblique path` offers when one is plugged in (`attached_inputs` in
+`oblique/inputs/audio/attached.py` looks, through Core Audio). `play()` does not play a machine: it has outputs of its own.
+See [docs/elektron.md](docs/elektron.md).
 
 ### Gear Clock
 

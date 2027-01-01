@@ -9,10 +9,13 @@ import numpy as np
 import pytest
 import soundfile
 
-from oblique import AudioFeatures, Hits, elektron
+from oblique import AudioDeviceInput, AudioFeatures, AudioFileInput, Hits, elektron
+from oblique.control.features import machines as machines_feature
 from oblique.control.show import Show
 from oblique.core.errors import ObliqueError, collect_warnings
-from oblique.inputs.audio import devices, override
+from oblique.inputs.audio import attached, devices, override
+from oblique.inputs.audio.attached import Attached, attached_inputs
+from oblique.inputs.audio.sources import active_override
 from oblique.inputs.device.elektron.machines import MACHINES, get_machine, identify
 from oblique.testing.headless_show import HeadlessEngine
 from oblique.toolkit import list_machines
@@ -284,3 +287,173 @@ def test_the_list_says_which_machine_is_plugged_in(plug_in) -> None:
         "inputs": [3, 4],
     }
     assert "not tried on a machine" in only.summary()
+
+
+# -- Any patch takes the sound of a machine ------------------------------------
+
+ANY_PATCH = """
+from oblique import AudioFeatures, AudioFileInput, ObliquePatch
+from oblique.inputs.audio.testsignals import ensure_test_audio
+from oblique.modules.generative.shapes import ShapesModule, ShapesParams
+
+def oblique_patch(width, height):
+    audio = AudioFileInput(str(ensure_test_audio("click120")))
+    features = AudioFeatures(audio)
+    ring = ShapesModule(ShapesParams(width=width, height=height, intensity=lambda: features.energy))
+    return ObliquePatch(audio_output=audio, tick_callback=lambda t: ring)
+"""
+
+
+def run_steps(file, text: str, steps, frames: int = 4000) -> Show:
+    """Run the patch *text*, and after each frame the next of *steps*, until each has returned something true."""
+    file.write_text(text)
+    show = Show(str(file), control=False)
+    left = list(steps)
+
+    def frame(result) -> None:
+        assert result.error is None, result.error
+        frame.count += 1
+        assert frame.count < frames, f"{len(left)} steps are left"
+        if left and left[0](show):
+            left.pop(0)
+        if not left:
+            show.quit()
+
+    frame.count = 0
+    with show:
+        show.load((64, 36))
+        show.run(HeadlessEngine(show.loaded.patch, 64, 36), after_frame=frame)
+    return show
+
+
+def used(show: Show) -> dict:
+    return show.server.status["plugged_in"]
+
+
+def test_any_patch_takes_the_sound_of_a_machine_and_gives_it_back(plug_in, tmp_path) -> None:
+    card = plug_in("Elektron Syntakt", 20)
+    card.playing = {3}  # track 2
+    seen: dict = {}
+
+    def offered(show):
+        seen["own"] = show.runner.source
+        return used(show)["machines"]
+
+    def take(show):
+        assert show.server.call("machine.list") == []
+        return show.server.call("machine.use", name="syntakt")["machine"] == "syntakt"
+
+    def heard(show):
+        (machine,) = show.server.call("machine.list")
+        loud = [channel["name"] for channel in machine["channels"] if channel["level"] > 0]
+        assert show.runner.playback is None  # it is heard from the machine
+        assert show.runner.source.num_channels == 2
+        return machine["state"] == "ok" and loud == ["track 2"] and used(show)["used"] == "syntakt"
+
+    def reload(show):
+        seen["machine"] = show.runner.source
+        show.reloader.request()
+        return True
+
+    def reloaded(show):
+        assert show.runner.source is seen["machine"]
+        return True
+
+    def give_back(show):
+        show.server.call("machine.use", name=None)
+        assert show.runner.source is not seen["own"] and not show.runner.source.is_live
+        return show.server.call("machine.list") == [] and used(show)["used"] is None
+
+    run_steps(tmp_path / "patch.py", ANY_PATCH, [offered, take, heard, reload, reloaded, give_back])
+    assert len(card.streams) == 1 and not card.streams[0].active
+    assert active_override() is None
+
+
+def test_a_patch_hears_the_main_mix_and_not_the_tracks(plug_in) -> None:
+    card = plug_in("Elektron Tonverk", 36)
+    card.playing = {0, 1}
+    with override("device:tonverk"):
+        audio = AudioFileInput("none.wav")
+        device = AudioDeviceInput()
+        track = AudioDeviceInput(channels=[2, 3])
+    audio.start()
+    until(lambda: audio.timeline.head_time > 0.1, 5.0)
+    assert audio.timeline.channels == audio.channels == device.num_channels == 2
+    assert np.abs(audio.peek()).max() > 0.1 and np.abs(track.timeline.read_window(0.1, 512)).max() == 0.0
+    audio.stop()
+
+
+def test_the_tracks_of_another_machine_are_where_that_one_has_them(plug_in) -> None:
+    """A patch for a Tonverk, whose track 3 is on inputs 7 and 8, hears input 5 of a Syntakt."""
+    card = plug_in("Elektron Syntakt", 20)
+    card.playing = {4}
+    with override("device:syntakt"):
+        box = elektron("tonverk")
+    box.start()
+    until(lambda: box["track 3"].level > 0.1, 5.0)
+    assert box.machine.name == "syntakt"
+    assert box["track 2"].level == box["bus 1"].level == 0.0
+    box.stop()
+
+
+def test_a_machine_that_cannot_be_taken_changes_nothing(plug_in, tmp_path) -> None:
+    plug_in("Elektron Syntakt", 20)
+
+    def refuse(show):
+        before = show.runner.source, active_override()
+        for name in ("opsix", 3):
+            with pytest.raises(ObliqueError):
+                show.server.call("machine.use", name=name)
+        show.loaded.file.write_text("nonsense(")
+        with pytest.raises(ObliqueError):
+            show.server.call("machine.use", name="syntakt")
+        return (show.runner.source, active_override()) == before
+
+    run_steps(tmp_path / "patch.py", ANY_PATCH, [refuse])
+
+    def silent(show):
+        with pytest.raises(ObliqueError, match="listens to no sound"):
+            show.server.call("machine.use", name="syntakt")
+        return used(show)["used"] is None
+
+    run_steps(
+        tmp_path / "silent.py",
+        ANY_PATCH.replace("audio_output=audio, ", "")
+        .replace('AudioFileInput(str(ensure_test_audio("click120")))', "None")
+        .replace("AudioFeatures(audio)", "None")
+        .replace("features.energy", "1.0"),
+        [silent],
+    )
+
+
+def test_a_machine_is_noticed_when_it_comes_and_when_it_goes(plug_in, monkeypatch, tmp_path) -> None:
+    plug_in("Elektron Syntakt", 20, plugged=False)
+    there: list[Attached] = [Attached("MacBook Pro Microphone", 1)]
+    monkeypatch.setattr(machines_feature, "attached_inputs", lambda: list(there))
+    monkeypatch.setattr(machines_feature, "LOOK_S", 0.02)
+
+    def nothing(show):
+        there.append(Attached("Elektron Tonverk", 2))
+        return used(show)["machines"] == []
+
+    def comes(show):
+        found = used(show)["machines"]
+        if not found:
+            return False
+        about = {"name": "tonverk", "label": "Tonverk", "device": "Elektron Tonverk", "inputs": 2, "of": 36}
+        assert found == [{**about, "tested": False}]
+        there.pop()
+        return True
+
+    run_steps(tmp_path / "patch.py", ANY_PATCH, [nothing, comes, lambda show: used(show)["machines"] == []])
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks Core Audio")
+def test_core_audio_lists_what_port_audio_lists() -> None:
+    sounddevice = pytest.importorskip("sounddevice")
+    sounddevice._terminate()
+    sounddevice._initialize()
+    listed = [Attached(d["name"], d["max_input_channels"]) for d in sounddevice.query_devices()]
+    found = attached_inputs()
+    assert attached._core_audio() == found
+    assert sorted(map(str, found)) == sorted(str(device) for device in listed if device.inputs)

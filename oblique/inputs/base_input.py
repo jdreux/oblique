@@ -19,6 +19,11 @@ class BaseInput(metaclass=_InputType):
     implementation specific arguments for :meth:`read` and :meth:`peek`.
     """
 
+    @classmethod
+    def made_under(cls) -> object:
+        """What a new input depends on beside its arguments: a running one is used again only if that is the same."""
+        return None
+
     @property
     @abstractmethod
     def device_name(self) -> str:

@@ -94,14 +94,14 @@ def is_reused(item: BaseInput) -> bool:
     return _open is not None and item in _open.reused
 
 
-def _key(cls: type, args: tuple, kwargs: dict[str, Any]) -> tuple[str, str, dict[str, Any]] | None:
-    """The class by name, as a reload makes it anew, and every argument, defaults included."""
+def _key(cls: type, args: tuple, kwargs: dict[str, Any]) -> tuple[str, str, dict[str, Any], object] | None:
+    """The class by name, as a reload makes it anew, every argument, defaults included, and what else decides."""
     try:
         bound = inspect.signature(cls.__init__).bind(None, *args, **kwargs)
     except TypeError:
         return None  # building it reports what is wrong with the arguments
     bound.apply_defaults()
-    return cls.__module__, cls.__qualname__, bound.arguments
+    return cls.__module__, cls.__qualname__, bound.arguments, cls.made_under()
 
 
 def _same(one: Any, other: Any) -> bool:

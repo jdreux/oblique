@@ -37,6 +37,7 @@ With Elektron machines:
 
 - [ ] 15. [Tonverk: clock, patterns, MIDI and Overbridge](#elektron-machine-clock-and-patterns)
 - [ ] 16. [Any machine: its tracks by name](#16-elektron-machine-tracks-by-name)
+- [ ] 17. [Taking a machine from the map](#17-taking-a-machine-from-the-map). Needs no patch of its own: the quickest look at 16 too
 
 If time is short, do 1, 3, 7, 14 and 15: they can change what gets built or stop a show.
 
@@ -493,6 +494,24 @@ oblique ctl machine.list --json            # in a second terminal: the channels 
 5. While it plays, change `"kick"` to another name in the patch and save. Expected: no gap.
 
 When all of it is right, set `tested=True` for the machine in `oblique/inputs/device/elektron/machines.py`.
+
+## 17. Taking a machine from the map
+
+First, without a machine: `python -m pytest tests/inputs/test_elektron.py -k core_audio`. It compares what Core Audio and
+PortAudio say is plugged in, and has never run on a Mac. Then, with the machine set up as for 16 but not plugged in:
+
+```bash
+oblique path projects.studies.shore
+```
+
+1. While the track plays, plug the machine in. Expected: "... is plugged in." within about two seconds, and no gap in the sound.
+   If nothing comes, compare its name in `oblique list-devices` with `pattern` in `oblique/inputs/device/elektron/machines.py`.
+2. Press **Use its sound**. Expected: within about two seconds its tile under Inputs says "in use", the track has stopped, and the
+   picture moves with the machine. The sound comes from the machine alone, without an echo from the Mac.
+3. Play one track at a time. Expected: only the bars of that track and of `main` move.
+4. Pull the cable and plug it in again. Expected: "unplugged", then "in use" by itself.
+5. Press **Back to the patch's own sound**. Expected: the track plays from its start.
+6. Set `USB CONFIG` to `USB AUDIO/MIDI` and do 1 and 2 again. Expected: "mix only", and what to change.
 
 ## Done on the Mac
 

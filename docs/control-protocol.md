@@ -168,12 +168,20 @@ No parameters. Ends the show before the next frame. Returns nothing.
 
 ### `machine.list`
 
-No parameters. The Elektron machines that the patch listens to with [`elektron()`](elektron.md#tracks-by-name), usually none
-or one. Each has `machine` (such as `tonverk`), `label`, `device` (the name of its sound device), `state` and `channels`:
+No parameters. The Elektron machines that the patch listens to, with [`elektron()`](elektron.md#tracks-by-name) or after
+[`machine.use`](#machineuse), usually none or one. Each has `machine` (such as `tonverk`), `label`, `device` (the name of its sound device), `state` and `channels`:
 `name`, `label` (Elektron's), `kind` (`main`, `track`, `bus`, `fx` or `input`), `names` (those that the patch gave it) and
 `level` (loudness now, 0 to 1 of full scale). `machine` is `null` and `channels` empty while it is not known which one it is.
 `state` is `ok`, `waiting` (not plugged in), `partial` (it does not send all its channels) or `stand-in` (another sound
 is used, with `--audio`).
+
+### `machine.use`
+
+`name`, such as `tonverk`, or `null`. Puts that Elektron machine in the place of every sound input of the patch, and builds
+the patch again with it between two frames; values and trails stay. An input that asks for no channels hears the main mix,
+and `elektron()` its channels by name. With `null` the patch has its own sound back, or what `--audio` gave it. Returns
+`machine`. A machine that is not plugged in is waited for. If the patch cannot be built with it, or has no sound input,
+that is the error and nothing changes. The patch's files are not touched, and the next show starts with its own sound.
 
 ### `midi.list`
 
@@ -475,6 +483,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `midi` | `state` (`none`, `ok` or `lost`), `lost` (names of inputs that were open and are gone, or the `--midi` name that matches none), `devices` (names of the open inputs), `learning` (the target, else `null`) and `outcome` of the last learn (`null` before one): `result` `learned` with the `mapping`, or `timeout` or `cancelled` with the target |
 | `gear` | The sequencer that is followed: `device`, `bpm`, `playing`, `synced` (`false` once its clock no longer comes in) and `pattern` (the last program change, as `A01` to `H16`, or `null`). `bpm` and `device` are `null` without a clock. `null` before a clock or a program change |
 | `machines` | The `machine` and `state` of each entry of [`machine.list`](#machinelist) |
+| `plugged_in` | `machines`: the Elektron machines that are plugged in, looked up once a second, each with `name`, `label`, `device`, `inputs` (channels it sends now), `of` (all it has) and `tested`. `used`: the one that [`machine.use`](#machineuse) took, or `null` |
 | `blackout` | `true` while blacked out or fading to it |
 | `frozen` | `true` while the picture is frozen |
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
@@ -517,5 +526,5 @@ chosen step, are in every second. `choices` comes while [`edit.choices`](#editch
 `inputs` is what comes in: `sound` (`level`, and 32 `bands` from 40 Hz to 16 kHz, 0 to 1; `null` without audio),
 `features` (those the patch read in this frame, each as one number; lists of hits become a flash at each hit),
 `controls` (MIDI: every mapping with the last `value` received, 0 to 127, and its `age` in seconds, both `null`
-if it has not moved; then up to 12 controls without a mapping that moved last) and `gear` (`beat` and `bpm`, or
-`null`).
+if it has not moved; then up to 12 controls without a mapping that moved last), `gear` (`beat` and `bpm`, or `null`) and `machines`
+(as [`machine.list`](#machinelist) gives them).

@@ -35,6 +35,7 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
     """
     Start *audio_input*, play it, and make *runner* follow it instead of what it plays now.
 
+    A machine with speakers of its own (``heard_elsewhere``) is followed without being played.
     A file then keeps the time, from 0. With ``None`` the sound stops and time runs on. If the input
     cannot be started, that is raised and nothing has changed.
     """
@@ -44,7 +45,7 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
         runner.playback.stop()
         runner.playback = None
     runner.source = audio_input
-    if audio_input is None:
+    if audio_input is None or getattr(getattr(audio_input, "source", None), "heard_elsewhere", False):
         return
     _play_from(runner, audio_input, 0.0)
 
