@@ -33,6 +33,7 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
   sound input. The app is signed for this Mac only, so macOS may ask again after `build.sh app`.
 
 The Python environment is in `~/Library/Application Support/Oblique App`, the logs in `~/Library/Logs/Oblique`.
-The icon, a frame of the Ratio study, is in `icon/`. The sizes from 128 pixels down are closer crops, as its fine
-lines would turn grey. `Oblique.icns` holds them all.
+The icon is one shader, `icon/oblique-icon.frag`: a slanted line, and light that falls away from it as points. Each size is
+drawn by itself (`u_size` is its width in pixels), because shrinking a large one turns the points grey. `Oblique.icns`
+holds them all; `iconutil -c iconset macos/Oblique.icns -o /tmp/Oblique.iconset` takes them out.
 `kill -USR1 <pid>` saves a picture of the page there as `window.png`.
