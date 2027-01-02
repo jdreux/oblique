@@ -152,6 +152,17 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path, monkeypatch):
             assert request(server, "values")[1]["ring.radius"] == {**radius, "value": 2.0, "set": True}
             assert request(server, "reset", {"keys": ["ring.radius"]})[0].status == 200
             assert request(server, "values")[1]["ring.radius"] == radius
+            assert request(server, "widen", {"key": "ring.radius", "to": 4})[1]["max"] == 4
+            request(server, "set", {"key": "ring.radius", "value": 3.0})
+            assert request(server, "values")[1]["ring.radius"] == {**radius, "value": 3.0, "max": 4.0, "set": True}
+            request(server, "reset", {"keys": ["ring.radius"]})
+            assert request(server, "values")[1]["ring.radius"] == radius
+            assert about["panel"] is None
+            assert request(server, "panel", {"width": 560.4})[0].status == 200
+            assert request(server, "about")[1]["panel"] == 560
+            assert request(server, "panel", {"width": "wide"})[0].status == 409
+            assert request(server, "panel", {"width": None})[0].status == 200
+            assert request(server, "about")[1]["panel"] is None
             assert request(server, "set", {"key": "ring.none", "value": 1})[0].status == 409
             assert request(server, "set", {"key": "ring.radius"})[0].status == 400
             inputs = read(server, 0)["inputs"]

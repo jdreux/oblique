@@ -148,7 +148,7 @@ def test_params_list(stage) -> None:
     from oblique.toolkit import list_params
 
     listed = stage.call(stage.connect(), "params.list")
-    extra = ("step", "group", "shown", "set")
+    extra = ("step", "group", "shown", "set", "widens")
     assert [{k: v for k, v in entry.items() if k not in extra} for entry in listed] == [
         entry for entry in list_params(patch=CHAIN).to_dict()["params"]
     ]

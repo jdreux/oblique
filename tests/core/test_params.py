@@ -309,3 +309,54 @@ def test_modules_read_numbers_through_value(name):
 
 def test_debug_module_defaults_keep_working(store):
     assert DebugModule(DebugParams()).value("width") == 800
+
+
+def test_a_range_is_widened_until_the_value_is_given_back(store):
+    sample(glow=lambda: 1.0, cold=-2.0)
+    assert store.widen("sample.cold", 5.0).max == 5.0
+    store.apply({"sample.cold": 4.5})
+    store.widen("sample.glow", 6)
+    store.apply({"sample.glow": 5.5})
+    assert store.get("sample.glow") == 5.5
+    store.clear("sample.cold")
+    assert ranges(store)["sample.cold"] == (-4.0, 1.0)
+    for key in ("sample.flag", "sample.glow_"):
+        with pytest.raises(ObliqueError):
+            store.widen(key, 9)
+    store.make_room({"sample.gone": 9, "sample.flag": 9, "sample.cold": float("nan")})
+    assert ranges(store)["sample.flag"] == (0.0, 1.0) and ranges(store)["sample.cold"] == (-4.0, 1.0)
+
+
+def test_only_a_count_that_declares_its_most_keeps_it(store):
+    @dataclass
+    class CountParams(BaseAVParams):
+        most: ParamInt = param(3, min=1, max=8)
+        free: ParamInt = 4
+
+    class CountModule(SampleModule):
+        pass
+
+    CountModule(CountParams(width=8, height=8))
+    assert store.widen("count.free", 30).max == 30
+    with pytest.raises(ObliqueError) as caught:
+        store.widen("count.most", 9)
+    assert caught.value.code == "PARAM_OUT_OF_RANGE"
+
+
+def test_a_patch_may_go_past_what_a_module_declares(store):
+    sample(glow=7.5)
+    assert ranges(store)["sample.glow"] == (0.0, 7.5)
+
+
+def test_a_rebuild_keeps_a_range_that_was_widened():
+    store = ParamStore()
+    with store.rebuild():
+        sample()
+    store.widen("sample.glow", 20)
+    store.set("sample.glow", 9.0)
+    with store.rebuild():
+        sample()
+    assert store.get("sample.glow") == 9.0 and ranges(store)["sample.glow"] == (0.0, 20.0)
+    with store.rebuild():
+        sample(glow=lambda: 1.0)  # means another thing now
+    assert ranges(store)["sample.glow"] == (0.0, 2.0)

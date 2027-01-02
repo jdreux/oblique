@@ -166,8 +166,8 @@ def load_preset(
 ) -> PresetLoad:
     """Set the values of the preset *name* in *store*.
 
-    Numbers are moved into their range. Keys the patch lacks are skipped and returned. With *ramps*
-    (of the same store) every value moves there linearly over *morph_s* seconds of the time that
+    Ranges are widened for the numbers, but counts are moved into theirs. Keys the patch lacks are
+    skipped and returned. With *ramps* (of the same store) every value moves there linearly over *morph_s* seconds of the time that
     :meth:`~oblique.control.ramps.Ramps.advance` is given, from where it is now; whole numbers and
     switches change halfway. Without *ramps* the values are set at once.
     """
@@ -184,6 +184,7 @@ def load_preset(
         if key in preset.untouched and not store.entry(key).overridden and not moving:
             continue  # the patch's own still, as when the preset was saved
         targets[key] = value
+    store.make_room(targets)
     if ramps is None:
         for key, value in targets.items():
             store.set(key, value)

@@ -168,6 +168,7 @@ class _Editing:
         store = self._show.store
         for key, value in (values or {}).items():
             if key in store and not store.entry(key).overridden:
+                store.make_room({key: value})
                 store.set(key, value)
         self._save(edits, handed)
 

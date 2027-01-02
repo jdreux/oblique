@@ -219,8 +219,12 @@ class PathReader:
         values = []
         for field, entries in (module.param_entries or {}).items():
             own = getattr(module.params, field)
-            for entry, part in zip(entries, own if len(entries) > 1 else [own]):
+            pair = len(entries) > 1
+            for index, entry in enumerate(entries):
+                part = own[index] if pair and isinstance(own, (tuple, list)) else own
                 number = self._results.get((module.uid, id(part))) if entry.bound else part
+                if pair and number is not None and np.ndim(number):  # one function for both
+                    number = number[index]
                 if number is not None:
                     number = float(entry.overlay(number))
                 about = (entry.min, entry.max, entry.kind, entry.unit, entry.doc, entry.bound)
