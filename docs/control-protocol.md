@@ -389,14 +389,15 @@ steps that keep pictures from frame to frame), `audio` (the file that is playing
 #### `path.choose`
 
 `steps`, a list of names, and optional `alone` (default `false`). These steps are copied large: one, or those of
-a stack laid over each other. An empty list is the last one. With `alone` the patch is drawn at its full size and
-nothing else is copied. There is one choice for the show, whoever makes it. Returns both.
+a stack laid over each other. An empty list is the last one. With `alone` the patch is drawn at its full size, or larger
+if `path.scale` says so, and nothing else is copied. There is one choice for the show, whoever makes it. Returns both.
 
 #### `path.scale`
 
-Optional `scale` (0.1 to 1). Draws the patch, and so the output, at this part of its width and height until the
-last subscriber leaves; without it, at the size the show was started with. Returns `scale`. Trails begin again, as
-they are kept for each size.
+Optional `scale` (0.1 to 2, and above 1 only up to 4096 pixels a side). Draws the patch, and so the output, at this
+factor on its width and height: 2 is 4K for a patch of 1920x1080. It holds until the last
+subscriber leaves; without it, at the size the show was started with. Returns `scale`. Trails begin again, as they
+are kept for each size.
 
 #### `path.open`
 
@@ -493,7 +494,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `loop` | `start` and `end`, or `null` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |
-| `drawing` | While the light path is watched: `size` (width and height drawn) and `scale` (of the full size), else `null`. Missing before that |
+| `drawing` | While the light path is watched: `size` (width and height drawn), `scale` (of the full size) and `most` (the largest `scale` that `path.scale` takes), else `null`. Missing before that |
 | `display` | After the filled display is unplugged: `display` (`lost`), `monitor` (its name) and `fullscreen` (`false`). Missing before that |
 
 ### `error`

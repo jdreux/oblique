@@ -232,7 +232,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--render-scale",
         type=_render_scale,
         default=None,
-        help="Factor from 0.25 to 1.0 on the size that is drawn (default: 640 pixels wide)",
+        help="Factor from 0.25 to 2.0 on the size that is drawn; 2 is 4K (default: 640 pixels wide)",
     )
     path_parser.add_argument("--midi", metavar="NAME", default="all", help="MIDI inputs: part of a name, all or none")
     path_parser.add_argument(
@@ -285,8 +285,8 @@ def _pixel_density(text: str) -> int | str:
 
 def _render_scale(text: str) -> float:
     scale = float(text)
-    if not 0.25 <= scale <= 1.0:
-        raise argparse.ArgumentTypeError(f"must be from 0.25 to 1.0, got {text}")
+    if not 0.25 <= scale <= 2.0:
+        raise argparse.ArgumentTypeError(f"must be from 0.25 to 2.0, got {text}")
     return scale
 
 
@@ -303,7 +303,7 @@ def add_render_size_arguments(parser: argparse.ArgumentParser) -> None:
         "--render-scale",
         type=_render_scale,
         default=1.0,
-        help="Factor from 0.25 to 1.0 on the size that is drawn (default: 1.0)",
+        help="Factor from 0.25 to 2.0 on the size that is drawn; above 1 it is shrunk to the window (default: 1.0)",
     )
 
 

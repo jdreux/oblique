@@ -204,7 +204,7 @@ oblique live projects.umbra.patch --no-hot-reload-python --no-hot-reload-shaders
 oblique live projects.demo.demo_audio_file --no-vsync   # pace by a timer, not the display
 oblique calibrate                                       # line a flash up with a click, store the offset
 oblique live projects.demo.demo_audio_file --av-offset-ms 20   # picture 20 ms earlier, this run only
-# Pixels drawn: density auto|1|2 (default 1), scale 0.25 to 1.0 (default 1.0)
+# Pixels drawn: density auto|1|2 (default 1), scale 0.25 to 2.0 (default 1.0)
 oblique live projects.demo.demo_audio_file --pixel-density auto --render-scale 0.5
 oblique live projects.demo.demo_audio_file --dry-run   # inspect config without launching
 oblique live projects.demo.demo_audio_file --debug

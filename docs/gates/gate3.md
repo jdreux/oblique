@@ -101,6 +101,6 @@ about 72,000 at 60 fps.
 - On a built-in display 1800 points wide, macOS shrinks the window. For `1920x1080`, make a second display the main one
   first (System Settings, Displays).
 - If `targets` is the only FAIL and `samples.csv` goes back to 10, it is the spike described above.
-- If `pacing` is a FAIL, its line names the stretches. `covered` in `samples.csv` says whether the window was hidden then.
+- If `pacing` is a FAIL, its line names the stretches, or says that the window was hidden, and then it does not count. `covered` in `samples.csv` says whether the window was hidden then.
 
 Record the lines and numbers here and attach `samples.csv` and `summary.json`.

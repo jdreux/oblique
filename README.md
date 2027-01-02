@@ -76,7 +76,8 @@ the first module to the finished picture. Drag to move, scroll or pinch to go cl
 
 **Choose a module** to open its panel, with a larger picture, its dials, what feeds it and what it feeds. Turn a dial by
 dragging it up or down. It changes the running show and not the patch's files, and a double click gives the value back to
-the patch. **Full screen**, or `f`, shows the module alone at the full size of the patch. In a large patch, modules of a
+the patch. **Full screen**, or `f`, shows the module alone at the full size of the patch, or at 1440p or 4K if
+**Drawn at** says so. In a large patch, modules of a
 kind are stacked: choose a stack to open it.
 
 ![A chosen module, FlowField, centred on the map, with its larger picture and its dials in the panel](docs/readme/light-path-step.jpg)

@@ -12,14 +12,17 @@ import threading
 import time
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from PIL import Image
 
 from oblique.control.client import ControlClient
 from oblique.control.features import path as feature
+from oblique.control.protocol import MAX_LINE
 from oblique.control.server import _Client
 from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
+from oblique.core.live_path import PathFrame, Sheet
 from oblique.path_ui.live import Heard, LiveShow
 from oblique.testing.headless_show import HeadlessEngine
 from oblique.toolkit import describe_module
@@ -93,10 +96,31 @@ def test_frames_come_while_somebody_wants_them(patch):  # noqa: F811
             wait_for(lambda: show.runner.size == (32, 18))
             client.call("path.choose", steps=["plain"], alone=True)
             wait_for(lambda: show.runner.size == (64, 36))
+            assert client.call("path.scale", scale=2) == {"scale": 2}  # full screen too is larger then
+            wait_for(lambda: show.runner.size == (128, 72))
+            pictures = (event.data["sheets"].get("chosen") for event in events if event.name == "path.frame")
+            large = next(picture for picture in pictures if picture and picture["cell"] == [128, 72])
+            assert Image.open(io.BytesIO(base64.b64decode(large["jpeg"]))).size == (128, 72)
         wait_for(lambda: show.runner.observer is None)  # the client has gone
         assert show.engine.render_scale == 1.0
 
     run(patch, work)
+
+
+def test_a_picture_that_is_too_large_for_a_message_is_sent_smaller():
+    size = (3840, 2160)
+    noise = np.random.default_rng(1).integers(0, 256, (size[1], size[0], 4), np.uint8).tobytes()
+    frame = PathFrame(1, 1, 0.0, ["noise"], {}, {}, 0.0, None, {"chosen": (Sheet(size, 1, [[0]]), noise)})
+    chosen = feature.pack(frame)["sheets"]["chosen"]
+    assert len(chosen["jpeg"]) < MAX_LINE
+    assert Image.open(io.BytesIO(base64.b64decode(chosen["jpeg"]))).size == chosen["cell"] == (1920, 1080)
+
+
+@pytest.mark.parametrize(("full", "most"), [((1920, 1080), 2.0), ((3840, 2160), 4096 / 3840), ((5120, 2880), 1.0)])
+def test_more_than_the_full_size_ends_at_4k(full, most):
+    path = feature._Path.__new__(feature._Path)
+    path._show = SimpleNamespace(engine=SimpleNamespace(full_size=full))
+    assert path._most() == pytest.approx(most)
 
 
 def test_bad_requests_change_nothing(patch):  # noqa: F811
@@ -107,6 +131,7 @@ def test_bad_requests_change_nothing(patch):  # noqa: F811
                 ("path.choose", {"steps": [1]}),
                 ("path.choose", {"steps": [], "alone": 1}),
                 ("path.scale", {"scale": 0.01}),
+                ("path.scale", {"scale": 2.1}),
                 ("path.scale", {"scale": "half"}),
             ):
                 with pytest.raises(ObliqueError, match="must be|is from"):

@@ -12,7 +12,7 @@ from oblique.core.playback import seek
 from oblique.inputs.audio import override
 from oblique.testing.headless_show import HeadlessEngine
 
-DRAWN_WIDTH = 640  # at first; the page can ask for more, up to the size of the patch
+DRAWN_WIDTH = 640  # at first; the page can ask for more, up to twice the size of the patch
 
 
 def play_patch(
@@ -29,7 +29,7 @@ def play_patch(
 ) -> None:
     """Play *patch* from *t* until Ctrl-C, with its files watched and its page served by a process of its own.
 
-    *render_scale* is the part of *size* that is drawn, by default ``DRAWN_WIDTH`` pixels across.
+    *render_scale* is the factor on *size* that is drawn, by default ``DRAWN_WIDTH`` pixels across.
     """
     with override(audio), Show(patch, midi=midi) as show:
         loaded = show.load(size, values, preset)

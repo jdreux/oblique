@@ -360,6 +360,11 @@ class ObliqueEngine:
         self.runner.intervals.period = max(1.0 / (refresh or self.target_fps), 1.0 / self.target_fps)
         self.limiter = FrameLimiter(self.target_fps, self.vsync, refresh=refresh)
 
+    @property
+    def full_size(self) -> tuple[int, int]:
+        """The width and height that are drawn at a ``render_scale`` of 1, while it runs."""
+        return render_size(self.window, self.pixel_density, 1.0)
+
     @staticmethod
     def list_monitors() -> None:
         """List all available monitors and their information."""

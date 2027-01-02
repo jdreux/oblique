@@ -71,7 +71,7 @@ If a 60 Hz display or projector is at hand, repeat the first there: only the 120
 
 ### Which cause
 
-Five minutes, once, with the Mac plugged in and awake. Leave the window in front and the machine alone; music plays, and
+Five minutes, once, with the Mac plugged in, unlocked and its screen on. Leave the window in front and the machine alone; music plays, and
 for 45 seconds a black window covers the picture.
 
 ```bash
@@ -81,6 +81,8 @@ caffeinate -dims python tools/pacing.py
 It goes through seven parts by itself and prints a table with a row for each: normal, covered, map, reloads, no vsync,
 silent, normal again. How to read it against `normal`:
 
+- `NOT VALID`: the window was hidden outside the part `covered`, or the screen was locked or off. The numbers do not
+  count; run it again. The run of 2026-12-31 was one of those.
 - `normal` FAILs the limit: the unevenness is there with nothing else going on. `held up by` says where: the swap (macOS or
   the display), sleeping too long (timers), drawing, or work before the frame.
 - `covered` WORSE: hiding the window explains the dip of the Gate 3 soak, and the limiter does not make up for it on
@@ -286,7 +288,9 @@ oblique path projects.umbra.patch
    half a second. Backspace takes the module out. `⌘Z` takes each back, also in Oblique.app.
 4. Press `c`, then paste into a text editor. Expected: the file of the patch, `#` and the name of the step. The same with the
    **Copy path** button, in Safari and in Oblique.app.
-5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
+5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back. Then choose 3840 x 2160 at
+   **Drawn at** and press `f` again. Expected: fine lines are sharper on a Retina screen. Note the frames a second at 2560 x 1440
+   and 3840 x 2160. In Oblique.app, another patch and the next start keep the size.
 6. Click in the track. Expected: picture and sound go there together.
 7. Open the link in Safari and in Chrome. Expected: the same page in both.
 8. With a controller connected, turn a knob. Expected: it appears under **Inputs** and its line moves.
