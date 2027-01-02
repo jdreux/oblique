@@ -15,8 +15,10 @@ from oblique.inputs.device.elektron.machines import get_machine
 from oblique.toolkit.check import FLASHES_PER_SECOND, most_swings
 from projects.edge import patch as edge
 from projects.edge import track
+from projects.edge.modules import peaks
 from tests.conftest import create_gpu_context
 from tests.inputs.test_device_recovery import Card, until
+from tests.utils.suites import core_only
 
 FPS = 15
 START = 4 * track.BAR  # of the drums
@@ -74,12 +76,13 @@ def test_a_scene_that_was_chosen_stays() -> None:
 
 
 def test_a_mix_alone_plays_the_piece_too(tmp_path: Path) -> None:
-    sound, rate = soundfile.read(track.ensure_track(), stop=int(LATER * track.SR))
+    end = LATER + track.BAR  # a mix takes four kicks to be sure of them
+    sound, rate = soundfile.read(track.ensure_track(), stop=int(end * track.SR))
     mix = tmp_path / "mix.wav"
     soundfile.write(mix, sound[:, :2], rate)
 
     with override(str(mix)):
-        assert order(play(LATER)) == ["line", "points", "sums"]
+        assert order(play(end)) == ["line", "points", "sums"]
 
 
 @pytest.mark.parametrize("name", ["syntakt", "tonverk"])
@@ -87,7 +90,7 @@ def test_a_recording_of_another_machine_plays_the_piece_by_its_tracks(name: str,
     sound, rate = soundfile.read(track.ensure_track(), stop=int(LATER * track.SR))
     machine = get_machine(name)
     other = np.zeros((len(sound), machine.inputs))
-    for number in range(1, 7):  # the main mix stays silent
+    for number in range(1, 9):  # the main mix stays silent
         other[:, list(machine.find(f"track {number}").inputs)] = sound[:, [1 + number]]
     path = tmp_path / f"{name}.wav"
     soundfile.write(path, other, rate)
@@ -120,13 +123,13 @@ def test_the_recording_gives_each_track_its_own_sound() -> None:
 
     assert sound.shape[1] == 12
     heard = np.abs(sound[:, 2:10]).max(axis=0) > 0.01
-    assert heard.tolist() == [True] * 6 + [False] * 2
+    assert heard.all()
     first_kick = np.flatnonzero(np.abs(sound[:, 2]) > 0.05)[0] / track.SR
     assert first_kick == pytest.approx(START, abs=0.01)
 
 
 def test_the_points_are_black_or_white_but_for_the_line() -> None:
-    *_, (scene, frame) = play(START + 1.0, size=(1280, 720), fps=10)
+    *_, (scene, frame) = play(START + 2.5 * track.BAR, size=(1280, 720), fps=6)  # the strings are quiet
 
     assert scene == "points"
     grey = (frame > 0.0) & (frame < 1.0)
@@ -135,7 +138,7 @@ def test_the_points_are_black_or_white_but_for_the_line() -> None:
 
 
 def test_the_light_is_strongest_at_the_line() -> None:
-    *_, (scene, frame) = play(6.0, size=(640, 360), fps=10)
+    *_, (scene, frame) = play(2 * track.BAR, size=(640, 360), fps=10)  # before the strings
 
     assert scene == "line"
     lit = frame[..., 0] > 0.0
@@ -145,3 +148,32 @@ def test_the_light_is_strongest_at_the_line() -> None:
         near.append(row[start : start + 20].mean())
         further.append(row[start + 40 : start + 60].mean())
     assert np.mean(near) > 1.15 * np.mean(further)
+
+
+@pytest.mark.parametrize("name", core_only(track.TRACKS[1:], "texture", "string"))
+def test_each_track_is_seen_by_itself(name: str, tmp_path: Path) -> None:
+    sound, rate = soundfile.read(track.ensure_track())
+    part = sound[int(26 * track.BAR * rate) : int(30 * track.BAR * rate)]
+    drawn = []
+    for heard in ((), (name,)):
+        alone = np.zeros_like(part)
+        for channel in (2, *(2 + track.TRACKS.index(other) for other in heard)):  # the kick goes on
+            alone[:, channel] = part[:, channel]
+        path = tmp_path / f"{len(heard)}.wav"
+        soundfile.write(path, alone, rate)
+        with override(str(path)):
+            drawn.append(np.stack([frame for _, frame in play(4 * track.BAR - 0.1, size=(160, 90))]))
+
+    changed = np.abs(drawn[1] - drawn[0]).mean(axis=(1, 2, 3))
+    assert changed.max() > 0.005
+
+
+def test_a_tone_stands_where_it_lies_in_the_spectrum() -> None:
+    spectrum = [0.0] * 40
+    spectrum[9:12] = [0.3, 0.8, 0.5]
+    spectrum[30] = 0.15  # too faint
+
+    ((place, strength),) = peaks(spectrum, 0.5)
+
+    assert 10.5 / 40 < place < 11 / 40
+    assert strength == pytest.approx(0.375)

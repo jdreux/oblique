@@ -558,7 +558,7 @@ Dropped from the list: the before-and-after bench of the half-float change, sinc
 
 ## 18. Edge on a machine
 
-`projects.edge.patch` has not run on a Mac or with a machine. First by itself, in full screen:
+First by itself, in full screen:
 
 ```bash
 oblique live projects.edge.patch --width 1920 --height 1080
@@ -566,11 +566,13 @@ oblique live projects.edge.patch --width 1920 --height 1080
 
 Expected: 69 seconds through six scenes at a steady 60 fps, with sharp points and lines, then the slanted line alone.
 
-Then with the machine, `USB CONFIG` on `OVERBRIDGE`, and kick, snare, hats, percussion, bass and a tone on tracks 1 to 6
-(or change `TRACKS` in the patch):
+Look at `all` above all (`oblique ctl scene.go name=all`): it ran at 42 fps before its cut became one pass. Expected: 60.
+
+Then with the machine, `USB CONFIG` on `OVERBRIDGE`, and kick, hi-hat, rim, tom, drone, texture, string and effects on tracks
+1 to 8 (or change `TRACKS` in the patch):
 
 ```bash
-oblique live projects.edge.patch --width 1920 --height 1080 --audio device:syntakt   # or tonverk
+oblique live projects.edge.patch --width 1920 --height 1080 --audio device:tonverk
 ```
 
 1. Mute all but one track at a time. Expected: each does what the table in `projects/edge/README.md` says, and nothing else.

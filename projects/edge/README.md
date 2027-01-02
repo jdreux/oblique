@@ -5,7 +5,7 @@ light with another module, in hard black and white.
 
 ```bash
 oblique live projects.edge.patch --width 1920 --height 1080
-oblique live projects.edge.patch --width 1920 --height 1080 --audio device:syntakt   # or any Elektron machine
+oblique live projects.edge.patch --width 1920 --height 1080 --audio device:tonverk   # or any Elektron machine
 oblique live projects.edge.patch --audio /path/to/track.wav
 ```
 
@@ -28,18 +28,21 @@ Saving the patch file starts it again.
 
 ## What each track does
 
-| Name | Track | What you see |
-| --- | --- | --- |
-| `kick` | 1 | A front leaves the line and crosses the light. It also counts the scenes |
-| `snare` | 2 | The line turns to its next slant |
-| `hats` | 3 | Rows of points light up; the sums take a step |
-| `perc` | 4 | The light tears into slabs |
-| `bass` | 5 | The light reaches further from the line |
-| `tone` | 6 | Mist in the light |
+| Name | Track | Sound | What you see |
+| --- | --- | --- | --- |
+| `kick` | 1 | Kick | A front leaves the line and crosses the light. Every 8 kicks the line turns, and the kicks count the scenes |
+| `hat` | 2 | Hi-hat | Rows of points light up; the sums take a step |
+| `rim` | 3 | Glitchy rim with a delay | The light tears into slabs. Each echo tears it again, as far as it is loud |
+| `tom` | 4 | Low, quiet tom | The line is pushed aside a little, and comes back |
+| `drone` | 5 | Drone loop | The light reaches as far as the drone is loud, and the line leans slowly back and forth while it sounds |
+| `texture` | 6 | Glitchy texture | Veins of light hang in the dark away from the line, and change while it sounds |
+| `string` | 7 | Held tone | Fine lines on the dark side, one for each partial: low ones near the line, thicker when louder, swinging |
+| `fx` | 8 | Effects | Blocks along the line change sides |
 
 Your pattern has them elsewhere? Change `TRACKS` at the top of `patch.py`. When only a stereo mix arrives, as from a file or a
-machine on `USB AUDIO/MIDI`, the kick, hats, bass and middle of that mix play the parts. How to set up a machine is in
-[docs/elektron.md](../../docs/elektron.md). **It has not been tried on a real machine yet.**
+machine on `USB AUDIO/MIDI`, the kick, hats, bass, middle and highs of that mix play the parts, and the tom and the effects
+rest. It takes four even kicks to be sure of the drums then. How to set up a machine is in
+[docs/elektron.md](../../docs/elektron.md). **This layout has not been tried on a real machine yet.**
 
 ## Play it
 
@@ -47,18 +50,21 @@ machine on `USB AUDIO/MIDI`, the kick, hats, bass and middle of that mix play th
 
 | Value | What it does |
 | --- | --- |
-| `light.reach` | How far the light falls. It multiplies what the bass does, from 0 to 2 |
+| `light.reach` | How far the light falls. It multiplies what the drone does, from 0 to 2 |
 | `fronts.intensity`, `fronts.speed` | Light and speed of the kick's fronts |
 | `tear.amount` | How far the slabs slip, times 0 to 2 |
+| `mist.intensity` | Brightness of the texture's veins, times 0 to 2 |
+| `all_cut.string`, `all_cut.breaks` | Width of the strings; how many blocks change sides. Each scene has its own: `points_cut`, `sums_cut` |
 | `points.size`, `points.strike` | Size of a point; how bright the hats are, times 0 to 2 |
 | `sums.share`, `bits.depth`, `bits.strips` | Density of the sums; rows of bits, and how often they repeat |
 
 ## How it is built
 
-`LineModule` in `modules.py` draws the line as numbers: its light, the distance from it, and its two sides. The light goes through
-`FieldModule`, `FrontsModule`, `TearModule` and `FramingModule`, then into a print, and `MatteModule` cuts the print off at
-the line. Any block that reads a picture as numbers can take the place of a print. `PointsModule`, also in `modules.py`, is
-the only print that is not in the library.
+`LineModule` in `modules.py` draws the line as numbers: its light, and the distance from it. The light goes through
+`FieldModule`, `FrontsModule`, `TearModule` and `FramingModule`, then into a print, and `CutModule` cuts the print off at the
+line. It does that in one pass for all four prints of `all`, and draws the strings and the blocks as well. Any block that reads a
+picture as numbers can take the place of a print. `LineModule`, `PointsModule` and `CutModule` are the patch's own; the rest is
+in the library.
 
 `track.py` makes the sound on first use: a recording with all twelve inputs of a Digitakt, so that the patch hears its own
 track as it hears a machine. Lengths are whole pixels at 1080 lines, so judge it in full screen; `oblique critique` fails it on
