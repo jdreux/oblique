@@ -1190,7 +1190,7 @@ const chosenNames = () => {
   return (step === null ? nodes[state.node].steps : [step]).map((each) => steps[each].name);
 };
 
-// Full screen, the show draws at its full size and sends no other picture.
+// Full screen, the show draws at its full size, or larger if that was chosen, and sends no other picture.
 let alone = false;
 
 function tellChosen() {
@@ -1302,15 +1302,16 @@ $("show-presets").addEventListener("click", () => showPresets());
 $("fit").addEventListener("click", byId.whole.run);
 $("patch").addEventListener("click", byId.whole.run);
 
-const SCALES = [1, 1 / 2, 1 / 3, 1 / 4];
-function drawSizes({ size, scale }) {
+const SCALES = [2, 4 / 3, 1, 1 / 2, 1 / 3, 1 / 4]; // of 1920 x 1080: 4K and 1440p first
+function drawSizes({ size, scale, most }) {
+  const scales = SCALES.filter((part) => part <= most);
   const full = size.map((side) => side / scale);
-  const words = SCALES.map((part) => full.map((side) => Math.round(side * part)).join(" \u00d7 "));
+  const words = scales.map((part) => full.map((side) => Math.round(side * part)).join(" \u00d7 "));
   $("size-label").hidden = false;
   if ([...$("size").options].map((option) => option.textContent).join() !== words.join()) {
-    $("size").replaceChildren(...words.map((word, index) => make("option", { value: SCALES[index] }, word)));
+    $("size").replaceChildren(...words.map((word, index) => make("option", { value: scales[index] }, word)));
   }
-  const nearest = SCALES.reduce((a, b) => (Math.abs(b - scale) < Math.abs(a - scale) ? b : a));
+  const nearest = scales.reduce((a, b) => (Math.abs(b - scale) < Math.abs(a - scale) ? b : a));
   if (document.activeElement !== $("size")) $("size").value = nearest;
 }
 

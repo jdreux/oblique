@@ -36,6 +36,8 @@ if TYPE_CHECKING:
 _PACKERS = 3  # threads; a frame that finds them all busy is not sent
 _QUALITIES = (85, 60, 30)  # of the JPEGs: the first that fits into a message
 _ROOM = MAX_LINE - 50_000  # bytes for the pictures of a frame
+_MOST_SCALE = 2.0  # of the full size: 4K for a patch of 1920x1080
+_MOST_SIDE = 4096  # pixels that more than the full size may come to
 _STARTING_S = 20.0  # for the page's server to say its address
 
 
@@ -91,18 +93,25 @@ class _Path:
         return {"steps": steps, "alone": alone}
 
     def scale(self, scale: float | None = None) -> dict[str, float]:
-        if scale is not None and not 0.1 <= number("scale", scale) <= 1.0:
-            raise ObliqueError("USAGE_ERROR", f"scale is from 0.1 to 1, got {scale:g}.")
+        most = self._most()
+        if scale is not None and not 0.1 <= number("scale", scale) <= most:
+            raise ObliqueError("USAGE_ERROR", f"scale is from 0.1 to {most:g} for this show, got {scale:g}.")
         self._scale = scale
         self._apply()
         return {"scale": self._show.engine.render_scale}
+
+    def _most(self) -> float:
+        """The largest scale that the page may ask for."""
+        return min(_MOST_SCALE, max(1.0, _MOST_SIDE / max(1, *self._show.engine.full_size)))
 
     def _apply(self) -> None:
         """Bring the reading and the size of the drawing in line with what the page wants."""
         scale = self._own_scale
         if self._path is not None:
             self._path.chosen, self._path.alone = self._chosen, self._alone
-            scale = 1.0 if self._alone else self._scale or self._own_scale
+            scale = self._scale or self._own_scale
+            if self._alone:
+                scale = max(1.0, scale)
         self._show.engine.render_scale = scale
 
     # -- The frames ------------------------------------------------------------
@@ -130,7 +139,11 @@ class _Path:
         if path.version and self._told != (path.version, self._runner.source):
             self._told = path.version, self._runner.source
             self._server.publish("path.changed", self.describe())
-        self._server.set_status("drawing", {"size": self._runner.size, "scale": self._show.engine.render_scale})
+        scale = self._show.engine.render_scale
+        # Not the runner's size, which is that of the frame before a change.
+        size = [round(side * scale) for side in self._show.engine.full_size]
+        drawing = {"size": size, "scale": scale, "most": self._most()}
+        self._server.set_status("drawing", drawing)
         self._packing = [job for job in self._packing if not job.done()]
         if frame is not None and len(self._packing) < _PACKERS:
             self._packing.append(self._packers.submit(self._send, frame, {"fps": fps, "inputs": self._inputs(frame)}))
@@ -198,10 +211,13 @@ def pack(frame: PathFrame) -> dict[str, Any]:
         pictures = {name: _jpeg(sheet, pixels, quality) for name, (sheet, pixels) in frame.sheets.items()}
         if sum(map(len, pictures.values())) < _ROOM:
             break
-    else:
+    else:  # noise at 4K, say
         pictures = {}
+    cells = {name: sheet.cell for name, (sheet, _) in frame.sheets.items()}
+    if not pictures and "chosen" in frame.sheets:
+        cells["chosen"], pictures["chosen"] = _smaller(*frame.sheets["chosen"])
     sheets = {
-        name: {"cell": frame.sheets[name][0].cell, "columns": frame.sheets[name][0].columns, "jpeg": picture}
+        name: {"cell": cells[name], "columns": frame.sheets[name][0].columns, "jpeg": picture}
         for name, picture in pictures.items()
     }
     parts = {"version": frame.version, "frame": frame.index, "t": frame.t, "chosen": frame.chosen}
@@ -209,8 +225,26 @@ def pack(frame: PathFrame) -> dict[str, Any]:
 
 
 def _jpeg(sheet: Sheet, pixels: bytes, quality: int) -> str:
+    return _packed(_image(sheet, pixels), quality)
+
+
+def _smaller(sheet: Sheet, pixels: bytes) -> tuple[tuple[int, int], str]:
+    """The one picture of *sheet*, halved until it fits into a message, and its size."""
+    image = _image(sheet, pixels)
+    while True:
+        image = image.reduce(2)
+        picture = _packed(image, _QUALITIES[-1])
+        if len(picture) < _ROOM:
+            return image.size, picture
+
+
+def _image(sheet: Sheet, pixels: bytes) -> Image.Image:
+    return Image.frombuffer("RGB", sheet.size, pixels, "raw", "RGBX", 0, 1)
+
+
+def _packed(image: Image.Image, quality: int) -> str:
     packed = io.BytesIO()
-    Image.frombuffer("RGB", sheet.size, pixels, "raw", "RGBX", 0, 1).save(packed, "JPEG", quality=quality)
+    image.save(packed, "JPEG", quality=quality)
     return base64.b64encode(packed.getvalue()).decode("ascii")
 
 
