@@ -288,7 +288,9 @@ oblique path projects.umbra.patch
    half a second. Backspace takes the module out. `⌘Z` takes each back, also in Oblique.app.
 4. Press `c`, then paste into a text editor. Expected: the file of the patch, `#` and the name of the step. The same with the
    **Copy path** button, in Safari and in Oblique.app.
-5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
+5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back. Then choose 3840 x 2160 at
+   **Drawn at** and press `f` again. Expected: fine lines are sharper on a Retina screen. Note the frames a second at 2560 x 1440
+   and 3840 x 2160. In Oblique.app, another patch and the next start keep the size.
 6. Click in the track. Expected: picture and sound go there together.
 7. Open the link in Safari and in Chrome. Expected: the same page in both.
 8. With a controller connected, turn a knob. Expected: it appears under **Inputs** and its line moves.

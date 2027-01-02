@@ -29,7 +29,13 @@ def retina(monkeypatch) -> list:
 
 @pytest.mark.parametrize(
     ("density", "scale", "expected"),
-    [(1, 1.0, (1920, 1080)), (2, 1.0, (3840, 2160)), ("auto", 1.0, (3840, 2160)), (1, 0.25, (480, 270))],
+    [
+        (1, 1.0, (1920, 1080)),
+        (2, 1.0, (3840, 2160)),
+        ("auto", 1.0, (3840, 2160)),
+        (1, 0.25, (480, 270)),
+        (1, 2.0, (3840, 2160)),
+    ],
 )
 def test_render_size(retina, density, scale, expected) -> None:
     assert oblique_engine.startup_render_size(1920, 1080, None, density, scale) == expected
@@ -60,7 +66,7 @@ def test_dry_run_shows_the_flags(capsys) -> None:
     assert "Pixel density: auto, render scale: 0.5" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("flags", [["--pixel-density", "3"], ["--render-scale", "0.1"], ["--render-scale", "1.5"]])
+@pytest.mark.parametrize("flags", [["--pixel-density", "3"], ["--render-scale", "0.1"], ["--render-scale", "2.5"]])
 def test_values_out_of_range_are_refused(flags) -> None:
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["live", *flags])
