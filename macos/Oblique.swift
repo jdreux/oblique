@@ -1,4 +1,5 @@
 import AppKit
+import MetalKit
 import UniformTypeIdentifiers
 import WebKit
 
@@ -10,73 +11,103 @@ final class Window: NSWindow {
 }
 
 /// The app icon across the whole window: a slanted line, and light that falls away from it as points.
-/// `icon/oblique-icon.frag` draws the same, standing still.
-final class FadingView: NSView {
-    private static let slope = 58 * CGFloat.pi / 180
-    private static let fall: CGFloat = 4.6  // how soon the light ends, as in the icon
-    private static let stepSeconds = 0.07
-    private var timer: Timer?
-    private var step = 0
+/// `icon/oblique-icon.frag` draws the same, standing still. A point is one pixel of the screen.
+final class FadingView: MTKView, MTKViewDelegate {
+    private static let shader = """
+        #include <metal_stdlib>
+        using namespace metal;
+        struct Look { float2 size; float pixel; float time; float4 light; float4 ground; };
+
+        vertex float4 corner(uint i [[vertex_id]]) { return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1); }
+
+        // Between 0 and 1, and always the same for a point, which so goes out once and for all on its way.
+        float hash(int2 p, uint layer) {
+            uint h = uint(p.x) * 0x9e3779b1u ^ uint(p.y) * 0x85ebca77u ^ layer * 0xc2b2ae3du;
+            h = (h ^ h >> 15) * 0x2c1b3c6du;
+            h = (h ^ h >> 12) * 0x297a2d39u;
+            return float((h ^ h >> 15) >> 8) / 16777216.0;
+        }
+
+        fragment float4 fading(float4 at [[position]], constant Look &look [[buffer(0)]]) {
+            const float slope = 58 * M_PI_F / 180;
+            const float2 along = float2(cos(slope), -sin(slope)), away = float2(sin(slope), cos(slope));
+            float2 p = at.xy - look.size * float2(0.6, 0.5);
+            float far = dot(p, away), unit = look.size.y * 0.62, aside = dot(p, along) / unit;
+            float line = saturate(0.5 * look.pixel + 0.5 - abs(far));
+            float on = 0;
+            if (far > 0) {
+                float light = 0.5 * exp(-far / unit * 4.6 - aside * aside * 0.35);
+                // Three sheets of points, each with a third of the light. They fall at speeds of their own.
+                for (uint layer = 0; layer < 3; layer++) {
+                    float2 fallen = away * look.time * look.pixel * (10 + 8 * float(layer));
+                    int2 cell = int2(at.xy - floor(fallen));
+                    on = max(on, step(hash(cell, layer), 1 - pow(1 - light, 1.0 / 3)));
+                }
+            }
+            return mix(look.ground, look.light, max(on, line));
+        }
+        """
+    private struct Look {
+        var size = SIMD2<Float>()
+        var pixel: Float = 1
+        var time: Float = 0
+        var light = SIMD4<Float>()
+        var ground = SIMD4<Float>()
+    }
+
+    private var commands: MTLCommandQueue?
+    private var pipeline: MTLRenderPipelineState?
+    private var began = CACurrentMediaTime()
+    private let ground: NSColor
     /// The light falls while true. Otherwise it stands still and grey.
     var working = false {
         didSet {
+            let moves = working && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            enableSetNeedsDisplay = !moves
+            isPaused = !moves
             needsDisplay = true
-            timer?.invalidate()
-            timer = nil
-            guard working, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-            let timer = Timer(timeInterval: Self.stepSeconds, repeats: true) { [weak self] _ in
-                self?.step += 1
-                self?.needsDisplay = true
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
         }
     }
 
-    override var isFlipped: Bool { true }
-
-    override func setFrameSize(_ size: NSSize) {
-        super.setFrameSize(size)
-        needsDisplay = true
+    init(ground: NSColor) {
+        self.ground = ground
+        super.init(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        delegate = self
+        working = false
+        colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        guard let device, let library = try? device.makeLibrary(source: Self.shader, options: nil) else { return }
+        let look = MTLRenderPipelineDescriptor()
+        look.vertexFunction = library.makeFunction(name: "corner")
+        look.fragmentFunction = library.makeFunction(name: "fading")
+        look.colorAttachments[0].pixelFormat = colorPixelFormat
+        pipeline = try? device.makeRenderPipelineState(descriptor: look)
+        commands = device.makeCommandQueue()
     }
 
-    /// Between 0 and 1, and always the same for a point, which so goes out once and for all on its way.
-    private static func hash(_ x: Int, _ y: Int) -> CGFloat {
-        var bits = UInt32(truncatingIfNeeded: x) &* 0x9e37_79b1 ^ UInt32(truncatingIfNeeded: y) &* 0x85eb_ca77
-        bits = (bits ^ bits >> 15) &* 0x2c1b_3c6d
-        bits = (bits ^ bits >> 12) &* 0x297a_2d39
-        return CGFloat((bits ^ bits >> 15) >> 8) / CGFloat(1 << 24)
+    required init(coder: NSCoder) { fatalError() }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { needsDisplay = true }
+
+    func draw(in view: MTKView) {
+        guard let pipeline, let pass = currentRenderPassDescriptor, let drawable = currentDrawable,
+            let buffer = commands?.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
+        else { return }
+        var look = Look()
+        look.size = SIMD2(Float(drawableSize.width), Float(drawableSize.height))
+        look.pixel = Float(window?.backingScaleFactor ?? 2)
+        look.time = isPaused ? 0 : Float(CACurrentMediaTime() - began)
+        look.light = Self.parts(working ? Self.light : Self.still)
+        look.ground = Self.parts(ground)
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+        buffer.present(drawable)
+        buffer.commit()
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        let (width, height) = (bounds.width, bounds.height)
-        let cell: CGFloat = height < 560 ? 4 : 6
-        let along = CGVector(dx: cos(Self.slope), dy: -sin(Self.slope))
-        let away = CGVector(dx: sin(Self.slope), dy: cos(Self.slope))
-        let middle = CGPoint(x: width * 0.6, y: height / 2)
-        let unit = height * 0.62
-        let drift = (x: Int((CGFloat(step) * away.dx).rounded()), y: Int((CGFloat(step) * away.dy).rounded()))
-        var points: [NSRect] = []
-        for row in 0...Int(height / cell) {
-            let y = (CGFloat(row) + 0.5) * cell - middle.y
-            let first = max(0, Int((middle.x - y * away.dy / away.dx) / cell))
-            for column in first...max(first, Int(width / cell)) {
-                let x = (CGFloat(column) + 0.5) * cell - middle.x
-                let far = (x * away.dx + y * away.dy) / unit
-                let aside = (x * along.dx + y * along.dy) / unit
-                guard far > 0, Self.hash(column - drift.x, row - drift.y) < exp(-far * Self.fall - aside * aside * 0.35)
-                else { continue }
-                points.append(NSRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell))
-            }
-        }
-        (working ? Self.light : Self.still).setFill()
-        points.fill()
-        let line = NSBezierPath()
-        line.move(to: CGPoint(x: middle.x - along.dx * height, y: middle.y - along.dy * height))
-        line.line(to: CGPoint(x: middle.x + along.dx * height, y: middle.y + along.dy * height))
-        line.lineWidth = cell
-        (working ? Self.light : Self.still).setStroke()
-        line.stroke()
+    private static func parts(_ color: NSColor) -> SIMD4<Float> {
+        SIMD4(Float(color.redComponent), Float(color.greenComponent), Float(color.blueComponent), 1)
     }
 
     // --text and --side in page.css
@@ -86,15 +117,14 @@ final class FadingView: NSView {
 
 /// Covers the page whenever there is no show to see, so the window is never blank.
 final class StatusView: NSView {
-    let fading = FadingView()
+    let fading: FadingView
     let title = NSTextField(wrappingLabelWithString: "")
     let detail = NSTextField(wrappingLabelWithString: "")
     let buttons = NSStackView()
 
     init(background: NSColor, target: AnyObject, play: Selector, logs: Selector) {
+        fading = FadingView(ground: background)
         super.init(frame: .zero)
-        wantsLayer = true
-        layer!.backgroundColor = background.cgColor
         fading.autoresizingMask = [.width, .height]
         addSubview(fading)
         let name = NSTextField(labelWithString: "")
@@ -139,6 +169,7 @@ final class StatusView: NSView {
         if fading.working != working { fading.working = working }
         buttons.isHidden = !failed
         isHidden = false
+        fading.needsDisplay = true  // what it drew before it was hidden is out of date
     }
 }
 
@@ -175,7 +206,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     lazy var support = home.appendingPathComponent("Library/Application Support/Oblique App")
     lazy var logs = home.appendingPathComponent("Library/Logs/Oblique")
     lazy var showLog = logs.appendingPathComponent("show.log")
-    let background = NSColor(red: 0x0d / 255, green: 0x0c / 255, blue: 0x0a / 255, alpha: 1)
+    let background = NSColor(srgbRed: 0x0d / 255, green: 0x0c / 255, blue: 0x0a / 255, alpha: 1)
 
     var show: Show?
     var playNext = false  // once the show before has ended
