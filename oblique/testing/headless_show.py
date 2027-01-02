@@ -27,7 +27,7 @@ class HeadlessEngine:
 
     *clock* is real time by default. With *paced* false, frames are drawn as fast as they can be.
     It stops by itself after *seconds* of real time, if given. With *sound* it plays the patch's audio, and the
-    picture follows that. ``render_scale`` makes the frames smaller, also while it runs.
+    picture follows that. ``render_scale`` makes the frames smaller or larger, also while it runs.
     """
 
     def __init__(
@@ -92,6 +92,10 @@ class HeadlessEngine:
             renderer.cleanup_texture_cache()
             renderer.cleanup_shader_cache()
             ctx.release()
+
+    @property
+    def full_size(self) -> tuple[int, int]:
+        return self.size
 
     def _scaled(self) -> tuple[int, int]:
         width, height = (max(1, round(side * self.render_scale)) for side in self.size)

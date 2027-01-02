@@ -23,7 +23,7 @@ site sent it.
 ``POST /<secret>/discard``              ``{}``: show the code alone. ``resume`` makes the changes of an earlier show
 ``POST /<secret>/keep``                 ``{}``: save the changes again, after that has failed
 ``POST /<secret>/hand``                 ``{}``: ask the agent to write the changes into the code
-``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height
+``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height; 2 is twice
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
 ``POST /<secret>/machine``              ``{"name": "tonverk"}``: hear that machine; ``null``: the patch's own sound

@@ -102,7 +102,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     var patch: String { place.patch }
 
     // What stays the same from patch to patch, and until the next time.
-    /// The part of the full width and height that is drawn. 0 leaves it to `oblique path`.
+    /// The factor on the full width and height that is drawn: 2 is 4K. 0 leaves it to `oblique path`.
     var scale: Double {
         get { UserDefaults.standard.double(forKey: "scale") }
         set { UserDefaults.standard.set(newValue, forKey: "scale") }
@@ -168,7 +168,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let process = show.process
         process.executableURL = python
         process.arguments = [project.appendingPathComponent("macos/play.py").path, patch, "--audio", sound]
-        if scale > 0 { process.arguments! += ["--render-scale", String(max(0.25, min(1, scale)))] }
+        if scale > 0 { process.arguments! += ["--render-scale", String(max(0.25, min(2, scale)))] }
         process.currentDirectoryURL = project
         process.environment = ProcessInfo.processInfo.environment.merging([
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",

@@ -70,7 +70,8 @@ the MIDI controls. Choose one to light up the steps it drives and list the value
 nothing. A feature that the patch works with in its own code shows, but not what it moves.
 
 The page takes some of the frame rate, and the show gets it back when the page is closed. If a patch is slow, choose
-a smaller size at **Drawn at**; the output window then draws at that size too.
+a smaller size at **Drawn at**; the output window then draws at that size too. On a fast Mac, 2560 x 1440 and 3840 x 2160
+are there for a sharper picture, also in full screen. 4K has four times the pixels of 1080p and takes up to four times as long.
 
 ## For the agent
 
