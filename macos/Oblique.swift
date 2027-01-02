@@ -9,46 +9,134 @@ final class Window: NSWindow {
     }
 }
 
+/// The app icon across the whole window: a slanted line, and light that falls away from it as points.
+/// `icon/oblique-icon.frag` draws the same, standing still.
+final class FadingView: NSView {
+    private static let slope = 58 * CGFloat.pi / 180
+    private static let fall: CGFloat = 4.6  // how soon the light ends, as in the icon
+    private static let stepSeconds = 0.07
+    private var timer: Timer?
+    private var step = 0
+    /// The light falls while true. Otherwise it stands still and grey.
+    var working = false {
+        didSet {
+            needsDisplay = true
+            timer?.invalidate()
+            timer = nil
+            guard working, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            let timer = Timer(timeInterval: Self.stepSeconds, repeats: true) { [weak self] _ in
+                self?.step += 1
+                self?.needsDisplay = true
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        needsDisplay = true
+    }
+
+    /// Between 0 and 1, and always the same for a point, which so goes out once and for all on its way.
+    private static func hash(_ x: Int, _ y: Int) -> CGFloat {
+        var bits = UInt32(truncatingIfNeeded: x) &* 0x9e37_79b1 ^ UInt32(truncatingIfNeeded: y) &* 0x85eb_ca77
+        bits = (bits ^ bits >> 15) &* 0x2c1b_3c6d
+        bits = (bits ^ bits >> 12) &* 0x297a_2d39
+        return CGFloat((bits ^ bits >> 15) >> 8) / CGFloat(1 << 24)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let (width, height) = (bounds.width, bounds.height)
+        let cell: CGFloat = height < 560 ? 4 : 6
+        let along = CGVector(dx: cos(Self.slope), dy: -sin(Self.slope))
+        let away = CGVector(dx: sin(Self.slope), dy: cos(Self.slope))
+        let middle = CGPoint(x: width * 0.6, y: height / 2)
+        let unit = height * 0.62
+        let drift = (x: Int((CGFloat(step) * away.dx).rounded()), y: Int((CGFloat(step) * away.dy).rounded()))
+        var points: [NSRect] = []
+        for row in 0...Int(height / cell) {
+            let y = (CGFloat(row) + 0.5) * cell - middle.y
+            let first = max(0, Int((middle.x - y * away.dy / away.dx) / cell))
+            for column in first...max(first, Int(width / cell)) {
+                let x = (CGFloat(column) + 0.5) * cell - middle.x
+                let far = (x * away.dx + y * away.dy) / unit
+                let aside = (x * along.dx + y * along.dy) / unit
+                guard far > 0, Self.hash(column - drift.x, row - drift.y) < exp(-far * Self.fall - aside * aside * 0.35)
+                else { continue }
+                points.append(NSRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell))
+            }
+        }
+        (working ? Self.light : Self.still).setFill()
+        points.fill()
+        let line = NSBezierPath()
+        line.move(to: CGPoint(x: middle.x - along.dx * height, y: middle.y - along.dy * height))
+        line.line(to: CGPoint(x: middle.x + along.dx * height, y: middle.y + along.dy * height))
+        line.lineWidth = cell
+        (working ? Self.light : Self.still).setStroke()
+        line.stroke()
+    }
+
+    // --text and --side in page.css
+    static let light = NSColor(srgbRed: 0xef / 255, green: 0xe6 / 255, blue: 0xd8 / 255, alpha: 1)
+    static let still = NSColor(srgbRed: 0x6d / 255, green: 0x64 / 255, blue: 0x56 / 255, alpha: 1)
+}
+
 /// Covers the page whenever there is no show to see, so the window is never blank.
 final class StatusView: NSView {
+    let fading = FadingView()
     let title = NSTextField(wrappingLabelWithString: "")
     let detail = NSTextField(wrappingLabelWithString: "")
-    let spinner = NSProgressIndicator()
     let buttons = NSStackView()
 
     init(background: NSColor, target: AnyObject, play: Selector, logs: Selector) {
         super.init(frame: .zero)
         wantsLayer = true
         layer!.backgroundColor = background.cgColor
-        spinner.style = .spinning
-        title.font = .systemFont(ofSize: 20, weight: .semibold)
+        fading.autoresizingMask = [.width, .height]
+        addSubview(fading)
+        let name = NSTextField(labelWithString: "")
+        name.attributedStringValue = NSAttributedString(
+            string: "OBLIQUE",
+            attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 22, weight: .semibold), .foregroundColor: FadingView.light,
+                .kern: 4.4,
+            ])
+        title.font = .systemFont(ofSize: 14)
+        detail.font = .systemFont(ofSize: 13)
         detail.textColor = .secondaryLabelColor
         detail.isSelectable = true
-        for label in [title, detail] {
-            label.alignment = .center
-            label.widthAnchor.constraint(lessThanOrEqualToConstant: 560).isActive = true
-        }
         let again = NSButton(title: "Try Again", target: target, action: play)
         again.keyEquivalent = "\r"
-        buttons.setViews([NSButton(title: "Show Logs", target: target, action: logs), again], in: .center)
-        let stack = NSStackView(views: [spinner, title, detail, buttons])
+        buttons.setViews([NSButton(title: "Show Logs", target: target, action: logs), again], in: .leading)
+        let stack = NSStackView(views: [name, title, detail, buttons])
         stack.orientation = .vertical
-        stack.spacing = 14
+        stack.alignment = .leading
+        stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 48),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 48),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.55, constant: -48),
+            stack.widthAnchor.constraint(lessThanOrEqualToConstant: 560),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override var isHidden: Bool {
+        didSet { if isHidden { fading.working = false } }
+    }
+
     func show(_ title: String, _ detail: String = "", working: Bool = false, failed: Bool = false) {
         self.title.stringValue = title
+        self.title.textColor = working ? .secondaryLabelColor : FadingView.light
         self.detail.stringValue = detail
-        spinner.isHidden = !working
-        working ? spinner.startAnimation(nil) : spinner.stopAnimation(nil)
+        self.detail.isHidden = detail.isEmpty
+        if fading.working != working { fading.working = working }
         buttons.isHidden = !failed
         isHidden = false
     }
