@@ -3,12 +3,14 @@
 Run it with its own track, or with an Elektron machine in its place::
 
     oblique live projects.edge.patch --width 1920 --height 1080
-    oblique live projects.edge.patch --width 1920 --height 1080 --audio device:syntakt
+    oblique live projects.edge.patch --width 1920 --height 1080 --audio device:tonverk
 
 See README.md for what each track does and what to play.
 """
 
 from __future__ import annotations
+
+import math
 
 from oblique import AudioFeatures, BaseAVModule, CompositeOp, Ease, ObliquePatch, Scene, Score, elektron, go, ramp
 from oblique.core.frame import current_frame
@@ -24,24 +26,28 @@ from oblique.modules.effects.tear import TearModule
 from oblique.modules.generative.field import FieldModule, FieldParams
 from oblique.modules.generative.history import HistoryModule, HistoryParams
 from oblique.modules.generative.ratio import RatioModule
-from projects.edge.modules import LineModule, LineParams, PointsModule
+from projects.edge.modules import CutModule, LineModule, LineParams, PointsModule, peaks
 from projects.edge.track import MACHINE, ensure_track
 
 # Which track of your machine plays what. Change the numbers to fit your pattern.
 TRACKS = {
     "kick": "track 1",
-    "snare": "track 2",
-    "hats": "track 3",
-    "perc": "track 4",
-    "bass": "track 5",
-    "tone": "track 6",
+    "hat": "track 2",
+    "rim": "track 3",  # glitchy, with a delay
+    "tom": "track 4",  # low and quiet
+    "drone": "track 5",
+    "texture": "track 6",
+    "string": "track 7",  # a held tone
+    "fx": "track 8",
 }
 SLANT = 58.0  # degrees, as in the icon
-TURNS = (0.0, 64.0, 180.0, 244.0)  # from there, one for each snare. Two of them are the mirror image
+TURNS = (0.0, 64.0, 180.0, 244.0)  # from there, one after the other. Two of them are the mirror image
+TURN = 8  # kicks from one to the next
+LEAN = 9.0  # degrees that the drone leans the line, each way
 SCENES = {"points": 16, "sums": 16, "bits": 16, "figures": 16, "all": 32}  # kicks that each lasts
 PATTERNS = {"line": "A01", "points": "A02", "sums": "A03", "bits": "A04", "figures": "A05", "all": "A06"}
 FRACTIONS = ((1, 3), (2, 5), (1, 4), (3, 8))
-PAUSE = 0.75  # seconds without a kick after which the drums rest
+PAUSE = 1.0  # seconds without a kick after which the drums rest
 CELL = (30, 21)  # of the figures
 
 
@@ -54,12 +60,14 @@ def sound() -> ElektronInput:
 
 
 class Player:
-    """The hits of each track. Where only a mix is heard, they are found in that."""
+    """What each track does now. Where only a mix is heard, its kick, hat, bass, middle and highs play the parts."""
 
     def __init__(self, box: ElektronInput) -> None:
         self.box = box
         self.mix = AudioFeatures(box)
         self.score = Score(self.mix)
+        self.string = AudioFeatures(box["string"], num_bands=96)
+        self._run = False  # whether the kicks of a mix are a steady run
 
     @property
     def split(self) -> bool:
@@ -71,23 +79,33 @@ class Player:
 
     @property
     def drums(self) -> bool:
-        return self.kicks[0] < PAUSE
+        ages = self.kicks
+        if self.split:
+            return ages[0] < PAUSE
+        # A drone in a mix can pass for quick kicks. Only an even run of slower ones sets off the drums
+        gaps = [older - newer for newer, older in zip(ages[:3], ages[1:4], strict=True)]
+        self._run = ages[0] < PAUSE and (self._run or (min(gaps) > 0.27 and max(gaps) < 1.15 * min(gaps)))
+        return self._run
 
     def count(self, name: str) -> int:
         if self.split:
             return self.box[name].count
-        beats = self.mix.kick_count
-        return {"kick": beats, "snare": beats // 2, "perc": beats // 4}.get(name, self.mix.hat_count)
+        return {"hat": self.mix.hat_count, "rim": self.mix.kick_count // 4}.get(name, self.mix.kick_count)
 
     def hit(self, name: str) -> float:
         if self.split:
             return self.box[name].hit
-        return self.mix.hat if name in ("hats", "perc") else self.mix.kick
+        return self.mix.hat if name == "hat" else 0.0
 
     def level(self, name: str) -> float:
         if self.split:
             return self.box[name].level
-        return self.mix.bass if name == "bass" else self.mix.mid
+        mix = self.mix
+        return {"drone": mix.bass, "string": mix.mid, "texture": mix.high, "rim": 0.6 * mix.hat}.get(name, 0.0)
+
+    def notes(self) -> list[tuple[float, float]]:
+        """Where the tones of the strings lie, and how loud each is."""
+        return peaks(self.string.spectrum if self.split else self.mix.spectrum, self.level("string"))
 
 
 class Conductor:
@@ -125,40 +143,51 @@ class Conductor:
 
 
 class Slant:
-    """Where the line is now: turned by each snare, and back at the slant of the icon while the drums rest."""
+    """Where the line is now. The kicks turn it, the drone leans it, the tom pushes it."""
 
     def __init__(self, player: Player) -> None:
         self.player = player
         self.turn = Ease(0.0, 0.035)
         self.near = Ease(-1.3, 0.8)  # it comes in from outside the frame
+        self.push = Ease(0.0, 0.03)
+        self.drone, self.texture = Ease(0.0, 0.5), Ease(0.0, 0.25)  # slower than they are heard: these two are felt
+        self.leant = 0.0  # rounds of the lean so far
         self.rest = 0.0  # when the drums stopped
         self._t = -1.0
 
-    def _update(self) -> None:
-        now = current_frame().t
-        if now == self._t:
+    def update(self) -> None:
+        frame, player = current_frame(), self.player
+        if frame.t == self._t:
             return
-        self._t = now
-        drums = self.player.drums
+        self._t = frame.t
+        drums = player.drums
         if drums:
-            self.rest = now
-        goal = TURNS[self.player.count("snare") % len(TURNS)] if drums else 0.0
+            self.rest = frame.t
+        goal = TURNS[max(player.count("kick") - 1, 0) // TURN % len(TURNS)] if drums else 0.0
         way = (goal - self.turn.value + 180.0) % 360.0 - 180.0  # the short one
         self.turn.to(self.turn.value + way, tau=0.035 if drums else 0.7)
         self.near.to(0.0)
+        self.push.to(player.hit("tom"))
+        self.texture.to(player.level("texture"))
+        self.leant += self.drone.to(player.level("drone")) * min(frame.dt, 0.1) / 20.0
 
     def angle(self) -> float:
-        self._update()
-        return SLANT + self.turn.value
+        self.update()
+        return SLANT + self.turn.value + LEAN * math.sin(2.0 * math.pi * self.leant)
 
     def offset(self) -> float:
-        self._update()
-        return self.near.value
+        self.update()
+        return self.near.value - 0.05 * self.push.value
 
-    def open(self) -> float:
-        """1 with drums. When they stop the light falls back to the line, and grows out of it again."""
-        self._update()
-        return 1.0 if self.player.drums else 0.12 + 0.88 * ramp(current_frame().t - self.rest, 0.0, 6.0)
+    def reach(self) -> float:
+        """How far the light falls. When the drums stop it falls back to the line, and grows out of it again."""
+        self.update()
+        opened = 1.0 if self.player.drums else 0.12 + 0.88 * ramp(current_frame().t - self.rest, 0.0, 6.0)
+        return opened * (0.08 + 0.2 * self.drone.value)
+
+    def mist(self) -> float:
+        self.update()
+        return self.texture.value
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
@@ -167,16 +196,28 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     player, size = Player(box), {"width": width, "height": height}
     conductor, slant = Conductor(player), Slant(player)
 
-    def line(name: str, draw: str, shift: float = 0.0, **values) -> LineModule:
-        """One of the three pictures of the line. They move together."""
-        return LineModule(
-            LineParams(**size, name=name, draw=draw, angle=slant.angle, offset=lambda: slant.offset() + shift, **values)
-        )
+    def line(name: str, draw: str, **values) -> LineModule:
+        """One of the pictures of the line. They move together."""
+        return LineModule(LineParams(**size, name=name, draw=draw, angle=slant.angle, offset=slant.offset, **values))
 
-    # The light: it reaches further with the bass, a kick sends a front through it, and the tone clouds it
-    light = line("light", "light", reach=lambda: slant.open() * (0.15 + 0.15 * player.level("bass")))
+    # The light: the drone sets its reach, a kick sends a front through it, the texture hangs veins of it in the dark,
+    # and the rim tears it
+    light = line("light", "light", reach=slant.reach, level=0.85)
     far = line("far", "far")
-    mist = FieldModule(FieldParams(**size, name="mist", scale=2.2, level=0.75, contrast=1.4, speed=0.25))
+    mist = FieldModule(
+        FieldParams(
+            **size,
+            name="mist",
+            scale=2.4,
+            stretch=5.0,
+            angle=slant.angle,
+            warp=0.35,
+            level=0.52,
+            contrast=3.0,
+            speed=lambda: 0.05 + 0.8 * slant.mist(),
+            intensity=lambda: 0.6 * slant.mist(),
+        )
+    )
     fronts = FrontsModule(
         FrontsParams(
             **size,
@@ -190,13 +231,13 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
             intensity=0.7,
         )
     )
-    clouded = mist.mix(light, amount=lambda: 0.9 * player.level("tone"), op=CompositeOp.MULTIPLY, name="clouded")
+    clouded = light.mix(mist, amount=1.0, op=CompositeOp.LIGHT, name="clouded")
     lit = clouded.mix(fronts, amount=1.0, op=CompositeOp.LIGHT, name="lit")
     torn = lit.to(
         TearModule,
         name="tear",
-        amount=lambda: 0.14 * player.hit("perc"),
-        pattern=lambda: player.count("perc"),
+        amount=lambda: 0.14 * player.level("rim"),  # the level, so that its echoes tear too, each one less
+        pattern=lambda: player.count("rim"),
         bands=18.0,
         share=0.3,
     ).to(FramingModule, name="close", zoom=1.3)  # so close that no slab brings its end into the frame
@@ -205,9 +246,9 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     points = torn.to(
         PointsModule,
         name="points",
-        speed=lambda: (26.0 + 60.0 * player.level("bass")) * (1.0 if slant.angle() % 360.0 < 180.0 else -1.0),
-        streak=lambda: player.count("hats"),
-        strike=lambda: 5.0 * player.hit("hats"),
+        speed=lambda: (20.0 + 70.0 * slant.drone.value) * (1.0 if slant.angle() % 360.0 < 180.0 else -1.0),
+        streak=lambda: player.count("hat"),
+        strike=lambda: 5.0 * player.hit("hat"),
     )
     sums = torn.to(
         RatioModule,
@@ -216,7 +257,7 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
         cell=(5, 5),
         gap=(1, 1),
         fraction=lambda: FRACTIONS[player.count("kick") // 4 % len(FRACTIONS)],
-        offset=lambda: 1 + 3 * (player.count("hats") % 12),
+        offset=lambda: 1 + 3 * (player.count("hat") % 12),
     )
     bits = torn.to(BitsModule, name="bits", depth=7, strips=12, column=2)
     written = HistoryModule(
@@ -224,27 +265,34 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
     )
     read = written.mix(torn, amount=0.65, op=CompositeOp.MULTIPLY, name="read")
 
-    dark = line("dark", "light", level=0.0)
+    def cut(print_: BaseAVModule, scene: str, **others: BaseAVModule) -> CutModule:
+        """The print on the lit side of the line, the line itself, and the strings on its dark side."""
 
-    def cut(
-        print_: BaseAVModule, name: str, scene: str = "", under: BaseAVModule = dark, shift: float = 0.0
-    ) -> MatteModule:
-        """The print on the lit side of the line, and the line itself. The last one of a scene says which it is."""
+        def breaks() -> float:
+            conductor.follow(scene)
+            return 0.55 * player.level("fx")
 
-        def edge() -> float:
-            if scene:
-                conductor.follow(scene)
-            return 4.0
-
-        side = line(f"{name}_side", "side", shift)
-        return print_.to(MatteModule, name=name, matte_texture=side, under_texture=under, feather=0.0, edge=edge)
+        return print_.to(
+            CutModule,
+            name=f"{scene}_cut",
+            angle=slant.angle,
+            offset=slant.offset,
+            notes=player.notes,
+            breaks=breaks,
+            pattern=lambda: player.count("fx") * 64 + int(current_frame().t * 10.0) % 64,
+            **others,
+        )
 
     # Cut before it is read, so that the number shown large is one that can be seen
     shown = read.to(
-        MatteModule, name="shown", matte_texture=line("shown_side", "side"), under_texture=dark, feather=0.0
+        MatteModule,
+        name="shown",
+        matte_texture=line("shown_side", "side"),
+        under_texture=line("dark", "light", level=0.0),
+        feather=0.0,
     )
     figures = shown.to(FiguresModule, name="figures", cell=CELL, depth=0.35, reverse=0.6)
-    readout = cut(figures, "figures_cut", "figures").to(
+    readout = cut(figures, "figures").to(
         ReadoutModule,
         name="readout",
         values_texture=shown,
@@ -255,21 +303,14 @@ def oblique_patch(width: int, height: int) -> ObliquePatch:
         line=1,
         place=lambda: (-0.45 if slant.angle() % 360.0 < 180.0 else 0.45, 0.0),
     )
-    # All four at once, each behind a line of its own
-    every = cut(bits, "first", shift=-0.66)
-    every = cut(points, "second", under=every, shift=-0.22)
-    every = cut(sums, "third", under=every, shift=0.22)
-    every = cut(
-        written.to(FiguresModule, name="spectrum", cell=CELL, depth=0.35), "fourth", "all", under=every, shift=0.66
-    )
-
+    spectrum = written.to(FiguresModule, name="spectrum", cell=CELL, depth=0.35)
     scenes = {
-        "line": cut(points, "line_cut", "line"),
-        "points": cut(points, "points_cut", "points"),
-        "sums": cut(sums, "sums_cut", "sums"),
-        "bits": cut(bits, "bits_cut", "bits"),
+        "line": cut(points, "line"),
+        "points": cut(points, "points"),
+        "sums": cut(sums, "sums"),
+        "bits": cut(bits, "bits"),
         "figures": readout,
-        "all": every,
+        "all": cut(bits, "all", second=points, third=sums, fourth=spectrum),
     }
     return ObliquePatch(
         audio_output=box,
