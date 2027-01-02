@@ -554,20 +554,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         var groups: [String: String] = [:]
         let found = foundPatches()
         for (title, folder, _) in found where folder != nil { groups[title] = folder }
-        var patches = found.flatMap { group in group.patches.map { about($0, group: group.title) } }
+        var patches = found.flatMap { group in group.patches.map { self.about($0, group: group.title) } }
         let known = Set(found.flatMap(\.patches))
         for patch in recent where !known.contains(patch) && FileManager.default.fileExists(atPath: file(of: patch)) {
-            patches.append(about(patch, group: "Elsewhere"))
+            patches.append(self.about(patch, group: "Elsewhere"))
         }
-        let about: [String: Any] = [
+        let list: [String: Any] = [
             "patches": patches, "recent": recent, "now": show == nil ? "" : patch, "folders": groups,
         ]
         opener.callAsyncJavaScript(
-            "window.openPatch?.(about, again)", arguments: ["about": about, "again": again], in: nil, in: .page)
+            "window.openPatch?.(about, again)", arguments: ["about": list, "again": again], in: nil, in: .page)
     }
 
     func about(_ patch: String, group: String) -> [String: String] {
-        let file = file(of: patch)
+        let file = self.file(of: patch)
         let inside = project.path + "/"
         let place =
             file.hasPrefix(inside)
