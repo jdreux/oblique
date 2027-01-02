@@ -120,7 +120,15 @@ def test_a_change_goes_once_the_code_has_it_and_is_told_if_it_no_longer_fits(pat
         )
         patch.write_text(written)
         yield from reload(show)
-        assert edits(show) == {"changes": [], "undo": 0, "redo": 0, "waiting": 0, "handed": False, "unsaved": None}
+        assert edits(show) == {
+            "changes": [],
+            "undo": 0,
+            "redo": 0,
+            "waiting": 0,
+            "handed": False,
+            "unsaved": None,
+            "state": False,
+        }
         assert sketchbook.read_edits(patch) == ([], False)
 
         call(show, "edit.swap", module="ring", to="FieldModule")
@@ -261,3 +269,94 @@ def test_changes_of_last_time_that_cannot_be_discarded_stay_on_offer(patch, monk
 
     run(patch, script)
     assert sketchbook.read_edits(patch) == ([], False)
+
+
+def test_a_saved_state_is_gone_back_to_as_often_as_wanted(patch) -> None:
+    def values(show):
+        return sketchbook.set_values(show.store)
+
+    def script(show):
+        yield
+        code = shown(show)
+        with pytest.raises(ObliqueError, match="No state is saved"):
+            call(show, "edit.reload_state")
+        call(show, "edit.swap", module="ring", to="CalabiYau")
+        call(show, "params.set", key="level.brightness", value=0.4)
+        assert call(show, "edit.save_state")["state"]
+        saved, kept = shown(show), values(show)
+
+        call(show, "params.set", key="level.brightness", value=0.2)
+        call(show, "params.set", key="level.contrast", value=1.5)
+        loaded = show.reloader.patch
+        assert call(show, "edit.reload_state")["undo"] == 2
+        assert values(show) == kept and show.reloader.patch is loaded  # nothing was built again
+
+        for _ in range(2):
+            call(show, "edit.drop", module="level")
+            call(show, "edit.swap", module="ring", to="FieldModule")
+            yield
+            call(show, "edit.reload_state")
+            yield
+            assert shown(show) == saved and values(show) == kept
+        assert sketchbook.read_edits(patch) == ([Edit("ring", "CalabiYau")], False)
+        steps = edits(show)["undo"]
+        assert call(show, "edit.reload_state")["undo"] == steps  # it is there already
+
+        call(show, "params.set", key="level.contrast", value=1.5)
+        call(show, "edit.discard")
+        call(show, "params.set", key="level.brightness", value=0.1)
+        lost = values(show)
+        call(show, "edit.reload_state")
+        call(show, "edit.undo")
+        assert shown(show) == code and values(show) == lost  # a reload by mistake loses nothing
+        call(show, "edit.redo")
+        yield
+        assert shown(show) == saved and values(show) == kept and show.runner.last.error is None
+
+    run(patch, script)
+
+
+def test_a_saved_state_keeps_a_value_past_its_range(patch) -> None:
+    def script(show):
+        yield
+        far = show.store.entry("level.brightness").max + 3
+        call(show, "params.widen", key="level.brightness", to=far)
+        call(show, "params.set", key="level.brightness", value=far)
+        call(show, "edit.save_state")
+        call(show, "params.reset", keys=["level.brightness"])
+        call(show, "edit.reload_state")
+        assert show.store.get("level.brightness") == far
+
+    run(patch, script)
+
+
+def test_going_back_stops_what_is_on_its_way(patch) -> None:
+    def script(show):
+        yield
+        call(show, "edit.save_state")
+        call(show, "params.set", key="level.brightness", value=0.9, ramp_s=0.2)
+        call(show, "edit.reload_state")
+        for _ in range(20):
+            yield
+        assert sketchbook.set_values(show.store) == {}
+
+    run(patch, script)
+
+
+def test_a_saved_state_goes_with_the_code_and_the_show(patch) -> None:
+    def first(show):
+        yield
+        call(show, "edit.save_state")
+        yield from reload(show)
+        assert edits(show)["state"]  # the same code again
+        patch.write_text(PATCH.replace("0.3", "0.35"))
+        yield from reload(show)
+        assert not edits(show)["state"]
+        call(show, "edit.save_state")
+
+    def second(show):
+        yield
+        assert not edits(show)["state"]
+
+    run(patch, first)
+    run(patch, second)

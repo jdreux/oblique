@@ -7,6 +7,7 @@ from oblique import AudioFeatures, AudioFileInput, ObliquePatch
 from oblique.core import renderer
 from oblique.core.light_path import PathReader
 from oblique.core.live_path import SMALL_EVERY, LivePath
+from oblique.core.param_store import ParamStore, use_store
 from oblique.core.runner import FrameRunner, OfflineClock
 from oblique.core.targets import read_pixels
 from oblique.inputs.audio.testsignals import ensure_test_audio
@@ -150,3 +151,17 @@ def test_a_module_of_a_stack_comes_with_the_others_of_the_stack(ctx):
     assert frame.chosen == ["bloom"]
     assert frame.sheets["members"][0].cells == [[names.index("bloom")], [names.index("grade")]]
     assert frame.sheets["chosen"][0].cells == [[names.index("bloom")]]
+
+
+def test_a_function_may_give_both_numbers_of_a_pair(ctx):
+    size = {"width": SIZE[0], "height": SIZE[1]}
+    with use_store(ParamStore()):
+        dot = ShapesModule(ShapesParams(**size, name="dot", radius=0.1, center=lambda: (0.4, 0.1)))
+    runner = runner_of(ctx, ObliquePatch(tick_callback=lambda t: dot))
+    path = LivePath(ctx, renderer.target_pool())
+    runner.observer = path.frame
+    path.chosen = ["dot"]
+    for _ in range(3):
+        runner.step()
+    values = {value.name: value.value for value in path.steps[0].values}
+    assert (values["center.x"], values["center.y"]) == (0.4, 0.1)

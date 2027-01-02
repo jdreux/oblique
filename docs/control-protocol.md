@@ -123,6 +123,7 @@ No parameters. Returns a list with one object per value:
 | `step`, `unit`, `doc` | `step` may be `null`, the others empty |
 | `bound` | The patch computes it for every frame, and the value multiplies that; 1 leaves it alone |
 | `set` | Whether the value was set from outside, and so hides the one in the patch file |
+| `widens` | Whether `params.widen` may take the value past its range |
 | `group`, `shown` | Heading for a control surface, and whether the patch asked for it with `controls()` or `slider()` |
 
 ### `params.set`
@@ -137,6 +138,13 @@ switches halfway. Setting the value again, by any means, ends the ramp.
 
 `keys`, a list. Takes back what was set, so that the patch's own values count again. Returns `values`, those
 values by key. An unknown key changes nothing.
+
+### `params.widen`
+
+`key` and `to`, a number. Widens the range of a value until `to` is in it, so that `params.set`, a knob and a morph can go
+there, and returns `key`, `min` and `max`. The value itself stays. A reload keeps the wider range, `params.reset` of the key takes it
+back, and a preset or take with a value beyond the range widens it again. Counts and switches (`widens` is false) keep their limits:
+`PARAM_OUT_OF_RANGE`.
 
 ### `reload`
 
@@ -245,7 +253,7 @@ preset from any other; without `slot`, a preset that is replaced keeps its own.
 ### `preset.load`
 
 `name` and optional `morph_s` (seconds, default 0). Returns `name` and `unknown`, the keys of the preset
-that the patch lacks, which are skipped. Numbers are moved into their range. With `morph_s` every value
+that the patch lacks, which are skipped. Ranges are widened for the numbers, and counts are moved into theirs. With `morph_s` every value
 moves there linearly in patch time, and an `int` or `bool` switches halfway; another load starts from
 where the values are then. The values that change come as [`param_changed`](#param_changed) events, also
 to the client that asked. The action `preset.load` does the same, for MIDI, with the same
@@ -431,7 +439,8 @@ the same in both.
 
 #### `edit.undo`
 
-No parameters. Takes the last change back, with the values that were set on a module that comes back.
+No parameters. Takes the last change back, with the values that were set on a module that comes back. After
+`edit.reload_state` it brings back all changes and values as they were before that.
 
 #### `edit.redo`
 
@@ -455,6 +464,16 @@ Does nothing when they are saved. Every further change, and the end of the show,
 
 Optional `by`. Asks an agent to write the changes into the code: keeps a take, and adds an entry of the kind `edits`
 to the journal, which has `take` and `edits`. Returns `take` and `entry`, its `id`.
+
+#### `edit.save_state`
+
+No parameters. Keeps the swaps, the drops and every value that is set, in place of the state saved before. There is one,
+in memory: it goes with the show, and when a Python file of the patch changes. A [take](#takelist) lasts, and has the files.
+
+#### `edit.reload_state`
+
+No parameters. Goes back to that state, which stays saved, and stops ramps. Values that were set since are the patch's own again. The scene,
+the place in the track, MIDI mappings and the blackout stay as they are. Fails with `EDIT_NOT_POSSIBLE` if none is saved.
 
 ## Events
 
@@ -490,7 +509,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
 | `take` | `number` of the take on screen, or the one it was changed from (`null` if in none), and `changed` |
 | `options` | `question`, `names` and `showing` (`null` for how it was) while options are on offer, else `null` |
-| `edits` | `changes`, `undo` and `redo` (how many steps there are), `waiting` (changes of an earlier show that are not shown), `handed` (an agent was asked to write them) and `unsaved` (why the last change could not be saved, or `null`). Each change has `module`, `to` (`null`: dropped), `was` (the class in the code), `also` (modules that went with it), `kept` and `lost` (values and inputs that did and did not carry over), `values` (what else the new one starts from), `sound` (what it hears) and `problem` (why it is not shown, or `null`) |
+| `edits` | `changes`, `undo` and `redo` (how many steps there are), `waiting` (changes of an earlier show that are not shown), `handed` (an agent was asked to write them) and `unsaved` (why the last change could not be saved, or `null`) and `state` (whether `edit.reload_state` has a state to go back to). Each change has `module`, `to` (`null`: dropped), `was` (the class in the code), `also` (modules that went with it), `kept` and `lost` (values and inputs that did and did not carry over), `values` (what else the new one starts from), `sound` (what it hears) and `problem` (why it is not shown, or `null`) |
 | `loop` | `start` and `end`, or `null` |
 | `reload` | `state` (`started`, `ok` or `failed`) and `ms` (how long the picture was held up, or `null`). Missing before the first reload |
 | `error` | The last [`error`](#error), `null` once a good frame or reload has followed. Missing before the first |

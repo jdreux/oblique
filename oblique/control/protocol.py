@@ -17,6 +17,7 @@ METHODS = (
     "params.list",
     "params.set",
     "params.reset",
+    "params.widen",
     "reload",
     "frame.grab",
     "stats.get",
@@ -61,6 +62,8 @@ METHODS = (
     "edit.resume",
     "edit.keep",
     "edit.hand",
+    "edit.save_state",
+    "edit.reload_state",
 )
 
 # What a connection may do. It starts as "watch", and hello with a key of the show makes it another.

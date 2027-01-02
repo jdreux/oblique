@@ -561,6 +561,9 @@ Every numeric field of every module in a patch has a key, `<module name>.<field>
 - **Field:** a two-number field has `.x` and `.y` keys. Booleans are 0 or 1. Strings, enums, lists, textures, `width` and `height` have none.
 - **Fixed value:** the set value replaces it, also if the patch writes it in every tick.
 - **Bound value** (a function or operator): it keeps following its source, multiplied by the set value, which goes from 0 to 2. `oblique params` shows it as `scales`, and `--json` as `"bound": true`.
+- **Past the range:** a range is how far a dial turns. `store.widen(key, to)` (`params.widen`, and the page) takes a value past it until
+  `store.clear(key)`; counts and switches stay inside (`entry.widens`). `set()` clamps, so what puts back values that were set before, such
+  as a preset or a take, calls `store.make_room(values)` first. `--set` beyond a range is an error.
 - `PARAM_UNKNOWN` names the three closest keys, and `PARAM_OUT_OF_RANGE` the range.
 - `controls(module, group=None)` marks a module's values as worth showing, with the heading `group` (`shown` and `group` in `params.list`). It does not change the module, and keys do not depend on it.
 
@@ -644,7 +647,7 @@ hints on buttons and the `?` list are drawn. The chosen module or input is in th
 The page is a map. `lay_across` places the nodes on a plane, and `lay_out` does where the window is narrow; `page.js`
 moves a camera over it (`look`, `putAll`) and keeps names and lines the same size at any distance. The panel is there
 only while something is chosen. A stack opens on the map, in its own place. A dial sets a value of the running show
-(`POST set`, `params.set`), never of the patch's files. While `state.teaching` is set, a click on a dial, a preset or the
+(`POST set`, `params.set`), never of the patch's files. The panel is `--panel` wide, which its edge drags; `remembered.py` keeps that. While `state.teaching` is set, a click on a dial, a preset or the
 blackout maps the next MIDI control that moves to it (`midi.learn`).
 
 ### Debug Mode
@@ -695,7 +698,7 @@ There is no control surface in the terminal: controls are clients of the [contro
 `apply_edits`. `Reloader.edit(edits)` shows the running patch with other edits by the way of a reload, so they are tried off
 screen, and every later reload makes them again. If the code no longer works with them, it is shown without them and
 `Reloader.outcomes` says why. `control/features/edit.py` has the `edit.*` methods with undo, and keeps the edits in the
-sketchbook (`edits.json`, and in takes). Nothing writes them into the patch's code but an agent, by
+sketchbook (`edits.json`, and in takes). Its one saved state (`save_state`, `reload_state`) is in memory only. Nothing writes them into the patch's code but an agent, by
 [these rules](docs/building-together.md#writing-the-artists-swaps-and-drops-into-the-code).
 `swaps_for(module)` says what fits. A module class whose defaults show nothing gets values in `PREVIEW_VALUES`
 (`oblique/core/catalog.py`), which a swap starts from too.

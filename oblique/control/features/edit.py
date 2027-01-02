@@ -5,11 +5,14 @@ writes them into the code or they are discarded. A show starts from the code alo
 
 A change is made once the show has it. If it then cannot be saved, it stays, can be undone like any other, and
 ``unsaved`` in the status says why, until a later save works.
+
+One state, the changes and the values, can be saved and gone back to as often as wanted. It is kept in memory alone,
+and goes with the show or once the patch's code is another.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +21,7 @@ from oblique.core.edits import Edit, build_swap, refused, swaps_for, with_edit
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import debug, warning
 from oblique.core.param_store import use_store
+from oblique.core.paths import Stamp
 from oblique.core.reload import ReloadEvent
 
 if TYPE_CHECKING:
@@ -35,6 +39,7 @@ def install(show: Show) -> None:
 class _Moment:
     edits: list[Edit]
     values: dict[str, float]  # that were set: those of a dropped module are gone with it
+    exact: bool = False  # going back to it also takes back what was set since
 
 
 class _Editing:
@@ -45,10 +50,14 @@ class _Editing:
         self._undo: list[_Moment] = []
         self._redo: list[_Moment] = []
         self._waiting, self._handed = book.read_edits(self._file)  # from an earlier show
+        self._state: _Moment | None = None  # that was saved to go back to
+        self._code: Mapping[str, Stamp | None] = {}  # that it was saved with
         self._unsaved: str | None = None  # why the file does not have what the show has
         self._stale = False  # after a reload that this did not ask for
         for name in ("choices", "swap", "drop", "undo", "redo", "discard", "resume", "keep", "hand"):
             self._server.register(f"edit.{name}", getattr(self, name))
+        self._server.register("edit.save_state", self.save_state)
+        self._server.register("edit.reload_state", self.reload_state)
         self._reloader.listeners.append(self._on_reload)
         show.on_frame(self._follow)
         show.on_close(self._try_again)
@@ -111,7 +120,11 @@ class _Editing:
         if not source:
             raise refused(f"There is nothing to {what}.")
         now = self._now()
-        self._make(source[-1].edits, values=source[-1].values)
+        if source[-1].exact:
+            now.exact = True
+            self._go_to(source[-1])
+        else:
+            self._make(source[-1].edits, values=source[-1].values)
         source.pop()
         other.append(now)
         return self._told()
@@ -144,6 +157,45 @@ class _Editing:
                 raise ObliqueError("IO_ERROR", self._unsaved, "The show still has the changes. Check the folder.")
         return self._told()
 
+    # -- The state to go back to --------------------------------------------------
+
+    def save_state(self) -> dict[str, Any]:
+        """Keep the changes and the values as they are now, in place of the state saved before."""
+        self._state, self._code = self._now(), self._reloader.stamps()
+        return self._told()
+
+    def reload_state(self) -> dict[str, Any]:
+        """Go back to the saved state, which stays saved."""
+        if self._state is None:
+            raise refused("No state is saved.")
+        before = self._now()
+        before.exact = True
+        if (before.edits, before.values) != (self._state.edits, self._state.values):
+            self._go_to(self._state)
+            self._undo = [*self._undo, before][-_MOST_STEPS:]
+            self._redo.clear()
+        else:
+            self._stop_ramps()
+        return self._told()
+
+    def _go_to(self, moment: _Moment) -> None:
+        """Show just the edits and values of *moment*. Without other edits nothing is built, so that is at once."""
+        if moment.edits != self._reloader.edits:
+            self._make(moment.edits)
+        self._stop_ramps()
+        store = self._show.store
+        with self._server.tell_all():  # the client that asked does not know the values
+            for key in book.set_values(store).keys() - moment.values.keys():
+                store.clear(key)
+            store.make_room(moment.values)  # one that was past its range goes back there
+            for key, value in moment.values.items():
+                store.set(key, value)
+
+    def _stop_ramps(self) -> None:
+        for entry in self._show.store.all_entries():
+            if entry.key != book.STAGE_LEVEL:
+                self._server.ramps.stop(entry.key)
+
     def _try_again(self) -> None:
         """When the show ends: what is not saved by then is lost."""
         if self._unsaved is not None:
@@ -168,6 +220,7 @@ class _Editing:
         store = self._show.store
         for key, value in (values or {}).items():
             if key in store and not store.entry(key).overridden:
+                store.make_room({key: value})
                 store.set(key, value)
         self._save(edits, handed)
 
@@ -203,6 +256,8 @@ class _Editing:
     def _on_reload(self, event: ReloadEvent) -> None:
         if event.kind == "reload_ok":
             self._stale = True
+            if self._state is not None and self._reloader.has_new_code(self._code):
+                self._state = None  # it would not look as it did
 
     def _follow(self, dt: float) -> None:
         """Before a frame, after a reload: let go of what the code has by now."""
@@ -245,5 +300,6 @@ class _Editing:
                 "waiting": len(self._waiting),
                 "handed": self._handed,
                 "unsaved": self._unsaved,
+                "state": self._state is not None,
             },
         )

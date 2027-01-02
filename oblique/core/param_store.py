@@ -9,6 +9,9 @@ patch's own:
 - A field **bound** to a function or an operator keeps following it, multiplied by the stored value,
   which goes from 0 to 2 and is 1 at first.
 
+A range is how far a dial turns, and the artist may go past it with :meth:`ParamStore.widen`. Counts
+and switches stay inside theirs, as a shader may loop over a count or keep room for only so many.
+
 Until a value is set, the patch's own is used untouched. Values are plain numbers, so reads and
 writes need no lock.
 """
@@ -17,6 +20,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import math
 import re
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -52,9 +56,19 @@ class ParamEntry:
     shown: bool = True  # as a slider in a control surface
     value: float = field(init=False)
     overridden: bool = field(default=False, init=False)  # set from outside the patch
+    widens: bool = False  # whether its range may be widened
+    own_range: tuple[float, float] = field(init=False)  # as the patch or the module declares it
 
     def __post_init__(self) -> None:
         self.value = self.default
+        self.own_range = self.min, self.max
+
+    def widen(self, value: float) -> bool:
+        """Make room for *value* in the range where that may be, and say whether the range changed."""
+        if not self.widens or not math.isfinite(value) or self.min <= value <= self.max:
+            return False
+        self.min, self.max = min(self.min, float(value)), max(self.max, float(value))
+        return True
 
     def set(self, value: float) -> None:
         """Set the value, moved into the range and to a whole number where one is needed."""
@@ -149,6 +163,8 @@ class ParamStore:
                 bound = is_bound(part)
                 default = 1.0 if bound else float(part)
                 low, high = (0.0, 1.0 if numeric.kind == "bool" else 2.0) if bound else numeric.range_for(default)
+                if not bound and math.isfinite(default):  # the patch itself may go past what the module declares
+                    low, high = min(low, default), max(high, default)
                 key = f"{module.name}.{name}"
                 entry = ParamEntry(
                     key,
@@ -164,6 +180,7 @@ class ParamStore:
                     numeric.doc,
                     module.name,
                     shown=False,
+                    widens=numeric.kind == "float" or (numeric.kind == "int" and not bound and numeric.max is None),
                 )
                 self._keep_value(entry, self._before.get(key))
                 known = self._entries.get(key)
@@ -176,7 +193,12 @@ class ParamStore:
 
     @staticmethod
     def _keep_value(entry: ParamEntry, earlier: ParamEntry | None) -> None:
-        if earlier is not None and earlier.overridden and entry.same_meaning(earlier):
+        if earlier is None or not entry.same_meaning(earlier):
+            return
+        for end, own in zip((earlier.min, earlier.max), earlier.own_range):
+            if end != own:
+                entry.widen(end)
+        if earlier.overridden:
             entry.set(earlier.value)
 
     def show(self, module: BaseAVModule, group: str | None = None) -> None:
@@ -235,9 +257,31 @@ class ParamStore:
             for watcher in tuple(self._watchers):
                 watcher(key, entry.value)
 
-    def clear(self, key: str) -> None:
-        """Take back what was set, so that the patch's own value counts again."""
+    def widen(self, key: str, to: float) -> ParamEntry:
+        """Widen the range of a value until *to* is in it. :meth:`clear` takes that back.
+
+        Raises :class:`~oblique.core.errors.ObliqueError` with ``PARAM_OUT_OF_RANGE`` for a count or a switch.
+        """
         entry = self.entry(key)
+        if not entry.widens and not entry.min <= to <= entry.max:
+            message = f"'{key}' stays from {entry.min:g} to {entry.max:g}."
+            hint = "Counts and switches keep their limits. Change the patch or its module to go past them."
+            raise ObliqueError("PARAM_OUT_OF_RANGE", message, hint)
+        self.make_room({key: to})
+        return entry
+
+    def make_room(self, values: Mapping[str, float]) -> None:
+        """Widen the ranges for *values* that the artist had set before, as in a take, where that may be."""
+        for key, value in values.items():
+            if key in self._entries and self._entries[key].widen(value):
+                self.version += 1
+
+    def clear(self, key: str) -> None:
+        """Take back what was set, so that the patch's own value and range count again."""
+        entry = self.entry(key)
+        if (entry.min, entry.max) != entry.own_range:
+            entry.min, entry.max = entry.own_range
+            self.version += 1
         if not entry.overridden:
             return
         entry.value, entry.overridden = entry.default, False

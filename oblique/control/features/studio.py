@@ -214,6 +214,7 @@ class Studio:
             self.take = None
 
     def _set(self, values: Mapping[str, float]) -> None:
+        self.store.make_room(values)
         for key, value in values.items():
             self.store.set(key, value)  # one the patch lacks is ignored
 
