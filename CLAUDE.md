@@ -43,8 +43,8 @@ change to `oblique/`, `macos/` or a file that several patches use, takes the nor
    is the check: a broken edit leaves the last good picture and gives the error. How to read it, and what it does
    not cover: [the fast loop](docs/building-together.md#the-fast-loop).
 3. **When the artist keeps it,** run `oblique check <patch> --duration 24` and the patch's own test file if it has one, such as
-   `python -m pytest tests/test_edge.py`, while you go on with the next change. Do not run `tools/checks.py`: the
-   pull request runs all core tests in CI.
+   `python -m pytest tests/test_edge.py`, while you go on with the next change. Do not run `tools/checks.py`:
+   a change inside one patch's folder does not touch what the other tests cover.
 4. **Commit once, at the end of the session,** in that checkout and on the branch it is on, with only the files of the patch and its
    test. Look at `git status` first, and leave changes that are not yours. Push the commit to a branch of its own
    (`git push origin HEAD:refs/heads/patch-<name>-<date>`) and open a pull request. Merge it with a merge
