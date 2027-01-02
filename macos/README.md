@@ -16,6 +16,8 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
 ## Behaviour
 
 - It opens with the patch that played last, at first `projects.studies.shore`, and plays at once.
+- While a patch starts, the icon fills the window and its light falls away. It stands still and grey when nothing plays
+  or something went wrong, and always with macOS's Reduce Motion.
 - The patch menu lists what is in `projects/`. **Open Patch File…** (Cmd+O) plays any other. The sound menu replaces
   the patch's own sound by a test track or by a file of yours (Shift+Cmd+O).
 - **Back**, the arrow at the top or Cmd+[, returns to the module, input or patch before. A walk with the arrow keys
