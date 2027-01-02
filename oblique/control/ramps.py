@@ -77,6 +77,10 @@ class Ramps:
                 del self._running[key]
             self._write(key, ramp.target if share >= 1.0 else ramp.start + (ramp.target - ramp.start) * share)
 
+    def stop(self, key: str) -> None:
+        """Leave *key* where it is now, if it is on its way."""
+        self._running.pop(key, None)
+
     def close(self) -> None:
         self._running.clear()
         self._stop_watching()

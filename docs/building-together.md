@@ -56,10 +56,15 @@ number (`blur`, `blur_2`), in the order they are made, so such a path can mean a
 
 **Swap**, or `s`, shows the modules of the library that fit in the place of the chosen one, live, each drawn with what
 feeds it now. Click one to put it there. **Drop**, or backspace, takes the module out, and its main input goes on to
-the next step. The arrow at the top, `u` or `⌘Z` takes a swap or drop back. The patch's files do not change. The
+the next step. The arrow at the top, `u` or `⌘Z` takes a swap, drop or reload of the saved state back. The patch's files do not change. The
 button beside the arrow lists the changes; from there you can hand them to the agent, who writes them into the
 code, or discard them. If a change cannot be saved, the button says so, and offers to save it again. They are kept when you close the page, and only `oblique path` begins with them again: a show
 starts from the code alone and offers to bring them back.
+
+**Save state**, or `y`, keeps the swaps, the drops and the values as they are now. Try what you like from there, and **Reload state**, or
+`n`, goes back to it, as often as you want: YES and NO, as on an Elektron machine. `u` takes a reload back, if you did want what it threw away.
+There is one saved state, and saving again replaces it. It does not last: it goes when the show ends or the patch's code changes. For
+something to keep, save a preset or a take.
 
 **Presets**, or `p`, saves all values under a name and loads them, at once or over up to 16 seconds. The half-filled circle, or
 `b`, turns the output black and back; the pictures of the map go on. To map a MIDI control, press `m` or choose **Map to

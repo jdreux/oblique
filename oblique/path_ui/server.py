@@ -20,12 +20,13 @@ site sent it.
 ``POST /<secret>/choices``              ``{"module": "ring"}``: draw what it could be instead; ``null`` ends it
 ``POST /<secret>/swap``                 ``{"module": "ring", "to": "CalabiYau"}``: show another module in its place
 ``POST /<secret>/drop``                 ``{"module": "ring"}``: show the patch without it
-``POST /<secret>/undo``                 ``{}``: take the last swap or drop back. ``redo`` makes it again
+``POST /<secret>/undo``                 ``{}``: take the last swap, drop or reload back. ``redo`` makes it again
 ``POST /<secret>/discard``              ``{}``: show the code alone. ``resume`` makes the changes of an earlier show
 ``POST /<secret>/keep``                 ``{}``: save the changes again, after that has failed
 ``POST /<secret>/hand``                 ``{}``: ask the agent to write the changes into the code
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height; 2 is twice
 ``POST /<secret>/panel``                ``{"width": 560}``: the width of the side panel; ``null``: its own
+``POST /<secret>/save_state``           ``{}``: keep changes and values, for ``reload_state`` to go back to
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
 ``POST /<secret>/machine``              ``{"name": "tonverk"}``: hear that machine; ``null``: the patch's own sound
@@ -72,7 +73,7 @@ _EDITS = {  # and what each needs
     "choices": ("module",),
     "swap": ("module", "to"),
     "drop": ("module",),
-    **dict.fromkeys(("undo", "redo", "discard", "resume", "keep", "hand"), ()),
+    **dict.fromkeys(("undo", "redo", "discard", "resume", "keep", "hand", "save_state", "reload_state"), ()),
 }
 _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "choose": lambda show, asked: show.choose(asked["steps"], asked.get("alone", False)),
