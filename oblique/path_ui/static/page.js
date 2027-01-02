@@ -2081,7 +2081,8 @@ async function start() {
   const { patch, panel } = await ask("about");
   widenPanel(panel ?? PANEL.own);
   document.title = `${patch}, light path`;
-  $("patch").textContent = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
+  const name = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
+  $("patch").textContent = name.replace(/^demo_(?=.)/, "").replaceAll("_", " ").replace(/(^| )[a-z]/g, (letter) => letter.toUpperCase()); // as in the list of the app
   if (app) $("patch").append(caps(byId.patch.show));
   $("patch").title = `${patch}: ${app ? "choose another" : "show the whole patch"}`;
   app?.postMessage({ ready: true }); // to be told what it knows

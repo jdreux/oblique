@@ -276,6 +276,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         pictureSignal.resume()
         window.makeKeyAndOrderFront(nil)
+        window.placeButtons()
         NSApp.activate(ignoringOtherApps: true)
         if UserDefaults.standard.string(forKey: "patch") == nil {
             status.show("Choose a patch to begin.", stopped: true)
