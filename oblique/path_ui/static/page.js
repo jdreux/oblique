@@ -19,7 +19,7 @@ const state = {
   teaching: null, // while MIDI controls are mapped: what was clicked, or an empty object
   preset: null, // the one that was loaded or saved last
   sounds: 0, // that the show has had: another has another track
-  edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false, unsaved: null }, // what the show has that the code does not
+  edits: { changes: [], undo: 0, redo: 0, waiting: 0, handed: false, unsaved: null, state: false }, // what the show has that the code does not
 };
 const app = window.webkit?.messageHandlers?.oblique; // Oblique.app, which has more to go back to than this page
 
@@ -702,6 +702,19 @@ function change(what, body = {}) {
   return changing;
 }
 
+// One state to try things from, as on an Elektron machine. It is gone when the show ends or the code changes.
+async function saveState() {
+  await dialled();
+  if (await change("save_state")) say("State saved");
+}
+
+async function reloadState() {
+  waiting.clear(); // what a dial was still to send
+  await dialled();
+  if (await change("reload_state")) say("Back to the saved state");
+  readValues();
+}
+
 function drawEdits(edits) {
   if (!edits || JSON.stringify(edits) === JSON.stringify(state.edits)) return;
   if (edits.unsaved && !state.edits.unsaved) say("The change is shown, but not saved");
@@ -709,6 +722,7 @@ function drawEdits(edits) {
   const { changes, undo, waiting, unsaved } = edits;
   const count = changes.length || waiting;
   $("undo").hidden = !undo;
+  $("reload-state").hidden = !edits.state;
   $("changes").hidden = !count && !unsaved;
   const many = `${count} ${count === 1 ? "change" : "changes"}`;
   $("changes").textContent = unsaved ? `${count ? `${many}, ` : ""}not saved` : `${many}${changes.length ? "" : " from last time"}`;
@@ -975,19 +989,22 @@ function typeValue(row, at) {
 }
 
 // Set a value of the running show. While one is on its way only the newest waits.
-let sending = false;
+let sending = null;
 const waiting = new Map();
-async function set({ key }, value) {
+const dialled = () => sending; // until the show has what the dials were turned to
+function set({ key }, value) {
   if (state.values[key]) state.values[key].value = value;
   waiting.set(key, value);
-  if (sending) return;
-  sending = true;
+  sending ??= sendValues();
+}
+
+async function sendValues() {
   while (waiting.size) {
     const [[next, last]] = waiting;
     waiting.delete(next);
     if (!await steer("set", { key: next, value: last })) waiting.clear();
   }
-  sending = false;
+  sending = null;
   readValues();
 }
 
@@ -1227,7 +1244,9 @@ const ACTIONS = [
   { id: "drop", group: "Change", word: "Drop", label: "Drop the module", keys: ["Backspace", "Delete"], show: ["\u232b"], can: isModule,
     run: () => change("drop", { module: state.path.steps[shownStep()].name }) },
   { id: "copy", group: "Go", word: "Copy path", label: "Copy the path of the module, for an agent", keys: ["c"], show: ["C"], can: isModule, run: copyPath },
-  { id: "undo", group: "Change", label: "Undo a swap or drop", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo") },
+  { id: "undo", group: "Change", label: "Undo a swap, drop or reload", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo").then(readValues) },
+  { id: "save-state", group: "Change", label: "Save the state", keys: ["y"], show: ["Y"], can: () => state.path, run: saveState },
+  { id: "reload-state", group: "Change", label: "Reload the saved state", keys: ["n"], show: ["N"], can: () => state.edits.state, run: reloadState },
   { id: "presets", group: "Play", label: "Presets", keys: ["p"], show: ["P"], can: () => state.path, run: () => showPresets() },
   { id: "teach", group: "Play", label: "Map MIDI controls", keys: ["m"], show: ["M"], can: () => state.path,
     run: () => (state.teaching ? stopTeaching() : startTeaching()) },
@@ -1258,7 +1277,7 @@ document.addEventListener("keydown", (event) => {
   const { target } = event;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !target.closest("input, select, textarea")) {
     event.preventDefault();
-    if (!event.repeat) change(event.shiftKey ? "redo" : "undo");
+    if (!event.repeat) change(event.shiftKey ? "redo" : "undo").then(readValues);
     return;
   }
   if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
@@ -1297,6 +1316,10 @@ $("help").addEventListener("click", (event) => event.target === $("help") && $("
 $("keys").append(caps(byId.help.show));
 $("keys").addEventListener("click", toggleHelp);
 $("undo").addEventListener("click", byId.undo.run);
+for (const id of ["save-state", "reload-state"]) {
+  $(id).append(caps(byId[id].show));
+  $(id).addEventListener("click", byId[id].run);
+}
 $("blackout").addEventListener("click", blackout);
 $("show-presets").addEventListener("click", () => showPresets());
 $("fit").addEventListener("click", byId.whole.run);

@@ -120,6 +120,14 @@ class Reloader:
         """The Python files the patch is made of."""
         return list(self._files)
 
+    def stamps(self) -> dict[str, Stamp | None]:
+        """Those files as they were when read, for :meth:`has_new_code`."""
+        return dict(self._files)
+
+    def has_new_code(self, since: Mapping[str, Stamp | None]) -> bool:
+        """Whether a Python file of the patch was read again, changed, after :meth:`stamps` gave *since*."""
+        return _differs(since, self._files)
+
     def request(self) -> None:
         """Load the patch again at the next :meth:`poll`, changed or not. Any thread may call this."""
         self._requested.set()
