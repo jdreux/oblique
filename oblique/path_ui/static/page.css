@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --panel: 400px; /* page.js sets it when the panel is dragged */
   --ground: #0d0c0a;
   --edge: #2c2822;
   --line: #a89d8c;
@@ -94,12 +95,17 @@ main { grid-row: 3; position: relative; min-height: 0; overflow: hidden; backgro
 .node.pile canvas { box-shadow: 5px -5px 0 -1px #000, 5px -5px 0 0 var(--side), 10px -10px 0 -1px #000, 10px -10px 0 0 var(--side); }
 .heard { color: var(--sound); }
 
-#step { position: absolute; inset: 0 0 0 auto; width: 400px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 24px; border-left: 1px solid var(--edge); background: var(--ground); transform: translateX(102%); visibility: hidden; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.35s; }
+#step { position: absolute; inset: 0 0 0 auto; width: var(--panel); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 24px; border-left: 1px solid var(--edge); background: var(--ground); transform: translateX(102%); visibility: hidden; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.35s; }
+#grip { position: absolute; z-index: 3; top: 0; bottom: 0; right: calc(var(--panel) - 6px); width: 12px; cursor: col-resize; touch-action: none; visibility: hidden; }
+#step.shown + #grip { visibility: visible; transition: visibility 0s 0.35s; }
+#grip::after { content: ""; position: absolute; inset: 0 auto 0 5px; width: 2px; background: var(--text); opacity: 0; transition: opacity 0.15s; }
+#grip:hover::after, #grip.held::after, #grip:focus-visible::after { opacity: 0.8; }
+#grip:focus-visible { outline: none; }
 #step.shown { transform: none; visibility: visible; transition-delay: 0s; }
 #step > * { margin-left: 18px; margin-right: 18px; }
 #step > .face { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: #000; cursor: zoom-in; }
 #step > .face:focus-visible { outline-offset: -2px; }
-.face canvas { display: block; width: 100%; }
+.face canvas { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
 #step h2 { font-size: 21px; line-height: 1.2; overflow-wrap: anywhere; }
 #step h3 { margin-top: 20px; margin-bottom: 8px; font-size: 14px; }
 #step ul { list-style: none; }
@@ -109,10 +115,18 @@ main { grid-row: 3; position: relative; min-height: 0; overflow: hidden; backgro
 .value dt { overflow-wrap: anywhere; }
 .value dd { text-align: right; font-variant-numeric: tabular-nums; }
 #step dl { margin-top: 12px; }
-.dials { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 6px; margin-top: 16px; }
+.dials { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px 6px; margin-top: 16px; }
 .dial { border-radius: 6px; text-align: center; font-size: 13px; line-height: 1.3; touch-action: none; cursor: ns-resize; user-select: none; -webkit-user-select: none; }
 .dial canvas { display: block; width: 100%; aspect-ratio: 1; }
 .dial span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.turn { position: relative; min-width: 0; }
+.dial .number { cursor: text; }
+.dial .number:hover { text-decoration: underline; text-decoration-color: var(--side); text-underline-offset: 3px; }
+.turn input { position: absolute; left: 0; width: 100%; height: 20px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--text); border-radius: 0; background: var(--ground); color: var(--text); font: inherit; font-size: 13px; text-align: center; }
+.turn input:focus-visible { outline: none; }
+.turn .further { position: absolute; bottom: 0; left: -4px; right: -4px; padding: 0; border: 0; background: var(--ground); font-size: 13px; line-height: 1.3; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--side); text-underline-offset: 3px; cursor: pointer; }
+.turn .further:hover { text-decoration-color: var(--text); }
+.teaching .further { display: none; }
 .dial:hover canvas { filter: brightness(1.25); }
 .more { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; font-size: 13px; }
 .members { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
@@ -142,6 +156,7 @@ footer button:hover, footer button[aria-expanded="true"] { border-color: var(--t
   #size-label { display: none; }
 }
 @media (max-width: 760px) { /* the light runs down, and the panel comes from below */
+  #grip { display: none; }
   #step { inset: auto 0 0 0; width: auto; height: 66%; border-left: 0; border-top: 1px solid var(--side); transform: translateY(102%); }
   .face canvas { height: 26vh; object-fit: contain; }
   .dials { grid-template-columns: repeat(auto-fill, 84px); }
@@ -180,7 +195,7 @@ dialog h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 400; color: var(--
 dialog h2:first-child { margin-top: 0; }
 dialog dl div { display: flex; justify-content: space-between; padding: 3px 0; }
 #presets[open] { position: fixed; inset: 56px 12px auto auto; z-index: 1; width: 300px; max-height: calc(100vh - 140px); overflow-y: auto; margin: 0; padding: 16px 18px 18px; }
-@media (min-width: 761px) { body:has(#step.shown) #presets { right: 412px; } }
+@media (min-width: 761px) { body:has(#step.shown) #presets { right: calc(var(--panel) + 12px); } }
 .teaching #presets { top: 104px; }
 #presets ul { max-height: 40vh; overflow-y: auto; margin: 0 -8px; list-style: none; }
 #presets li button { display: block; width: 100%; padding: 7px 8px; border: 0; background: none; text-align: left; overflow-wrap: anywhere; cursor: pointer; }

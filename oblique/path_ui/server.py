@@ -15,6 +15,7 @@ site sent it.
 ``GET  /<secret>/presets``              The names of the presets of the patch
 ``POST /<secret>/choose``               ``{"steps": ["water"], "alone": false}``: copy these large, or nothing else
 ``POST /<secret>/set``                  ``{"key": "water.depth", "value": 0.4}``: set a value of the running show
+``POST /<secret>/widen``                ``{"key": "water.depth", "to": 4}``: let a value go that far
 ``POST /<secret>/reset``                ``{"keys": ["water.depth"]}``: let the patch decide them again
 ``POST /<secret>/choices``              ``{"module": "ring"}``: draw what it could be instead; ``null`` ends it
 ``POST /<secret>/swap``                 ``{"module": "ring", "to": "CalabiYau"}``: show another module in its place
@@ -24,6 +25,7 @@ site sent it.
 ``POST /<secret>/keep``                 ``{}``: save the changes again, after that has failed
 ``POST /<secret>/hand``                 ``{}``: ask the agent to write the changes into the code
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height; 2 is twice
+``POST /<secret>/panel``                ``{"width": 560}``: the width of the side panel; ``null``: its own
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
 ``POST /<secret>/machine``              ``{"name": "tonverk"}``: hear that machine; ``null``: the patch's own sound
@@ -51,6 +53,7 @@ from urllib.parse import parse_qs, urlsplit
 from oblique.control.client import ControlClient
 from oblique.core.errors import ObliqueError
 from oblique.path_ui.live import LiveShow
+from oblique.path_ui.remembered import remember_panel_width
 
 STATIC = Path(__file__).with_name("static")
 _FILES = {
@@ -74,8 +77,10 @@ _EDITS = {  # and what each needs
 _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "choose": lambda show, asked: show.choose(asked["steps"], asked.get("alone", False)),
     "set": lambda show, asked: show.set(asked["key"], asked["value"]),
+    "widen": lambda show, asked: show.widen(asked["key"], asked["to"]),
     "reset": lambda show, asked: show.reset(asked["keys"]),
     "scale": lambda show, asked: show.scale(asked["scale"]),
+    "panel": lambda show, asked: remember_panel_width(asked["width"]),
     "seek": lambda show, asked: show.seek(asked["t"]),
     "scene": lambda show, asked: show.go(asked["name"]),
     "machine": lambda show, asked: show.use(asked["name"]),

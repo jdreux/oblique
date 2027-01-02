@@ -17,6 +17,7 @@ METHODS = (
     "params.list",
     "params.set",
     "params.reset",
+    "params.widen",
     "reload",
     "frame.grab",
     "stats.get",

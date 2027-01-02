@@ -391,6 +391,7 @@ class ControlServer:
         self.register("params.list", self._params_list)
         self.register("params.set", self._params_set)
         self.register("params.reset", self._params_reset)
+        self.register("params.widen", self._params_widen)
         self.register("frame.grab", self._frame_grab)
         self.register("stats.get", self._stats_get)
         if self.reloader is not None:
@@ -443,7 +444,7 @@ class ControlServer:
 
         return [
             {**asdict(ParamInfo.of(entry)), "step": entry.step, "group": entry.group, "shown": entry.shown}
-            | {"set": entry.overridden}
+            | {"set": entry.overridden, "widens": entry.widens}
             for entry in self.store.all_entries()
         ]
 
@@ -463,6 +464,10 @@ class ControlServer:
             for entry in entries:
                 self.store.clear(entry.key)
         return {"values": {entry.key: entry.value for entry in entries}}
+
+    def _params_widen(self, key: str, to: float) -> dict[str, Any]:
+        entry = self.store.widen(key if isinstance(key, str) else repr(key), number("to", to))
+        return {"key": key, "min": entry.min, "max": entry.max}
 
     def _reload(self) -> None:
         self.reloader.request()

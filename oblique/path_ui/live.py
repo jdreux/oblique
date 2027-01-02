@@ -17,6 +17,7 @@ from oblique.core.contact_sheet import analyse_audio
 from oblique.core.errors import ObliqueError
 from oblique.core.light_path import Step
 from oblique.core.light_path_layout import Node, fold, lay_across, lay_out, sound_lines
+from oblique.path_ui.remembered import panel_width
 
 if TYPE_CHECKING:
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
@@ -150,6 +151,7 @@ class LiveShow:
                 "scenes": self._scenes,
                 "initial_scene": scene,
                 "track": self._heard.track() if self._heard else self._track,
+                "panel": panel_width(),
             }
 
     def get(self, number: int) -> PathVersion | None:
@@ -183,13 +185,17 @@ class LiveShow:
 
     def values(self) -> dict[str, dict[str, Any]]:
         """The values that can be set, by key."""
-        told = ("value", "min", "max", "bound", "set")
+        told = ("value", "min", "max", "bound", "set", "widens")
         return {entry["key"]: {name: entry[name] for name in told} for entry in self._client.call("params.list")}
 
     # -- What the page asks for ------------------------------------------------
 
     def set(self, key: str, value: float) -> None:
         self._client.call("params.set", key=key, value=value)
+
+    def widen(self, key: str, to: float) -> dict[str, Any]:
+        """Let a value go as far as *to*. A reset takes that back."""
+        return self._client.call("params.widen", key=key, to=to)
 
     def reset(self, keys: list[str]) -> None:
         self._client.call("params.reset", keys=keys)

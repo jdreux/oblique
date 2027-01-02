@@ -14,10 +14,11 @@ from oblique.control.actions import run_action
 from oblique.control.features import presets as feature
 from oblique.control.ramps import Ramps
 from oblique.control.show import Show
-from oblique.core import presets, renderer
+from oblique.core import presets, renderer, sketchbook
 from oblique.core.errors import ExitCode, ObliqueError
 from oblique.core.param_store import ParamEntry, ParamStore
 from oblique.testing.headless_show import HeadlessEngine
+from oblique.toolkit.session import open_renderer
 from tests.conftest import create_gpu_context
 from tests.control.test_control_server import CHAIN, FPS, Stage, open_stage  # noqa: F401
 
@@ -232,3 +233,22 @@ def test_a_preset_that_is_not_there(chain) -> None:
     with pytest.raises(ObliqueError) as caught:
         presets.read_preset(chain, "nothing")
     assert caught.value.code == "PRESET_NOT_FOUND" and caught.value.exit_code == ExitCode.USAGE
+
+
+def test_a_value_past_its_range_comes_back_with_a_preset_and_a_take(show_stage, chain, tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    client, store = show_stage.connect(), show_stage.store
+    high = store.entry(A).max
+    assert show_stage.call(client, "params.widen", key=A, to=high + 2) == {"key": A, "min": 0.0, "max": high + 2}
+    show_stage.call(client, "params.set", key=A, value=high + 1)
+    show_stage.call(client, "preset.save", name="far")
+    file = Path(chain)
+    sketchbook.save_take(file, sketchbook.own_files(file, []), sketchbook.set_values(store))
+    show_stage.call(client, "params.reset", keys=[A])
+    assert (store.get(A), store.entry(A).max) != (high + 1, high + 2) and store.entry(A).max == high
+
+    show_stage.call(client, "preset.load", name="far")
+    assert store.get(A) == high + 1
+    with sketchbook.opened(f"take:1:{chain}") as (ref, values):
+        with open_renderer(ref, width=32, height=18, set=values) as renderer_:
+            assert renderer_.runner.store.get(A) == high + 1

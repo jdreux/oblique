@@ -21,10 +21,11 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 from oblique.core.building import recording
-from oblique.core.edits import Edit, Outcome, apply_edits, standing_edits
+from oblique.core.edits import Edit, Outcome, apply_edits, standing_edits, standing_values
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import warning
 from oblique.core.oblique_patch import ObliquePatch
+from oblique.core.param_store import active_store
 from oblique.inputs.audio.sources import AudioDeviceError
 
 if TYPE_CHECKING:
@@ -108,6 +109,9 @@ def load_patch(
             patch, module, file = _build(parse_patch_reference(ref), width, height)
             wanted = standing_edits(ref) if edits is None else edits
             outcomes, left_out = apply_edits(patch, built.modules, wanted)
+            store = active_store()
+            if store is not None:
+                store.make_room(standing_values(ref))
             patch.file, patch.modules = file, built.modules
         except BaseException:  # sys.exit() in a patch too
             stop_inputs(item for item in built.inputs if item not in built.reused)

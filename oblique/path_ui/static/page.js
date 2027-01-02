@@ -81,7 +81,13 @@ async function show(path) {
   if (state.step !== null) state.step = step < 0 ? null : step;
   drawMap(layout);
   if (inputs.has(state.input)) drawInput();
-  else drawStep();
+  else { // the same module as before, if one is chosen: stay at the dial that was used
+    const { scrollTop } = $("step");
+    const dial_ = document.activeElement?.closest(".dial")?.getAttribute("aria-label");
+    drawStep();
+    $("step").scrollTop = scrollTop;
+    if (dial_) [...rows.values()].find(({ words }) => words === dial_)?.face?.focus({ preventScroll: true });
+  }
 }
 
 function stale(old) {
@@ -91,7 +97,7 @@ function stale(old) {
 
 // -- the map ---------------------------------------------------------------
 
-const PANEL = 400; // its width in page.css
+const PANEL = { own: 400, least: 320, map: 280, step: 40 }; // as in page.css; "map" is what it leaves of the map
 const NAMED = 62; // the least width of a picture that has its name under it
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const wide = () => $("map").clientWidth >= 760; // else the light runs down
@@ -199,7 +205,7 @@ const columnsOf = (count) => Math.ceil(Math.sqrt(count));
 function room() {
   const { clientWidth: width, clientHeight: height } = $("map");
   if (!panelShown()) return { width, height };
-  return wide() ? { width: width - PANEL, height } : { width, height: height * 0.34 };
+  return wide() ? { width: width - $("step").offsetWidth, height } : { width, height: height * 0.34 };
 }
 
 // Send the camera to what is chosen, or to the whole patch.
@@ -523,6 +529,53 @@ function drawPanel(...parts) {
   panel.scrollTop = 0;
 }
 
+// The edge of the panel is dragged, or moved with the arrows, and the width is kept for every patch.
+let panelWidth = PANEL.own; // that was asked for, which a small window may have no room for
+function widenPanel(width, keep = false) {
+  panelWidth = Math.round(Math.max(PANEL.least, width));
+  const most = Math.max(PANEL.least, $("map").clientWidth - PANEL.map);
+  const now = Math.min(panelWidth, most);
+  document.documentElement.style.setProperty("--panel", `${now}px`);
+  const grip = $("grip");
+  for (const [name, value] of [["valuemin", PANEL.least], ["valuemax", most], ["valuenow", now]]) grip.setAttribute(`aria-${name}`, value);
+  rows.forEach((row) => row.canvas && drawValue(row, row.value));
+  if (!keep) return;
+  panelWidth = now;
+  steer("panel", { width: now === PANEL.own ? null : now });
+}
+
+{
+  const grip = $("grip");
+  let from = null;
+  grip.addEventListener("pointerdown", (event) => {
+    if (event.button) return;
+    event.preventDefault();
+    grip.setPointerCapture(event.pointerId);
+    from = { x: event.clientX, width: $("step").offsetWidth, moved: false };
+    grip.classList.add("held");
+  });
+  grip.addEventListener("pointermove", (event) => {
+    if (!from || (!from.moved && Math.abs(event.clientX - from.x) < 3)) return;
+    from.moved = true;
+    widenPanel(from.width + from.x - event.clientX);
+    look();
+  });
+  for (const end of ["pointerup", "pointercancel"]) grip.addEventListener(end, () => {
+    if (from?.moved) widenPanel(panelWidth, true);
+    from = null;
+    grip.classList.remove("held");
+  });
+  grip.addEventListener("dblclick", () => { widenPanel(PANEL.own, true); look(); });
+  grip.addEventListener("keydown", (event) => {
+    const way = { ArrowLeft: 1, ArrowRight: -1 }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    event.stopPropagation(); // the arrows walk the map elsewhere
+    widenPanel($("step").offsetWidth + way * PANEL.step, true);
+    look();
+  });
+}
+
 function drawStep() {
   rows.clear();
   const step = shownStep();
@@ -769,10 +822,19 @@ async function readValues() {
   state.values = await ask("values").catch(() => state.values);
   let changed = 0;
   rows.forEach((row) => {
-    const { key, face, note } = row;
+    const { key, face, note, about } = row;
     const { set: was = false, value, bound } = state.values[key] ?? {};
     changed += was;
     if (!note) return;
+    const { min, max } = state.values[key] ?? {};
+    if (min !== undefined && !bound && (about.min !== min || about.max !== max)) { // it was widened, or put back
+      Object.assign(about, { min, max });
+      face.setAttribute("aria-valuemin", min);
+      face.setAttribute("aria-valuemax", max);
+      row.drawn = undefined;
+      drawValue(row, row.value);
+    }
+    offerMore(row);
     face.setAttribute("aria-disabled", !(key in state.values));
     const control = controlOf({ key });
     note.textContent = [row.features.join(", ").replaceAll("_", " "), was ? (bound ? `\u00d7 ${number(value)}` : "set") : "", control && controlName(control)].filter(Boolean).join(", ") || "\u00a0";
@@ -788,7 +850,7 @@ const TURN = 220; // pixels of a drag over the whole range
 function dial(about, features) {
   const { name, doc, min, max, kind } = about;
   const canvas = make("canvas", { "aria-hidden": true });
-  const number_ = make("span");
+  const number_ = make("span", { class: "number", title: "Type a value" });
   const note = make("span", { class: features.length ? "heard" : "quiet" }, "\u00a0");
   const words = name.replace(/_px$/, "").replaceAll(/[_.]/g, " ");
   const face = make("div", { class: "dial", role: "slider", tabindex: 0, "aria-label": words, "aria-valuemin": min, "aria-valuemax": max,
@@ -797,6 +859,7 @@ function dial(about, features) {
   rows.set(name, row);
 
   // A bound value goes on following its source, and what is set multiplies it.
+  let clicked = false; // the number, and not turned since
   const range = () => {
     const entry = state.values[row.key];
     return entry && (entry.bound ? { low: entry.min, high: entry.max, now: entry.value } : { low: entry.min, high: entry.max, now: row.value ?? entry.value });
@@ -804,6 +867,7 @@ function dial(about, features) {
   let turning = null;
   face.addEventListener("pointerdown", (event) => {
     const at = range();
+    clicked = event.target === number_;
     if (event.button || !at) return;
     if (state.teaching) return teachValue(row);
     face.setPointerCapture(event.pointerId);
@@ -814,10 +878,15 @@ function dial(about, features) {
     const by = ((turning.y - event.clientY) / TURN) * (turning.high - turning.low) * (event.shiftKey ? 0.1 : 1);
     if (!by) return;
     turning.y = event.clientY;
+    clicked = false;
     turning.now = Math.min(turning.high, Math.max(turning.low, turning.now + by));
     set(row, turning.now);
   });
   for (const end of ["pointerup", "pointercancel"]) face.addEventListener(end, () => { turning = null; });
+  face.addEventListener("click", () => {
+    if (clicked && range() && !state.teaching) typeValue(row, range());
+    clicked = false;
+  });
   const reset = () => steer("reset", { keys: [row.key] }).then(readValues);
   face.addEventListener("dblclick", () => state.teaching || reset());
   face.addEventListener("keydown", (event) => {
@@ -828,6 +897,11 @@ function dial(about, features) {
       event.stopPropagation();
       return teachValue(row);
     }
+    if (at && event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      return typeValue(row, at);
+    }
     if (!at || !(way || event.key === "Backspace")) return;
     event.preventDefault();
     event.stopPropagation(); // the arrows walk the map elsewhere
@@ -836,7 +910,68 @@ function dial(about, features) {
     set(row, Math.min(at.high, Math.max(at.low, at.now + way * least)));
   });
   requestAnimationFrame(() => drawValue(row, row.value));
-  return face;
+  row.holder = make("div", { class: "turn" }, face);
+  row.holder.addEventListener("pointerenter", () => { row.near = true; offerMore(row); });
+  row.holder.addEventListener("pointerleave", () => { row.near = false; offerMore(row); });
+  return row.holder;
+}
+
+// A dial that is at its end can go further, where its range is only a habit and not a limit of the module.
+function offerMore(row) {
+  const { holder, key, about } = row;
+  const entry = state.values[key];
+  const old = holder?.querySelector(".further");
+  const now = entry && (entry.set || about.bound ? entry.value : row.value ?? entry.value);
+  const top = entry && now >= entry.max;
+  const end = entry?.widens && (top || (now <= entry.min && entry.min < 0));
+  if (!end || !(entry.set || row.near || old?.matches(":focus"))) return old?.remove();
+  const span = entry.max - entry.min;
+  const to = top ? entry.max + span : entry.min - span;
+  const words = `Go past ${number(top ? entry.max : entry.min)}`;
+  if (old?.textContent === words) return;
+  old?.remove();
+  holder.append(make("button", { type: "button", class: "further", title: `Let this dial go to ${number(to)}. A double click on the dial takes that back.`,
+    onclick: () => widen(row, to) }, words));
+}
+
+async function widen({ key }, to) {
+  const done = await steer("widen", { key, to });
+  await readValues();
+  return done;
+}
+
+// Write a number in the place of the dial's own. One past the end of the dial widens its range.
+function typeValue(row, at) {
+  const { holder, face, words, about } = row;
+  if (holder.querySelector("input")) return;
+  const times = about.bound; // the patch moves it, and the number multiplies that
+  const field = make("input", { type: "text", inputmode: "decimal", autocomplete: "off", "aria-label": times ? `${words}, times` : words,
+    title: times ? "The sound or the patch moves this. The number multiplies it." : null, value: (times ? "\u00d7 " : "") + number(at.now) });
+  field.style.top = `${row.number.offsetTop}px`;
+  let over = false;
+  const close = async (keep, back) => {
+    if (over) return;
+    over = true;
+    const wanted = Number(field.value.replace(/[\u00d7x\s]/g, "").replace(",", "."));
+    const typed = field.value !== field.defaultValue && /\d/.test(field.value);
+    field.remove();
+    if (back) face.focus({ preventScroll: true });
+    if (!keep || !typed) return;
+    if (!Number.isFinite(wanted)) return say("That is not a number.");
+    const entry = state.values[row.key];
+    if (wanted >= entry.min && wanted <= entry.max) return set(row, wanted);
+    const to = wanted > entry.max ? 2 * wanted - entry.min : 2 * wanted - entry.max; // which puts it halfway
+    if (await steer("widen", { key: row.key, to })) set(row, wanted);
+  };
+  field.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    if (event.key === "Enter" && !event.isComposing) close(true, true);
+    if (event.key === "Escape") close(false, true);
+  });
+  field.addEventListener("blur", () => close(true, false));
+  holder.append(field);
+  field.select();
+  field.focus({ preventScroll: true });
 }
 
 // Set a value of the running show. While one is on its way only the newest waits.
@@ -1111,6 +1246,7 @@ const ELSEWHERE = [ // the mouse, and the keys of the browser and the app
   { group: "Look", label: "Move the map", show: ["Drag"], can: () => true },
   { group: "Look", label: "Closer or further", show: ["Scroll"], can: () => true },
   { group: "Look", label: "Reset a dial", show: ["Double click"], can: () => true },
+  { group: "Look", label: "Type a value, also past the end of the dial", show: ["Click its number"], can: () => true },
   { group: "Change", label: "Undo, and redo", show: ["\u2318", "Z", "\u21e7"], can: () => true },
   { group: "Go", label: "Back", show: ["\u2318", "["], can: () => true },
   { group: "Go", label: "Patch above or below in the list", show: ["\u2318", "\u2191", "\u2193"], can: () => app },
@@ -1732,6 +1868,7 @@ $("size").addEventListener("change", async () => {
 });
 
 new ResizeObserver(async () => {
+  widenPanel(panelWidth);
   const { path } = state;
   if (!path) return;
   if (wide() !== map.across) {
@@ -1742,7 +1879,8 @@ new ResizeObserver(async () => {
 }).observe($("map"));
 
 async function start() {
-  const { patch } = await ask("about");
+  const { patch, panel } = await ask("about");
+  widenPanel(panel ?? PANEL.own);
   document.title = `${patch}, light path`;
   $("patch").textContent = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
   $("patch").title = `${patch}: show the whole patch`;

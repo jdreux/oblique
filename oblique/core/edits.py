@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -352,14 +352,14 @@ def _changed_values(params: Any) -> dict[str, Any]:
 
 # -- a take that has some ---------------------------------------------------
 
-_standing: dict[str, list[Edit]] = {}  # by patch reference
+_standing: dict[str, tuple[list[Edit], dict[str, float]]] = {}  # by patch reference
 
 
 @contextmanager
-def standing(ref: str, edits: Sequence[Edit]) -> Iterator[None]:
-    """Make *edits* whenever the patch *ref* is loaded inside the block."""
+def standing(ref: str, edits: Sequence[Edit], values: Mapping[str, float] | None = None) -> Iterator[None]:
+    """Make *edits* whenever the patch *ref* is loaded inside the block, and room in the ranges for *values*."""
     before = _standing.get(ref)
-    _standing[ref] = list(edits)
+    _standing[ref] = list(edits), dict(values or {})
     try:
         yield
     finally:
@@ -370,4 +370,8 @@ def standing(ref: str, edits: Sequence[Edit]) -> Iterator[None]:
 
 
 def standing_edits(ref: str) -> list[Edit]:
-    return _standing.get(ref, [])
+    return _standing[ref][0] if ref in _standing else []
+
+
+def standing_values(ref: str) -> dict[str, float]:
+    return _standing[ref][1] if ref in _standing else {}

@@ -331,7 +331,7 @@ def opened(ref: str) -> Iterator[tuple[str, dict[str, float]]]:
         parsed = parse_patch_reference(patch)
         with _imports_from(file.parent, copy):
             local = f"{copy / file.name}:{parsed.function_name}" if parsed.kind == "file" else patch
-            with standing(local, take.edits):
+            with standing(local, take.edits, take.values):
                 yield local, dict(take.values)
 
 
