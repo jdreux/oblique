@@ -45,6 +45,7 @@ More to open:
 
 | Patch | What it is |
 | --- | --- |
+| `projects.edge.patch` | The main demo: one slanted line, and its light printed four ways. Plays its own track, or an [Elektron machine](projects/edge/README.md) |
 | `projects.triptych.halo.patch` | A ring of light over black water. One of [three finished pieces](projects/triptych/README.md) |
 | `projects.precise.ratio` | Patterns from one whole-number sum. One of [two studies](projects/precise/README.md) drawn pixel by pixel, best in full screen |
 | `projects.studies.shore` | One of ten studies of the [building blocks](docs/blocks.md) |
