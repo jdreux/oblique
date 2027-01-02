@@ -126,8 +126,26 @@ def test_open_source(tmp_path):
         open_source("missing.wav")
 
 
+class _Stream:
+    def __init__(self) -> None:
+        self.open = True
+        self.collected: np.ndarray | None = None
+        self.fetched = threading.Event()  # the block before is in the timeline
+
+    @property
+    def read_available(self) -> int:
+        if self.collected is None:
+            self.fetched.set()
+            return 0
+        return len(self.collected)
+
+    def read(self, frames: int) -> tuple[np.ndarray, bool]:
+        block, self.collected = self.collected, None
+        return block, False
+
+
 class FakeSoundDevice(types.ModuleType):
-    """One four-channel 48 kHz device. ``push`` plays the part of the capture thread."""
+    """One four-channel 48 kHz device. ``push`` has sound captured and waits until it is fetched."""
 
     def __init__(self) -> None:
         super().__init__("sounddevice")
@@ -142,7 +160,7 @@ class FakeSoundDevice(types.ModuleType):
         return [{"name": "Fake"}]
 
     def _stream(self, **options):
-        stream = types.SimpleNamespace(options=options, open=True)
+        stream = _Stream()
         stream.start = lambda: None
         stream.stop = lambda: None
         stream.close = lambda: setattr(stream, "open", False)
@@ -150,7 +168,10 @@ class FakeSoundDevice(types.ModuleType):
         return stream
 
     def push(self, frames: np.ndarray) -> None:
-        self.streams[-1].options["callback"](frames, len(frames), None, None)
+        stream = self.streams[-1]
+        stream.fetched.clear()
+        stream.collected = frames
+        assert stream.fetched.wait(2)
 
 
 @pytest.fixture
