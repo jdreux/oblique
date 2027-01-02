@@ -5,8 +5,10 @@ from __future__ import annotations
 import collections.abc
 import dataclasses
 import types
+import weakref
 from dataclasses import dataclass
 from enum import Enum
+from numbers import Number
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 Kind = Literal["float", "int", "bool"]
@@ -124,3 +126,80 @@ def _numeric_hint(hint: Any) -> tuple[Kind, bool] | None:
     if hasattr(origin, "process") and args:  # BaseProcessingOperator[float]
         return _numeric_hint(args[0])
     return None
+
+
+_hints: weakref.WeakKeyDictionary[type, dict[str, Any]] = weakref.WeakKeyDictionary()
+
+
+def wrong_kinds(params: Any) -> list[tuple[str, str, str]]:
+    """The fields of *params* whose value their hint does not allow: name, what it takes, and what it was given.
+
+    It judges the kind of a value, not its range. Functions and operators pass, as what they return is only
+    known in a frame, and so does everything under a hint that says nothing.
+    """
+    if not dataclasses.is_dataclass(params):
+        return []
+    hints = _hints.get(type(params))
+    if hints is None:
+        hints = _hints[type(params)] = field_hints(type(params))
+    found = []
+    for field in dataclasses.fields(params):
+        value, hint = getattr(params, field.name), hints.get(field.name, Any)
+        # A default is the module's own affair, whatever its hint says.
+        if value is field.default or is_bound(value) or _allows(hint, value):
+            continue
+        shown = repr(value) if isinstance(value, (str, Number, tuple, list, type(None))) else type(value).__name__
+        found.append((field.name, _in_words(hint), shown if len(shown) <= 60 else shown[:57] + "..."))
+    return found
+
+
+def _allows(hint: Any, value: Any) -> bool:
+    """Whether *value* is of a kind that *hint* names. True if in doubt."""
+    origin, args = get_origin(hint), get_args(hint)
+    if origin in (Union, types.UnionType):
+        return any(_allows(arg, value) for arg in args)
+    if origin is Literal:
+        return value in args
+    if origin is collections.abc.Callable or hasattr(origin, "process"):
+        return is_bound(value)
+    if origin in (tuple, list):
+        if isinstance(value, str) or not hasattr(value, "__len__"):
+            return False
+        if origin is list or Ellipsis in args:
+            return all(is_bound(item) or _allows(args[0], item) for item in value)
+        return len(value) == len(args) and all(is_bound(v) or _allows(a, v) for a, v in zip(args, value))
+    if not isinstance(hint, type) or origin is not None:
+        return True
+    if issubclass(hint, (int, float)) and not issubclass(hint, Enum):
+        # NumPy's numbers too, and arrays of one
+        return not isinstance(value, (str, bytes)) and (hasattr(value, "__float__") or hasattr(value, "__index__"))
+    if issubclass(hint, Enum) and issubclass(hint, str) and value in {item.value for item in hint}:
+        return True  # such a member equals its text
+    # By name, as a reload makes the classes of a patch anew.
+    names = {(cls.__module__, cls.__qualname__) for cls in type(value).__mro__}
+    return (hint.__module__, hint.__qualname__) in names or getattr(hint, "_is_protocol", False)
+
+
+def _in_words(hint: Any) -> str:
+    """What *hint* allows, for a person: ``a number or None``."""
+    origin, args = get_origin(hint), get_args(hint)
+    if origin in (Union, types.UnionType):
+        return " or ".join(dict.fromkeys(_in_words(arg) for arg in args))
+    if origin is Literal:
+        return " or ".join(repr(arg) for arg in args)
+    if origin is collections.abc.Callable or hasattr(origin, "process"):
+        return "a function"
+    if origin is list or (origin is tuple and Ellipsis in args):
+        return f"a list ({_in_words(args[0])} each)"
+    if origin is tuple:
+        return f"{len(args)} values in brackets"
+    if hint is type(None):
+        return "None"
+    return _class_in_words(hint) if isinstance(hint, type) else str(hint)
+
+
+def _class_in_words(hint: type) -> str:
+    if issubclass(hint, Enum):
+        return f"{hint.__name__}, such as {hint.__name__}.{next(iter(hint)).name}"
+    words = ((bool, "True or False"), ((int, float), "a number"), (str, "a text"))
+    return next((text for kind, text in words if issubclass(hint, kind)), hint.__name__)

@@ -266,7 +266,7 @@ def test_a_bad_params_file(tmp_path, text):
 def test_transform_follows_functions(store):
     module = TransformModule(
         TransformModule.__init__.__annotations__["params"](
-            width=8, height=8, input_texture=None, angle=lambda: 90.0, translate=(lambda: 0.5, 0.0)
+            width=8, height=8, input_texture=lambda: None, angle=lambda: 90.0, translate=(lambda: 0.5, 0.0)
         )
     )
     turned = module._build_transform_matrix()

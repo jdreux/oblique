@@ -29,7 +29,7 @@ class MediaParams(BaseAVParams):
             "description": "Path to the image file to load as a texture.",
         }
     )
-    aspect_mode: AspectMode = field(
+    aspect_mode: AspectMode | str = field(
         default=AspectMode.PRESERVE,
         metadata={
             "description": "How the source image is fit into the output frame.",
