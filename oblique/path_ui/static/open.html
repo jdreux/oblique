@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open a patch</title>
+<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="open.css">
+</head>
+<body>
+<section id="open" role="dialog" aria-modal="true" aria-label="Open a patch">
+  <input id="wanted" type="text" role="combobox" aria-expanded="true" aria-controls="patches" aria-autocomplete="list"
+    aria-label="Name of a patch" placeholder="Find a patch by name or folder" autocomplete="off" autocorrect="off" spellcheck="false">
+  <div id="patches" role="listbox" aria-label="Patches"></div>
+  <p id="none" role="status" hidden></p>
+  <div id="foot">
+    <span class="quiet"><kbd>↑</kbd> <kbd>↓</kbd> choose</span>
+    <span class="quiet"><kbd>↵</kbd> play</span>
+    <span class="quiet"><kbd>Esc</kbd> close</span>
+    <span class="gap"></span>
+    <button id="browse" type="button">Open file or folder… <span class="caps" aria-hidden="true"><kbd>⌘</kbd><kbd>O</kbd></span></button>
+  </div>
+</section>
+<script src="open.js"></script>
+</body>
+</html>

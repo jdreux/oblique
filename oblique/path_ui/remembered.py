@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,9 @@ _CHECKS: dict[str, Callable[[Any], Any]] = {
 }
 
 
+_writing = threading.Lock()  # the page may set two things at once, and each is read, changed and written
+
+
 def recall(name: str) -> Any:
     """What was kept as *name*, or ``None`` if nothing was or it is no good."""
     try:
@@ -49,9 +53,14 @@ def recall(name: str) -> Any:
 
 def remember(name: str, value: Any) -> None:
     """Keep *value* as *name*, or with ``None`` nothing."""
-    kept = {other: old for other, old in _read().items() if other != name}
     if value is not None:
-        kept[name] = _CHECKS[name](value)
+        value = _CHECKS[name](value)
+    with _writing:
+        kept = {other: old for other, old in _read().items() if other != name}
+        _write(kept if value is None else {**kept, name: value})
+
+
+def _write(kept: dict[str, Any]) -> None:
     path = _file()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

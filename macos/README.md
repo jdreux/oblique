@@ -1,7 +1,7 @@
 # Oblique.app
 
 A small native Mac app that plays patches without the terminal: one window with the
-[light path](../README.md#the-light-path), and a menu for the patch and one for the sound on it. It runs `oblique path`.
+[light path](../README.md#the-light-path), a list to open patches from, and a menu for the sound. It runs `oblique path`.
 
 ```bash
 macos/build.sh         # everything: Python environment and app, into /Applications
@@ -15,16 +15,21 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
 
 ## Behaviour
 
-- It opens with the patch that played last, at first `projects.studies.shore`, and plays at once.
+- It opens with the patch that played last, and plays at once. The first time, or when that patch is gone, it shows the list of
+  patches instead.
 - While a patch starts, the icon fills the window and its light falls away. It stands still and grey when nothing plays
   or something went wrong, and always with macOS's Reduce Motion.
-- There is one bar, at the top of the page: **Back**, the patch, and on the right what plays and changes it, with **Settings**
-  (Cmd+,) last. Stop and the sound are at the bottom, beside the track. Each shows its key. The menus of the patch (`o`) and the sound (`t`)
-  are also under File in the menu bar, for when no patch plays.
-- The patch menu lists what is in `projects/`. **Open Patch File…** (Cmd+O) plays any other. The sound menu replaces
-  the patch's own sound by a test track or by a file of yours (Shift+Cmd+O).
+- There is one bar, with the window buttons in it, which also moves the window: **Back**, the patch, and on the right what plays and changes it, with **Settings**
+  (Cmd+,) last. Stop and the sound are at the bottom, beside the track. Each shows its key. The menu of the sound (`t`)
+  is also under File in the menu bar, for when no patch plays.
+- The patch's name, or Cmd+P, opens the list of patches: the recent ones, then all of `projects/` by folder. A few letters of a
+  name or folder find one, and Return plays it. **Open…** (Cmd+O) plays any other file, or adds a folder of patches
+  to the list, where the × beside its name takes it off again. **Open Recent** is under File.
+- The pictures in the list are from `projects/stills/` until a patch has played for 8 seconds. Then its own is kept in
+  `.oblique/stills/`.
+- The sound menu replaces the patch's own sound by a test track or by a file of yours (Shift+Cmd+O).
 - **Back**, or Cmd+[, returns to the module, input or patch before. A walk with the arrow keys
-  is one step. Cmd+Up and Cmd+Down play the patch above or below in the menu.
+  is one step. Cmd+Up and Cmd+Down play the patch above or below in the list.
 - Space stops and plays, and so does Cmd+. from anywhere. Cmd+R loads the patch again. Menu shortcuts all use Command,
   so plain keys go to the page, and `?` lists them. They are few, and all in `ACTIONS` in
   [page.js](../oblique/path_ui/static/page.js).

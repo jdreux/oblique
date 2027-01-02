@@ -12,6 +12,7 @@ from oblique.core.logger import warning
 from oblique.core.playback import seek
 from oblique.inputs.audio import override
 from oblique.path_ui.remembered import recall
+from oblique.path_ui.stills import keep_still
 from oblique.testing.headless_show import HeadlessEngine
 
 DRAWN_WIDTH = 640  # at first; the page can ask for more, up to twice the size of the patch
@@ -56,6 +57,7 @@ def play_patch(
                 show.quit()
 
         show.on_frame(open_page)
+        keep_still(show, patch)
         try:
             show.run(engine, python=True, shaders=True)
         except KeyboardInterrupt:

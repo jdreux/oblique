@@ -8,6 +8,30 @@ final class Window: NSWindow {
     override func noResponder(for selector: Selector) {
         if selector != #selector(keyDown(with:)) { super.noResponder(for: selector) }
     }
+
+    private static let bar: CGFloat = 50  // the height of the header in page.css, which is the title bar too
+    private var pressed: NSEvent?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { pressed = event }
+        if event.type == .leftMouseUp { pressed = nil }
+        super.sendEvent(event)
+    }
+
+    /// Moves with the mouse, which the page says was pressed on an empty place of its bar.
+    func drag() {
+        if let pressed { performDrag(with: pressed) }
+    }
+
+    /// Puts the three window buttons in the middle of the bar. macOS puts them back at times.
+    func placeButtons() {
+        let buttons = [.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
+        guard !styleMask.contains(.fullScreen), let strip = buttons.first?.superview?.superview else { return }
+        strip.frame = NSRect(x: 0, y: frame.height - Self.bar, width: frame.width, height: Self.bar)
+        for (index, button) in buttons.enumerated() {
+            button.setFrameOrigin(NSPoint(x: 16 + CGFloat(index) * 20, y: (Self.bar - button.frame.height) / 2))
+        }
+    }
 }
 
 /// The app icon across the whole window: a slanted line, and light that falls away from it as points.
@@ -86,6 +110,8 @@ final class FadingView: MTKView, MTKViewDelegate {
 
     required init(coder: NSCoder) { fatalError() }
 
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { needsDisplay = true }
 
     func draw(in view: MTKView) {
@@ -122,7 +148,7 @@ final class StatusView: NSView {
     let detail = NSTextField(wrappingLabelWithString: "")
     let buttons = NSStackView()
 
-    private let again: NSButton
+    let again: NSButton
     private let showLogs: NSButton
 
     init(background: NSColor, target: AnyObject, play: Selector, logs: Selector, patches: Selector) {
@@ -235,13 +261,31 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         get { UserDefaults.standard.string(forKey: "sound") ?? "patch" }
         set { UserDefaults.standard.set(newValue, forKey: "sound") }
     }
+    /// The patches that were played, the last one first.
+    var recent: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "recent") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "recent") }
+    }
+    /// Folders of patches outside the project.
+    var folders: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "folders") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "folders") }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         pictureSignal.resume()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        play()
+        if UserDefaults.standard.string(forKey: "patch") == nil {
+            status.show("Choose a patch to begin.", stopped: true)
+            showOpener()
+        } else if !FileManager.default.fileExists(atPath: file(of: patch)) {
+            status.show("\(name(of: patch)) is no longer there.", "Choose another patch.", stopped: true)
+            showOpener()
+        } else {
+            play()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
@@ -296,6 +340,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             "PYTHONPATH": project.path,
             "PYTHONPYCACHEPREFIX": support.appendingPathComponent("pycache").path,
             "PYTHONUNBUFFERED": "1",
+            "OBLIQUE_STILLS": project.appendingPathComponent(".oblique/stills").path,
         ]) { $1 }
         FileManager.default.createFile(atPath: showLog.path, contents: nil)  // each show has a log of its own
         process.standardInput = show.input
@@ -309,6 +354,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         process.terminationHandler = { _ in DispatchQueue.main.async { self.ended(show) } }
         do { try process.run() } catch { return fail("Oblique could not start.", error.localizedDescription) }
         self.show = show
+        recent = Array(([patch] + recent.filter { $0 != patch }).prefix(12))
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical], reason: "A patch is playing")
         tellPage()
@@ -392,6 +438,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     /// The page says where it is, and which of its buttons for the app was pressed.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "open" { return hearOpener(message) }
         guard message.frameInfo.isMainFrame, show?.stopping == false, let said = message.body as? [String: Any]
         else { return }
         if let choice = said["place"] as? String {
@@ -403,11 +450,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         if said["back"] != nil { back() }
         if said["update"] != nil { update() }
         if said["logs"] != nil { showLogs() }
-        if let menu = said["menu"] as? String, let x = said["x"] as? Double, let y = said["y"] as? Double {
-            let menu = menu == "patch" ? patchMenu : soundMenu
+        if said["open"] != nil { showOpener() }
+        if let clicks = said["drag"] as? Int { clicks == 2 ? window.performZoom(nil) : window.drag() }
+        if said["menu"] != nil, let x = said["x"] as? Double, let y = said["y"] as? Double {
             let place = NSPoint(x: x, y: page.isFlipped ? y : page.bounds.height - y)
             DispatchQueue.main.async {  // after this message, as it waits until something is chosen
-                menu.popUp(positioning: nil, at: place, in: self.page)
+                self.soundMenu.popUp(positioning: nil, at: place, in: self.page)
             }
         }
     }
@@ -416,7 +464,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     @objc func patchBelow() { walk(1) }
 
     func walk(_ step: Int) {
-        let all = foundPatches().flatMap(\.modules)
+        let all = foundPatches().flatMap(\.patches)
         guard !all.isEmpty else { return NSSound.beep() }
         let next = all.firstIndex(of: patch).map { $0 + step } ?? 0
         all.indices.contains(next) ? go(to: all[next], walking: true) : NSSound.beep()
@@ -472,10 +520,117 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         NSApp.terminate(nil)
     }
 
+    // MARK: Opening a patch
+
+    /// The list that `open.html` shows over the window: a few letters find a patch. It is there without a show too.
+    lazy var opener: WKWebView = {
+        let settings = WKWebViewConfiguration()
+        settings.websiteDataStore = .nonPersistent()
+        settings.userContentController.add(self, name: "open")
+        let view = WKWebView(frame: .zero, configuration: settings)
+        view.setValue(false, forKey: "drawsBackground")  // what is below shows through
+        view.isHidden = true
+        view.loadFileURL(
+            project.appendingPathComponent("oblique/path_ui/static/open.html"), allowingReadAccessTo: project)
+        return view
+    }()
+
+    @objc func showOpener() {
+        if updating { return }
+        if !opener.isHidden { return hideOpener() }
+        opener.isHidden = false
+        status.again.isEnabled = false  // Space and Return are for the list
+        window.makeFirstResponder(opener)
+        fillOpener()
+    }
+
+    func hideOpener() {
+        opener.isHidden = true
+        status.again.isEnabled = true
+        window.makeFirstResponder(status.isHidden ? page : nil)
+    }
+
+    func fillOpener(again: Bool = false) {
+        var groups: [String: String] = [:]
+        let found = foundPatches()
+        for (title, folder, _) in found where folder != nil { groups[title] = folder }
+        var patches = found.flatMap { group in group.patches.map { about($0, group: group.title) } }
+        let known = Set(found.flatMap(\.patches))
+        for patch in recent where !known.contains(patch) && FileManager.default.fileExists(atPath: file(of: patch)) {
+            patches.append(about(patch, group: "Elsewhere"))
+        }
+        let about: [String: Any] = [
+            "patches": patches, "recent": recent, "now": show == nil ? "" : patch, "folders": groups,
+        ]
+        opener.callAsyncJavaScript(
+            "window.openPatch?.(about, again)", arguments: ["about": about, "again": again], in: nil, in: .page)
+    }
+
+    func about(_ patch: String, group: String) -> [String: String] {
+        let file = file(of: patch)
+        let inside = project.path + "/"
+        let place =
+            file.hasPrefix(inside)
+            ? String(file.dropFirst(inside.count)) : (file as NSString).abbreviatingWithTildeInPath
+        return ["patch": patch, "name": name(of: patch), "where": place, "group": group, "still": still(of: patch)]
+    }
+
+    /// Its picture: what it drew when it was last played here, or the one that comes with it. `stills.py` names them.
+    func still(of patch: String) -> String {
+        let name = String(patch.map { $0.isASCII && ($0.isLetter || $0.isNumber || ".-_".contains($0)) ? $0 : "_" })
+        for folder in [".oblique/stills", "projects/stills"] {
+            let file = project.appendingPathComponent("\(folder)/\(name).png")
+            let about = try? FileManager.default.attributesOfItem(atPath: file.path)
+            if let drawn = about?[.modificationDate] as? Date {
+                return "\(file.absoluteString)?\(Int(drawn.timeIntervalSince1970))"
+            }
+        }
+        return ""
+    }
+
+    func hearOpener(_ message: WKScriptMessage) {
+        guard let said = message.body as? [String: Any] else { return }
+        if said["ready"] != nil, !opener.isHidden { fillOpener() }
+        if said["close"] != nil { hideOpener() }
+        if said["browse"] != nil { openPatch() }
+        if let folder = said["forget"] as? String {
+            folders.removeAll { $0 == folder }
+            fillOpener(again: true)
+        }
+        if let chosen = said["play"] as? String {
+            hideOpener()
+            if chosen != patch || show?.stopping != false { go(to: chosen) }
+        }
+    }
+
+    @objc func openPatch() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a patch, or a folder of patches."
+        panel.allowedContentTypes = [UTType(filenameExtension: "py")!]
+        panel.canChooseDirectories = true
+        panel.directoryURL = project.appendingPathComponent("projects")
+        panel.beginSheetModal(for: window) { answer in
+            guard answer == .OK, let path = panel.url?.path else { return }
+            var isFolder: ObjCBool = false
+            FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
+            if !isFolder.boolValue {
+                if !self.opener.isHidden { self.hideOpener() }
+                return self.go(to: self.module(of: path))
+            }
+            if !(path + "/").hasPrefix(self.project.path + "/projects/"), !self.folders.contains(path) {
+                self.folders.append(path)
+            }
+            self.opener.isHidden ? self.showOpener() : self.fillOpener(again: true)
+        }
+    }
+
+    @objc func chooseRecent(_ item: NSMenuItem) {
+        go(to: item.representedObject as! String)
+    }
+
     // MARK: Choosing
 
-    // Each menu is there twice: under its button on the page, and in the menu bar, also while no patch plays.
-    lazy var patchMenu = choices("Patch")
+    // The sounds are there twice: under the button on the page, and in the menu bar, also while no patch plays.
     lazy var soundMenu = choices("Sound")
 
     func choices(_ title: String) -> NSMenu {
@@ -488,20 +643,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     /// Files come and go while patches are being written, so the menus are made anew when they open.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        menu.title == "Patch" ? fillPatches(menu) : fillSounds(menu)
+        menu.title == "Sound" ? fillSounds(menu) : fillRecent(menu)
     }
 
-    func fillPatches(_ menu: NSMenu) {
-        let groups = foundPatches()
-        for (group, modules) in groups {
-            if !group.isEmpty { menu.addItem(.sectionHeader(title: words(group))) }
-            for module in modules { add(name(of: module), module, #selector(choosePatch), to: menu) }
+    func fillRecent(_ menu: NSMenu) {
+        for patch in recent where FileManager.default.fileExists(atPath: file(of: patch)) {
+            add(name(of: patch), patch, #selector(chooseRecent), to: menu)
         }
-        if !groups.contains(where: { $0.modules.contains(patch) }) {
-            add(name(of: patch), patch, #selector(choosePatch), to: menu)
-        }
-        menu.addItem(.separator())
-        add("Open Patch File…", nil, #selector(openPatch), to: menu)
     }
 
     func fillSounds(_ menu: NSMenu) {
@@ -533,21 +681,58 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         }
     }
 
-    /// In the order of the menu.
-    func foundPatches() -> [(group: String, modules: [String])] {
-        let folder = project.appendingPathComponent("projects")
-        guard let files = FileManager.default.enumerator(atPath: folder.path) else { return [] }
-        let modules = files.compactMap { $0 as? String }.filter { file in
-            guard file.hasSuffix(".py"), !file.contains("sketchbook/"), !file.contains(" ") else { return false }
-            let text = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
-            return text?.contains("\ndef oblique_patch(") ?? false
-        }
-        .map { "projects." + $0.dropLast(3).replacingOccurrences(of: "/", with: ".") }
-        .sorted()
+    /// In the order of the list: the patches of the project by folder, then those of the folders that were opened.
+    func foundPatches() -> [(title: String, folder: String?, patches: [String])] {
+        let modules = patchFiles(in: project.appendingPathComponent("projects").path).filter { !$0.contains(" ") }
+            .map(module(of:)).sorted()
         let groups = Dictionary(grouping: modules, by: group(of:))
         let order = ["", "triptych", "studies", "demo", "cookbook"]
         let names = order.filter { groups[$0] != nil } + groups.keys.filter { !order.contains($0) }.sorted()
-        return names.map { ($0, groups[$0]!) }
+        var found: [(title: String, folder: String?, patches: [String])] = names.map {
+            ($0.isEmpty ? "Patches" : words($0), nil, groups[$0]!)
+        }
+        for folder in folders {
+            let name = (folder as NSString).lastPathComponent
+            let taken = found.contains { $0.title == name }
+            let title = taken ? (folder as NSString).abbreviatingWithTildeInPath : name
+            found.append((title, folder, patchFiles(in: folder).sorted()))
+        }
+        return found
+    }
+
+    /// The files below a folder that hold a patch. In a very large one it stops looking.
+    func patchFiles(in folder: String) -> [String] {
+        let skipped: Set = ["sketchbook", "node_modules", "venv", "site-packages", "__pycache__"]
+        guard
+            let files = FileManager.default.enumerator(
+                at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        else { return [] }
+        var found: [String] = []
+        var seen = 0
+        while seen < 20_000, found.count < 500, let file = files.nextObject() as? URL {
+            seen += 1
+            if skipped.contains(file.lastPathComponent) {
+                files.skipDescendants()
+            } else if file.pathExtension == "py",
+                (try? String(contentsOf: file, encoding: .utf8))?.contains("\ndef oblique_patch(") == true
+            {
+                found.append(file.path)
+            }
+        }
+        return found
+    }
+
+    /// A patch of the project goes by its module path, and any other by its file.
+    func module(of file: String) -> String {
+        let inside = project.path + "/"
+        guard file.hasPrefix(inside + "projects/"), !file.contains(" ") else { return file }
+        return file.dropFirst(inside.count).dropLast(3).replacingOccurrences(of: "/", with: ".")
+    }
+
+    func file(of patch: String) -> String {
+        if patch.hasPrefix("/") { return patch }
+        return project.appendingPathComponent(patch.replacingOccurrences(of: ".", with: "/") + ".py").path
     }
 
     /// `projects.studies.shore` is Shore in Studies, and `projects.umbra.patch` is Umbra.
@@ -561,26 +746,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func group(of module: String) -> String { parts(of: module).count > 1 ? parts(of: module)[0] : "" }
 
     func name(of patch: String) -> String {
-        if patch.hasPrefix("/") { return URL(fileURLWithPath: patch).lastPathComponent }
+        if patch.hasPrefix("/") {
+            let file = URL(fileURLWithPath: patch).deletingPathExtension()
+            return file.lastPathComponent == "patch" ? file.deletingLastPathComponent().lastPathComponent : file.lastPathComponent
+        }
         let last = parts(of: patch).last ?? patch
         return words(last.hasPrefix("demo_") ? String(last.dropFirst(5)) : last)
     }
 
     func words(_ name: String) -> String { name.replacingOccurrences(of: "_", with: " ").capitalized }
 
-    @objc func choosePatch(_ item: NSMenuItem) {
-        go(to: item.representedObject as! String)
-    }
-
     @objc func chooseSound(_ item: NSMenuItem) {
         sound = item.representedObject as! String
         play()
-    }
-
-    @objc func openPatch() {
-        choose([UTType(filenameExtension: "py")!], from: project.appendingPathComponent("projects")) {
-            self.go(to: $0)
-        }
     }
 
     @objc func openTrack() {
@@ -603,16 +781,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     /// What the page shows of the app, once it has asked and whenever that changes.
     func tellPage() {
-        let about: [String: Any] = ["back": !updating && !past.isEmpty, "sound": soundName(sound)]
+        let about: [String: Any] = [
+            "back": !updating && !past.isEmpty, "sound": soundName(sound),
+            "fullScreen": window.styleMask.contains(.fullScreen),
+        ]
         page.callAsyncJavaScript("window.oblique?.tell(about)", arguments: ["about": about], in: nil, in: .page)
     }
 
     @objc func openSettings() {
         page.evaluateJavaScript("window.oblique?.settings(); null")
-    }
-
-    @objc func showPatchMenu(_ button: NSButton) {
-        patchMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
@@ -639,12 +816,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     lazy var status = StatusView(
         background: background, target: self, play: #selector(play), logs: #selector(showLogs),
-        patches: #selector(showPatchMenu))
+        patches: #selector(showOpener))
 
     lazy var window: Window = {
         let window = Window(
             contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Oblique"  // the page says it, and the Window menu
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -654,20 +831,29 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.isReleasedWhenClosed = false
-        for view in [page, status] as [NSView] {
+        for view in [page, status, opener] as [NSView] {
             view.frame = window.contentView!.bounds
             view.autoresizingMask = [.width, .height]
             window.contentView!.addSubview(view)
         }
         window.center()
         window.setFrameAutosaveName("Oblique")
+        window.delegate = self
         return window
     }()
+
+    func windowDidResize(_ notification: Notification) { window.placeButtons() }
+    func windowDidBecomeKey(_ notification: Notification) { window.placeButtons() }
+    func windowDidEnterFullScreen(_ notification: Notification) { tellPage() }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        window.placeButtons()
+        tellPage()
+    }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         guard let show, show.opened, !show.stopping else { return }
         status.isHidden = true
-        window.makeFirstResponder(page)
+        if opener.isHidden { window.makeFirstResponder(page) }
     }
 
     func webView(
@@ -693,8 +879,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
                 let file = self.logs.appendingPathComponent("window.png")
                 try? image?.representation(using: .png, properties: [:])?.write(to: file)
             }
-            if self.status.isHidden {
-                self.page.takeSnapshot(with: nil) { image, _ in
+            if self.status.isHidden || !self.opener.isHidden {
+                (self.opener.isHidden ? self.page : self.opener).takeSnapshot(with: nil) { image, _ in
                     save(image?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) })
                 }
             } else if let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
@@ -750,10 +936,11 @@ addMenu("Oblique", [
     item("Quit Oblique", #selector(NSApplication.terminate(_:)), "q"),
 ])
 addMenu("File", [
-    submenu("Patch", delegate.choices("Patch")),
-    submenu("Sound", delegate.choices("Sound")),
+    item("Go to Patch…", #selector(App.showOpener), "p", target: delegate),
+    item("Open…", #selector(App.openPatch), "o", target: delegate),
+    submenu("Open Recent", delegate.choices("Open Recent")),
     .separator(),
-    item("Open Patch File…", #selector(App.openPatch), "o", target: delegate),
+    submenu("Sound", delegate.choices("Sound")),
     item("Choose Track…", #selector(App.openTrack), "o", [.command, .shift], target: delegate),
     .separator(),
     item("Close", #selector(NSWindow.performClose(_:)), "w"),

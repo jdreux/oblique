@@ -1,0 +1,33 @@
+/* Open a patch: over whatever the window shows. The colours and buttons are those of page.css. */
+html, body { background: none; }
+body { display: block; background: rgb(0 0 0 / 0.6); }
+#open {
+  display: flex; flex-direction: column; width: min(680px, 92vw); max-height: min(640px, 84vh); margin: 8vh auto 0; overflow: hidden;
+  border: 1px solid var(--edge); border-radius: 10px; background: var(--raised);
+}
+#wanted {
+  flex: none; margin: 12px; padding: 9px 12px; border: 1px solid var(--side); border-radius: 6px;
+  background: var(--ground); color: var(--text); font: inherit; outline: none;
+}
+#wanted:focus { border-color: var(--line); }
+#wanted::placeholder { color: var(--quiet); }
+#patches { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 6px; }
+#patches h2 {
+  display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin: 10px 8px 4px; color: var(--quiet);
+  font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase;
+}
+#patches h2:first-child { margin-top: 0; }
+#patches h2 button { padding: 0 4px; border: 0; background: none; color: inherit; font-size: 15px; cursor: pointer; }
+#patches h2 button:hover { color: var(--text); }
+.patch { display: flex; align-items: center; gap: 12px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.patch[aria-selected="true"] { background: #2c2822; }
+.patch .still { flex: none; width: 64px; height: 36px; background: #000 center / cover no-repeat; outline: 1px solid var(--edge); }
+.patch .what { min-width: 0; }
+.patch .what span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.patch .where { color: var(--quiet); font-size: 12px; }
+.patch b { font-weight: 700; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.patch .now { flex: none; margin-left: auto; color: var(--quiet); font-size: 12px; }
+#none { padding: 4px 16px 18px; color: var(--quiet); }
+#foot { display: flex; flex: none; align-items: center; gap: 14px; padding: 8px 12px; border-top: 1px solid var(--edge); font-size: 12px; }
+#browse { padding: 4px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--ground); font-size: 13px; cursor: pointer; }
+#browse:hover { border-color: var(--line); }
