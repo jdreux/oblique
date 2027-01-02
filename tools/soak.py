@@ -178,7 +178,9 @@ def _judge_pacing(samples: Sequence[Sample]) -> Rule:
         more = ", ..." if len(uneven) > 5 else ""
         detail += f"; {len(uneven)} of {len(judged)} stretches uneven, ending at {times}{more} s"
     if covered := sum(sample.covered for sample in judged):
-        detail += f"; the window was covered for {covered} frames"
+        detail += f"; the window was hidden for {covered} frames"
+        if covered > 0.01 * (judged[-1].frames - samples[0].frames):
+            return Rule(False, f"{detail}, so this does not count: keep it in front and run it again")
     return Rule(not uneven, detail)
 
 

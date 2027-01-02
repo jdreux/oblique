@@ -16,8 +16,11 @@ It opens a show as ``oblique live`` does, with its sound, and goes through these
 
 Leave the window in front and the machine alone. The table it prints has, for each part, the frames a second,
 the time between two frames, the share of late frames (over 1.5 frame periods) and what held those up. It also
-says whether the first part keeps to the pacing limit; the exit status is 0 only if so. ``frames.csv`` in the
-output folder has every frame.
+says whether the first part keeps to the pacing limit; the exit status is 0 only if so, and 1 if not.
+``frames.csv`` in the output folder has every frame.
+
+A run says nothing about a show if the window was hidden outside the part ``covered``: it ends as NOT VALID, with exit
+status 3. It stops at once if the screen is locked or off, or if the window is hidden, at the start (macOS only).
 
 The times are those at which a swap returned to the program. When the light left the screen, only a camera can
 tell.
@@ -42,7 +45,7 @@ from statistics import median
 import glfw
 
 from oblique.core.bench import parse_size
-from oblique.core.covered import is_covered
+from oblique.core.covered import is_covered, screen_fault
 from oblique.core.errors import CliError, ObliqueError, format_error
 from oblique.core.logger import configure_logging
 from oblique.core.pacing import STEADY_P99, STEADY_RATE, FrameLimiter, is_steady, rate_and_p99
@@ -50,6 +53,8 @@ from oblique.core.pacing import STEADY_P99, STEADY_RATE, FrameLimiter, is_steady
 FPS = 60
 SETTLE_SECONDS = 2.0  # after each change, not counted
 RELOAD_SECONDS = 8.0
+HIDDEN_SHARE = 0.01  # of a part's frames; with more, the run is not valid
+NOT_VALID = 3  # exit status
 PARTS = {"normal": 60, "covered": 45, "map": 45, "reloads": 45, "no vsync": 35, "silent": 35, "normal again": 35}
 HELD_UP_BY = {
     "before_ms": "work before the frame",
@@ -132,9 +137,13 @@ def compare(verdicts: Sequence[Verdict]) -> list[str]:
         if part.part == "covered" and part.covered_share is not None and part.covered_share < 0.9:
             change = "says nothing: macOS did not count the window as covered"
         lines.append(f"{part.part}: {change}")
-    if normal.covered_share:
-        lines.append(f"normal: something hid the window for {normal.covered_share:.0%} of it. Run it again.")
     return lines
+
+
+def hidden_parts(verdicts: Sequence[Verdict]) -> list[str]:
+    """The parts that say nothing as the window was hidden, with how much of each. Not the one that hides it."""
+    hidden = [part for part in verdicts if part.part != "covered" and (part.covered_share or 0) > HIDDEN_SHARE]
+    return [f"{part.part} ({part.covered_share:.0%})" for part in hidden]
 
 
 class Trial:
@@ -144,6 +153,7 @@ class Trial:
         self.show = show
         self.frames: list[Frame] = []
         self.done = False
+        self.hidden = False  # from the start, so it was stopped
         self.trouble: list[str] = []
         self._ends: list[tuple[str, float]] = []  # each part with the second it ends at
         total = 0.0
@@ -170,6 +180,11 @@ class Trial:
             self._started = time.perf_counter()
         now = self._seconds
         part = next((name for name, end in self._ends if now < end), None)
+        if part == self._ends[0][0] and now >= SETTLE_SECONDS + 1 and self.frames and not self.hidden:
+            self.hidden = all(frame.covered for frame in self.frames)
+        if self.hidden:
+            self.show.quit()
+            return
         if part is None:
             self.done = True
             self.show.quit()
@@ -307,6 +322,57 @@ def report(verdicts: Sequence[Verdict]) -> None:
         print(line)
 
 
+def judge(verdicts: Sequence[Verdict], done: bool, hidden_from_start: bool) -> tuple[bool, bool, str]:
+    """Whether the run is valid, whether it passes, and the line that says so."""
+    if hidden_from_start:
+        reason = "The window was hidden from the start, so the run was stopped. Is the screen locked or off?"
+        return False, False, f"NOT VALID  {reason}"
+    if hidden := hidden_parts(verdicts):
+        reason = f"Something hid the window during {', '.join(hidden)}. Keep it in front and run it again."
+        return False, False, f"NOT VALID  {reason}"
+    passed = bool(verdicts) and verdicts[0].steady and done
+    limit = f"at least {STEADY_RATE * FPS:g} fps and p99 under {STEADY_P99 * 1000 / FPS:g} ms"
+    return True, passed, f"{'PASS' if passed else 'FAIL'}  normal part keeps to the proposed limit ({limit})"
+
+
+def conclude(trial: Trial, args: argparse.Namespace, output: Path) -> int:
+    """Write the files, print the results and return the exit status."""
+    with (output / "frames.csv").open("w", newline="", encoding="utf-8") as file:
+        rows = csv.DictWriter(file, [field.name for field in fields(Frame)])
+        rows.writeheader()
+        rows.writerows(asdict(frame) for frame in trial.frames)
+    parts = {name: [frame for frame in trial.frames if frame.part == name] for name in PARTS}
+    verdicts = [summarise(name, frames) for name, frames in parts.items() if frames]
+    if not trial.done and not trial.hidden:
+        trial.trouble.append("The run ended early.")
+    if verdicts:
+        report(verdicts)
+    valid, passed, line = judge(verdicts, trial.done, trial.hidden)
+    print(line)
+    for message, count in Counter(trial.trouble).items():
+        print(f"trouble ({count}x): {message}")
+    (output / "summary.json").write_text(
+        json.dumps(
+            {
+                "valid": valid,
+                "pass": passed,
+                "patch": args.patch,
+                "size": args.size,
+                "minutes": args.minutes,
+                "parts": [asdict(verdict) for verdict in verdicts],
+                "trouble": trial.trouble,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"Results in {output}")
+    if not valid:
+        return NOT_VALID
+    return 0 if passed else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--patch", default="projects.umbra.patch", help="patch to run (default %(default)s)")
@@ -320,6 +386,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     shortest = min(PARTS.values()) / sum(PARTS.values()) * args.minutes * 60
     if not shortest > SETTLE_SECONDS + 1:
         parser.error("--minutes is too short for the seven parts; 0.5 is enough for a trial")
+
+    if fault := screen_fault():
+        print(f"NOT VALID  The screen is {fault}, so no frame would be seen. Nothing was run. Unlock it and try again.")
+        return NOT_VALID
 
     from soak import loop_files  # beside this file
 
@@ -357,39 +427,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 trial.close()
     except (CliError, ObliqueError) as exc:
         parser.error(format_error(exc) if isinstance(exc, ObliqueError) else str(exc))
-
-    with (output / "frames.csv").open("w", newline="", encoding="utf-8") as file:
-        rows = csv.DictWriter(file, [field.name for field in fields(Frame)])
-        rows.writeheader()
-        rows.writerows(asdict(frame) for frame in trial.frames)
-    parts = {name: [frame for frame in trial.frames if frame.part == name] for name in PARTS}
-    verdicts = [summarise(name, frames) for name, frames in parts.items() if frames]
-    if not trial.done:
-        trial.trouble.append("The run ended early.")
-    if verdicts:
-        report(verdicts)
-    steady = bool(verdicts) and verdicts[0].steady and trial.done
-    limit = f"at least {STEADY_RATE * FPS:g} fps and p99 under {STEADY_P99 * 1000 / FPS:g} ms"
-    print(f"{'PASS' if steady else 'FAIL'}  normal part keeps to the proposed limit ({limit})")
-    for message, count in Counter(trial.trouble).items():
-        print(f"trouble ({count}x): {message}")
-    (output / "summary.json").write_text(
-        json.dumps(
-            {
-                "pass": steady,
-                "patch": args.patch,
-                "size": args.size,
-                "minutes": args.minutes,
-                "parts": [asdict(verdict) for verdict in verdicts],
-                "trouble": trial.trouble,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    print(f"Results in {output}")
-    return 0 if steady else 1
+    return conclude(trial, args, output)
 
 
 if __name__ == "__main__":
