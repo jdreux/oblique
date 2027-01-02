@@ -1,0 +1,16 @@
+"""$name: one module, animated by time alone.
+
+Check it with ``oblique check projects.$name.patch``.
+"""
+
+from __future__ import annotations
+
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.generative.calabi_yau import CalabiYau, CalabiYauParams
+
+
+def oblique_patch(width: int, height: int) -> ObliquePatch:
+    """Build the patch: the surface turns with the time of the patch."""
+    surface = CalabiYau(CalabiYauParams(width=width, height=height))
+    picture = surface.finish()  # the surface draws linear light; this makes it a finished picture
+    return ObliquePatch(tick_callback=lambda t: picture)

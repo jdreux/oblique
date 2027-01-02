@@ -1,10 +1,10 @@
 """Tests for HeadlessRenderer.
 
 These tests use VisualNoise (no audio dependency) to verify the headless
-rendering pipeline end-to-end on the real GPU via a standalone ModernGL context.
+rendering pipeline end-to-end via a headless ModernGL context.
 
-They require real GPU access and are skipped automatically when running alongside
-tests that install moderngl stubs (e.g. unit tests for engine/renderer internals).
+Without one they skip, or fail when ``OBLIQUE_REQUIRE_GPU=1`` (see ``gpu`` in
+``conftest.py``).
 """
 
 import os
@@ -15,39 +15,11 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import moderngl
-
-# Detect whether standalone GPU context creation is available.
-# A real ``moderngl`` module can still fail in headless CI/sandbox environments.
-
-
-def _can_create_standalone_context() -> bool:
-    if not hasattr(moderngl, "__version__"):
-        return False
-
-    try:
-        ctx = moderngl.create_context(standalone=True)
-    except Exception:
-        return False
-
-    try:
-        ctx.release()
-    except Exception:
-        pass
-    return True
-
-
-_GPU_AVAILABLE = _can_create_standalone_context()
-_skip_if_no_gpu = pytest.mark.skipif(
-    not _GPU_AVAILABLE, reason="Real GPU / standalone moderngl context not available"
-)
-
-from core.headless_renderer import HeadlessRenderer
-from core.oblique_patch import ObliquePatch
-from core.frame_analysis import analyze_frame, analyze_temporal, hash_distance, perceptual_hash
-from modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
-from modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
-
+from oblique.core.frame_analysis import analyze_frame, analyze_temporal, hash_distance, perceptual_hash
+from oblique.core.headless_renderer import HeadlessRenderer
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, Uniforms
+from oblique.modules.core.visual_noise import VisualNoiseModule, VisualNoiseParams
 
 WIDTH, HEIGHT = 128, 128
 
@@ -81,7 +53,7 @@ void main() {
     vec2 p = v_uv * 2.0 - 1.0;
     float angle = u_time * 0.78539816339; // 45 degrees / second
     vec2 q = rot(-angle) * p;
-    vec2 half_size = vec2(0.45, 0.18);
+    vec2 half_size = vec2(0.9, 0.25);
     float inside = step(abs(q.x), half_size.x) * step(abs(q.y), half_size.y);
     fragColor = vec4(vec3(inside), 1.0);
 }
@@ -147,7 +119,7 @@ def renderer():
     r.close()
 
 
-@_skip_if_no_gpu
+@pytest.mark.usefixtures("gpu")
 class TestRenderFrame:
     def test_shape(self, renderer):
         arr = renderer.render_frame(0.0)
@@ -167,7 +139,7 @@ class TestRenderFrame:
         assert arr.max() <= 1.0
 
 
-@_skip_if_no_gpu
+@pytest.mark.usefixtures("gpu")
 class TestRenderToFile:
     def test_writes_png(self, renderer, tmp_path):
         dest = str(tmp_path / "frame.png")
@@ -183,7 +155,7 @@ class TestRenderToFile:
         assert img.mode == "RGBA"
 
 
-@_skip_if_no_gpu
+@pytest.mark.usefixtures("gpu")
 class TestRenderSequence:
     def test_correct_file_count(self, renderer, tmp_path):
         times = [0.0, 0.5, 1.0, 1.5, 2.0]
@@ -199,7 +171,7 @@ class TestRenderSequence:
         assert os.path.basename(paths[11]) == "frame_0011.png"
 
 
-@_skip_if_no_gpu
+@pytest.mark.usefixtures("gpu")
 class TestInspect:
     def test_keys_present(self, renderer):
         stats = renderer.inspect(0.0)
@@ -241,7 +213,7 @@ class TestInspect:
         assert len(stats["motion_profile"]) == 2
 
 
-@_skip_if_no_gpu
+@pytest.mark.usefixtures("gpu")
 class TestContextManager:
     def test_context_manager(self):
         patch = _noise_patch(WIDTH, HEIGHT)
@@ -250,14 +222,15 @@ class TestContextManager:
             assert arr.shape == (HEIGHT, WIDTH, 4)
 
 
-@_skip_if_no_gpu
-class TestPrimeAudio:
+@pytest.mark.usefixtures("gpu")
+class TestNoAudio:
     def test_no_audio_is_safe(self, renderer):
-        """prime_audio should be a no-op when the patch has no audio output."""
-        renderer.prime_audio(t=1.0)  # should not raise
+        """A patch without audio output renders, and inspect reports no audio."""
+        stats = renderer.inspect(1.0)
+        assert stats["audio_rms"] is None and stats["audio_peak"] is None
 
 
-@_skip_if_no_gpu
+@pytest.mark.usefixtures("gpu")
 class TestAnimatedRenderCycle:
     def test_rotating_rect_changes_over_time(self, tmp_path):
         shader_path = tmp_path / "rotating-rect.frag"

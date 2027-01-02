@@ -1,0 +1,57 @@
+"""$Name: $description
+
+Made by ``oblique new module``. The rules of CLAUDE.md apply: every key that prepare_uniforms
+returns is read by the shader, every uniform the shader reads is returned, and every number is
+declared with ``param()`` and read with ``self.value()``. The input is the texture of the module
+this one is chained after, with ``.to($Name)``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import moderngl
+
+from oblique.core.params import param
+from oblique.core.registry import oblique_module
+from oblique.modules.core.base_av_module import BaseAVModule, BaseAVParams, ParamTexture, Uniforms
+
+
+@dataclass(kw_only=True)
+class ${Name}Params(BaseAVParams):
+    """Values of $Name."""
+
+    input_texture: ParamTexture = field(metadata={"description": "Texture to distort."})
+    intensity: float = param(0.5, min=0.0, max=1.0, doc="How far the picture is pushed sideways.")
+    speed: float = param(1.0, min=0.0, max=4.0, unit="cycles/s", doc="Speed of the wave.")
+
+
+class ${Name}Uniforms(Uniforms, total=True):
+    u_time: float
+    u_intensity: float
+    u_speed: float
+    u_input_texture: moderngl.Texture
+
+
+@oblique_module(
+    category="$category",
+    description="$description",
+    tags=["$category", "texture"],
+    cost_hint="low",
+)
+class $Name(BaseAVModule[${Name}Params, ${Name}Uniforms]):
+    """$Name: a sideways wave through the input picture."""
+
+    frag_shader_path = "modules/$category/shaders/$snake.frag"
+
+    def __init__(self, params: ${Name}Params) -> None:
+        super().__init__(params)
+
+    def prepare_uniforms(self, t: float) -> ${Name}Uniforms:
+        return {
+            "u_resolution": self._resolve_resolution(),
+            "u_time": t,
+            "u_intensity": self.value("intensity"),
+            "u_speed": self.value("speed"),
+            "u_input_texture": self.params.input_texture,
+        }

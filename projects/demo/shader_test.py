@@ -1,46 +1,23 @@
 from math import sin
 
-from core.oblique_patch import ObliquePatch
-from modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
-from modules.audio_reactive.ikeda_test_pattern import IkedaTestPatternModule, IkedaTestPatternParams
-from modules.audio_reactive.mit_particles import MITParticlesModule, MITParticlesParams
-from modules.audio_reactive.protoplasm import ProtoplasmModule, ProtoplasmParams
-from modules.core.base_av_module import BaseAVModule
-from modules.effects.barrel_distortion import BarrelDistortionModule
-from modules.effects.blur_module import BlurModule
-from modules.effects.feedback import FeedbackModule
-from modules.utility.debug import DebugModule, DebugParams
+from oblique.core.oblique_patch import ObliquePatch
+from oblique.modules.audio_reactive.blue_back_n_gray import BlueBackNGrayModule, BlueBackNGrayParams
+from oblique.modules.audio_reactive.noise_bars import NoiseBarsModule, NoiseBarsParams
+from oblique.modules.core.base_av_module import BaseAVModule
+from oblique.modules.effects.barrel_distortion import BarrelDistortionModule
+from oblique.modules.effects.blur_module import BlurModule
+from oblique.modules.utility.debug import DebugModule, DebugParams
 
 
 def oblique_patch(width: int, height: int) -> ObliquePatch:
 
-    debug_module = DebugModule(
-        DebugParams(width=width, height=height)
-    )
+    DebugModule(DebugParams(width=width, height=height))
 
-    ikeda_test_pattern_module = IkedaTestPatternModule(
-        IkedaTestPatternParams(width=width, height=height)
-    )
-
-    protoplasm_module = ProtoplasmModule(
-        ProtoplasmParams(width=width, height=height)
-    )
+    noise_bars_module = NoiseBarsModule(NoiseBarsParams(width=width, height=height))
 
     # --- Effect chains using .to() ---
 
-    blur_module = (
-        ikeda_test_pattern_module
-        .to(BarrelDistortionModule)
-        .to(BlurModule, blur_amount=1000000.0, kernel_size=5)
-    )
-
-    feedback_module = protoplasm_module.to(
-        FeedbackModule, direction=(0.0, 0.0), feedback_strength=0.9
-    )
-
-    mit_particles_module = MITParticlesModule(
-        MITParticlesParams(width=width, height=height)
-    )
+    noise_bars_module.to(BarrelDistortionModule).to(BlurModule, blur_amount=1000000.0, kernel_size=5)
 
     blue_back_n_gray_module = BlueBackNGrayModule(
         BlueBackNGrayParams(

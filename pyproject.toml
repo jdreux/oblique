@@ -7,7 +7,7 @@ name = "oblique"
 version = "0.1.0"
 description = "Shader-driven audiovisual synthesizer"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { file = "LICENSE.md" }
 authors = [{ name = "Oblique Contributors" }]
 dependencies = [
@@ -20,45 +20,42 @@ dependencies = [
     "Pillow>=11.0.0",
     "mido>=1.3.0",
     "python-rtmidi>=1.5.0",
-    "textual>=1.0.0",
 ]
 
 [project.optional-dependencies]
+mcp = ["mcp>=2.4,<3"]
 dev = [
+    "mcp>=2.4,<3",  # the server's tests
     "pytest>=8.4.0",
+    "psutil>=5.9",
     "pytest-cov>=6.0.0",
+    "pytest-randomly>=3.16.0",
+    "ruff==0.16.9",
 ]
 
 [project.scripts]
-oblique = "cli:main"
+oblique = "oblique.cli:main"
 
 [tool.setuptools]
 include-package-data = true
-py-modules = ["cli", "live"]
 
 [tool.setuptools.packages.find]
 include = [
-    "core",
-    "core.*",
-    "inputs",
-    "inputs.*",
-    "modules",
-    "modules.*",
-    "processing",
-    "processing.*",
+    "oblique",
+    "oblique.*",
     "projects",
     "projects.*",
-    "shaders",
-    "external",
-    "external.*",
 ]
 
 [tool.setuptools.package-data]
+"oblique" = ["**/*.frag", "**/*.vert", "**/*.glsl", "assets/*.png", "assets/templates/*/*", "path_ui/static/*"]
 "projects.demo" = ["media/*"]
-"shaders" = ["*.frag", "*.glsl"]
-"external.lygia" = ["*.glsl"]
+"projects.triptych" = ["*/*.frag"]
+"projects.personal" = ["*.frag"]
+"projects.precise" = ["*.frag", "*.glsl"]
 
 [tool.ruff]
+extend-exclude = ["external", "*.md", "sketchbook"]
 lint.select = ["E", "F", "W", "C90", "I"]
 lint.ignore = []
 line-length = 120

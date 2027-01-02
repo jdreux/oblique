@@ -1,5 +1,6 @@
-include requirements.txt
-recursive-include shaders *.frag *.glsl
-recursive-include modules *.frag *.glsl
-recursive-include projects *.py *.frag *.glsl *.png *.wav
-recursive-include external *.glsl *.md *.json *.txt
+# setup.py copies these into the package
+include docs/agent-guide.md docs/building-together.md
+recursive-include docs/catalog *.md *.json *.png
+recursive-include oblique *.frag *.vert *.glsl
+recursive-include oblique/external *.md *.json *.txt
+recursive-include projects *.py *.frag *.glsl *.png *.wav *.ogg *.json *.md

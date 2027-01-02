@@ -1,7 +1,6 @@
-import json
 from pathlib import Path
 
-from core.param_store import ParamStore
+from oblique.core.param_store import ParamStore
 
 
 def test_register_and_get():

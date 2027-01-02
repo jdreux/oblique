@@ -4,32 +4,34 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from tests.utils.stubs import load_module, setup_stubs
+import pytest
 
+from tests.utils.stubs import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
 
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
+
 
 def _ensure_processing_package() -> None:
-    processing = sys.modules.get("processing")
+    processing = sys.modules.get("oblique.processing")
     if processing is not None and hasattr(processing, "__path__"):
         return
 
-    processing_pkg = types.ModuleType("processing")
-    processing_pkg.__path__ = [str(ROOT / "processing")]
-    sys.modules["processing"] = processing_pkg
+    processing_pkg = types.ModuleType("oblique.processing")
+    processing_pkg.__path__ = [str(ROOT / "oblique/processing")]
+    sys.modules["oblique.processing"] = processing_pkg
 
 
 def test_discover_modules_registers_decorated_classes() -> None:
-    setup_stubs()
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
 
     specs = registry.discover_modules()
     assert len(specs) >= 22
     assert "FeedbackModule" in specs
     assert "CompositeModule" in specs
-    assert "CircleEcho" in specs
+    assert "SpectralVisualizerModule" in specs
 
     feedback_spec = specs["FeedbackModule"]
     assert feedback_spec.category == "effects"
@@ -38,9 +40,8 @@ def test_discover_modules_registers_decorated_classes() -> None:
 
 
 def test_search_modules_filters_query_tag_and_category() -> None:
-    setup_stubs()
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     registry.discover_modules()
 
     feedback_matches = registry.search_modules(query="feedback", tags=None, category=None)
@@ -52,13 +53,12 @@ def test_search_modules_filters_query_tag_and_category() -> None:
         tags=["audio-reactive"],
         category="audio_reactive",
     )
-    assert any(spec.name == "CircleEcho" for spec in audio_matches)
+    assert any(spec.name == "SpectralVisualizerModule" for spec in audio_matches)
 
 
 def test_module_spec_to_dict_contains_expected_keys() -> None:
-    setup_stubs()
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     specs = registry.discover_modules()
 
     payload = registry.module_spec_to_dict(specs["CompositeModule"])
@@ -69,25 +69,18 @@ def test_module_spec_to_dict_contains_expected_keys() -> None:
 
 
 def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
-    setup_stubs()
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     specs = registry.discover_modules()
 
     annotated_modules = {
         "VisualNoiseModule",
         "MediaModule",
-        "CircleEcho",
-        "RyojiLines",
+        "BandLines",
         "SpectralVisualizerModule",
-        "MITParticlesModule",
-        "ProtoplasmModule",
         "GridSwapModule",
-        "PauricSquaresModule",
-        "BrokenCirclesModule",
         "BlueBackNGrayModule",
-        "IkedaTestPatternModule",
-        "IkedaTinyBarcodeModule",
+        "NoiseBarsModule",
         "MeshShroudModule",
         "FeedbackModule",
         "BlurModule",
@@ -110,10 +103,20 @@ def test_numeric_params_expose_ranges_for_annotated_modules() -> None:
             assert param.description.strip(), f"{module_name}.{param.name} missing description"
 
 
-def test_enum_metadata_is_preserved_in_registry() -> None:
-    setup_stubs()
+def test_inputs_are_found_by_type_hint() -> None:
     _ensure_processing_package()
-    registry = load_module("core.registry", ROOT / "core/registry.py")
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
+    specs = registry.discover_modules()
+
+    assert specs["LevelModule"].inputs == ["parent_module"]
+    assert specs["FeedbackModule"].inputs == ["input_texture"]
+    assert specs["CompositeModule"].inputs == ["top_texture", "bottom_texture"]
+    assert specs["CalabiYau"].inputs == []
+
+
+def test_enum_metadata_is_preserved_in_registry() -> None:
+    _ensure_processing_package()
+    registry = load_module("oblique.core.registry", ROOT / "oblique/core/registry.py")
     specs = registry.discover_modules()
 
     visual_noise = specs["VisualNoiseModule"]

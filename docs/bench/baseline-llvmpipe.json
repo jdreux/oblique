@@ -1,0 +1,319 @@
+{
+  "patches": {
+    "ref_audio": {
+      "patch": "ref_audio",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 10.317,
+        "p95": 12.996,
+        "p99": 14.546,
+        "max": 16.028
+      },
+      "fps": 94.83,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.808
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 3686400,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_chain": {
+      "patch": "ref_chain",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 61.005,
+        "p95": 69.11,
+        "p99": 73.211,
+        "max": 75.297
+      },
+      "fps": 16.33,
+      "cpu_ms": {
+        "tick": 0.002,
+        "render": 58.557
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 11059200,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_click": {
+      "patch": "ref_click",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 2.294,
+        "p95": 2.954,
+        "p99": 3.363,
+        "max": 3.705
+      },
+      "fps": 430.16,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 0.596
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 3686400,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_displace": {
+      "patch": "ref_displace",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 72.076,
+        "p95": 74.904,
+        "p99": 78.139,
+        "max": 85.886
+      },
+      "fps": 13.82,
+      "cpu_ms": {
+        "tick": 0.004,
+        "render": 62.82
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 11972164,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_echo": {
+      "patch": "ref_echo",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 63.838,
+        "p95": 66.414,
+        "p99": 67.536,
+        "max": 69.138
+      },
+      "fps": 15.67,
+      "cpu_ms": {
+        "tick": 0.004,
+        "render": 54.293
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 129936964,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_feedback": {
+      "patch": "ref_feedback",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 13.534,
+        "p95": 17.09,
+        "p99": 18.26,
+        "max": 19.535
+      },
+      "fps": 72.04,
+      "cpu_ms": {
+        "tick": 0.001,
+        "render": 11.69
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 7372800,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_finish": {
+      "patch": "ref_finish",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 15.905,
+        "p95": 19.317,
+        "p99": 21.312,
+        "max": 21.861
+      },
+      "fps": 61.24,
+      "cpu_ms": {
+        "tick": 0.004,
+        "render": 13.278
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 10128960,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_flow": {
+      "patch": "ref_flow",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 84.022,
+        "p95": 87.938,
+        "p99": 89.215,
+        "max": 90.805
+      },
+      "fps": 11.87,
+      "cpu_ms": {
+        "tick": 0.005,
+        "render": 74.445
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 22570564,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_generative": {
+      "patch": "ref_generative",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 29.832,
+        "p95": 35.002,
+        "p99": 38.117,
+        "max": 38.929
+      },
+      "fps": 32.85,
+      "cpu_ms": {
+        "tick": 0.002,
+        "render": 0.273
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 3686400,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_nested": {
+      "patch": "ref_nested",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 40.658,
+        "p95": 46.522,
+        "p99": 50.179,
+        "max": 68.632
+      },
+      "fps": 24.56,
+      "cpu_ms": {
+        "tick": 0.002,
+        "render": 18.037
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 6143200,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_shared": {
+      "patch": "ref_shared",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 54.922,
+        "p95": 62.062,
+        "p99": 64.308,
+        "max": 71.975
+      },
+      "fps": 18.07,
+      "cpu_ms": {
+        "tick": 0.002,
+        "render": 52.635
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 9216000,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "projects.umbra.patch": {
+      "patch": "projects.umbra.patch",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 43.178,
+        "p95": 52.716,
+        "p99": 55.23,
+        "max": 58.405
+      },
+      "fps": 22.94,
+      "cpu_ms": {
+        "tick": 0.651,
+        "render": 20.514
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 9829600,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_palette": {
+      "patch": "ref_palette",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 121.131,
+        "p95": 200.385,
+        "p99": 219.379,
+        "max": 232.501
+      },
+      "fps": 7.42,
+      "cpu_ms": {
+        "tick": 0.007,
+        "render": 120.369
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 17501760,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_shapes": {
+      "patch": "ref_shapes",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 102.376,
+        "p95": 147.945,
+        "p99": 192.282,
+        "max": 210.021
+      },
+      "fps": 9.25,
+      "cpu_ms": {
+        "tick": 0.006,
+        "render": 96.679
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 24874560,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    },
+    "ref_symmetry": {
+      "patch": "ref_symmetry",
+      "size": "640x360",
+      "frames": 300,
+      "warmup": 30,
+      "audio": "test:groove",
+      "frame_ms": {
+        "p50": 73.659,
+        "p95": 91.557,
+        "p99": 101.353,
+        "max": 108.466
+      },
+      "fps": 13.16,
+      "cpu_ms": {
+        "tick": 0.006,
+        "render": 64.635
+      },
+      "gl_objects_per_frame": 0.0,
+      "texture_bytes": 11972160,
+      "renderer": "llvmpipe (LLVM 20.1.2, 256 bits)"
+    }
+  }
+}

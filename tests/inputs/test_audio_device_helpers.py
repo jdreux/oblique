@@ -3,31 +3,16 @@
 from __future__ import annotations
 
 import importlib
-import sys
 import types
-from pathlib import Path
 
 import pytest
 
-
-def _reload_audio_module() -> types.ModuleType:
-    """Load the real audio_device_input module, clearing any stubs first."""
-
-    root = Path(__file__).resolve().parents[2]
-    root_str = str(root)
-    if root_str not in sys.path:
-        sys.path.insert(0, root_str)
-
-    for name in list(sys.modules):
-        if name == "inputs" or name.startswith("inputs."):
-            del sys.modules[name]
-
-    return importlib.import_module("inputs.audio.core.audio_device_input")
+from oblique.inputs.audio.core import audio_device_input
 
 
 @pytest.fixture
 def audio_module():
-    return _reload_audio_module()
+    return audio_device_input
 
 
 @pytest.fixture
@@ -98,3 +83,18 @@ def test_audio_device_like_raises_on_no_match(fake_sounddevice):
 def test_find_audio_device_like_validates_regex(fake_sounddevice):
     with pytest.raises(ValueError):
         fake_sounddevice.find_audio_device_like("[unclosed")
+
+
+@pytest.mark.parametrize(
+    "variable, make",
+    [("UMBRA_DEVICE", "projects.umbra.patch:_audio_input"), ("TRIPTYCH_DEVICE", "projects.triptych.track:audio_input")],
+)
+def test_the_projects_open_the_device_that_their_variable_names(monkeypatch, variable: str, make: str) -> None:
+    module, _, function = make.partition(":")
+    asked = []
+    monkeypatch.setattr(
+        "oblique.inputs.audio.core.audio_device_input.audio_device_like", lambda name: asked.append(name) or "input"
+    )
+    monkeypatch.setenv(variable, "Digitakt")
+    assert getattr(importlib.import_module(module), function)() == "input"
+    assert asked == ["Digitakt"]

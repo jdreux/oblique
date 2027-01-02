@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Oblique</title>
+<link rel="stylesheet" href="page.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<main>
+  <h1>OBLIQUE</h1>
+  <p id="notice" role="status" hidden></p>
+  <nav aria-label="Start">
+    <button id="return" type="button" hidden><span></span> <span class="caps" aria-hidden="true"><kbd>Space</kbd></span></button>
+    <button id="open" type="button"><span>Open a patch</span> <span class="caps" aria-hidden="true"><kbd>⌘</kbd><kbd>P</kbd></span></button>
+    <button id="show-settings" type="button" aria-haspopup="dialog"><span>Settings</span> <span class="caps" aria-hidden="true"><kbd>⌘</kbd><kbd>,</kbd></span></button>
+  </nav>
+  <section id="recent" aria-labelledby="recent-title" hidden>
+    <h2 id="recent-title">Recent</h2>
+    <div></div>
+  </section>
+</main>
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <section>
+    <h3>Picture</h3>
+    <div class="setting">
+      <div><h4>Resolution</h4><p class="quiet">More is sharper and slower.</p></div>
+      <div class="controls"><select id="scale" aria-label="Resolution"></select></div>
+    </div>
+  </section>
+  <section>
+    <h3>Sound</h3>
+    <div class="setting">
+      <div><h4>Play to</h4><p class="quiet">Another sound starts the patch again. The choice is kept for every patch.</p></div>
+      <div class="controls"><button id="sound" class="menu" type="button" aria-haspopup="menu"></button></div>
+    </div>
+  </section>
+  <section>
+    <h3>MIDI</h3>
+    <div class="setting">
+      <div><h4>Listen to</h4><p class="quiet">Knobs and pads are mapped in an open patch.</p></div>
+      <div class="controls"><select id="midi" aria-label="Listen to"></select></div>
+    </div>
+  </section>
+  <section>
+    <h3>Oblique</h3>
+    <div class="setting">
+      <div><h4>Newest version</h4><p class="quiet">Oblique opens again when it is done.</p></div>
+      <div class="controls"><button id="logs" type="button">Show Logs</button><button id="update" type="button">Update</button></div>
+    </div>
+  </section>
+</dialog>
+<script src="home.js"></script>
+</body>
+</html>

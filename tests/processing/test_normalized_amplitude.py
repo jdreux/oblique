@@ -1,29 +1,32 @@
-from pathlib import Path
-
 import numpy as np
 import pytest
+from fakes import FakeInput, whole
 
-from tests.utils.stubs import setup_stubs, load_module
-
-
-ROOT = Path(__file__).resolve().parents[2]
+from oblique.processing import normalized_amplitude as mod
 
 
-class DummyInput:
-    def __init__(self, data):
-        self._data = data
+class NotAnArray:
+    """A broken input whose timeline hands out something that is no array."""
 
-    def peek(self, channels=None):  # pragma: no cover - signature placeholder
-        return self._data
+    class timeline:
+        samplerate = 44100
+        head_time = 1.0
+
+        @staticmethod
+        def read_samples(start, stop):
+            return "bad"
+
+
+def amplitude(data, curve=mod.CurveType.NONE):
+    op = mod.NormalizedAmplitudeOperator(FakeInput(data), curve=curve)
+    return whole(op, len(data)) if data is not None and len(data) else op
 
 
 def test_normalized_amplitude_curves() -> None:
-    setup_stubs()
-    mod = load_module("processing.normalized_amplitude", ROOT / "processing" / "normalized_amplitude.py")
 
     data = np.ones((4, 1), dtype=np.float32) * 0.5
 
-    op = mod.NormalizedAmplitudeOperator(DummyInput(data))
+    op = amplitude(data)
     assert 0.0 < op.process() <= 1.0
 
     for curve in (
@@ -31,27 +34,24 @@ def test_normalized_amplitude_curves() -> None:
         mod.CurveType.LOG,
         mod.CurveType.SIGMOID,
     ):
-        op = mod.NormalizedAmplitudeOperator(DummyInput(data), curve=curve)
+        op = amplitude(data, curve)
         assert op.process() > 0.0
 
-    op = mod.NormalizedAmplitudeOperator(DummyInput(None))
+    op = amplitude(None)
     assert op.process() == 0.0
 
-    op = mod.NormalizedAmplitudeOperator(DummyInput("bad"))
+    op = mod.NormalizedAmplitudeOperator(NotAnArray())
     with pytest.raises(ValueError):
         op.process()
 
 
 def test_normalized_amplitude_edge_cases() -> None:
-    setup_stubs()
-    mod = load_module("processing.normalized_amplitude", ROOT / "processing" / "normalized_amplitude.py")
 
-    op = mod.NormalizedAmplitudeOperator(DummyInput(np.array([])))
+    op = amplitude(np.array([]))
     assert op.process() == 0.0
 
-    op = mod.NormalizedAmplitudeOperator(DummyInput(np.zeros(4)))
+    op = amplitude(np.zeros(4))
     assert op.process() == 0.0
 
-    op = mod.NormalizedAmplitudeOperator(DummyInput(np.array([0.1, 0.1])))
+    op = amplitude(np.array([0.1, 0.1]))
     assert op.process() > 0.0
-

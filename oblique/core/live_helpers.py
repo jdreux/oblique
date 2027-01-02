@@ -1,0 +1,64 @@
+"""What stands behind ``controls()``, ``slider()``, ``midi_learn()`` and ``midi_map()``.
+
+A patch imports these from ``oblique.core.live_api``; a running show connects them.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Optional
+
+from oblique.core.logger import info as _log_info
+from oblique.core.param_store import ParamStore
+
+if TYPE_CHECKING:
+    from oblique.core.midi_mapper import MidiMapper
+    from oblique.modules.core.base_av_module import BaseAVModule
+
+
+def show_controls(store: ParamStore, *modules: "BaseAVModule", group: Optional[str] = None) -> None:
+    """Show the values of *modules* as sliders in a control surface. *group* is the heading for a single module."""
+    for module in modules:
+        store.show(module, group if len(modules) == 1 else None)
+
+
+def make_controls_fn(store: ParamStore) -> callable:
+    """Build the ``controls(module, group=...)`` helper."""
+
+    def controls(*modules: "BaseAVModule", group: Optional[str] = None) -> None:
+        show_controls(store, *modules, group=group)
+        count = sum(entry.shown for entry in store.all_entries())
+        _log_info(f"[controls] {count} params shown")
+
+    return controls
+
+
+def make_slider_fn(store: ParamStore) -> callable:
+    """Build the ``slider(name, min, max, default, group)`` helper."""
+
+    def slider(
+        name: str,
+        min: float = 0.0,
+        max: float = 1.0,
+        default: float = 0.5,
+        group: str = "custom",
+    ) -> "ParamStore":
+        store.register(name=name, group=group, default=default, min=min, max=max)
+        key = f"{group}.{name}"
+        _log_info(f"[slider] {key} created — use store.bind('{key}') to wire it")
+        return store
+
+    return slider
+
+
+def make_midi_learn_fn(mapper: "MidiMapper") -> callable:
+    def midi_learn(param_key: str) -> None:
+        mapper.learn(param_key)
+
+    return midi_learn
+
+
+def make_midi_map_fn(mapper: "MidiMapper") -> callable:
+    def midi_map(cc: int, param_key: str) -> None:
+        mapper.map(cc, param_key)
+
+    return midi_map

@@ -1,0 +1,94 @@
+from dataclasses import dataclass, field
+from typing import Literal
+
+from oblique.core.params import param
+from oblique.core.registry import oblique_module
+
+from .base_av_module import BaseAVModule, BaseAVParams, ParamFloat, Uniforms
+
+
+@dataclass
+class VisualNoiseParams(BaseAVParams):
+    """Parameters for the visual noise module."""
+
+    noise_size: Literal["small", "medium", "large"] = field(
+        default="medium",
+        metadata={
+            "description": "Noise grain size preset.",
+            "enum_values": ["small", "medium", "large"],
+        },
+    )
+    color_mode: Literal["gray", "rgba"] = field(
+        default="gray",
+        metadata={
+            "description": "Output color mode for generated noise.",
+            "enum_values": ["gray", "rgba"],
+        },
+    )
+    intensity: ParamFloat = param(1.0, min=0.0, max=1.0, doc="Overall output intensity multiplier.")
+    speed: ParamFloat = param(1.0, min=0.0, max=4.0, doc="Animation speed multiplier for time-based noise updates.")
+
+
+class VisualNoiseUniforms(Uniforms, total=True):
+    u_grain_rows: float
+    u_intensity: float
+    u_color_mode: float
+    u_speed: float
+    u_time: float
+
+
+@oblique_module(
+    category="core",
+    description="Generates animated grayscale or RGBA procedural noise.",
+    tags=["noisy", "evolving", "monochrome", "colorful"],
+    cost_hint="low",
+    output="linear",
+    example='VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size="small", intensity=0.3))',
+)
+class VisualNoiseModule(BaseAVModule[VisualNoiseParams, VisualNoiseUniforms]):
+    """
+    Visual noise module that generates different types of noise patterns.
+
+    Features:
+    - Three noise sizes: small, medium, large
+    - Two color modes: gray (monochrome) or RGBA (colorful)
+    - Adjustable intensity and animation speed
+    - GPU-accelerated noise generation
+    """
+
+    metadata = {
+        "name": "VisualNoiseModule",
+        "description": "Generates visual noise patterns with configurable size and color modes.",
+        "parameters": {
+            "noise_size": "small|medium|large",
+            "color_mode": "gray|rgba",
+            "intensity": float,
+            "speed": float,
+        },
+    }
+    frag_shader_path = "modules/core/shaders/visual-noise.frag"
+
+    def prepare_uniforms(self, t: float) -> VisualNoiseUniforms:
+        """
+        Return uniforms for rendering.
+
+        Args:
+            t (float): Current time in seconds
+
+        Returns:
+            Uniforms: Uniform values to pass to the shader
+        """
+        # Map noise size to scale factor
+        size_scale = {"small": 270, "medium": 135, "large": 45}  # grains in the frame height
+
+        # Map color mode to shader flag
+        color_mode_flag = 1.0 if self.params.color_mode == "rgba" else 0.0
+
+        return VisualNoiseUniforms(
+            u_resolution=self._resolve_resolution(),
+            u_time=t,
+            u_grain_rows=size_scale[self.params.noise_size],
+            u_intensity=self.value("intensity"),
+            u_color_mode=color_mode_flag,
+            u_speed=self.value("speed"),
+        )

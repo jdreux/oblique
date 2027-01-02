@@ -1,0 +1,3504 @@
+{
+  "modules": [
+    {
+      "name": "BandLines",
+      "category": "audio_reactive",
+      "tags": [
+        "minimal",
+        "audio-reactive",
+        "frequency-split",
+        "rhythmic",
+        "monochrome"
+      ],
+      "description": "Soft vertical columns of light, one per FFT band, with waves running down them.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bands drawn."
+        },
+        {
+          "name": "fade_rate",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 0.99,
+          "unit": "",
+          "choices": null,
+          "description": "Height, from the bottom of its cycle, at which a line starts to fade."
+        },
+        {
+          "name": "band_levels_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "FFT processor supplying band amplitudes, if not given to the module."
+        },
+        {
+          "name": "spectral_centroid_processor",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid that sets the speed, if not given to the module."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "lines = BandLines(\n    BandLinesParams(width=width, height=height, num_bands=128),\n    FFTBands(audio, num_bands=512),\n    SpectralCentroid(audio),\n)",
+      "preview_values": {},
+      "ms_per_frame": 60.0,
+      "preview": "BandLines.png"
+    },
+    {
+      "name": "BarrelDistortionModule",
+      "category": "effects",
+      "tags": [
+        "distortion",
+        "transform",
+        "geometric"
+      ],
+      "description": "Applies barrel or pincushion distortion to texture UV coordinates.",
+      "values": [
+        {
+          "name": "strength",
+          "type": "number",
+          "default": 0.1,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Distortion strength (positive=barrel, negative=pincushion)."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.5,
+            0.5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Normalized UV center point of distortion."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(BarrelDistortionModule, strength=0.2)",
+      "preview_values": {
+        "strength": 0.5
+      },
+      "ms_per_frame": 5.0,
+      "preview": "BarrelDistortionModule.png"
+    },
+    {
+      "name": "BitsModule",
+      "category": "effects",
+      "tags": [
+        "data",
+        "precise",
+        "barcode",
+        "monochrome",
+        "geometric"
+      ],
+      "description": "Writes a picture out in binary: each column is a number, each row one of its bits, mirrored about a middle line. Smooth slopes become clean bars.",
+      "values": [
+        {
+          "name": "depth",
+          "type": "number",
+          "default": 12,
+          "min": 1,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "Rows of bits, from the coarsest by the middle to the finest."
+        },
+        {
+          "name": "strips",
+          "type": "number",
+          "default": 1,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "How many times the rows are repeated down the frame, each reading its own line."
+        },
+        {
+          "name": "column",
+          "type": "number",
+          "default": 1,
+          "min": 1,
+          "max": 240,
+          "unit": "",
+          "choices": null,
+          "description": "Width of a number, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "taper",
+          "type": "number",
+          "default": 0.88,
+          "min": 0.3,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of a row over that of its inner neighbour."
+        },
+        {
+          "name": "gap",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "Black between rows, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness that is written for the same picture."
+        },
+        {
+          "name": "signed",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Read what is darker than black too, and give the sign the inner row. For a waveform."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "waveform.to(BitsModule, signed=True)  # or any picture: source.to(BitsModule, depth=6, strips=8)",
+      "preview_values": {
+        "strips": 8,
+        "depth": 6
+      },
+      "ms_per_frame": 22.4,
+      "preview": "BitsModule.png"
+    },
+    {
+      "name": "BloomGradeModule",
+      "category": "effects",
+      "tags": [
+        "bloom",
+        "color-grade",
+        "clean"
+      ],
+      "description": "Finishing pass with wide bloom, lens fringing, filmic tone map, vignette and grain.",
+      "values": [
+        {
+          "name": "exposure",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Gain before tone mapping. 0 is blackout."
+        },
+        {
+          "name": "bloom",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Strength of the glow."
+        },
+        {
+          "name": "fringe",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Colour fringing towards the edges."
+        },
+        {
+          "name": "grain",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Film grain. Also hides banding on projectors."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "high",
+      "example": "source.to(BloomGradeModule, bloom=0.8, exposure=1.1)  # new patches: source.finish()",
+      "preview_values": {},
+      "ms_per_frame": 16.1,
+      "preview": "BloomGradeModule.png"
+    },
+    {
+      "name": "BloomModule",
+      "category": "effects",
+      "tags": [
+        "bloom",
+        "glow",
+        "clean"
+      ],
+      "description": "Soft glow around bright parts, in linear light. Follow it with GradeModule, or use finish().",
+      "values": [
+        {
+          "name": "threshold",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Light below this does not glow. The edge is soft."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Strength of the glow."
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Share of the glow that reaches far, from tight to wide."
+        },
+        {
+          "name": "levels",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 6,
+          "unit": "",
+          "choices": null,
+          "description": "Sizes of glow. Each one more doubles the reach."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "high",
+      "example": "source.to(BloomModule, threshold=1.0, intensity=0.8).to(GradeModule)  # or source.finish()",
+      "preview_values": {},
+      "ms_per_frame": 19.7,
+      "preview": "BloomModule.png"
+    },
+    {
+      "name": "BlueBackNGrayModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "audio-reactive",
+        "minimal",
+        "monochrome"
+      ],
+      "description": "Thin grey rings on white, cut into shifted vertical strips.",
+      "values": [
+        {
+          "name": "n_circles",
+          "type": "number",
+          "default": 32,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of concentric circles in the source pass."
+        },
+        {
+          "name": "mod_depth",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far audio_level widens the rings."
+        },
+        {
+          "name": "strip_offset",
+          "type": "number",
+          "default": 3.0,
+          "min": -200.0,
+          "max": 200.0,
+          "unit": "",
+          "choices": null,
+          "description": "Vertical shift of the strips, in pixels of a frame 900 high."
+        }
+      ],
+      "inputs": [
+        "audio_level"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "rings = BlueBackNGrayModule(\n    BlueBackNGrayParams(width=width, height=height, audio_level=NormalizedAmplitudeOperator(audio))\n)",
+      "preview_values": {},
+      "ms_per_frame": 5.3,
+      "preview": "BlueBackNGrayModule.png"
+    },
+    {
+      "name": "BlurModule",
+      "category": "effects",
+      "tags": [
+        "blur",
+        "muted",
+        "organic"
+      ],
+      "description": "Gaussian blur, the same at any size. Light above 1 is kept.",
+      "values": [
+        {
+          "name": "blur_amount",
+          "type": "number",
+          "default": 2.5,
+          "min": 0.0,
+          "max": 128.0,
+          "unit": "px",
+          "choices": null,
+          "description": "How far the blur reaches, in pixels of a 900 px high frame."
+        },
+        {
+          "name": "kernel_size",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Samples across the blur. 0 takes as many as it needs; a few show stepped copies."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "source.to(BlurModule, blur_amount=12.0)",
+      "preview_values": {
+        "blur_amount": 20.0
+      },
+      "ms_per_frame": 19.1,
+      "preview": "BlurModule.png"
+    },
+    {
+      "name": "CalabiYau",
+      "category": "generative",
+      "tags": [
+        "geometric",
+        "3d",
+        "raymarching",
+        "wireframe",
+        "audio-reactive",
+        "organic"
+      ],
+      "description": "Turning wireframe of a lobed Calabi-Yau-like surface; amplitude, bass and centroid drive it.",
+      "values": [
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotation speed."
+        },
+        {
+          "name": "n_folds",
+          "type": "number",
+          "default": 5.0,
+          "min": 3.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Number of CY lobes."
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "default": 0.4,
+          "min": 0.1,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Surface radius."
+        },
+        {
+          "name": "fold_depth",
+          "type": "number",
+          "default": 0.22,
+          "min": 0.0,
+          "max": 0.4,
+          "unit": "",
+          "choices": null,
+          "description": "Depth of surface folds."
+        },
+        {
+          "name": "amplitude",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Audio amplitude."
+        },
+        {
+          "name": "bass",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Low-frequency energy."
+        },
+        {
+          "name": "centroid",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Spectral centroid."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "CalabiYau(CalabiYauParams(width=width, height=height, scale=0.6)).finish()",
+      "preview_values": {},
+      "ms_per_frame": 16.8,
+      "preview": "CalabiYau.png"
+    },
+    {
+      "name": "CompositeModule",
+      "category": "composition",
+      "tags": [
+        "composite",
+        "clean",
+        "transform"
+      ],
+      "description": "Blends two pictures: add, screen, multiply, alpha-over and more. Light above 1 is kept.",
+      "values": [
+        {
+          "name": "operation",
+          "type": "choice",
+          "default": "ADD",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "add",
+            "average",
+            "multiply",
+            "screen",
+            "overlay",
+            "difference",
+            "subtract",
+            "hardlight",
+            "colorburn",
+            "colordodge",
+            "hue",
+            "color",
+            "reflect",
+            "glow",
+            "pinlight",
+            "exclusion",
+            "negation",
+            "linearburn",
+            "lineardodge",
+            "linearlight",
+            "vividlight",
+            "hardmix",
+            "darken",
+            "lighten",
+            "passthrough_top",
+            "passthrough_bottom",
+            "atop",
+            "light"
+          ],
+          "description": "Blend/composite operation used to combine top and bottom textures."
+        },
+        {
+          "name": "mix",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Blend amount. 0.0=bottom only, 1.0=full blend"
+        }
+      ],
+      "inputs": [
+        "top_texture",
+        "bottom_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "top.mix(bottom, amount=0.5, op=CompositeOp.SCREEN)",
+      "preview_values": {},
+      "ms_per_frame": 4.9,
+      "preview": "CompositeModule.png"
+    },
+    {
+      "name": "DebugModule",
+      "category": "utility",
+      "tags": [
+        "test-pattern",
+        "colorful",
+        "static"
+      ],
+      "description": "Test pattern: a grid of coloured squares that moves with number.",
+      "values": [
+        {
+          "name": "number",
+          "type": "number",
+          "default": 0.0,
+          "min": -1000000.0,
+          "max": 1000000.0,
+          "unit": "",
+          "choices": null,
+          "description": "Numeric value exposed to the debug shader for inspection."
+        }
+      ],
+      "inputs": [],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "DebugModule(DebugParams(width=width, height=height, number=t))",
+      "preview_values": {},
+      "ms_per_frame": 2.6,
+      "preview": "DebugModule.png"
+    },
+    {
+      "name": "DisplaceModule",
+      "category": "effects",
+      "tags": [
+        "warp",
+        "distortion",
+        "fluid"
+      ],
+      "description": "Warps its input by drifting noise, by a map texture or by ripples. Edges are mirrored.",
+      "values": [
+        {
+          "name": "mode",
+          "type": "choice",
+          "default": "noise",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "noise",
+            "map",
+            "radial"
+          ],
+          "description": "What shifts the picture."
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "default": 0.025,
+          "min": -0.5,
+          "max": 0.5,
+          "unit": "",
+          "choices": null,
+          "description": "Largest shift, as a share of the frame height."
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.1,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "Noise swirls or ripples per frame height."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 0.2,
+          "min": -4.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How fast noise and ripples move."
+        }
+      ],
+      "inputs": [
+        "input_texture",
+        "map_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(DisplaceModule, mode=\"radial\", amount=0.02, scale=8.0).finish()",
+      "preview_values": {},
+      "ms_per_frame": 10.0,
+      "preview": "DisplaceModule.png"
+    },
+    {
+      "name": "EchoModule",
+      "category": "effects",
+      "tags": [
+        "echo",
+        "trails",
+        "rhythmic",
+        "feedback"
+      ],
+      "description": "Shows delayed copies of its input, each dimmer and optionally zoomed, turned and recoloured.",
+      "values": [
+        {
+          "name": "taps",
+          "type": "number",
+          "default": 4,
+          "min": 2,
+          "max": 8,
+          "unit": "",
+          "choices": null,
+          "description": "Copies, counting the undelayed one."
+        },
+        {
+          "name": "interval",
+          "type": "number",
+          "default": 0.25,
+          "min": 0.02,
+          "max": 1.0,
+          "unit": "s",
+          "choices": null,
+          "description": "Delay between one copy and the next."
+        },
+        {
+          "name": "decay",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness of each copy relative to the one before."
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.5,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Size of each copy relative to the one before."
+        },
+        {
+          "name": "rotate",
+          "type": "number",
+          "default": 0.0,
+          "min": -180.0,
+          "max": 180.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "Turn of each copy, anticlockwise."
+        },
+        {
+          "name": "hue_shift",
+          "type": "number",
+          "default": 0.0,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Turn of the colour of each copy. 1 is a full circle."
+        },
+        {
+          "name": "sim_scale",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.25,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the 64 stored copies, at most this share of 1080 rows. Limits memory."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "source.to(EchoModule, taps=4, interval=0.25, zoom=1.08).finish()",
+      "preview_values": {},
+      "ms_per_frame": 8.3,
+      "preview": "EchoModule.png"
+    },
+    {
+      "name": "FeedbackModule",
+      "category": "effects",
+      "tags": [
+        "feedback",
+        "trails",
+        "evolving"
+      ],
+      "description": "Trails: each frame is added to what is left of the ones before. Fades at the same rate at any fps.",
+      "values": [
+        {
+          "name": "feedback_strength",
+          "type": "number",
+          "default": 0.97,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Share of the trail left after 1/60 s. 1 never fades."
+        },
+        {
+          "name": "direction",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Drift of the trail per 1/60 s, in frame widths and heights."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(FeedbackModule, feedback_strength=0.92, direction=(0.0, 0.002))",
+      "preview_values": {},
+      "ms_per_frame": 4.8,
+      "preview": "FeedbackModule.png"
+    },
+    {
+      "name": "FieldModule",
+      "category": "generative",
+      "tags": [
+        "texture",
+        "organic",
+        "generator",
+        "evolving"
+      ],
+      "description": "Clouds, branching veins or packed grains, from mist to hard islands: material, matte or map.",
+      "values": [
+        {
+          "name": "kind",
+          "type": "choice",
+          "default": "cloud",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "cloud",
+            "vein",
+            "grain"
+          ],
+          "description": "cloud: soft billows. vein: thin bright ridges that branch. grain: packed round cells."
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "default": 3.0,
+          "min": 0.2,
+          "max": 60.0,
+          "unit": "",
+          "choices": null,
+          "description": "Large forms per frame height."
+        },
+        {
+          "name": "detail",
+          "type": "number",
+          "default": 5.0,
+          "min": 1.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Layers of ever finer forms. Fractions fade the last one in."
+        },
+        {
+          "name": "rough",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Strength of the finer forms."
+        },
+        {
+          "name": "stretch",
+          "type": "number",
+          "default": 1.0,
+          "min": 1.0,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much longer than wide the forms are: strata, brushed metal, rain."
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "Direction of the stretch, anticlockwise."
+        },
+        {
+          "name": "warp",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far the field folds into itself, like smoke or marble."
+        },
+        {
+          "name": "level",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much of the frame is filled: low leaves islands in black."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.1,
+          "max": 10.0,
+          "unit": "",
+          "choices": null,
+          "description": "From soft gradients to hard-edged islands."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 0.1,
+          "min": -4.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How fast the forms change in place."
+        },
+        {
+          "name": "drift",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -4.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the field has moved to, right and up, in frame heights."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness in linear light."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "FieldModule(FieldParams(width=width, height=height, kind=\"vein\", warp=0.6)).to(ReliefModule).finish()",
+      "preview_values": {
+        "kind": "vein",
+        "warp": 0.4
+      },
+      "ms_per_frame": 4.9,
+      "preview": "FieldModule.png"
+    },
+    {
+      "name": "FiguresModule",
+      "category": "effects",
+      "tags": [
+        "data",
+        "precise",
+        "grid",
+        "monochrome",
+        "text"
+      ],
+      "description": "Prints a picture as a table of two-digit figures that can be read, one number to a cell. Bright cells are printed in reverse.",
+      "values": [
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            20.0,
+            14.0
+          ],
+          "min": 10.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a cell, in pixels of a frame 1080 high. A figure fits from 10 by 7 on."
+        },
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Number that is printed for the same brightness."
+        },
+        {
+          "name": "floor",
+          "type": "number",
+          "default": 0.08,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Below this a cell holds only a dot. Below black, nothing."
+        },
+        {
+          "name": "reverse",
+          "type": "number",
+          "default": 0.75,
+          "min": 0.0,
+          "max": 1.01,
+          "unit": "",
+          "choices": null,
+          "description": "From here on a figure is printed black on white."
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much greyer low numbers are. 0 prints all in white."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "medium",
+      "example": "history.to(FiguresModule)  # or any picture: source.to(FiguresModule, gain=1.5)",
+      "preview_values": {
+        "cell": [
+          40.0,
+          28.0
+        ]
+      },
+      "ms_per_frame": 31.1,
+      "preview": "FiguresModule.png"
+    },
+    {
+      "name": "FlowFieldModule",
+      "category": "effects",
+      "tags": [
+        "flow",
+        "trails",
+        "fluid",
+        "evolving"
+      ],
+      "description": "Carries the source's light along a swirling flow, leaving fine silky trails. Linear; use finish().",
+      "values": [
+        {
+          "name": "flow",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Speed of the flow. 0 holds the dye still."
+        },
+        {
+          "name": "curl_scale",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.25,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Size of the curl noise's swirls; higher is smaller."
+        },
+        {
+          "name": "decay",
+          "type": "number",
+          "default": 0.7,
+          "min": 0.0,
+          "max": 10.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which trails fade."
+        },
+        {
+          "name": "inject",
+          "type": "number",
+          "default": 8.0,
+          "min": 0.0,
+          "max": 60.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which dye takes up the source. It never piles up."
+        },
+        {
+          "name": "sim_scale",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.25,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the dye buffer as a share of 900 rows. Smaller is softer and cheaper."
+        }
+      ],
+      "inputs": [
+        "source",
+        "velocity"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "source.to(FlowFieldModule, flow=1.0, decay=0.9).finish()",
+      "preview_values": {},
+      "ms_per_frame": 67.5,
+      "preview": "FlowFieldModule.png"
+    },
+    {
+      "name": "FramingModule",
+      "category": "composition",
+      "tags": [
+        "transform",
+        "camera",
+        "clean"
+      ],
+      "description": "Frames its input like a camera: what to look at, where it sits, how close. Black outside.",
+      "values": [
+        {
+          "name": "look_at",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "The place in the input that the camera holds on to."
+        },
+        {
+          "name": "place",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where that place appears in the frame. Off the middle leaves tension."
+        },
+        {
+          "name": "zoom",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.05,
+          "max": 16.0,
+          "unit": "",
+          "choices": null,
+          "description": "Above 1 is closer, below 1 further away."
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "Turn of the picture, anticlockwise."
+        },
+        {
+          "name": "detail",
+          "type": "number",
+          "default": 1.0,
+          "min": 1.0,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Draws the input this many times larger, so it stays fine when zoomed in. Costs its square; keep it fixed."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(FramingModule, look_at=(0.2, 0.1), place=(-0.4, 0.0), zoom=lambda: 1.5 + 0.1 * features.kick)",
+      "preview_values": {
+        "zoom": 1.8,
+        "look_at": [
+          0.2,
+          0.1
+        ],
+        "place": [
+          -0.3,
+          0.0
+        ],
+        "angle": 15.0
+      },
+      "ms_per_frame": 6.6,
+      "preview": "FramingModule.png"
+    },
+    {
+      "name": "FrontsModule",
+      "category": "effects",
+      "tags": [
+        "rhythmic",
+        "audio-reactive",
+        "reveal",
+        "waves"
+      ],
+      "description": "Fronts of light that set out on each hit, spread, and show the input only where they pass.",
+      "values": [
+        {
+          "name": "ages",
+          "type": "array",
+          "default": "<factory>",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Seconds since each front set out, at most 8, such as `lambda: score.kicks`."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where they set out, right and up from the middle, in frame heights."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 0.9,
+          "min": 0.0,
+          "max": 10.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Frame heights a front travels in a second."
+        },
+        {
+          "name": "width_px",
+          "type": "number",
+          "default": 14.0,
+          "min": 0.5,
+          "max": 400.0,
+          "unit": "px",
+          "choices": null,
+          "description": "Thickness of a front, on a frame 900 high."
+        },
+        {
+          "name": "tail",
+          "type": "number",
+          "default": 0.12,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far light lingers behind it, in frame heights."
+        },
+        {
+          "name": "fade",
+          "type": "number",
+          "default": 1.2,
+          "min": 0.0,
+          "max": 10.0,
+          "unit": "1/s",
+          "choices": null,
+          "description": "Rate at which a front dies as it travels."
+        },
+        {
+          "name": "rest",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Share of the input that shows without a front."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness of a new front in linear light."
+        }
+      ],
+      "inputs": [
+        "input_texture",
+        "distance_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "score = Score(features)\nstone.to(FrontsModule, ages=lambda: score.kicks, tail=0.3, rest=0.03).finish()",
+      "preview_values": {
+        "ages": [
+          0.1,
+          0.45
+        ],
+        "rest": 0.05,
+        "intensity": 3.0
+      },
+      "ms_per_frame": 5.9,
+      "preview": "FrontsModule.png"
+    },
+    {
+      "name": "GradeModule",
+      "category": "effects",
+      "tags": [
+        "color-grade",
+        "tonemap",
+        "clean"
+      ],
+      "description": "Finishing step: exposure, contrast, tone map, lens effects and dither, from linear light to sRGB.",
+      "values": [
+        {
+          "name": "exposure",
+          "type": "number",
+          "default": 0.0,
+          "min": -8.0,
+          "max": 8.0,
+          "unit": "stops",
+          "choices": null,
+          "description": "Brightness before the tone map."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.25,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Contrast around mid grey. Black stays black."
+        },
+        {
+          "name": "saturation",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Colour strength. 0 is grey."
+        },
+        {
+          "name": "tonemap",
+          "type": "choice",
+          "default": "aces",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "aces",
+            "reinhard",
+            "none"
+          ],
+          "description": "How light above 1 is brought into range: filmic, plain roll-off, or cut off."
+        },
+        {
+          "name": "fringe",
+          "type": "number",
+          "default": 0.15,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Colour fringing towards the edges."
+        },
+        {
+          "name": "vignette",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much the corners darken."
+        },
+        {
+          "name": "grain",
+          "type": "number",
+          "default": 0.2,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Film grain in the lit parts."
+        },
+        {
+          "name": "dither",
+          "type": "number",
+          "default": true,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Noise of one 8-bit step, which prevents banding."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "source.finish(exposure=0.5, saturation=0.9)  # or .to(GradeModule, tonemap=\"reinhard\")",
+      "preview_values": {},
+      "ms_per_frame": 4.9,
+      "preview": "GradeModule.png"
+    },
+    {
+      "name": "GridSwapModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "fragmented",
+        "rhythmic"
+      ],
+      "description": "Cuts its input into a grid and swaps cells around on a timer.",
+      "values": [
+        {
+          "name": "grid_size",
+          "type": "number",
+          "default": 8,
+          "min": 0,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of cells per axis in the swap grid. 0 passes the input through."
+        },
+        {
+          "name": "swap_frequency",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 20.0,
+          "unit": "",
+          "choices": null,
+          "description": "Swap cadence in Hz."
+        },
+        {
+          "name": "swap_phase",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 6.2832,
+          "unit": "",
+          "choices": null,
+          "description": "Phase offset applied to swap timing."
+        },
+        {
+          "name": "num_swaps",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of swap pairs applied each frame."
+        }
+      ],
+      "inputs": [
+        "swapped_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "swapped = source.to(GridSwapModule, grid_size=8, swap_frequency=2.0)",
+      "preview_values": {},
+      "ms_per_frame": 7.3,
+      "preview": "GridSwapModule.png"
+    },
+    {
+      "name": "GrowthModule",
+      "category": "generative",
+      "tags": [
+        "organic",
+        "growth",
+        "evolving",
+        "generator"
+      ],
+      "description": "Tissue that divides, folds, heals or starves by one chemical rule, planted and cut by pictures.",
+      "values": [
+        {
+          "name": "rule",
+          "type": "choice",
+          "default": "dividing",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "dividing",
+            "folds",
+            "healing",
+            "pores",
+            "starving"
+          ],
+          "description": "dividing: cells that split. folds: a maze. healing: closes fast. pores: a skin with holes. starving: dies away. A change of rule spreads over a second or so."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 14.0,
+          "min": 0.0,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "Steps of the reaction in a sixtieth of a second."
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "default": 360,
+          "min": 90,
+          "max": 1080,
+          "unit": "",
+          "choices": null,
+          "description": "Rows it is computed on. A cell is about 12 across, so this sets how fine it is."
+        },
+        {
+          "name": "young",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 shows the tissue, 1 only where it is growing."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness in linear light."
+        }
+      ],
+      "inputs": [
+        "seed_texture",
+        "wound_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "high",
+      "example": "GrowthModule(GrowthParams(width=width, height=height, rule=\"folds\", seed_texture=ring)).to(ReliefModule, ground=0.0).finish()",
+      "preview_values": {
+        "speed": 30.0,
+        "rows": 180
+      },
+      "ms_per_frame": 108.5,
+      "preview": "GrowthModule.png"
+    },
+    {
+      "name": "HistoryModule",
+      "category": "generative",
+      "tags": [
+        "data",
+        "precise",
+        "grid",
+        "monochrome",
+        "audio-reactive"
+      ],
+      "description": "Writes a list of numbers as a row of grey cells, row under row, and begins again at the top. With a spectrum it is a spectrogram that does not scroll.",
+      "values": [
+        {
+          "name": "levels",
+          "type": "array",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "The numbers of a row, from 0 to 1, such as lambda: features.spectrum. As many as you like."
+        },
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            20.0,
+            14.0
+          ],
+          "min": 2.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a number, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "rate",
+          "type": "number",
+          "default": 15.0,
+          "min": 0.0,
+          "max": 120.0,
+          "unit": "Hz",
+          "choices": null,
+          "description": "Rows written in a second."
+        },
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Level that is written for the same number."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "HistoryModule(HistoryParams(width=width, height=height, levels=lambda: features.spectrum)).to(FiguresModule)",
+      "preview_values": {},
+      "ms_per_frame": 4.6,
+      "preview": "HistoryModule.png"
+    },
+    {
+      "name": "LevelModule",
+      "category": "effects",
+      "tags": [
+        "clean",
+        "composite",
+        "transform"
+      ],
+      "description": "Black level, contrast, brightness, gamma, invert and opacity. Light above 1 is kept.",
+      "values": [
+        {
+          "name": "invert",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Invert the colours, after the other adjustments."
+        },
+        {
+          "name": "black_level",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Luminance threshold below which pixels are clamped to black."
+        },
+        {
+          "name": "brightness",
+          "type": "number",
+          "default": 0.0,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Linear RGB offset added after contrast."
+        },
+        {
+          "name": "gamma",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.1,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Gamma correction factor (1.0 leaves gamma unchanged)."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Contrast multiplier around mid-gray."
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Final alpha multiplier."
+        }
+      ],
+      "inputs": [
+        "parent_module"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(LevelModule, contrast=1.4, black_level=0.02)",
+      "preview_values": {
+        "contrast": 1.8,
+        "gamma": 0.6
+      },
+      "ms_per_frame": 5.0,
+      "preview": "LevelModule.png"
+    },
+    {
+      "name": "MatteModule",
+      "category": "composition",
+      "tags": [
+        "composite",
+        "mask",
+        "clean"
+      ],
+      "description": "Shows the input where a matte is bright and another picture, or black, where it is dark, with an optional line of light along the cut.",
+      "values": [
+        {
+          "name": "level",
+          "type": "number",
+          "default": 0.5,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness, as the eye sees it, at which the matte opens. Move it to wipe."
+        },
+        {
+          "name": "feather",
+          "type": "number",
+          "default": 0.05,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width of the crossing, in brightness. 0 is a clean cut."
+        },
+        {
+          "name": "invert",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Show the picture where the matte is dark instead."
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 shows only what is under, 1 the whole effect."
+        },
+        {
+          "name": "edge",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Light along the cut, like a membrane or a burning edge."
+        },
+        {
+          "name": "edge_px",
+          "type": "number",
+          "default": 3.0,
+          "min": 0.5,
+          "max": 60.0,
+          "unit": "px",
+          "choices": null,
+          "description": "Width of that light on a frame 900 high."
+        }
+      ],
+      "inputs": [
+        "input_texture",
+        "matte_texture",
+        "under_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "lit.to(MatteModule, matte_texture=cloud, under_texture=lines, level=lambda: 1 - features.energy).finish()",
+      "preview_values": {
+        "level": 0.4,
+        "edge": 1.5
+      },
+      "ms_per_frame": 6.6,
+      "preview": "MatteModule.png"
+    },
+    {
+      "name": "MediaModule",
+      "category": "core",
+      "tags": [
+        "image",
+        "static",
+        "clean",
+        "composite"
+      ],
+      "description": "An image file as linear light, fitted to the frame. End the chain with finish().",
+      "values": [
+        {
+          "name": "file_path",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Path to the image file to load as a texture."
+        },
+        {
+          "name": "aspect_mode",
+          "type": "choice",
+          "default": "PRESERVE",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "stretch",
+            "preserve",
+            "cover",
+            "fill"
+          ],
+          "description": "How the source image is fit into the output frame."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "MediaModule(MediaParams(width=width, height=height, file_path=\"logo.png\")).finish()",
+      "preview_values": {},
+      "ms_per_frame": 3.6,
+      "preview": "MediaModule.png"
+    },
+    {
+      "name": "MeshShroudModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "flowing",
+        "dense",
+        "evolving",
+        "monochrome"
+      ],
+      "description": "Sixty-four fine white lines stacked into a rippling ribbon that follows FFT bands.",
+      "values": [
+        {
+          "name": "amplitude",
+          "type": "number",
+          "default": null,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far the lines move. 1 is normal, 0 lays them flat."
+        }
+      ],
+      "inputs": [
+        "fft_bands"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "shroud = MeshShroudModule(\n    MeshShroudParams(width=width, height=height, amplitude=1.0, fft_bands=FFTBands(audio, num_bands=64))\n)",
+      "preview_values": {
+        "amplitude": 1.0
+      },
+      "ms_per_frame": 11.9,
+      "preview": "MeshShroudModule.png"
+    },
+    {
+      "name": "NoiseBarsModule",
+      "category": "audio_reactive",
+      "tags": [
+        "geometric",
+        "minimal",
+        "fragmented",
+        "monochrome"
+      ],
+      "description": "Rows of black and white bars that open, close and join at random.",
+      "values": [],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "pattern = NoiseBarsModule(NoiseBarsParams(width=width, height=height))",
+      "preview_values": {},
+      "ms_per_frame": 4.0,
+      "preview": "NoiseBarsModule.png"
+    },
+    {
+      "name": "PaletteModule",
+      "category": "effects",
+      "tags": [
+        "color-grade",
+        "palette",
+        "clean"
+      ],
+      "description": "Colours the input by its brightness through a palette (ember, ultraviolet, bone, ice, mono or your colours), keeping how bright each pixel is.",
+      "values": [
+        {
+          "name": "palette",
+          "type": "choice",
+          "default": "ember",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "ember",
+            "ultraviolet",
+            "bone",
+            "ice",
+            "mono"
+          ],
+          "description": "A name, or a list of 2 to 5 colours from shadows to highlights, each \"#rrggbb\" or (r, g, b) from 0 to 1, as seen on screen."
+        },
+        {
+          "name": "shift",
+          "type": "number",
+          "default": 0.0,
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Moves along the palette, turning back at its ends; 2 is a full round trip."
+        },
+        {
+          "name": "contrast",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far apart in the palette dark and bright are. Brightness itself does not change."
+        },
+        {
+          "name": "mix",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 is the input, 1 the coloured picture."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(PaletteModule, palette=\"ice\").finish()  # or palette=[\"#140022\", \"#ff3d00\", \"#fff1dd\"]",
+      "preview_values": {},
+      "ms_per_frame": 4.9,
+      "preview": "PaletteModule.png"
+    },
+    {
+      "name": "PolkaDotsModule",
+      "category": "effects",
+      "tags": [
+        "geometric",
+        "pattern",
+        "colorful",
+        "overlay"
+      ],
+      "description": "A grid of polka dots in 55 colours, on a transparent background or over the input.",
+      "values": [
+        {
+          "name": "grid_cols",
+          "type": "number",
+          "default": 12,
+          "min": 2,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of dot columns."
+        },
+        {
+          "name": "grid_rows",
+          "type": "number",
+          "default": 8,
+          "min": 2,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Number of dot rows."
+        },
+        {
+          "name": "dot_radius",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.05,
+          "max": 0.5,
+          "unit": "",
+          "choices": null,
+          "description": "Dot radius relative to cell size."
+        },
+        {
+          "name": "hue_shift",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotate the entire color palette."
+        },
+        {
+          "name": "saturation",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Saturation multiplier for dot colors."
+        },
+        {
+          "name": "brightness",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness multiplier for dot colors."
+        },
+        {
+          "name": "edge_softness",
+          "type": "number",
+          "default": 0.02,
+          "min": 0.0,
+          "max": 0.2,
+          "unit": "",
+          "choices": null,
+          "description": "Anti-aliasing softness at dot edges."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "PolkaDotsModule(PolkaDotsParams(width=width, height=height, grid_cols=16, grid_rows=9))",
+      "preview_values": {},
+      "ms_per_frame": 3.1,
+      "preview": "PolkaDotsModule.png"
+    },
+    {
+      "name": "RatioModule",
+      "category": "generative",
+      "tags": [
+        "data",
+        "precise",
+        "barcode",
+        "monochrome",
+        "geometric",
+        "pattern"
+      ],
+      "description": "Whole-number sums, (x\u00b2 + shear\u00b7y\u00b2)\u00b7n modulo 15360, lit where the remainder is small. Near a simple fraction they fall into bars, lattices and rings. It also prints a picture as such a raster.",
+      "values": [
+        {
+          "name": "fraction",
+          "type": "number",
+          "default": [
+            1.0,
+            3.0
+          ],
+          "min": 0.0,
+          "max": 64.0,
+          "unit": "",
+          "choices": null,
+          "description": "Whole numbers. 1/3 gives rings, 2/5 stripes. Take another at each kick."
+        },
+        {
+          "name": "offset",
+          "type": "number",
+          "default": 1,
+          "min": -7680,
+          "max": 7680,
+          "unit": "",
+          "choices": null,
+          "description": "Steps away from that fraction, which open the pattern out."
+        },
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            4.0,
+            4.0
+          ],
+          "min": 1.0,
+          "max": 4096.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a cell, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "gap",
+          "type": "number",
+          "default": [
+            1.0,
+            1.0
+          ],
+          "min": 0.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Black at the right and upper side of a cell, in the same pixels."
+        },
+        {
+          "name": "shear",
+          "type": "number",
+          "default": 1,
+          "min": -16,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "What the rows add. 1 closes rings, 0 draws upright bars only."
+        },
+        {
+          "name": "share",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Share of the sums that are lit. For a picture, 1 or more."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the sums begin, right and up from the middle, in frame heights."
+        },
+        {
+          "name": "raw",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Show the remainders themselves, from black to white, for BitsModule or FiguresModule."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "RatioModule(RatioParams(width=width, height=height, cell=(2, 90), gap=(0, 2), offset=lambda: 7 * features.hat_count))  # or source.to(RatioModule, share=1.0)",
+      "preview_values": {
+        "share": 1.0,
+        "cell": [
+          4.0,
+          4.0
+        ],
+        "gap": [
+          0.0,
+          0.0
+        ],
+        "offset": 9
+      },
+      "ms_per_frame": 19.2,
+      "preview": "RatioModule.png"
+    },
+    {
+      "name": "ReadoutModule",
+      "category": "effects",
+      "tags": [
+        "data",
+        "precise",
+        "rhythmic",
+        "accent",
+        "text"
+      ],
+      "description": "At each hit finds the cell of a picture that just lit up, crosses it with hairlines over the whole frame, and shows its number large.",
+      "values": [
+        {
+          "name": "hits",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "unit": "",
+          "choices": null,
+          "description": "Looks again each time this changes. Bind it to `kick_count`. Nothing shows at 0."
+        },
+        {
+          "name": "find",
+          "type": "generic",
+          "default": "change",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "change: the brightest cell of those that just got brighter. bright: of all."
+        },
+        {
+          "name": "rise",
+          "type": "number",
+          "default": 0.07,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "s",
+          "choices": null,
+          "description": "How long after a hit it goes on looking for a brighter cell."
+        },
+        {
+          "name": "cell",
+          "type": "number",
+          "default": [
+            20.0,
+            14.0
+          ],
+          "min": 4.0,
+          "max": 400.0,
+          "unit": "",
+          "choices": null,
+          "description": "Width and height of a cell, in pixels of a frame 1080 high."
+        },
+        {
+          "name": "size",
+          "type": "number",
+          "default": 40,
+          "min": 0,
+          "max": 200,
+          "unit": "",
+          "choices": null,
+          "description": "Dot of the large figures, in the same pixels. 0 leaves them out."
+        },
+        {
+          "name": "place",
+          "type": "number",
+          "default": [
+            0.4,
+            0.2
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the large figures stand, right and up from the middle, in frame heights."
+        },
+        {
+          "name": "invert",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Large figures in black on white. Keep them small then."
+        },
+        {
+          "name": "line",
+          "type": "number",
+          "default": 2,
+          "min": 0,
+          "max": 40,
+          "unit": "",
+          "choices": null,
+          "description": "Width of the hairlines, in pixels of a frame 1080 high. 0 is none."
+        },
+        {
+          "name": "color",
+          "type": "generic",
+          "default": "#ffffff",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Colour of the hairlines, as #rrggbb."
+        },
+        {
+          "name": "show",
+          "type": "number",
+          "default": true,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Off leaves the picture alone, such as while the drums rest."
+        }
+      ],
+      "inputs": [
+        "input_texture",
+        "values_texture"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "history.to(FiguresModule).to(ReadoutModule, values_texture=history, hits=lambda: features.kick_count)",
+      "preview_values": {
+        "hits": 1,
+        "rise": 0.0,
+        "line": 4
+      },
+      "ms_per_frame": 11.1,
+      "preview": "ReadoutModule.png"
+    },
+    {
+      "name": "ReliefModule",
+      "category": "effects",
+      "tags": [
+        "lighting",
+        "material",
+        "depth",
+        "3d"
+      ],
+      "description": "Lights a picture as a surface whose height is its brightness, with one lamp, cast shadows and gloss.",
+      "values": [
+        {
+          "name": "lamp",
+          "type": "number",
+          "default": [
+            -0.7,
+            0.5
+          ],
+          "min": -3.0,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the lamp hangs, right and up from the middle, in frame heights."
+        },
+        {
+          "name": "lamp_height",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.02,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Of the lamp over the surface. Low rakes, and draws out every ridge."
+        },
+        {
+          "name": "reach",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.05,
+          "max": 20.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far its light carries before it is lost in the dark."
+        },
+        {
+          "name": "depth",
+          "type": "number",
+          "default": 0.08,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of white above black, in frame heights."
+        },
+        {
+          "name": "round_px",
+          "type": "number",
+          "default": 4.0,
+          "min": 0.0,
+          "max": 60.0,
+          "unit": "px",
+          "choices": null,
+          "description": "Rounds the edges, on a frame 900 high. Hard shapes need more."
+        },
+        {
+          "name": "gloss",
+          "type": "number",
+          "default": 0.45,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "From chalk to wet stone."
+        },
+        {
+          "name": "shadow",
+          "type": "number",
+          "default": 0.8,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Depth of the shadows that the ridges throw."
+        },
+        {
+          "name": "ground",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Light on what is black in the input. 0 keeps it black."
+        },
+        {
+          "name": "keep",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much of the picture's own light and colour stays."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness of the lamp."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "field.to(ReliefModule, lamp=(-0.8, 0.4), lamp_height=0.2, gloss=0.7).finish()",
+      "preview_values": {},
+      "ms_per_frame": 27.9,
+      "preview": "ReliefModule.png"
+    },
+    {
+      "name": "ShadertoyModule",
+      "category": "utility",
+      "tags": [
+        "custom-shader",
+        "evolving"
+      ],
+      "description": "Runs your Shadertoy-style fragment shader file with iTime, iResolution and iChannel0..3.",
+      "values": [
+        {
+          "name": "frag_shader_path",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Path to the Shadertoy-style fragment shader to run."
+        }
+      ],
+      "inputs": [
+        "iChannel0",
+        "iChannel1",
+        "iChannel2",
+        "iChannel3",
+        "audio_tex"
+      ],
+      "output": "display",
+      "cost_hint": "low",
+      "example": "ShadertoyModule(ShadertoyParams(width=width, height=height, frag_shader_path=\"my.frag\"))",
+      "preview_values": {},
+      "ms_per_frame": 3.0,
+      "preview": "ShadertoyModule.png"
+    },
+    {
+      "name": "ShapesModule",
+      "category": "generative",
+      "tags": [
+        "geometric",
+        "minimal",
+        "generator",
+        "clean"
+      ],
+      "description": "Thin, precise rings, lines, grids, dot lattices and nested polygons on true black, in linear white light. Colour it with PaletteModule.",
+      "values": [
+        {
+          "name": "shape",
+          "type": "choice",
+          "default": "ring",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "ring",
+            "line",
+            "grid",
+            "dot",
+            "polygon"
+          ],
+          "description": "ring: concentric circles. line: parallel lines. grid: square cells. dot: a count by count lattice. polygon: nested regular polygons."
+        },
+        {
+          "name": "count",
+          "type": "number",
+          "default": 5,
+          "min": 1,
+          "max": 64,
+          "unit": "",
+          "choices": null,
+          "description": "Copies: rings, lines or polygons; grid cells or dots along each side."
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "default": 0.4,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Radius of the outermost ring or polygon, or half the length of a line. Not used by grid and dot."
+        },
+        {
+          "name": "spread",
+          "type": "number",
+          "default": 0.06,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Step between copies: inward for ring and polygon, else the spacing of lines, cells or dots."
+        },
+        {
+          "name": "thickness_px",
+          "type": "number",
+          "default": 2.0,
+          "min": 0.0,
+          "max": 100.0,
+          "unit": "px",
+          "choices": null,
+          "description": "Stroke width on a frame 900 pixels high; it scales with the frame. A dot is four strokes wide."
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "degrees",
+          "choices": null,
+          "description": "line, grid, dot: turns the whole figure. polygon: each one in turns this much further than the one outside it, a twist. ring: no effect."
+        },
+        {
+          "name": "glow",
+          "type": "number",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Reach of a tight halo, which ends in true black."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness in linear light. Above 1 blooms."
+        },
+        {
+          "name": "sides",
+          "type": "number",
+          "default": 6,
+          "min": 3,
+          "max": 16,
+          "unit": "",
+          "choices": null,
+          "description": "Sides of a polygon."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the figure sits, right and up from the middle of the frame, in frame heights."
+        },
+        {
+          "name": "fill",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "ring and polygon: light inside the outline. At 1 it is a solid body, or a matte."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "ShapesModule(ShapesParams(width=width, height=height, shape=\"polygon\", count=12, spread=0.03, rotation=lambda: 4 * features.energy)).finish()",
+      "preview_values": {
+        "shape": "polygon",
+        "count": 12,
+        "spread": 0.028,
+        "rotation": 5.0,
+        "thickness_px": 3.5
+      },
+      "ms_per_frame": 6.6,
+      "preview": "ShapesModule.png"
+    },
+    {
+      "name": "SpectralVisualizerModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "frequency-split",
+        "colorful",
+        "rhythmic"
+      ],
+      "description": "Dot-matrix FFT spectrum, coloured from cyan through white to orange by height.",
+      "values": [
+        {
+          "name": "num_bands",
+          "type": "number",
+          "default": 512,
+          "min": 1,
+          "max": 512,
+          "unit": "",
+          "choices": null,
+          "description": "Number of FFT bins to visualize as vertical bars."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "spectrum = SpectralVisualizerModule(\n    SpectralVisualizerParams(width=width, height=height), FFTBands(audio, num_bands=512)\n)",
+      "preview_values": {},
+      "ms_per_frame": 9.5,
+      "preview": "SpectralVisualizerModule.png"
+    },
+    {
+      "name": "StrokesModule",
+      "category": "generative",
+      "tags": [
+        "geometric",
+        "generator",
+        "clean",
+        "3d"
+      ],
+      "description": "Lines, wireframes and soft bodies from a list, flat or in perspective, in one pass.",
+      "values": [
+        {
+          "name": "strokes",
+          "type": "generic",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "One row per stroke: x0, y0, x1, y1, width_px, light. In 3D: x0, y0, z0, x1, y1, z1, width_px, light, with y up and z towards the viewer. A stroke whose ends meet is a dot. A function is asked in every frame."
+        },
+        {
+          "name": "softness",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much of the width falls off softly: 0 is a clean line, 1 a glow."
+        },
+        {
+          "name": "add",
+          "type": "number",
+          "default": false,
+          "min": 0,
+          "max": 1,
+          "unit": "",
+          "choices": null,
+          "description": "Strokes that cross add up. Otherwise the brightest shows, so corners stay even."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "Brightness of all strokes in linear light."
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 20.0,
+          "unit": "",
+          "choices": null,
+          "description": "From the camera to the middle of the figure. 0 is flat, without perspective."
+        },
+        {
+          "name": "orbit",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "Turn about the upright axis."
+        },
+        {
+          "name": "tilt",
+          "type": "number",
+          "default": 0.0,
+          "min": -90.0,
+          "max": 90.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "How far the camera looks from above."
+        },
+        {
+          "name": "lens",
+          "type": "number",
+          "default": 1.2,
+          "min": 0.2,
+          "max": 6.0,
+          "unit": "",
+          "choices": null,
+          "description": "Focal length: low is wide and dramatic, high is flat."
+        },
+        {
+          "name": "haze",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "How fast light is lost with depth behind the nearest part."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -2.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the middle of the figure sits in the frame, right and up."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "# a square seen in perspective\ncorners = [(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)]\nStrokesModule(StrokesParams(width=width, height=height, distance=4.0, tilt=20.0,\n    strokes=[(*corners[i - 1], *corners[i], 3.0, 1.0) for i in range(4)])).finish()",
+      "preview_values": {
+        "strokes": [
+          [
+            -1,
+            -1,
+            -1,
+            -1,
+            -1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            -1,
+            -1,
+            -1,
+            1,
+            -1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            -1,
+            -1,
+            1,
+            -1,
+            -1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            -1,
+            1,
+            -1,
+            1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            -1,
+            1,
+            1,
+            -1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            1,
+            -1,
+            -1,
+            1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            1,
+            -1,
+            1,
+            1,
+            -1,
+            5.0,
+            1.0
+          ],
+          [
+            -1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            1,
+            -1,
+            -1,
+            1,
+            -1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            1,
+            -1,
+            -1,
+            1,
+            1,
+            -1,
+            5.0,
+            1.0
+          ],
+          [
+            1,
+            -1,
+            1,
+            1,
+            1,
+            1,
+            5.0,
+            1.0
+          ],
+          [
+            1,
+            1,
+            -1,
+            1,
+            1,
+            1,
+            5.0,
+            1.0
+          ]
+        ],
+        "distance": 4.5,
+        "orbit": 28.0,
+        "tilt": 22.0,
+        "haze": 0.5
+      },
+      "ms_per_frame": 2.4,
+      "preview": "StrokesModule.png"
+    },
+    {
+      "name": "SymmetryModule",
+      "category": "effects",
+      "tags": [
+        "transform",
+        "geometric",
+        "kaleidoscope",
+        "clean"
+      ],
+      "description": "Mirrors the input left to right, top to bottom, in quarters, or as a kaleidoscope.",
+      "values": [
+        {
+          "name": "mode",
+          "type": "choice",
+          "default": "kaleido",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "mirror_x",
+            "mirror_y",
+            "quad",
+            "kaleido"
+          ],
+          "description": "mirror_x: the left side mirrored onto the right. mirror_y: the top onto the bottom. quad: the top left quarter in all four. kaleido: mirrored wedges around the center."
+        },
+        {
+          "name": "segments",
+          "type": "number",
+          "default": 6,
+          "min": 1,
+          "max": 32,
+          "unit": "",
+          "choices": null,
+          "description": "Kaleido only: how often the pattern repeats around."
+        },
+        {
+          "name": "rotation",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "degrees",
+          "choices": null,
+          "description": "Turns the picture behind the mirrors, which stay where they are."
+        },
+        {
+          "name": "center",
+          "type": "number",
+          "default": [
+            0.5,
+            0.5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where the mirrors meet, as fractions of the frame from the bottom left."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(SymmetryModule, mode=\"kaleido\", segments=8, rotation=lambda: 10 * features.energy)",
+      "preview_values": {},
+      "ms_per_frame": 5.4,
+      "preview": "SymmetryModule.png"
+    },
+    {
+      "name": "TearModule",
+      "category": "effects",
+      "tags": [
+        "fragmented",
+        "rhythmic",
+        "distortion"
+      ],
+      "description": "Slips slabs of the picture sideways, a new break for every hit, with clean edges and split colours.",
+      "values": [
+        {
+          "name": "amount",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Furthest slip, in frame heights. 0 is whole."
+        },
+        {
+          "name": "pattern",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 100000,
+          "unit": "",
+          "choices": null,
+          "description": "Which break this is. Bind it to `kick_count`, so each hit breaks elsewhere."
+        },
+        {
+          "name": "bands",
+          "type": "number",
+          "default": 14.0,
+          "min": 1.0,
+          "max": 200.0,
+          "unit": "",
+          "choices": null,
+          "description": "Slabs in the height of the frame, of uneven thickness."
+        },
+        {
+          "name": "share",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How many of the slabs slip."
+        },
+        {
+          "name": "length",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "1 slips whole slabs, less only a piece of each."
+        },
+        {
+          "name": "split",
+          "type": "number",
+          "default": 0.0,
+          "min": 0.0,
+          "max": 0.2,
+          "unit": "",
+          "choices": null,
+          "description": "How far red and blue part where it is torn, in frame heights."
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "deg",
+          "choices": null,
+          "description": "Direction of the slip, anticlockwise."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(TearModule, amount=lambda: 0.2 * features.kick, pattern=lambda: features.kick_count)",
+      "preview_values": {
+        "amount": 0.25,
+        "share": 0.5,
+        "split": 0.02
+      },
+      "ms_per_frame": 5.9,
+      "preview": "TearModule.png"
+    },
+    {
+      "name": "TransformModule",
+      "category": "utility",
+      "tags": [
+        "transform",
+        "clean",
+        "static"
+      ],
+      "description": "Scales, rotates and moves where the input is sampled, so scale above 1 shows it smaller.",
+      "values": [
+        {
+          "name": "scale",
+          "type": "number",
+          "default": [
+            1.0,
+            1.0
+          ],
+          "min": 0.0,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "X/Y scale multipliers applied in the transform matrix."
+        },
+        {
+          "name": "angle",
+          "type": "number",
+          "default": 0.0,
+          "min": -360.0,
+          "max": 360.0,
+          "unit": "",
+          "choices": null,
+          "description": "Rotation angle in degrees."
+        },
+        {
+          "name": "pivot",
+          "type": "number",
+          "default": [
+            0.5,
+            0.5
+          ],
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Normalized pivot point used for scaling and rotation."
+        },
+        {
+          "name": "translate",
+          "type": "number",
+          "default": [
+            0.0,
+            0.0
+          ],
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Normalized UV translation offset (x, y)."
+        },
+        {
+          "name": "transform_order",
+          "type": "choice",
+          "default": "SRT",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "SRT",
+            "STR",
+            "RST",
+            "RTS",
+            "TSR",
+            "TRS"
+          ],
+          "description": "Order of affine operations (permutation of S, R, T)."
+        },
+        {
+          "name": "outside",
+          "type": "choice",
+          "default": "black",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "black",
+            "mirror",
+            "smear"
+          ],
+          "description": "What shows beyond the edges of the input. smear draws its last pixels out."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "source.to(TransformModule, angle=20.0, scale=(1.3, 1.3))",
+      "preview_values": {
+        "angle": 20.0,
+        "scale": [
+          0.75,
+          0.75
+        ]
+      },
+      "ms_per_frame": 4.5,
+      "preview": "TransformModule.png"
+    },
+    {
+      "name": "UmbraModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "feedback",
+        "fluid",
+        "evolving"
+      ],
+      "description": "Luminous dye advected through a flow field, with three morphing emitter scenes.",
+      "values": [
+        {
+          "name": "scene",
+          "type": "number",
+          "default": -1.0,
+          "min": -1.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 corona, 1 strata, 2 lattice, fractions blend. Below 0 follows the music."
+        },
+        {
+          "name": "shot",
+          "type": "number",
+          "default": -1.0,
+          "min": -1.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 wide, 1 close (horizon, twin vortex). Below 0 alternates every 16 kicks."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much dye the music emits."
+        },
+        {
+          "name": "flow",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "Speed of the flow field."
+        },
+        {
+          "name": "trail",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.2,
+          "max": 3.0,
+          "unit": "",
+          "choices": null,
+          "description": "How long dye hangs in the air."
+        },
+        {
+          "name": "palette",
+          "type": "number",
+          "default": -1.0,
+          "min": -1.0,
+          "max": 2.0,
+          "unit": "",
+          "choices": null,
+          "description": "0 ember, 1 ultraviolet, 2 bone, fractions blend. Below 0 each scene uses its own."
+        },
+        {
+          "name": "sim_height",
+          "type": "number",
+          "default": 1080,
+          "min": 90,
+          "max": 4320,
+          "unit": "",
+          "choices": null,
+          "description": "Maximum height of the flow simulation in pixels."
+        }
+      ],
+      "inputs": [
+        "audio"
+      ],
+      "output": "linear",
+      "cost_hint": "medium",
+      "example": "umbra = UmbraModule(UmbraParams(width=width, height=height, audio=AudioFeatures(audio))).finish()",
+      "preview_values": {
+        "sim_height": 270
+      },
+      "ms_per_frame": 11.9,
+      "preview": "UmbraModule.png"
+    },
+    {
+      "name": "VisualNoiseModule",
+      "category": "core",
+      "tags": [
+        "noisy",
+        "evolving",
+        "monochrome",
+        "colorful"
+      ],
+      "description": "Generates animated grayscale or RGBA procedural noise.",
+      "values": [
+        {
+          "name": "noise_size",
+          "type": "choice",
+          "default": "medium",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "Noise grain size preset."
+        },
+        {
+          "name": "color_mode",
+          "type": "choice",
+          "default": "gray",
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": [
+            "gray",
+            "rgba"
+          ],
+          "description": "Output color mode for generated noise."
+        },
+        {
+          "name": "intensity",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "Overall output intensity multiplier."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Animation speed multiplier for time-based noise updates."
+        }
+      ],
+      "inputs": [],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "VisualNoiseModule(VisualNoiseParams(width=width, height=height, noise_size=\"small\", intensity=0.3))",
+      "preview_values": {},
+      "ms_per_frame": 2.1,
+      "preview": "VisualNoiseModule.png"
+    },
+    {
+      "name": "WaterModule",
+      "category": "effects",
+      "tags": [
+        "reflection",
+        "fluid",
+        "depth",
+        "rhythmic"
+      ],
+      "description": "Puts black water under a picture: it mirrors it, breaks it up in waves, and rings spread from drops.",
+      "values": [
+        {
+          "name": "drops",
+          "type": "array",
+          "default": null,
+          "min": null,
+          "max": null,
+          "unit": "",
+          "choices": null,
+          "description": "Seconds since each drop fell, at most 8, such as `lambda: score.kicks`."
+        },
+        {
+          "name": "horizon",
+          "type": "number",
+          "default": -0.15,
+          "min": -0.5,
+          "max": 0.5,
+          "unit": "",
+          "choices": null,
+          "description": "Where the water begins, up from the middle, in frame heights."
+        },
+        {
+          "name": "swell",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the waves. 0 is a mirror."
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.1,
+          "max": 8.0,
+          "unit": "",
+          "choices": null,
+          "description": "How small and many the waves are."
+        },
+        {
+          "name": "speed",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Speed of the waves."
+        },
+        {
+          "name": "mirror",
+          "type": "number",
+          "default": 0.35,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How much is mirrored close to the viewer. Far away it is always most of it."
+        },
+        {
+          "name": "ripple",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "",
+          "choices": null,
+          "description": "Height of the rings that the drops send out."
+        },
+        {
+          "name": "drop_at",
+          "type": "number",
+          "default": [
+            0.0,
+            5.0
+          ],
+          "min": -40.0,
+          "max": 40.0,
+          "unit": "",
+          "choices": null,
+          "description": "Where drops fall: right, and away from the viewer, in eye heights."
+        }
+      ],
+      "inputs": [
+        "input_texture"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "score = Score(features)\nsource.to(WaterModule, drops=lambda: score.kicks, horizon=-0.1).finish()",
+      "preview_values": {
+        "drops": [
+          0.7
+        ],
+        "horizon": 0.0
+      },
+      "ms_per_frame": 7.1,
+      "preview": "WaterModule.png"
+    },
+    {
+      "name": "WaveformModule",
+      "category": "audio_reactive",
+      "tags": [
+        "audio-reactive",
+        "data",
+        "precise",
+        "monochrome"
+      ],
+      "description": "The newest samples of the sound, one to a column: left channel above, right below. The lower half of the wave is darker than black, for BitsModule(signed=True) to read.",
+      "values": [
+        {
+          "name": "gain",
+          "type": "number",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 16.0,
+          "unit": "",
+          "choices": null,
+          "description": "Level of the samples."
+        },
+        {
+          "name": "even",
+          "type": "number",
+          "default": 0.85,
+          "min": 0.0,
+          "max": 1.0,
+          "unit": "",
+          "choices": null,
+          "description": "How far quiet sounds are raised to loud ones. 0 is the bare samples, and flashes."
+        },
+        {
+          "name": "hold",
+          "type": "number",
+          "default": 0.6,
+          "min": 0.0,
+          "max": 4.0,
+          "unit": "s",
+          "choices": null,
+          "description": "How long the last sound stands in a gap. Black between hits is a flash."
+        }
+      ],
+      "inputs": [
+        "audio_input"
+      ],
+      "output": "linear",
+      "cost_hint": "low",
+      "example": "WaveformModule(WaveformParams(width=width, height=height, audio_input=audio)).to(BitsModule, signed=True)",
+      "preview_values": {},
+      "ms_per_frame": 4.1,
+      "preview": "WaveformModule.png"
+    }
+  ],
+  "failed": []
+}

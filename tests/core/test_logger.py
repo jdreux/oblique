@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def load_logger_module():
-    path = Path(__file__).resolve().parents[2] / "core" / "logger.py"
+    path = Path(__file__).resolve().parents[2] / "oblique" / "core" / "logger.py"
     spec = importlib.util.spec_from_file_location("test_logger_module", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
@@ -37,4 +37,3 @@ def test_file_logging(tmp_path) -> None:
     logger.info("hello")
     assert log_file.exists()
     assert "hello" in log_file.read_text()
-

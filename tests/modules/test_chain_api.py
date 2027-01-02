@@ -1,24 +1,25 @@
 """Tests for the .to() / .mix() chainable composition API on BaseAVModule."""
-import sys
-from dataclasses import dataclass, field
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT))
+import sys
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
-from core.paths import resolve_asset_path
-from tests.utils.stubs import load_module, setup_stubs
+from oblique.core.paths import resolve_asset_path
+from tests.utils.stubs import load_module
+
+ROOT = Path(__file__).resolve().parents[2]
+
+pytestmark = pytest.mark.usefixtures("stubbed_deps")
 
 
 def _get_base_mod():
-    setup_stubs()
-    base_mod = sys.modules.get("modules.core.base_av_module")
+    base_mod = sys.modules.get("oblique.modules.core.base_av_module")
     if base_mod is None:
         base_mod = load_module(
-            "modules.core.base_av_module",
-            ROOT / "modules/core/base_av_module.py",
+            "oblique.modules.core.base_av_module",
+            ROOT / "oblique/modules/core/base_av_module.py",
         )
     return base_mod
 
@@ -112,7 +113,6 @@ def _make_effect_cls(base_mod, field_name="input_texture"):
 
 
 class TestTo:
-
     def test_basic_chain(self):
         base_mod = _get_base_mod()
         source = _make_source(base_mod)
@@ -149,12 +149,7 @@ class TestTo:
         source = _make_source(base_mod)
         EffectModule, _ = _make_effect_cls(base_mod)
 
-        result = (
-            source
-            .to(EffectModule, strength=0.1)
-            .to(EffectModule, strength=0.2)
-            .to(EffectModule, strength=0.3)
-        )
+        result = source.to(EffectModule, strength=0.1).to(EffectModule, strength=0.2).to(EffectModule, strength=0.3)
 
         # Final module's input is the middle module
         assert isinstance(result, EffectModule)
@@ -179,7 +174,7 @@ class TestTo:
         assert result.params.contrast == 2.0
 
     def test_motif_texture_field(self):
-        """PauricSquaresModule uses motif_texture."""
+        """Any texture field will do, whatever its name."""
         base_mod = _get_base_mod()
         source = _make_source(base_mod)
         MotifModule, _ = _make_effect_cls(base_mod, field_name="motif_texture")
@@ -226,14 +221,12 @@ class TestTo:
 
 
 class TestMix:
-
     def test_basic_mix(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         # Need CompositeModule loaded
         comp_mod = load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         CompositeModule = comp_mod.CompositeModule
         CompositeOp = comp_mod.CompositeOp
@@ -251,10 +244,9 @@ class TestMix:
 
     def test_mix_defaults(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         comp_mod = load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         CompositeModule = comp_mod.CompositeModule
         CompositeOp = comp_mod.CompositeOp
@@ -270,10 +262,9 @@ class TestMix:
 
     def test_mix_inherits_resolution(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
 
         a = _make_source(base_mod, w=1920, h=1080)
@@ -286,10 +277,9 @@ class TestMix:
 
     def test_mix_is_chainable(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         EffectModule, _ = _make_effect_cls(base_mod)
 
@@ -308,28 +298,22 @@ class TestMix:
 
 
 class TestChainedComposition:
-
     def test_to_then_mix(self):
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         EffectModule, _ = _make_effect_cls(base_mod)
 
         source = _make_source(base_mod)
         background = _make_source(base_mod)
 
-        result = (
-            source
-            .to(EffectModule, strength=0.5)
-            .to(EffectModule, strength=0.9)
-            .mix(background, amount=0.8)
-        )
+        result = source.to(EffectModule, strength=0.5).to(EffectModule, strength=0.9).mix(background, amount=0.8)
 
         # result is a CompositeModule
-        from modules.composition.composite_module import CompositeModule
+        from oblique.modules.composition.composite_module import CompositeModule
+
         assert isinstance(result, CompositeModule)
         assert result.params.mix == 0.8
         # top_texture is the end of the effect chain
@@ -340,10 +324,9 @@ class TestChainedComposition:
     def test_full_pipeline(self):
         """End-to-end: source → effect → effect → mix → effect."""
         base_mod = _get_base_mod()
-        setup_stubs()
         load_module(
-            "modules.composition.composite_module",
-            ROOT / "modules/composition/composite_module.py",
+            "oblique.modules.composition.composite_module",
+            ROOT / "oblique/modules/composition/composite_module.py",
         )
         EffectModule, _ = _make_effect_cls(base_mod)
 
@@ -351,8 +334,7 @@ class TestChainedComposition:
         bg = _make_source(base_mod)
 
         result = (
-            source
-            .to(EffectModule, strength=0.1)
+            source.to(EffectModule, strength=0.1)
             .to(EffectModule, strength=0.2)
             .mix(bg, amount=0.5)
             .to(EffectModule, strength=0.3)

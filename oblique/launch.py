@@ -1,0 +1,172 @@
+"""What ``oblique live`` and ``calibrate`` do once their command line is parsed."""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from oblique.core.errors import ObliqueError
+from oblique.core.logger import configure_logging, info
+from oblique.core.paths import resolve_asset_path
+from oblique.toolkit.results import Result
+
+if TYPE_CHECKING:
+    from oblique.core.calibrate import CalibrationResult
+
+SANDBOX_FOLDER = ".oblique"
+SANDBOX_MODULE = "repl_patch"  # an old name, kept because artists have patches of their own in this file
+SANDBOX_FUNCTION = "temp_patch"
+
+
+@dataclass
+class LaunchPlan(Result):
+    """The resolved configuration of a window. Its text form is shown by ``--dry-run``."""
+
+    patch: str
+    width: int
+    height: int
+    fps: int
+    monitor: int | str | None
+    hot_reload_shaders: bool
+    hot_reload_python: bool
+    log_level: str
+    log_file: str | None
+    vsync: bool = True
+    av_offset_ms: float | None = None  # None: what is stored for the sound output
+    pixel_density: int | str = 1
+    render_scale: float = 1.0
+    control: bool = True  # the control socket
+    values: dict[str, float] = field(default_factory=dict)  # from --set and --params
+    fullscreen: bool = False
+    midi: str = "all"  # the MIDI inputs: all, none or part of a name
+    preset: str | None = None  # loaded before the values
+    with_agent: bool = False  # an agent may change the show
+    audio_required: bool = False  # a missing sound device ends the start
+    light_path: bool = False  # open the page of the light path
+
+    def summary(self) -> str:
+        shaders = "enabled" if self.hot_reload_shaders else "disabled"
+        python = "enabled" if self.hot_reload_python else "disabled"
+        vsync = "" if self.vsync else ", vsync off"
+        log_file = f" file={self.log_file}" if self.log_file else ""
+        lines = [
+            f"Patch: {self.patch}",
+            f"Window: {self.width}x{self.height} @ {self.fps} fps{vsync}",
+            f"Pixel density: {self.pixel_density}, render scale: {self.render_scale}",
+            f"Monitor: {self.monitor if self.monitor is not None else 'default'}",
+            f"Logging: level={self.log_level}{log_file}",
+            f"Shader hot reload: {shaders}",
+            f"Python hot reload: {python}",
+        ]
+        if self.fullscreen:
+            where = self.monitor if self.monitor is not None else "primary"
+            lines.append(f"Fullscreen: monitor {where}")
+        if self.av_offset_ms is not None:
+            lines.append(f"Audio/video offset: {self.av_offset_ms:+g} ms")
+        if not self.control:
+            lines.append("Control socket: disabled")
+        flags = {"Agent: may change the show": self.with_agent, "Light path: opens in the browser": self.light_path}
+        lines += [line for line, on in flags.items() if on]
+        if self.midi != "all":
+            lines.append(f"MIDI inputs: {self.midi}")
+        if self.audio_required:
+            lines.append("Audio device: required")
+        if self.preset is not None:
+            lines.append(f"Preset: {self.preset}")
+        if self.values:
+            lines.append("Values: " + ", ".join(f"{key}={value:g}" for key, value in self.values.items()))
+        return "\n".join(lines)
+
+
+def _plan(  # type: ignore[no-untyped-def]
+    set: dict[str, float] | None = None, params: str | None = None, **options
+) -> LaunchPlan:
+    from oblique.core.param_store import merge_values
+
+    return LaunchPlan(values=merge_values(set, params), **options)
+
+
+def plan_live(target: str | None, **options) -> LaunchPlan:  # type: ignore[no-untyped-def]
+    """Resolve ``oblique live``. Without a patch it opens the sandbox patch, made if missing."""
+    from oblique.core.patch_loader import load_module, parse_patch_reference
+
+    if target is None:
+        module, _, _ = ensure_sandbox()
+        patch = f"{module}:{SANDBOX_FUNCTION}"
+    else:
+        reference = parse_patch_reference(target)
+        load_module(reference)  # a patch that is not there fails here, also with --dry-run
+        patch = f"{reference.source}:{reference.function_name}"
+    return _plan(patch=patch, **options)
+
+
+def calibrate(monitor: int | None, log_level: str) -> CalibrationResult:
+    """Run ``oblique calibrate``."""
+    from oblique.core.calibrate import run_calibration
+
+    configure_logging(log_level, log_to_file=False)
+    return run_calibration(monitor)
+
+
+def launch(plan: LaunchPlan) -> None:
+    """Open the window and run until it closes."""
+    from oblique.control.show import Show
+    from oblique.core.oblique_engine import ObliqueEngine, startup_render_size
+
+    configure_logging(plan.log_level, log_to_file=plan.log_file is not None, log_file_path=plan.log_file)
+    info(plan.summary())
+    size = startup_render_size(
+        plan.width, plan.height, plan.monitor, plan.pixel_density, plan.render_scale, plan.fullscreen
+    )
+    options = {"control": plan.control, "midi": plan.midi, "audio_required": plan.audio_required}
+    with Show(plan.patch, **options, agent=plan.with_agent, light_path=plan.light_path) as show:
+        loaded = show.load(size, plan.values, plan.preset)
+        engine = ObliqueEngine(
+            patch=loaded.patch,
+            width=plan.width,
+            height=plan.height,
+            target_fps=plan.fps,
+            monitor=plan.monitor,
+            vsync=plan.vsync,
+            av_offset_ms=plan.av_offset_ms,
+            pixel_density=plan.pixel_density,
+            render_scale=plan.render_scale,
+            fullscreen=plan.fullscreen,
+        )
+        try:
+            show.run(engine, python=plan.hot_reload_python, shaders=plan.hot_reload_shaders)
+        except KeyboardInterrupt:
+            info("Shutting down…")
+
+
+def ensure_sandbox() -> tuple[str, Path, bool]:
+    """Ensure the sandbox patch exists. Return its module name, its path and whether it was made now."""
+    override = os.environ.get("OBLIQUE_REPL_DIR")
+    folder = Path(override).expanduser() if override else Path.cwd() / SANDBOX_FOLDER
+    target = folder / f"{SANDBOX_MODULE}.py"
+    if target.is_dir():
+        raise ObliqueError(
+            "IO_ERROR",
+            f"Sandbox patch path '{target}' is a directory.",
+            "Remove the directory or set OBLIQUE_REPL_DIR to a writable location.",
+        )
+    created = not target.exists()
+    if created:
+        template = resolve_asset_path("core/sandbox_template.py")
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError as exc:
+            raise ObliqueError(
+                "IO_ERROR",
+                f"Unable to write the sandbox patch to '{target}': {exc}",
+                "Check filesystem permissions or available disk space.",
+            ) from exc
+
+    path = str(folder.resolve())
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    return SANDBOX_MODULE, target, created

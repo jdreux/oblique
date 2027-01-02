@@ -1,253 +1,196 @@
-"""Tests for the top-level CLI helpers."""
+"""The command line: parsing, dispatch and printing."""
 
-from argparse import Namespace
-from types import ModuleType
-import importlib
+import json
 import sys
+from pathlib import Path
 
 import pytest
 
-# ``cli`` imports ``sounddevice`` via ``core.oblique_engine``; provide a stub so
-# the tests don't require native PortAudio bindings.
-sys.modules.setdefault("sounddevice", ModuleType("sounddevice"))
+from oblique import cli, launch
+from oblique.core.errors import ExitCode
+from oblique.toolkit.registry import all_commands
+from tests.conftest import create_gpu_context
 
-logger_module = sys.modules.get("core.logger")
-if logger_module is None:
-    logger_module = importlib.import_module("core.logger")
-elif not hasattr(logger_module, "configure_logging"):
-    logger_module.configure_logging = lambda *args, **kwargs: None  # type: ignore[attr-defined]
-    logger_module.error = getattr(logger_module, "error", lambda *a, **k: None)
-    logger_module.info = getattr(logger_module, "info", lambda *a, **k: None)
-    logger_module.warning = getattr(logger_module, "warning", lambda *a, **k: None)
-
-import cli as cli_module
-from cli import CliError, ExitCode, resolve_start_configuration, run_render
-
-
-def test_start_requires_patch_argument() -> None:
-    """``oblique start`` must refuse to run without an explicit patch target."""
-
-    args = Namespace(
-        target=None,
-        extra_target=None,
-        width=800,
-        height=600,
-        fps=60,
-        monitor=None,
-        hot_reload_shaders=False,
-        hot_reload_python=False,
-        log_level="INFO",
-        log_file=None,
-    )
-
-    with pytest.raises(CliError) as err:
-        resolve_start_configuration(args)
-
-    assert err.value.exit_code == ExitCode.USAGE
+PATCH = "projects.demo.demo_audio_file"
+CHAIN = str(Path(__file__).parent / "reference_patches/ref_chain.py")
+SMALL = ("--width", "64", "--height", "36")
+OPTIONS = {
+    "width": 800,
+    "height": 600,
+    "fps": 60,
+    "monitor": None,
+    "hot_reload_shaders": False,
+    "log_level": "INFO",
+    "log_file": None,
+}
 
 
-def test_start_python_reload_only_allowed_for_repl() -> None:
-    """Requesting Python hot reload outside the REPL should fail fast."""
-
-    args = Namespace(
-        target="projects.demo.demo_audio_file",
-        extra_target=None,
-        width=800,
-        height=600,
-        fps=60,
-        monitor=None,
-        hot_reload_shaders=False,
-        hot_reload_python=True,
-        log_level="INFO",
-        log_file=None,
-    )
-
-    with pytest.raises(CliError) as err:
-        resolve_start_configuration(args)
-
-    assert err.value.exit_code == ExitCode.USAGE
+@pytest.fixture(scope="module")
+def require_gpu() -> None:
+    create_gpu_context().release()
 
 
-def _render_args(**overrides: object) -> Namespace:
-    defaults = {
-        "target": "projects.demo.demo_audio_file",
-        "t": 0.0,
-        "output": None,
-        "output_dir": None,
-        "duration": None,
-        "frames": None,
-        "fps": 30,
-        "width": 800,
-        "height": 600,
-        "prime_audio": 0.5,
-        "inspect": False,
-        "debug": False,
-        "log_level": "WARNING",
-    }
-    defaults.update(overrides)
-    return Namespace(**defaults)
+@pytest.fixture
+def rendered(monkeypatch):
+    """Replace the two render tools and record their calls."""
+    render = next(command.func for command in all_commands() if command.name == "render")
+    calls: list[tuple[str, dict]] = []
+
+    class Rendered:
+        inspecting = False
+
+        def to_dict(self) -> dict:
+            return {}
+
+        def summary(self) -> str:
+            return "done"
+
+    for name in ("render_frame", "render_video"):
+
+        def record(name=name, **arguments):
+            calls.append((name, arguments))
+            return Rendered()
+
+        monkeypatch.setitem(render.__globals__, name, record)
+    return calls
 
 
-def test_render_rejects_duration_and_frames_together() -> None:
-    args = _render_args(output_dir="/tmp/frames", duration=1.0, frames=10)
-    assert run_render(args) == ExitCode.USAGE
+def test_live_takes_one_patch(capsys) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["live", PATCH, "extra", "--dry-run"])
+    assert stopped.value.code == ExitCode.USAGE
+    assert "unrecognized arguments: extra" in capsys.readouterr().err
 
 
-def test_render_rejects_non_positive_fps() -> None:
-    args = _render_args(output_dir="/tmp/frames", frames=2, fps=0)
-    assert run_render(args) == ExitCode.USAGE
+def test_start_is_another_name_for_live(capsys) -> None:
+    plans = []
+    for command in ("live", "start"):
+        assert cli.main([command, PATCH, "--hot-reload-shaders", "--dry-run", "--json"]) == 0
+        plans.append(json.loads(capsys.readouterr().out)["result"])
+    assert plans[0] == plans[1] and plans[0]["hot_reload_python"] is True
 
 
-def test_render_video_uses_fps_timeline_for_frame_count(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: dict[str, object] = {}
-
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
-
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def prime_audio(self, t: float) -> None:
-            calls["prime_audio"] = t
-
-        def render_video(self, start_t: float, end_t: float, fps: int, output: str) -> None:
-            calls["render_video"] = (start_t, end_t, fps, output)
-
-        def render_to_file(self, _: float, __: str) -> None:  # pragma: no cover - safety net
-            raise AssertionError("render_to_file should not be called")
-
-        def render_sequence(
-            self,
-            _: list[float],
-            __: str,
-        ) -> None:  # pragma: no cover - safety net
-            raise AssertionError("render_sequence should not be called")
-
-    fake_module = ModuleType("core.headless_renderer")
-    fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_module)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(
-        t=1.5,
-        output="/tmp/out.mp4",
-        frames=10,
-        fps=20,
-    )
-    assert run_render(args) == ExitCode.OK
-
-    start_t, end_t, fps, output = calls["render_video"]  # type: ignore[misc]
-    assert start_t == pytest.approx(1.5)
-    assert end_t == pytest.approx(2.0)
-    assert fps == 20
-    assert output == "/tmp/out.mp4"
-
-
-def test_render_inspect_prints_json_for_single_frame(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
-
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def prime_audio(self, t: float) -> None:
-            return None
-
-        def inspect(self, t: float) -> dict[str, object]:
-            return {"mode": "single", "t": t}
-
-        def inspect_sequence(self, times: list[float]) -> dict[str, object]:  # pragma: no cover - safety
-            raise AssertionError("inspect_sequence should not be called")
-
-    fake_module = ModuleType("core.headless_renderer")
-    fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_module)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(inspect=True, t=1.25)
-    assert run_render(args) == ExitCode.OK
-
+def test_dry_run_prints_the_plan(capsys) -> None:
+    assert cli.main(["live", PATCH, "--width", "640", "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert '"mode": "single"' in out
-    assert '"t": 1.25' in out
+    assert f"Patch: {PATCH}" in out and "Window: 640x600 @ 60 fps" in out
+
+    assert cli.main(["live", PATCH, "--no-hot-reload-python", "--dry-run", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["patch"].startswith(PATCH) and result["hot_reload_python"] is False
 
 
-def test_render_inspect_uses_temporal_analysis_for_multi_frame(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    calls: dict[str, object] = {}
+def test_values_for_a_window(tmp_path, capsys) -> None:
+    (tmp_path / "look.json").write_text('{"level.gamma": 2, "level.contrast": 0.1}')
+    options = ["--params", str(tmp_path / "look.json"), "--set", "level.contrast=1.5"]
+    expected = {"level.gamma": 2.0, "level.contrast": 1.5}
+    assert cli.main(["live", CHAIN, *options, "--dry-run", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["values"] == expected
 
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
 
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
+def test_vsync_is_on_unless_turned_off(capsys) -> None:
+    assert cli.build_parser().parse_args(["live", PATCH]).vsync is True
+    assert cli.main(["live", PATCH, "--no-vsync", "--dry-run"]) == 0
+    assert "vsync off" in capsys.readouterr().out
 
-        def __exit__(self, *_: object) -> None:
-            return None
 
-        def prime_audio(self, t: float) -> None:
-            return None
+def test_live_without_a_patch_makes_the_sandbox(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("OBLIQUE_REPL_DIR", str(tmp_path / "sandbox"))
+    monkeypatch.setattr("sys.path", sys.path[:])  # the command adds the sandbox to it
 
-        def inspect(self, t: float) -> dict[str, object]:  # pragma: no cover - safety
-            raise AssertionError("inspect should not be called")
+    assert cli.main(["live", "--dry-run"]) == 0
+    assert "repl_patch:temp_patch" in capsys.readouterr().out
 
-        def inspect_sequence(self, times: list[float]) -> dict[str, object]:
-            calls["times"] = times
-            return {"mode": "temporal", "motion_profile": [0.1, 0.2]}
+    assert (tmp_path / "sandbox/repl_patch.py").is_file()
 
-    fake_module = ModuleType("core.headless_renderer")
-    fake_module.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_module)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
 
-    args = _render_args(inspect=True, t=0.0, frames=3, fps=10)
-    assert run_render(args) == ExitCode.OK
+def test_live_runs_with_its_options(monkeypatch) -> None:
+    from types import SimpleNamespace
 
-    out = capsys.readouterr().out
-    assert '"mode": "temporal"' in out
-    assert calls["times"] == pytest.approx([0.0, 0.1, 0.2])  # type: ignore[arg-type]
+    from oblique.control.show import Show
+    from oblique.core import oblique_engine
+
+    windows: list[dict] = []
+    runs: list[dict] = []
+    monkeypatch.setattr(oblique_engine, "startup_render_size", lambda *args: (64, 36))
+    monkeypatch.setattr(oblique_engine, "ObliqueEngine", lambda **options: windows.append(options))
+    monkeypatch.setattr(Show, "load", lambda self, size, values, preset: SimpleNamespace(patch=self.patch))
+    monkeypatch.setattr(Show, "run", lambda self, engine, **options: runs.append(options))
+    monkeypatch.setattr(launch, "configure_logging", lambda *args, **options: None)
+
+    assert cli.main(["live", CHAIN, "--no-hot-reload-shaders", "--monitor", "1", "--no-vsync"]) == 0
+
+    assert windows[0]["patch"] == f"{CHAIN}:oblique_patch"
+    assert windows[0]["monitor"] == 1 and windows[0]["vsync"] is False
+    assert runs == [{"python": True, "shaders": False}]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--duration", "1", "--frames", "10"],
+        ["--frames", "2", "--fps", "0"],
+        ["--frames", "0"],
+        ["--start", "1"],
+        ["--start", "1", "--t", "1", "--frames", "2"],
+        ["--duration", "-1"],
+        ["--warmup", "-1"],
+    ],
+)
+def test_render_refuses(arguments, capsys, tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["render", CHAIN, *arguments]) == ExitCode.USAGE
+    assert "error[USAGE_ERROR]" in capsys.readouterr().err
+    assert not list(tmp_path.iterdir())
+
+
+def test_render_video_length_from_frames(rendered) -> None:
+    assert cli.main(["render", PATCH, "--t", "1.5", "--output", "out.mp4", "--frames", "10", "--fps", "20"]) == 0
+
+    ((name, arguments),) = rendered
+    assert name == "render_video"
+    assert (arguments["start"], arguments["duration"], arguments["fps"]) == (1.5, 0.5, 20)
+    assert (arguments["output"], arguments["sound"], arguments["save"]) == ("out.mp4", True, True)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "tool", "expected"),
+    [
+        ([], "render_frame", {"t": 0.0, "save": True}),
+        (["--inspect"], "render_frame", {"save": False}),
+        (["--t", "2", "--output", "a.png", "--inspect"], "render_frame", {"t": 2.0, "output": "a.png", "save": True}),
+        (["--frames", "3", "--inspect"], "render_video", {"save": False, "metrics": True}),
+        (["--frames", "3", "--output", "a.gif", "--no-audio"], "render_video", {"sound": False, "save": True}),
+        (["--start", "4", "--frames", "3", "--output-dir", "d"], "render_video", {"start": 4.0, "format": "png"}),
+        (["--output-dir", "d"], "render_video", {"format": "png", "out_dir": "d"}),
+        (["--start", "4", "--frames", "3", "--output", "a.png"], "render_frame", {"t": 4.0}),
+        (["--duration", "3"], "render_video", {"format": "mp4", "duration": 3.0, "output": None}),
+    ],
+)
+def test_render_picks_the_tool(rendered, arguments, tool, expected) -> None:
+    assert cli.main(["render", PATCH, *arguments]) == 0
+
+    ((name, given),) = rendered
+    assert name == tool
+    assert {key: given[key] for key in expected} == expected
+
+
+def test_inspect_prints_only_the_metrics(require_gpu, tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    assert cli.main(["render", CHAIN, *SMALL, "--warmup", "0", "--inspect"]) == 0
+    single = json.loads(capsys.readouterr().out)
+    assert single["width"] == 64 and "mean_motion" not in single
+    assert not list(tmp_path.iterdir())
+
+    assert cli.main(["render", CHAIN, *SMALL, "--frames", "3", "--output-dir", "d", "--inspect"]) == 0
+    assert len(json.loads(capsys.readouterr().out)["motion_profile"]) == 2
+    assert len(list((tmp_path / "d").iterdir())) == 3
 
 
 def test_parser_supports_module_registry_commands() -> None:
-    parser = cli_module.build_parser()
-    args = parser.parse_args(
-        ["list-modules", "--json", "--tag", "feedback", "--category", "effects"]
-    )
+    parser = cli.build_parser()
+    args = parser.parse_args(["list-modules", "--json", "--tag", "feedback", "--category", "effects"])
     assert args.command == "list-modules"
     assert args.json is True
     assert args.tag == ["feedback"]
@@ -260,102 +203,74 @@ def test_parser_supports_module_registry_commands() -> None:
 
 
 def test_parser_supports_debug_flags() -> None:
-    parser = cli_module.build_parser()
-    start_args = parser.parse_args(["start", "projects.demo.demo_audio_file", "--debug"])
-    assert start_args.command == "start"
-    assert start_args.debug is True
+    parser = cli.build_parser()
+    live_args = parser.parse_args(["live", PATCH, "--debug"])
+    assert live_args.command == "live"
+    assert live_args.debug is True
 
-    render_args = parser.parse_args(["render", "projects.demo.demo_audio_file", "--debug", "--inspect"])
+    render_args = parser.parse_args(["render", PATCH, "--debug", "--inspect"])
     assert render_args.command == "render"
     assert render_args.debug is True
 
-def test_list_modules_json_output(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    class DummySpec:
-        name = "FeedbackModule"
-        category = "effects"
-        description = "Feedback module"
-        tags = ["feedback"]
-        params = []
-        inputs = ["input_texture"]
-        outputs = ["texture"]
-        cost_hint = "low"
-        shader_path = "modules/effects/shaders/feedback.frag"
-        module_class = "modules.effects.feedback.FeedbackModule"
 
-    fake_registry = ModuleType("core.registry")
-    fake_registry.discover_modules = lambda: {"FeedbackModule": DummySpec()}
-    fake_registry.search_modules = lambda query, tags, category: [DummySpec()]
-    fake_registry.module_spec_to_dict = lambda spec: {
-        "name": spec.name,
-        "category": spec.category,
-        "description": spec.description,
-        "tags": spec.tags,
-        "params": spec.params,
-        "inputs": spec.inputs,
-        "outputs": spec.outputs,
-        "cost_hint": spec.cost_hint,
-        "shader_path": spec.shader_path,
-        "module_class": spec.module_class,
-    }
-    monkeypatch.setitem(sys.modules, "core.registry", fake_registry)
+def test_list_modules_text_and_json(capsys) -> None:
+    assert cli.main(["list-modules", "--tag", "feedback", "--json"]) == 0
+    modules = json.loads(capsys.readouterr().out)["result"]["modules"]
+    assert "FeedbackModule" in [module["name"] for module in modules]
 
-    args = Namespace(json=True, tag=[], category=None)
-    assert cli_module.run_list_modules(args) == ExitCode.OK
+    assert cli.main(["list-modules", "--tag", "feedback"]) == 0
+    assert "FeedbackModule" in capsys.readouterr().out
+
+    assert cli.main(["list-modules", "--tag", "no-such-tag"]) == 0
+    assert capsys.readouterr().out == "No modules found.\n"
+
+
+def test_describe(capsys) -> None:
+    assert cli.main(["describe", "FeedbackModule"]) == 0
+    assert "  - feedback_strength: " in capsys.readouterr().out
+
+    assert cli.main(["describe", "UnknownModule"]) == ExitCode.USAGE
+    assert "unknown module" in capsys.readouterr().err
+
+
+def test_debug_reports_uniform_mismatches_and_is_switched_off_again(require_gpu, tmp_path, capsys) -> None:
+    from oblique.core import renderer
+
+    command = [
+        "render",
+        "tests/check_fixtures/uniform_extra.py",
+        *SMALL,
+        "--warmup",
+        "0",
+        "--inspect",
+        "--json",
+        "--audio",
+        "test:groove",
+    ]
+
+    assert cli.main([*command, "--debug"]) == 0
+    warnings = json.loads(capsys.readouterr().out)["warnings"]
+    assert {warning["code"] for warning in warnings} == {"UNIFORM_EXTRA"}
+    assert renderer._debug_mode is False
+
+    assert cli.main(command) == 0
+    assert json.loads(capsys.readouterr().out)["warnings"] == []
+
+
+def test_device_lists(monkeypatch, capsys) -> None:
+    import mido
+    import sounddevice
+
+    card = {"name": "Card", "max_input_channels": 2, "max_output_channels": 0}
+    monkeypatch.setattr(sounddevice, "query_devices", lambda: [{"name": "Nothing"}, card])
+    monkeypatch.setattr(mido, "get_input_names", lambda: ["Keys"])
+    monkeypatch.setattr(mido, "get_output_names", lambda: [])
+
+    assert cli.main(["list-devices", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["audio"] == [{"id": 1, "name": "Card", "inputs": 2, "outputs": 0, "machine": None}]
+    assert result["midi"] == [{"name": "Keys", "input": True, "output": False}]
+
+    assert cli.main(["list-devices"]) == 0
     out = capsys.readouterr().out
-    assert '"name": "FeedbackModule"' in out
-
-
-def test_describe_unknown_module_returns_usage(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    fake_registry = ModuleType("core.registry")
-    fake_registry.discover_modules = lambda: {}
-    fake_registry.get_registry = lambda: {}
-    fake_registry.module_spec_to_dict = lambda spec: spec
-    monkeypatch.setitem(sys.modules, "core.registry", fake_registry)
-
-    args = Namespace(module_name="UnknownModule", json=False)
-    assert cli_module.run_describe(args) == ExitCode.USAGE
-    err = capsys.readouterr().err
-    assert "unknown module" in err
-
-
-def test_render_debug_calls_set_debug_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    debug_calls: list[bool] = []
-
-    fake_renderer_mod = ModuleType("core.renderer")
-    fake_renderer_mod.set_debug_mode = lambda enabled: debug_calls.append(enabled)  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "core.renderer", fake_renderer_mod)
-
-    class FakeHeadlessRenderer:
-        def __init__(self, patch: object, width: int, height: int) -> None:
-            self.patch = patch
-            self.width = width
-            self.height = height
-
-        def __enter__(self) -> "FakeHeadlessRenderer":
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def prime_audio(self, t: float) -> None:
-            return None
-
-        def inspect(self, t: float) -> dict[str, object]:
-            return {"ok": True}
-
-    fake_headless = ModuleType("core.headless_renderer")
-    fake_headless.HeadlessRenderer = FakeHeadlessRenderer
-    monkeypatch.setitem(sys.modules, "core.headless_renderer", fake_headless)
-    monkeypatch.setattr(cli_module, "parse_patch_reference", lambda _: object())
-    monkeypatch.setattr(
-        cli_module,
-        "instantiate_patch",
-        lambda *_args, **_kwargs: (object(), None, None),
-    )
-
-    args = _render_args(inspect=True, debug=True)
-    assert run_render(args) == ExitCode.OK
-    assert debug_calls == [True]
+    assert "ID  Name  In  Out" in out and "Keys  yes    -" in out
