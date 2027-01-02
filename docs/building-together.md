@@ -56,17 +56,17 @@ number (`blur`, `blur_2`), in the order they are made, so such a path can mean a
 
 **Swap**, or `s`, shows the modules of the library that fit in the place of the chosen one, live, each drawn with what
 feeds it now. Click one to put it there. **Drop**, or backspace, takes the module out, and its main input goes on to
-the next step. The arrow at the top, `u` or `⌘Z` takes a swap, drop or reload of the saved state back. The patch's files do not change. The
-button beside the arrow lists the changes; from there you can hand them to the agent, who writes them into the
+the next step. **Undo**, or `⌘Z`, takes a swap, drop or reload of the saved state back. The patch's files do not change. The
+button beside it lists the changes; from there you can hand them to the agent, who writes them into the
 code, or discard them. If a change cannot be saved, the button says so, and offers to save it again. They are kept when you close the page, and only `oblique path` begins with them again: a show
 starts from the code alone and offers to bring them back.
 
-**Save state**, or `y`, keeps the swaps, the drops and the values as they are now. Try what you like from there, and **Reload state**, or
-`n`, goes back to it, as often as you want: YES and NO, as on an Elektron machine. `u` takes a reload back, if you did want what it threw away.
+**Save state**, or `y`, keeps the swaps, the drops and the values as they are now. Try what you like from there, and **Reload**, or
+`n`, goes back to it, as often as you want: YES and NO, as on an Elektron machine. `⌘Z` takes a reload back, if you did want what it threw away.
 There is one saved state, and saving again replaces it. It does not last: it goes when the show ends or the patch's code changes. For
 something to keep, save a preset or a take.
 
-**Presets**, or `p`, saves all values under a name and loads them, at once or over up to 16 seconds. The half-filled circle, or
+**Presets**, or `p`, saves all values under a name and loads them, at once or over up to 16 seconds. **Blackout**, or
 `b`, turns the output black and back; the pictures of the map go on. To map a MIDI control, press `m` or choose **Map to
 MIDI** under the dials, click a dial, a preset or the blackout, and move the control within 10 seconds. A dial names the
 control that moves it. Click it again in the same way to take the mapping off. Presets and mappings are the files that
@@ -77,8 +77,12 @@ the MIDI controls. Choose one to light up the steps it drives and list the value
 nothing. A feature that the patch works with in its own code shows, but not what it moves.
 
 The page takes some of the frame rate, and the show gets it back when the page is closed. If a patch is slow, choose
-a smaller size at **Drawn at**; the output window then draws at that size too. On a fast Mac, 2560 x 1440 and 3840 x 2160
+a smaller **Resolution** in the settings, `⌘,`; the output window then draws at that size too. On a fast Mac, 2560 x 1440 and 3840 x 2160
 are there for a sharper picture, also in full screen. 4K has four times the pixels of 1080p and takes up to four times as long.
+
+The settings also say which MIDI inputs are heard, and list the controls that are mapped in this patch, each with a button to
+take it off. They take effect at once. The resolution and the MIDI inputs are kept in `~/.config/oblique/page.json` for the next
+`oblique path`, unless `--render-scale` or `--midi` says otherwise.
 
 ## For the agent
 

@@ -23,6 +23,7 @@ METHODS = (
     "stats.get",
     "quit",
     "midi.list",
+    "midi.inputs",
     "midi.learn",
     "midi.cancel",
     "midi.unmap",

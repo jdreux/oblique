@@ -5,9 +5,13 @@ from __future__ import annotations
 import base64
 import dataclasses
 import json
+import subprocess
 import threading
 from collections import OrderedDict, deque
 from dataclasses import dataclass
+from functools import cache
+from importlib.metadata import version
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -17,7 +21,7 @@ from oblique.core.contact_sheet import analyse_audio
 from oblique.core.errors import ObliqueError
 from oblique.core.light_path import Step
 from oblique.core.light_path_layout import Node, fold, lay_across, lay_out, sound_lines
-from oblique.path_ui.remembered import panel_width
+from oblique.path_ui.remembered import recall
 
 if TYPE_CHECKING:
     from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
@@ -151,7 +155,7 @@ class LiveShow:
                 "scenes": self._scenes,
                 "initial_scene": scene,
                 "track": self._heard.track() if self._heard else self._track,
-                "panel": panel_width(),
+                "panel": recall("panel"),
             }
 
     def get(self, number: int) -> PathVersion | None:
@@ -233,6 +237,16 @@ class LiveShow:
     def load_preset(self, name: str, morph_s: float) -> dict[str, Any]:
         return self._client.call("preset.load", name=name, morph_s=morph_s)
 
+    def settings(self) -> dict[str, Any]:
+        """What the settings show that does not come with the frames."""
+        listed = self._client.call("midi.list")
+        midi = {**self._client.call("midi.inputs"), "mappings": listed["mappings"]}
+        return {"midi": midi, "version": running_version()}
+
+    def listen_to(self, wanted: str) -> dict[str, Any]:
+        """Hear these MIDI inputs: ``all``, ``none`` or those with a part of a name."""
+        return self._client.call("midi.inputs", wanted=wanted)
+
     def learn(self, target: dict[str, Any]) -> None:
         """Bind the next MIDI control that moves to *target*: a ``key``, or an ``action`` with its ``args``."""
         self._client.call("midi.learn", **target)
@@ -300,6 +314,20 @@ class LiveShow:
         with self._changed:
             if file == self._audio:
                 self._track = track
+
+
+@cache
+def running_version() -> str:
+    """The version of Oblique, and in a checkout the commit with its date."""
+    words = [version("oblique")]
+    root = Path(__file__).resolve().parents[2]
+    if (root / ".git").exists():
+        command = ["git", "-C", str(root), "log", "-1", "--format=%h of %cs"]
+        try:
+            words.append(subprocess.run(command, capture_output=True, text=True, timeout=5, check=True).stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            pass  # no git, or a checkout without commits
+    return ", ".join(words)
 
 
 def listen_to(audio: BaseAudioInput | None) -> dict[str, Any]:

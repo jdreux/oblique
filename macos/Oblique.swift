@@ -122,7 +122,12 @@ final class StatusView: NSView {
     let detail = NSTextField(wrappingLabelWithString: "")
     let buttons = NSStackView()
 
-    init(background: NSColor, target: AnyObject, play: Selector, logs: Selector) {
+    private let again: NSButton
+    private let showLogs: NSButton
+
+    init(background: NSColor, target: AnyObject, play: Selector, logs: Selector, patches: Selector) {
+        again = NSButton(title: "Try Again", target: target, action: play)
+        showLogs = NSButton(title: "Show Logs", target: target, action: logs)
         fading = FadingView(ground: background)
         super.init(frame: .zero)
         fading.autoresizingMask = [.width, .height]
@@ -138,9 +143,8 @@ final class StatusView: NSView {
         detail.font = .systemFont(ofSize: 13)
         detail.textColor = .secondaryLabelColor
         detail.isSelectable = true
-        let again = NSButton(title: "Try Again", target: target, action: play)
-        again.keyEquivalent = "\r"
-        buttons.setViews([NSButton(title: "Show Logs", target: target, action: logs), again], in: .leading)
+        let choose = NSButton(title: "Choose Patch", target: target, action: patches)
+        buttons.setViews([again, choose, showLogs], in: .leading)
         let stack = NSStackView(views: [name, title, detail, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -161,13 +165,18 @@ final class StatusView: NSView {
         didSet { if isHidden { fading.working = false } }
     }
 
-    func show(_ title: String, _ detail: String = "", working: Bool = false, failed: Bool = false) {
+    func show(
+        _ title: String, _ detail: String = "", working: Bool = false, failed: Bool = false, stopped: Bool = false
+    ) {
         self.title.stringValue = title
         self.title.textColor = working ? .secondaryLabelColor : FadingView.light
         self.detail.stringValue = detail
         self.detail.isHidden = detail.isEmpty
         if fading.working != working { fading.working = working }
-        buttons.isHidden = !failed
+        buttons.isHidden = !failed && !stopped
+        showLogs.isHidden = !failed
+        again.title = failed ? "Try Again" : "Play"
+        again.keyEquivalent = failed ? "\r" : stopped ? " " : ""  // while a patch plays, the page has the keys
         isHidden = false
         fading.needsDisplay = true  // what it drew before it was hidden is out of date
     }
@@ -198,7 +207,7 @@ struct Place: Equatable {
     var choice = ""
 }
 
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSToolbarDelegate,
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation,
     WKNavigationDelegate, WKScriptMessageHandler
 {
     let home = FileManager.default.homeDirectoryForCurrentUser
@@ -220,12 +229,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     var walking = false  // through the patches with the keys, which is one step for Back
     var patch: String { place.patch }
 
-    // What stays the same from patch to patch, and until the next time.
-    /// The factor on the full width and height that is drawn: 2 is 4K. 0 leaves it to `oblique path`.
-    var scale: Double {
-        get { UserDefaults.standard.double(forKey: "scale") }
-        set { UserDefaults.standard.set(newValue, forKey: "scale") }
-    }
+    // What stays the same from patch to patch, and until the next time. The page keeps its own settings.
     /// What `oblique path --audio` takes.
     var sound: String {
         get { UserDefaults.standard.string(forKey: "sound") ?? "patch" }
@@ -237,7 +241,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         pictureSignal.resume()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        fillMenus()
         play()
     }
 
@@ -263,16 +266,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         status.show("Starting \(name(of: patch))…", working: true)
         playNext = true
         if let show { show.stop() } else { start() }
-        updateToolbar()
+        tellPage()
     }
 
     @objc func stop() {
         if updating { return }
         playNext = false
         show?.stop()
-        status.show("Stopped", "Press Play, or choose another patch.")
+        status.show("Stopped", name(of: patch), stopped: true)
         page.loadHTMLString("", baseURL: nil)
-        updateToolbar()
+        tellPage()
     }
 
     @objc func playOrStop() { playNext || (show.map { !$0.stopping } ?? false) ? stop() : play() }
@@ -287,7 +290,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let process = show.process
         process.executableURL = python
         process.arguments = [project.appendingPathComponent("macos/play.py").path, patch, "--audio", sound]
-        if scale > 0 { process.arguments! += ["--render-scale", String(max(0.25, min(2, scale)))] }
         process.currentDirectoryURL = project
         process.environment = ProcessInfo.processInfo.environment.merging([
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -309,7 +311,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         self.show = show
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical], reason: "A patch is playing")
-        updateToolbar()
+        tellPage()
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             guard self.show === show, !show.opened, !show.stopping else { return }
             self.status.show(
@@ -336,7 +338,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         self.show = nil
         activity.map(ProcessInfo.processInfo.endActivity)
         activity = nil
-        updateToolbar()
+        tellPage()
         if let afterStop {
             self.afterStop = nil
             return afterStop()
@@ -349,7 +351,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     func fail(_ title: String, _ detail: String) {
         status.show(title, detail, failed: true)
-        updateToolbar()
+        tellPage()
     }
 
     func lastWords() -> String {
@@ -373,7 +375,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         if past.last == next { past.removeLast() }  // already there again
         place = next
         UserDefaults.standard.set(patch, forKey: "patch")
-        updateToolbar()
+        tellPage()
     }
 
     @objc func back() {
@@ -382,13 +384,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         place = last
         walking = false
         UserDefaults.standard.set(patch, forKey: "patch")
-        updateToolbar()
+        tellPage()
         guard samePatch, show?.opened == true, show?.stopping == false else { return play() }
         page.callAsyncJavaScript(
             "location.replace(place || '#')", arguments: ["place": last.choice], in: nil, in: .page)
     }
 
-    /// The page says where it is, which size was chosen, and when Space was pressed.
+    /// The page says where it is, and which of its buttons for the app was pressed.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, show?.stopping == false, let said = message.body as? [String: Any]
         else { return }
@@ -396,8 +398,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             move(to: Place(patch: patch, choice: choice), replacing: said["walking"] as? Bool ?? false)
             walking = false
         }
-        if let scale = said["scale"] as? Double { self.scale = scale }
+        if said["ready"] != nil { tellPage() }
         if said["toggle"] != nil { playOrStop() }
+        if said["back"] != nil { back() }
+        if said["update"] != nil { update() }
+        if said["logs"] != nil { showLogs() }
+        if let menu = said["menu"] as? String, let x = said["x"] as? Double, let y = said["y"] as? Double {
+            let menu = menu == "patch" ? patchMenu : soundMenu
+            let place = NSPoint(x: x, y: page.isFlipped ? y : page.bounds.height - y)
+            DispatchQueue.main.async {  // after this message, as it waits until something is chosen
+                menu.popUp(positioning: nil, at: place, in: self.page)
+            }
+        }
     }
 
     @objc func patchAbove() { walk(-1) }
@@ -417,7 +429,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         playNext = false
         status.show("Updating Oblique…", "It opens again when it is done.", working: true)
         updating = true
-        updateToolbar()
+        tellPage()
         if let show {
             afterStop = runUpdate
             show.stop()
@@ -438,7 +450,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         process.terminationHandler = { done in
             DispatchQueue.main.async {
                 self.updating = false
-                self.updateToolbar()
+                self.tellPage()
                 if done.terminationStatus == 0 { return self.openAgain() }
                 self.fail("Oblique could not be updated.", self.lastWords())
             }
@@ -462,46 +474,24 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     // MARK: Choosing
 
-    lazy var patches: NSPopUpButton = popUp("The patch that plays")
-    lazy var sounds: NSPopUpButton = popUp("The sound it plays to")
-    lazy var backButton: NSButton = {
-        let image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: "Back")!
-        let button = NSButton(image: image, target: self, action: #selector(back))
-        button.bezelStyle = .toolbar
-        button.toolTip = "Back (⌘[)"
-        return button
-    }()
-    lazy var playButton: NSButton = {
-        let button = NSButton(title: "Stop", target: self, action: #selector(playOrStop))
-        button.bezelStyle = .toolbar
-        button.toolTip = "Stop or play (Space)"
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 60).isActive = true
-        return button
-    }()
+    // Each menu is there twice: under its button on the page, and in the menu bar, also while no patch plays.
+    lazy var patchMenu = choices("Patch")
+    lazy var soundMenu = choices("Sound")
 
-    func popUp(_ help: String) -> NSPopUpButton {
-        let button = NSPopUpButton()
-        button.bezelStyle = .toolbar
-        button.toolTip = help
-        button.setAccessibilityLabel(help)
-        button.menu!.delegate = self
-        button.menu!.autoenablesItems = false
-        return button
+    func choices(_ title: String) -> NSMenu {
+        let menu = NSMenu(title: title)
+        menu.delegate = self
+        menu.autoenablesItems = false
+        return menu
     }
 
     /// Files come and go while patches are being written, so the menus are made anew when they open.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        if menu === patches.menu { fillPatches() } else { fillSounds() }
-    }
-
-    func fillMenus() {
-        fillPatches()
-        fillSounds()
-    }
-
-    func fillPatches() {
-        let menu = patches.menu!
         menu.removeAllItems()
+        menu.title == "Patch" ? fillPatches(menu) : fillSounds(menu)
+    }
+
+    func fillPatches(_ menu: NSMenu) {
         let groups = foundPatches()
         for (group, modules) in groups {
             if !group.isEmpty { menu.addItem(.sectionHeader(title: words(group))) }
@@ -512,32 +502,35 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         }
         menu.addItem(.separator())
         add("Open Patch File…", nil, #selector(openPatch), to: menu)
-        select(patch, in: patches)
     }
 
-    func fillSounds() {
-        let menu = sounds.menu!
-        menu.removeAllItems()
-        add("The Patch’s Own Sound", "patch", #selector(chooseSound), to: menu)
-        add("Test Groove", "test:groove", #selector(chooseSound), to: menu)
-        add("Silence", "test:silence", #selector(chooseSound), to: menu)
+    func fillSounds(_ menu: NSMenu) {
+        add(soundName("patch"), "patch", #selector(chooseSound), to: menu)
+        add(soundName("test:groove"), "test:groove", #selector(chooseSound), to: menu)
+        add(soundName("test:silence"), "test:silence", #selector(chooseSound), to: menu)
         if sound.hasPrefix("/") {
-            add(URL(fileURLWithPath: sound).lastPathComponent, sound, #selector(chooseSound), to: menu)
+            add(soundName(sound), sound, #selector(chooseSound), to: menu)
         }
         menu.addItem(.separator())
         add("Choose Track…", nil, #selector(openTrack), to: menu)
-        select(sound, in: sounds)
     }
 
     func add(_ title: String, _ value: String?, _ action: Selector, to menu: NSMenu) {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         item.representedObject = value
+        item.isEnabled = !updating
+        item.state = value != nil && [patch, sound].contains(value) ? .on : .off
         menu.addItem(item)
     }
 
-    func select(_ value: String, in button: NSPopUpButton) {
-        button.select(button.menu!.items.first { $0.representedObject as? String == value })
+    func soundName(_ sound: String) -> String {
+        switch sound {
+        case "patch": return "The Patch’s Own Sound"
+        case "test:groove": return "Test Groove"
+        case "test:silence": return "Silence"
+        default: return URL(fileURLWithPath: sound).lastPathComponent
+        }
     }
 
     /// In the order of the menu.
@@ -605,22 +598,30 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             if answer == .OK, let url = panel.url {
                 keep(url.path)
             }
-            self.fillMenus()
         }
-        fillMenus()  // the button shows "Choose…" otherwise
     }
 
-    func updateToolbar() {
-        let playing = playNext || (show.map { !$0.stopping } ?? false)
-        playButton.title = playing ? "Stop" : "Play"
-        playButton.keyEquivalent = playing ? "" : " "  // while it plays, the page has the keys
-        backButton.isEnabled = !updating && !past.isEmpty
-        if let menu = patches.menu, !menu.items.contains(where: { $0.representedObject as? String == patch }) {
-            fillPatches()
+    /// What the page shows of the app, once it has asked and whenever that changes.
+    func tellPage() {
+        let about: [String: Any] = ["back": !updating && !past.isEmpty, "sound": soundName(sound)]
+        page.callAsyncJavaScript("window.oblique?.tell(about)", arguments: ["about": about], in: nil, in: .page)
+    }
+
+    @objc func openSettings() {
+        page.evaluateJavaScript("window.oblique?.settings(); null")
+    }
+
+    @objc func showPatchMenu(_ button: NSButton) {
+        patchMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(back): return !updating && !past.isEmpty
+        case #selector(openSettings): return status.isHidden
+        case #selector(showLogs): return true
+        default: return !updating
         }
-        for control in [playButton, patches, sounds] { control.isEnabled = !updating }
-        select(patch, in: patches)
-        select(sound, in: sounds)
     }
 
     // MARK: Window
@@ -637,24 +638,22 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }()
 
     lazy var status = StatusView(
-        background: background, target: self, play: #selector(play), logs: #selector(showLogs))
+        background: background, target: self, play: #selector(play), logs: #selector(showLogs),
+        patches: #selector(showPatchMenu))
 
     lazy var window: Window = {
         let window = Window(
             contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Oblique"
+        window.title = "Oblique"  // the page says it, and the Window menu
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
         window.backgroundColor = background
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 820, height: 500)
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.isReleasedWhenClosed = false
-        let toolbar = NSToolbar(identifier: "Oblique")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        window.toolbar = toolbar
-        window.toolbarStyle = .unified
         for view in [page, status] as [NSView] {
             view.frame = window.contentView!.bounds
             view.autoresizingMask = [.width, .height]
@@ -664,21 +663,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         window.setFrameAutosaveName("Oblique")
         return window
     }()
-
-    static let controls = ["back", "patch", "sound", "play"].map { NSToolbarItem.Identifier($0) }
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.controls }
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.controls }
-
-    func toolbar(
-        _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
-        willBeInsertedIntoToolbar flag: Bool
-    ) -> NSToolbarItem? {
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.view = [backButton, patches, sounds, playButton][Self.controls.firstIndex(of: identifier)!]
-        item.label = identifier.rawValue.capitalized
-        item.isNavigational = identifier == Self.controls[0]  // before the title
-        return item
-    }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         guard let show, show.opened, !show.stopping else { return }
@@ -735,6 +719,12 @@ func addMenu(_ title: String, _ items: [NSMenuItem]) {
     app.mainMenu!.addItem(holder)
 }
 
+func submenu(_ title: String, _ menu: NSMenu) -> NSMenuItem {
+    let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    item.submenu = menu
+    return item
+}
+
 func item(
     _ title: String, _ action: Selector, _ key: String = "", _ flags: NSEvent.ModifierFlags = .command,
     target: AnyObject? = nil
@@ -749,6 +739,8 @@ app.mainMenu = NSMenu()
 addMenu("Oblique", [
     item("About Oblique", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
     .separator(),
+    item("Settings…", #selector(App.openSettings), ",", target: delegate),
+    .separator(),
     item("Update Oblique", #selector(App.update), target: delegate),
     item("Show Logs", #selector(App.showLogs), target: delegate),
     .separator(),
@@ -758,6 +750,9 @@ addMenu("Oblique", [
     item("Quit Oblique", #selector(NSApplication.terminate(_:)), "q"),
 ])
 addMenu("File", [
+    submenu("Patch", delegate.choices("Patch")),
+    submenu("Sound", delegate.choices("Sound")),
+    .separator(),
     item("Open Patch File…", #selector(App.openPatch), "o", target: delegate),
     item("Choose Track…", #selector(App.openTrack), "o", [.command, .shift], target: delegate),
     .separator(),

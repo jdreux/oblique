@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from concurrent.futures import Future
 
+from oblique.control.features.path import most_scale
 from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import warning
 from oblique.core.playback import seek
 from oblique.inputs.audio import override
+from oblique.path_ui.remembered import recall
 from oblique.testing.headless_show import HeadlessEngine
 
 DRAWN_WIDTH = 640  # at first; the page can ask for more, up to twice the size of the patch
@@ -23,15 +25,18 @@ def play_patch(
     audio: str = "patch",
     values: Mapping[str, float] | None = None,
     preset: str | None = None,
-    midi: str = "all",
+    midi: str | None = None,
     browser: bool = True,
     render_scale: float | None = None,
 ) -> None:
     """Play *patch* from *t* until Ctrl-C, with its files watched and its page served by a process of its own.
 
-    *render_scale* is the factor on *size* that is drawn, by default ``DRAWN_WIDTH`` pixels across.
+    *render_scale* is the factor on *size* that is drawn, by default what the page was last set to, or ``DRAWN_WIDTH``
+    pixels across. *midi* too is by default what the page was last set to, or every input.
     """
-    with override(audio), Show(patch, midi=midi) as show:
+    if render_scale is None and (kept := recall("scale")) is not None:
+        render_scale = min(kept, most_scale(size))
+    with override(audio), Show(patch, midi=midi or recall("midi") or "all") as show:
         loaded = show.load(size, values, preset)
         scale = render_scale or max(0.1, min(1.0, DRAWN_WIDTH / size[0]))
         engine = HeadlessEngine(loaded.patch, *size, sound=True, render_scale=scale)

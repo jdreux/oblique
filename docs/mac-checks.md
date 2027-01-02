@@ -278,7 +278,7 @@ oblique path projects.umbra.patch
 ```
 
 1. Expected: the browser opens within a few seconds, the sound plays, and every picture moves in time with it. Note
-   the frames a second at the bottom right, at 640 x 360 and at 1920 x 1080 (**Drawn at**).
+   the frames a second at the bottom right, at 640 x 360 and at 1920 x 1080 (**Resolution** in the settings, `⌘,`).
 2. The same for `projects.studies.skin`, `projects.studies.shore` and the three of `projects.triptych`. Note the frames
    a second. The aim is 30 or more at one of the sizes.
 3. Click a module, then use the arrow keys. Expected: the map glides to each, and its panel shows it large and moving.
@@ -293,7 +293,7 @@ oblique path projects.umbra.patch
 4. Press `c`, then paste into a text editor. Expected: the file of the patch, `#` and the name of the step. The same with the
    **Copy path** button, in Safari and in Oblique.app.
 5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back. Then choose 3840 x 2160 at
-   **Drawn at** and press `f` again. Expected: fine lines are sharper on a Retina screen. Note the frames a second at 2560 x 1440
+   **Resolution** in the settings and press `f` again. Expected: fine lines are sharper on a Retina screen. Note the frames a second at 2560 x 1440
    and 3840 x 2160. In Oblique.app, another patch and the next start keep the size.
 6. Click in the track. Expected: picture and sound go there together.
 7. Open the link in Safari and in Chrome. Expected: the same page in both.
@@ -302,7 +302,12 @@ oblique path projects.umbra.patch
    Press `m`, click a dial and turn a knob. Expected: the bar at the top names the knob, and the knob moves the dial once it
    passes its value. Do the same with the blackout and a pad. Press `p`, save a preset, turn a dial and load the preset over 2
    seconds. Expected: the dial glides back. Do this once in Oblique.app, where typing the name must not run any key.
-9. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
+9. In Oblique.app, the new bar: nothing sits above it, the three window buttons do not cover **OBLIQUE**, and the window can be
+   dragged by it. Press `o` and `t`. Expected: the menus of the patch and the sound open under their buttons, and choosing
+   in them works. `⌘,` opens the settings and closes them, and `⌘[` closes them too. Press Space. Expected: the patch
+   stops, and Space plays it again. In the settings choose a MIDI input. Expected: only that device appears under **Inputs**, also after the
+   next start. The size chosen before this version is forgotten once.
+10. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 
 Then beside a show, `oblique live projects.umbra.patch --width 1920 --height 1080`: run `oblique path` in a second
 terminal. Expected: the page opens. Close it. Expected: the frame rate in `oblique ctl stats.get` is back where it was, and the picture never stopped.

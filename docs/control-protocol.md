@@ -201,6 +201,12 @@ A mapping binds one control: `device`, `channel` (from 0) and `cc`, `note` or `p
 `device` and `channel` are `null` (any), and `file` for one that was learned. Learned mappings are kept in
 `midi.json` beside the patch (`"version": 1`, the same fields) and override the patch's.
 
+### `midi.inputs`
+
+Optional `wanted`: `all`, `none` or part of an input's name, as `--midi` takes. The inputs that match are opened and the
+others closed, until the show ends. Returns `wanted` as it is now and `available`, the names of every input that the
+system lists.
+
 ### `midi.learn`
 
 `key` (a value), or `action` with optional `args` (an object). The next control moved within 10 seconds is
