@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 DIRECTORY = "sketchbook"
 TAKE_PREFIX = "take:"
-_STAGE_LEVEL = "master.level"  # belongs to the night, not to a look
+STAGE_LEVEL = "master.level"  # belongs to the night, not to a look
 _SKIPPED = {DIRECTORY, "__pycache__", ".git", ".venv", "node_modules"}
 
 
@@ -96,7 +96,7 @@ def patch_path(ref: str) -> Path:
 
 def set_values(store: ParamStore) -> dict[str, float]:
     """The values of *store* that differ from the files because someone set them."""
-    return {entry.key: entry.value for entry in store.all_entries() if entry.overridden and entry.key != _STAGE_LEVEL}
+    return {entry.key: entry.value for entry in store.all_entries() if entry.overridden and entry.key != STAGE_LEVEL}
 
 
 # -- takes ------------------------------------------------------------------

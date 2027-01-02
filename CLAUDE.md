@@ -695,7 +695,7 @@ There is no control surface in the terminal: controls are clients of the [contro
 `apply_edits`. `Reloader.edit(edits)` shows the running patch with other edits by the way of a reload, so they are tried off
 screen, and every later reload makes them again. If the code no longer works with them, it is shown without them and
 `Reloader.outcomes` says why. `control/features/edit.py` has the `edit.*` methods with undo, and keeps the edits in the
-sketchbook (`edits.json`, and in takes). Nothing writes them into the patch's code but an agent, by
+sketchbook (`edits.json`, and in takes). Its one saved state (`save_state`, `reload_state`) is in memory only. Nothing writes them into the patch's code but an agent, by
 [these rules](docs/building-together.md#writing-the-artists-swaps-and-drops-into-the-code).
 `swaps_for(module)` says what fits. A module class whose defaults show nothing gets values in `PREVIEW_VALUES`
 (`oblique/core/catalog.py`), which a swap starts from too.

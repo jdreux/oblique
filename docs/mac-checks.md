@@ -283,6 +283,7 @@ oblique path projects.umbra.patch
    Turn a dial. Expected: the picture changes at once, and a double click on the dial takes that back.
    Press `s`. Expected: what fits in the place of the module moves in the panel, and a click on one puts it there within
    half a second. Backspace takes the module out. `⌘Z` takes each back, also in Oblique.app.
+   Press `y`, turn two dials, drop a module, and press `n`. Expected: everything is as it was at `y`, and the sound goes on.
 4. Press `c`, then paste into a text editor. Expected: the file of the patch, `#` and the name of the step. The same with the
    **Copy path** button, in Safari and in Oblique.app.
 5. Press `f`. Expected: the chosen step alone fills the screen, sharp. Escape goes back.
