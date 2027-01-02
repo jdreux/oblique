@@ -883,11 +883,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func words(_ name: String) -> String { name.replacingOccurrences(of: "_", with: " ").capitalized }
 
     @objc func chooseSound(_ item: NSMenuItem) {
-        play(to: item.representedObject as! String)
+        change(to: item.representedObject as! String)
     }
 
     /// Another sound starts the patch again, from the home screen once the person goes back to it.
-    func play(to sound: String) {
+    func change(to sound: String) {
         self.sound = sound
         if !atHome { return play() }
         show?.stop()
@@ -896,7 +896,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     @objc func openTrack() {
         choose(["wav", "flac", "aiff", "aif", "ogg"].compactMap { UTType(filenameExtension: $0) }, from: nil) {
-            self.play(to: $0)
+            self.change(to: $0)
         }
     }
 

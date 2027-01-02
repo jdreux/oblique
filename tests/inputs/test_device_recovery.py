@@ -271,7 +271,7 @@ class Song:
 def playing(monkeypatch) -> tuple[Speakers, SimpleNamespace]:
     speakers = Speakers()
     monkeypatch.setattr(playback, "sd", speakers)
-    runner = SimpleNamespace(playback=None, source=None, clock=LiveClock(60), last=None)
+    runner = SimpleNamespace(playback=None, source=None, clock=LiveClock(60), last=None, hold=None)
     playback.play(runner, Song())
     until(lambda: (runner.playback.position() or 0) > 0.1, 2)
     return speakers, runner
