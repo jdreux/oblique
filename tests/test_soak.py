@@ -92,6 +92,18 @@ def test_uneven_frames_fail_the_pacing_rule_but_not_those_of_the_start(soak) -> 
     assert "pacing" not in soak.judge(_samples(soak, [100] * 6), 60.0, 0, None, 0, 0)
 
 
+def test_a_soak_with_the_window_hidden_does_not_count(soak) -> None:
+    def rule(covered: int) -> object:
+        samples = [
+            soak.Sample(10.0 * i, 1, 1, 0, 0, 600 * i, 0.0, 0.0, 0, 0, 0, fps=60.0, p99_ms=17.0, covered=covered)
+            for i in (1, 2, 3)
+        ]
+        return soak.judge(samples, 60.0, 0, None, 0, 0, paced=True)["pacing"]
+
+    assert rule(0).passed and rule(5).passed
+    assert not rule(600).passed and "does not count" in rule(600).detail
+
+
 def test_the_mac_soak_of_gate_3_would_have_failed_on_its_pacing(soak) -> None:
     with (ROOT / "docs" / "gates" / "gate3-mac" / "samples.csv").open() as file:
         rows = [

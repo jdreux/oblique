@@ -1,4 +1,4 @@
-"""Whether anything of a window can be seen, as macOS tells it."""
+"""Whether anything of a window, or of the screen, can be seen, as macOS tells it."""
 
 from __future__ import annotations
 
@@ -23,6 +23,43 @@ def is_covered(window: "glfw._GLFWwindow") -> bool | None:
         return None
     ask, selector = _question()
     return not ask(glfw.get_cocoa_window(window), selector) & _VISIBLE
+
+
+def screen_fault() -> str | None:
+    """Why nobody can see the screen now: ``off`` or ``locked``. ``None`` if neither is known, as on other systems."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        return _screen_fault()
+    except (OSError, AttributeError):  # another macOS may not have these functions
+        return None
+
+
+def _screen_fault() -> str | None:
+    frameworks = "/System/Library/Frameworks"
+    graphics = ctypes.CDLL(f"{frameworks}/ApplicationServices.framework/ApplicationServices")
+    foundation = ctypes.CDLL(f"{frameworks}/CoreFoundation.framework/CoreFoundation")
+    pointer, number = ctypes.c_void_p, ctypes.c_uint32
+    graphics.CGMainDisplayID.restype = number
+    graphics.CGDisplayIsAsleep.argtypes = [number]
+    graphics.CGDisplayIsAsleep.restype = number
+    graphics.CGSessionCopyCurrentDictionary.restype = pointer
+    foundation.CFStringCreateWithCString.argtypes = [pointer, ctypes.c_char_p, number]
+    foundation.CFStringCreateWithCString.restype = pointer
+    foundation.CFDictionaryContainsKey.argtypes = [pointer, pointer]
+    foundation.CFDictionaryContainsKey.restype = ctypes.c_ubyte
+    foundation.CFRelease.argtypes = [pointer]
+
+    locked = False
+    session = graphics.CGSessionCopyCurrentDictionary()
+    if session:
+        key = foundation.CFStringCreateWithCString(None, b"CGSSessionScreenIsLocked", 0x08000100)  # UTF-8
+        locked = bool(foundation.CFDictionaryContainsKey(session, key))  # there only while it is locked
+        foundation.CFRelease(key)
+        foundation.CFRelease(session)
+    if locked:
+        return "locked"
+    return "off" if graphics.CGDisplayIsAsleep(graphics.CGMainDisplayID()) else None
 
 
 @cache

@@ -71,7 +71,7 @@ If a 60 Hz display or projector is at hand, repeat the first there: only the 120
 
 ### Which cause
 
-Five minutes, once, with the Mac plugged in and awake. Leave the window in front and the machine alone; music plays, and
+Five minutes, once, with the Mac plugged in, unlocked and its screen on. Leave the window in front and the machine alone; music plays, and
 for 45 seconds a black window covers the picture.
 
 ```bash
@@ -81,6 +81,8 @@ caffeinate -dims python tools/pacing.py
 It goes through seven parts by itself and prints a table with a row for each: normal, covered, map, reloads, no vsync,
 silent, normal again. How to read it against `normal`:
 
+- `NOT VALID`: the window was hidden outside the part `covered`, or the screen was locked or off. The numbers do not
+  count; run it again. The run of 2026-12-31 was one of those.
 - `normal` FAILs the limit: the unevenness is there with nothing else going on. `held up by` says where: the swap (macOS or
   the display), sleeping too long (timers), drawing, or work before the frame.
 - `covered` WORSE: hiding the window explains the dip of the Gate 3 soak, and the limiter does not make up for it on
