@@ -31,12 +31,13 @@ BLOCK = 256
 
 
 class Stream:
-    """An input stream that calls its callback on a thread while its box is plugged in."""
+    """An input stream that collects sound on a thread, to be read, while its box is plugged in."""
 
     latency = 0.005
 
-    def __init__(self, card: "Card", callback, finished_callback=None, samplerate=RATE, channels=2, **_):
-        self.card, self.callback, self.finished = card, callback, finished_callback
+    def __init__(self, card: "Card", finished_callback=None, samplerate=RATE, channels=2, **_):
+        self.card, self.finished = card, finished_callback
+        self.collected: list[np.ndarray] = []
         self.rate, self.channels = samplerate, channels
         self.active = True
         self._halt = threading.Event()
@@ -55,8 +56,15 @@ class Stream:
             block = np.repeat((0.5 * np.sin(2 * np.pi * 60 * t))[:, None], self.channels, axis=1)
             if self.card.playing is not None:
                 block[:, [i for i in range(self.channels) if i not in self.card.playing]] = 0.0
-            status = SimpleNamespace(input_overflow=True) if self.card.overflow else None
-            self.callback(block.astype(np.float32), BLOCK, None, status)
+            self.collected.append(block.astype(np.float32))
+
+    @property
+    def read_available(self) -> int:
+        return BLOCK * len(self.collected)
+
+    def read(self, frames: int) -> tuple[np.ndarray, bool]:
+        blocks = [self.collected.pop(0) for _ in range(frames // BLOCK)]
+        return np.concatenate(blocks), self.card.overflow
 
     def abort(self) -> None:
         self._halt.set()
@@ -147,7 +155,7 @@ def test_a_pulled_cable_is_lost_within_a_second_and_the_features_come_to_rest(ca
     until(lambda: features.energy > 0.3, 2)
 
 
-def test_an_error_in_the_callback_loses_the_device(card, monkeypatch) -> None:
+def test_an_error_while_reading_loses_the_device(card, monkeypatch) -> None:
     source = DeviceSource()
     source.start()
     until(lambda: source.timeline.head_time > 0.05, 2)
@@ -166,6 +174,17 @@ def test_overflows_are_counted_and_are_no_loss(card) -> None:
     source.start()
     until(lambda: source.overflows > 5, 2)
     assert source.status() == "ok"
+
+
+def test_python_is_never_called_by_the_sound_card(card) -> None:
+    """A busy Python would answer it too late, and other programs on the same device would hear gaps."""
+    options = []
+    real = card.InputStream
+    card.InputStream = lambda **given: options.append(given) or real(**given)
+    source = DeviceSource()
+    source.start()
+    until(lambda: source.timeline.head_time > 0.05, 2)
+    assert options and not any("callback" in given for given in options)
 
 
 @pytest.mark.parametrize("rate, wanted, block", [(48000, 44100, 512), (44100, 48000, 256), (48000, 44100, 1)])
