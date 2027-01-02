@@ -5,9 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from oblique.control.actions import register_action, run_action
-from oblique.control.server import number
+from oblique.control.server import number, switch
 from oblique.core import window_keys
-from oblique.core.errors import ObliqueError
 from oblique.core.output_stage import BLACKOUT_FADE_S
 
 if TYPE_CHECKING:
@@ -21,13 +20,6 @@ def install(show: Show) -> None:
     def report() -> None:
         show.server.set_status("blackout", stage.blacked_out)
         show.server.set_status("frozen", stage.frozen)
-
-    def switch(on: bool | None, now: bool) -> bool:
-        if on is None:
-            return not now
-        if not isinstance(on, bool):
-            raise ObliqueError("USAGE_ERROR", f"on must be true or false, got {on!r}.")
-        return on
 
     def blackout(on: bool | None = None, fade_s: float = BLACKOUT_FADE_S) -> dict[str, bool]:
         stage.blackout(switch(on, stage.blacked_out), number("fade_s", fade_s, minimum=0.0))

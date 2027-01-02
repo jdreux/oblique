@@ -316,6 +316,13 @@ and `frozen`.
 `t` in patch time is the place in the track while a file plays. With a sound device all of these fail with
 `USAGE_ERROR`, except `loop.clear`. Without sound they move patch time alone.
 
+#### `pause`
+
+`on` (`true` stops, `false` goes on, left out turns it over). The sound stops and the picture stays where it is, with
+its values, its scene and the place in the track. Values, swaps, scenes and `seek` still work and are drawn at that
+moment, without fades. A device is still listened to, and going on hears what it sends then. Returns `paused`. It is
+an action too.
+
 #### `seek`
 
 `t` (seconds). The next frame is at `t`, and the sound goes on from there, also after the track has ended.
@@ -511,6 +518,7 @@ The entries of the show's state that changed. The first one after subscribing ho
 | `machines` | The `machine` and `state` of each entry of [`machine.list`](#machinelist) |
 | `plugged_in` | `machines`: the Elektron machines that are plugged in, looked up once a second, each with `name`, `label`, `device`, `inputs` (channels it sends now), `of` (all it has) and `tested`. `used`: the one that [`machine.use`](#machineuse) took, or `null` |
 | `blackout` | `true` while blacked out or fading to it |
+| `paused` | `true` while the show stands still after [`pause`](#pause) |
 | `frozen` | `true` while the picture is frozen |
 | `scene` | `name` (the scene shown or on its way) and `fading_from` (during a fade between two scenes, else `null`); `null` for a patch without scenes |
 | `take` | `number` of the take on screen, or the one it was changed from (`null` if in none), and `changed` |

@@ -1,4 +1,5 @@
 import AppKit
+import CoreMIDI
 import MetalKit
 import UniformTypeIdentifiers
 import WebKit
@@ -141,7 +142,7 @@ final class FadingView: MTKView, MTKViewDelegate {
     static let still = NSColor(srgbRed: 0x6d / 255, green: 0x64 / 255, blue: 0x56 / 255, alpha: 1)
 }
 
-/// Covers the page whenever there is no show to see, so the window is never blank.
+/// Covers the page whenever there is no show to see, so the window is never blank. Its light falls behind the home screen.
 final class StatusView: NSView {
     let fading: FadingView
     let title = NSTextField(wrappingLabelWithString: "")
@@ -150,6 +151,7 @@ final class StatusView: NSView {
 
     let again: NSButton
     private let showLogs: NSButton
+    private let stack = NSStackView()
 
     init(background: NSColor, target: AnyObject, play: Selector, logs: Selector, patches: Selector) {
         again = NSButton(title: "Try Again", target: target, action: play)
@@ -171,7 +173,7 @@ final class StatusView: NSView {
         detail.isSelectable = true
         let choose = NSButton(title: "Choose Patch", target: target, action: patches)
         buttons.setViews([again, choose, showLogs], in: .leading)
-        let stack = NSStackView(views: [name, title, detail, buttons])
+        stack.setViews([name, title, detail, buttons], in: .top)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -192,19 +194,26 @@ final class StatusView: NSView {
     }
 
     func show(
-        _ title: String, _ detail: String = "", working: Bool = false, failed: Bool = false, stopped: Bool = false
+        _ title: String, _ detail: String = "", working: Bool = false, failed: Bool = false
     ) {
         self.title.stringValue = title
         self.title.textColor = working ? .secondaryLabelColor : FadingView.light
         self.detail.stringValue = detail
         self.detail.isHidden = detail.isEmpty
         if fading.working != working { fading.working = working }
-        buttons.isHidden = !failed && !stopped
-        showLogs.isHidden = !failed
-        again.title = failed ? "Try Again" : "Play"
-        again.keyEquivalent = failed ? "\r" : stopped ? " " : ""  // while a patch plays, the page has the keys
+        buttons.isHidden = !failed
+        again.keyEquivalent = failed ? "\r" : ""  // while a patch plays, the page has the keys
+        stack.isHidden = false
         isHidden = false
         fading.needsDisplay = true  // what it drew before it was hidden is out of date
+    }
+
+    /// Only the light, for the home screen.
+    func showLight() {
+        stack.isHidden = true
+        again.keyEquivalent = ""
+        isHidden = false
+        fading.working = true
     }
 }
 
@@ -278,15 +287,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         window.makeKeyAndOrderFront(nil)
         window.placeButtons()
         NSApp.activate(ignoringOtherApps: true)
-        if UserDefaults.standard.string(forKey: "patch") == nil {
-            status.show("Choose a patch to begin.", stopped: true)
-            showOpener()
-        } else if !FileManager.default.fileExists(atPath: file(of: patch)) {
-            status.show("\(name(of: patch)) is no longer there.", "Choose another patch.", stopped: true)
-            showOpener()
-        } else {
-            play()
-        }
+        hasPatch ? play() : goHome()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
@@ -308,22 +309,128 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     @objc func play() {
         if updating { return }
+        homeScreen.isHidden = true
         status.show("Starting \(name(of: patch))…", working: true)
         playNext = true
         if let show { show.stop() } else { start() }
         tellPage()
     }
 
-    @objc func stop() {
+    /// Whether the page of a show is there to see, or covered by the home screen only.
+    var onPage: Bool { show?.opened == true && show?.stopping == false && (atHome || status.isHidden) }
+
+    /// A patch stops where it is and goes on from there. One that is still starting is given up.
+    @objc func playOrStop() {
         if updating { return }
-        playNext = false
-        show?.stop()
-        status.show("Stopped", name(of: patch), stopped: true)
-        page.loadHTMLString("", baseURL: nil)
-        tellPage()
+        if atHome { return hasPatch ? leaveHome() : showOpener() }
+        if onPage { return page.evaluateJavaScript("window.oblique?.toggle(); null") }
+        playNext || show?.stopping == false ? goHome() : play()
     }
 
-    @objc func playOrStop() { playNext || (show.map { !$0.stopping } ?? false) ? stop() : play() }
+    /// The display stays on while a patch plays.
+    func stayAwake(_ on: Bool) {
+        if on == (activity != nil) { return }
+        activity.map(ProcessInfo.processInfo.endActivity)
+        activity =
+            on
+            ? ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical], reason: "A patch is playing")
+            : nil
+    }
+
+    // MARK: Home
+
+    /// What `home.html` shows over the falling light: the way to a patch and to the settings. A fresh install starts there.
+    lazy var homeScreen: WKWebView = layer("home")
+    var atHome: Bool { !homeScreen.isHidden }
+
+    /// Whether there is a patch to go on with.
+    var hasPatch: Bool {
+        UserDefaults.standard.string(forKey: "patch") != nil
+            && FileManager.default.fileExists(atPath: file(of: patch))
+    }
+
+    /// The patch stands still meanwhile, with everything that was changed, and goes on when the person comes back.
+    @objc func goHome() {
+        if updating { return }
+        if atHome { return hasPatch ? leaveHome() : NSSound.beep() }
+        if onPage {
+            page.evaluateJavaScript("window.oblique?.away(); null")
+        } else {
+            playNext = false
+            show?.stop()
+        }
+        if !opener.isHidden { hideOpener() }
+        homeScreen.isHidden = false
+        status.showLight()
+        window.makeFirstResponder(homeScreen)
+        fillHome()
+    }
+
+    func leaveHome() {
+        guard onPage else { return play() }
+        homeScreen.isHidden = true
+        status.isHidden = true
+        window.makeFirstResponder(page)
+        page.evaluateJavaScript("window.oblique?.returned(); null")
+    }
+
+    func fillHome() {
+        let missing = UserDefaults.standard.string(forKey: "patch") != nil && !hasPatch
+        let others = recent.filter { $0 != patch && FileManager.default.fileExists(atPath: file(of: $0)) }
+        let about: [String: Any] = [
+            "patch": hasPatch ? name(of: patch) : "",
+            "open": onPage, "notice": missing ? "\(name(of: patch)) is no longer there." : "",
+            "recent": others.prefix(5).map { ["patch": $0, "name": name(of: $0)] },
+            "sound": soundName(sound), "kept": kept(), "inputs": midiInputs(),
+        ]
+        homeScreen.callAsyncJavaScript("window.home?.(about)", arguments: ["about": about], in: nil, in: .page)
+    }
+
+    func hearHome(_ message: WKScriptMessage) {
+        guard atHome, let said = message.body as? [String: Any] else { return }
+        if said["ready"] != nil { fillHome() }
+        if said["return"] != nil { back() }
+        if said["open"] != nil { showOpener() }
+        if said["logs"] != nil { showLogs() }
+        if said["update"] != nil { update() }
+        if let chosen = said["play"] as? String { open(chosen) }
+        if let name = said["keep"] as? String, let value = said["value"] { keep(name, value) }
+        hearMouse(said, in: homeScreen)
+    }
+
+    /// The names of the MIDI inputs that are connected, as the settings of a show have them.
+    func midiInputs() -> [String] {
+        (0..<MIDIGetNumberOfSources()).compactMap { index in
+            var name: Unmanaged<CFString>?
+            MIDIObjectGetStringProperty(MIDIGetSource(index), kMIDIPropertyDisplayName, &name)
+            return name?.takeRetainedValue() as String?
+        }
+    }
+
+    // What the page keeps for the next patch, in the file of `remembered.py`, which checks it.
+    lazy var keptFile: URL = {
+        let folder = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].map { URL(fileURLWithPath: $0) }
+        return (folder ?? home.appendingPathComponent(".config")).appendingPathComponent("oblique/page.json")
+    }()
+
+    func kept() -> [String: Any] {
+        let data = (try? Data(contentsOf: keptFile)) ?? Data()
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+    }
+
+    /// A show that stands still behind the home screen takes the setting too, and keeps it.
+    func keep(_ name: String, _ value: Any) {
+        if onPage {
+            page.callAsyncJavaScript(
+                "window.oblique?.keep(name, value)", arguments: ["name": name, "value": value], in: nil, in: .page)
+            return
+        }
+        let all = kept().merging([name: value]) { $1 }
+        try? FileManager.default.createDirectory(
+            at: keptFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONSerialization.data(withJSONObject: all).write(to: keptFile, options: .atomic)
+    }
 
     func start() {
         playNext = false
@@ -356,8 +463,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         do { try process.run() } catch { return fail("Oblique could not start.", error.localizedDescription) }
         self.show = show
         recent = Array(([patch] + recent.filter { $0 != patch }).prefix(12))
-        activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical], reason: "A patch is playing")
+        UserDefaults.standard.set(patch, forKey: "patch")
+        stayAwake(true)
         tellPage()
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             guard self.show === show, !show.opened, !show.stopping else { return }
@@ -383,14 +490,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func ended(_ show: Show) {
         guard show === self.show else { return }
         self.show = nil
-        activity.map(ProcessInfo.processInfo.endActivity)
-        activity = nil
+        stayAwake(false)
         tellPage()
         if let afterStop {
             self.afterStop = nil
             return afterStop()
         }
         if playNext { return start() }
+        if atHome { return }  // it is started again from there
         if !show.stopping {
             fail(show.opened ? "The show stopped by itself." : "\(name(of: patch)) could not start.", lastWords())
         }
@@ -409,6 +516,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     // MARK: Going places
 
+    /// Plays a patch that was chosen, or goes on with it if it is there already.
+    func open(_ chosen: String) {
+        if chosen != patch || show?.stopping != false { return go(to: chosen) }
+        if atHome { leaveHome() }
+    }
+
     /// Plays another patch, which Back returns from.
     func go(to patch: String, walking: Bool = false) {
         if updating { return }
@@ -418,7 +531,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
 
     func move(to next: Place, replacing: Bool) {
-        if !replacing { past = (past + [place]).suffix(100) }
+        if !replacing, UserDefaults.standard.string(forKey: "patch") != nil { past = (past + [place]).suffix(100) }
         if past.last == next { past.removeLast() }  // already there again
         place = next
         UserDefaults.standard.set(patch, forKey: "patch")
@@ -426,6 +539,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
 
     @objc func back() {
+        if atHome { return hasPatch ? leaveHome() : NSSound.beep() }
         guard !updating, let last = past.popLast() else { return NSSound.beep() }
         let samePatch = last.patch == patch
         place = last
@@ -440,6 +554,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     /// The page says where it is, and which of its buttons for the app was pressed.
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "open" { return hearOpener(message) }
+        if message.name == "home" { return hearHome(message) }
         guard message.frameInfo.isMainFrame, show?.stopping == false, let said = message.body as? [String: Any]
         else { return }
         if let choice = said["place"] as? String {
@@ -447,16 +562,22 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             walking = false
         }
         if said["ready"] != nil { tellPage() }
-        if said["toggle"] != nil { playOrStop() }
+        if let paused = said["paused"] as? Bool { stayAwake(!paused) }
+        if said["home"] != nil { goHome() }
         if said["back"] != nil { back() }
         if said["update"] != nil { update() }
         if said["logs"] != nil { showLogs() }
         if said["open"] != nil { showOpener() }
+        hearMouse(said, in: page)
+    }
+
+    /// The mouse was pressed on an empty place, which moves the window, or on the button of the sounds.
+    func hearMouse(_ said: [String: Any], in view: WKWebView) {
         if let clicks = said["drag"] as? Int { clicks == 2 ? window.performZoom(nil) : window.drag() }
         if said["menu"] != nil, let x = said["x"] as? Double, let y = said["y"] as? Double {
-            let place = NSPoint(x: x, y: page.isFlipped ? y : page.bounds.height - y)
+            let place = NSPoint(x: x, y: view.isFlipped ? y : view.bounds.height - y)
             DispatchQueue.main.async {  // after this message, as it waits until something is chosen
-                self.soundMenu.popUp(positioning: nil, at: place, in: self.page)
+                self.soundMenu.popUp(positioning: nil, at: place, in: view)
             }
         }
     }
@@ -476,6 +597,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     @objc func update() {
         if updating { return }
         playNext = false
+        homeScreen.isHidden = true
         status.show("Updating Oblique…", "It opens again when it is done.", working: true)
         updating = true
         tellPage()
@@ -524,17 +646,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     // MARK: Opening a patch
 
     /// The list that `open.html` shows over the window: a few letters find a patch. It is there without a show too.
-    lazy var opener: WKWebView = {
+    lazy var opener: WKWebView = layer("open")
+
+    /// A page of the app's own over the window, hidden at first. It answers by the handler of its name.
+    func layer(_ name: String) -> WKWebView {
         let settings = WKWebViewConfiguration()
         settings.websiteDataStore = .nonPersistent()
-        settings.userContentController.add(self, name: "open")
+        settings.userContentController.add(self, name: name)
         let view = WKWebView(frame: .zero, configuration: settings)
         view.setValue(false, forKey: "drawsBackground")  // what is below shows through
         view.isHidden = true
         view.loadFileURL(
-            project.appendingPathComponent("oblique/path_ui/static/open.html"), allowingReadAccessTo: project)
+            project.appendingPathComponent("oblique/path_ui/static/\(name).html"), allowingReadAccessTo: project)
         return view
-    }()
+    }
 
     @objc func showOpener() {
         if updating { return }
@@ -548,7 +673,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func hideOpener() {
         opener.isHidden = true
         status.again.isEnabled = true
-        window.makeFirstResponder(status.isHidden ? page : nil)
+        window.makeFirstResponder(atHome ? homeScreen : status.isHidden ? page : nil)
     }
 
     func fillOpener(again: Bool = false) {
@@ -600,7 +725,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         }
         if let chosen = said["play"] as? String {
             hideOpener()
-            if chosen != patch || show?.stopping != false { go(to: chosen) }
+            open(chosen)
         }
     }
 
@@ -626,7 +751,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
 
     @objc func chooseRecent(_ item: NSMenuItem) {
-        go(to: item.representedObject as! String)
+        open(item.representedObject as! String)
     }
 
     // MARK: Choosing
@@ -758,14 +883,20 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func words(_ name: String) -> String { name.replacingOccurrences(of: "_", with: " ").capitalized }
 
     @objc func chooseSound(_ item: NSMenuItem) {
-        sound = item.representedObject as! String
-        play()
+        change(to: item.representedObject as! String)
+    }
+
+    /// Another sound starts the patch again, from the home screen once the person goes back to it.
+    func change(to sound: String) {
+        self.sound = sound
+        if !atHome { return play() }
+        show?.stop()
+        fillHome()
     }
 
     @objc func openTrack() {
         choose(["wav", "flac", "aiff", "aif", "ogg"].compactMap { UTType(filenameExtension: $0) }, from: nil) {
-            self.sound = $0
-            self.play()
+            self.change(to: $0)
         }
     }
 
@@ -790,13 +921,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
 
     @objc func openSettings() {
-        page.evaluateJavaScript("window.oblique?.settings(); null")
+        if !opener.isHidden { hideOpener() }
+        atHome
+            ? homeScreen.evaluateJavaScript("window.settings?.(); null")
+            : page.evaluateJavaScript("window.oblique?.settings(); null")
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(back): return !updating && !past.isEmpty
-        case #selector(openSettings): return status.isHidden
+        case #selector(back): return !updating && (atHome ? hasPatch : !past.isEmpty)
+        case #selector(openSettings): return atHome || status.isHidden
         case #selector(showLogs): return true
         default: return !updating
         }
@@ -832,7 +966,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.isReleasedWhenClosed = false
-        for view in [page, status, opener] as [NSView] {
+        for view in [page, status, homeScreen, opener] as [NSView] {
             view.frame = window.contentView!.bounds
             view.autoresizingMask = [.width, .height]
             window.contentView!.addSubview(view)
@@ -852,7 +986,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let show, show.opened, !show.stopping else { return }
+        guard view === page, !atHome, let show, show.opened, !show.stopping else { return }
         status.isHidden = true
         if opener.isHidden { window.makeFirstResponder(page) }
     }
@@ -880,8 +1014,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
                 let file = self.logs.appendingPathComponent("window.png")
                 try? image?.representation(using: .png, properties: [:])?.write(to: file)
             }
-            if self.status.isHidden || !self.opener.isHidden {
-                (self.opener.isHidden ? self.page : self.opener).takeSnapshot(with: nil) { image, _ in
+            if self.status.isHidden || self.atHome || !self.opener.isHidden {
+                let top = !self.opener.isHidden ? self.opener : self.atHome ? self.homeScreen : self.page
+                top.takeSnapshot(with: nil) { image, _ in
                     save(image?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) })
                 }
             } else if let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
@@ -951,6 +1086,7 @@ addMenu("Edit", [
     item("Select All", #selector(NSText.selectAll(_:)), "a"),
 ])
 addMenu("Go", [
+    item("Home", #selector(App.goHome), "h", [.command, .shift], target: delegate),
     item("Back", #selector(App.back), "[", target: delegate),
     .separator(),
     item("Patch Above", #selector(App.patchAbove), "\u{F700}", target: delegate),

@@ -154,6 +154,10 @@ class DeviceSource(_Source):
 
     All of the device's channels go to the timeline, at the device's own sample rate.
 
+    PortAudio collects the sound in a buffer of its own, and a thread fetches it from there. Python must not
+    be called for each block instead: while it is busy it answers the sound card too late, which other programs
+    that use the same device, such as Ableton Live, can hear as gaps.
+
     A device that goes away makes :meth:`status` ``lost``. Silence then runs into the timeline in
     real time, so that analysis comes to rest, and a thread of the source looks for the device by
     its name once a second until it is back. A device that is not there to begin with is treated
@@ -177,6 +181,7 @@ class DeviceSource(_Source):
     FIRST_BLOCK_SECONDS = 2.0  # the first block of a new stream may take longer
     RETRY_SECONDS = 1.0
     TICK_SECONDS = 0.01
+    FETCH_SECONDS = 0.002  # between two looks into PortAudio's buffer, which holds some 40 ms
 
     def __init__(
         self,
@@ -194,7 +199,9 @@ class DeviceSource(_Source):
         self._lost = False
         self._name = pattern or ("Default input" if device_id is None else f"Device {device_id}")
         self._stream: Any = None
-        self._generation = 0  # of the stream; a callback of an older one is ignored
+        self._latency = 0.0
+        self._fetcher: threading.Thread | None = None
+        self._generation = 0  # of the stream; what an older one says is ignored
         self._failure: str | None = None
         self._heard_at: float | None = None
         self._opened_at = 0.0
@@ -245,8 +252,7 @@ class DeviceSource(_Source):
     @property
     def latency(self) -> float:
         """The open stream's input latency in seconds, 0 while closed."""
-        stream = self._stream
-        return float(stream.latency) if stream is not None else 0.0
+        return self._latency if self._stream is not None else 0.0
 
     @property
     def is_open(self) -> bool:
@@ -333,13 +339,14 @@ class DeviceSource(_Source):
         self._generation += 1
         self._failure = None
         self._heard_at = None
+        # Not the stream's own figure, which is the size of PortAudio's buffer: that is fetched long before it is full.
+        self._latency = float(self.device_info().get("default_low_input_latency", 0.0))
         stream = self._sd.InputStream(
             device=self.device_id,
             channels=channels,
             samplerate=rate,
             blocksize=self.blocksize,
             dtype=np.float32,
-            callback=self._callback_for(self._generation, rate),
             finished_callback=self._finished_for(self._generation),
             latency="low",
         )
@@ -350,42 +357,48 @@ class DeviceSource(_Source):
             raise
         self._stream = stream
         self._opened_at = time.monotonic()
+        arguments = (stream, self._generation, rate)
+        self._fetcher = threading.Thread(target=self._fetch, args=arguments, name="audio-fetcher", daemon=True)
+        self._fetcher.start()
 
     def _close(self) -> None:
         stream, self._stream = self._stream, None
         self._generation += 1  # what the old stream still says does not count
         if stream is None:
             return
+        if self._fetcher is not None:
+            self._fetcher.join()  # a stream must not be read while it is closed; no read waits
+            self._fetcher = None
         for end in (getattr(stream, "abort", stream.stop), stream.close):
             try:
                 end()
             except Exception as exc:
                 debug(f"Closing the audio input: {exc}")
 
-    def _callback_for(self, generation: int, rate: int) -> Any:
+    def _fetch(self, stream: Any, generation: int, rate: int) -> None:
+        """Move what *stream* has collected to the timeline until it is closed."""
         wanted = self.timeline.samplerate
         resample = None if rate == wanted else _Resampler(rate, wanted)
-
-        def callback(indata: np.ndarray, frames: int, time_info: Any, status: Any) -> None:
-            if generation != self._generation or not self._running:
-                return
-            if status:
-                if getattr(status, "input_overflow", False):
-                    self.overflows += 1
-                debug(f"Audio callback status: {status}")
-            try:
+        try:
+            while generation == self._generation:
+                ready = stream.read_available
+                if not ready:
+                    time.sleep(self.FETCH_SECONDS)
+                    continue
+                block, overflowed = stream.read(ready)
                 self._heard_at = time.monotonic()
+                if overflowed:
+                    self.overflows += 1
                 if resample is not None:
-                    indata = resample(indata)
-                if indata.shape[1] != self.timeline.channels:
-                    indata = self._fit(indata)
-                self.timeline.write(indata)
+                    block = resample(block)
+                if block.shape[1] != self.timeline.channels:
+                    block = self._fit(block)
+                self.timeline.write(block)
                 with self._arrived:
                     self._arrived.notify_all()
-            except Exception as exc:
-                self._failure = f"error in the audio callback: {exc}"
-
-        return callback
+        except Exception as exc:
+            if generation == self._generation:
+                self._failure = f"error while reading it: {exc}"
 
     def _fit(self, block: np.ndarray) -> np.ndarray:
         """*block* with as many channels as the timeline."""

@@ -1,16 +1,17 @@
-"""Moving in the track, and going round a passage of it: ``seek``, ``loop.set`` and ``loop.clear``."""
+"""Stopping and going on, moving in the track, and going round a passage: ``pause``, ``seek`` and ``loop.*``."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 from oblique.control.actions import register_action
-from oblique.control.server import number
+from oblique.control.server import number, switch
 from oblique.core import playback
 from oblique.core.errors import ObliqueError
 
 if TYPE_CHECKING:
     from oblique.control.show import Show
+    from oblique.core.reload import ReloadEvent
 
 SHORTEST_LOOP = 0.5  # seconds
 
@@ -21,6 +22,16 @@ def install(show: Show) -> None:  # noqa: C901
 
     def hears_a_device() -> bool:
         return runner.source is not None and runner.source.is_live
+
+    def pause(on: bool | None = None) -> dict[str, bool]:
+        on = switch(on, runner.hold is not None)
+        (playback.hold if on else playback.go_on)(runner)
+        show.server.set_status("paused", on)
+        return {"paused": on}
+
+    def redraw(event: ReloadEvent) -> None:
+        if event.kind == "reload_ok":  # of a shader, say
+            runner.redraw()
 
     def report() -> None:
         show.server.set_status("loop", {"start": loop[0][0], "end": loop[0][1]} if loop else None)
@@ -52,9 +63,14 @@ def install(show: Show) -> None:  # noqa: C901
             else:
                 seek(loop[0][0])
 
+    show.server.register("pause", pause)
     show.server.register("seek", seek)
     show.server.register("loop.set", set_loop)
     show.server.register("loop.clear", clear)
+    register_action("pause", pause)
     register_action("seek", seek)
+    show.on_close(show.store.watch(lambda key, value: runner.redraw()))
+    show.reloader.listeners.append(redraw)
+    show.server.set_status("paused", False)
     show.on_frame(go_round)
     report()

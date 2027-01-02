@@ -499,7 +499,40 @@ window.oblique = { // what the app calls
     document.body.classList.toggle("inset", !about.fullScreen);
   },
   settings: () => byId.settings.run(),
+  toggle: () => byId.toggle.run(),
+  // The home screen covers the page, and the show stands still meanwhile.
+  away() {
+    playsOnReturn = !paused;
+    if (playsOnReturn) stopOrPlay();
+  },
+  returned() {
+    if (playsOnReturn && paused) stopOrPlay();
+    playsOnReturn = false;
+  },
+  keep: (name, value) => (name === "scale" ? steer("scale", { scale: value }) : steer("listen", { wanted: value })),
 };
+
+// -- stop and play ---------------------------------------------------------
+
+let paused = false;
+let playsOnReturn = false;
+let pausing = 0; // requests on their way: what the show says until then is from before
+let asking = Promise.resolve(); // one after the other, so that the last one counts
+
+function stopOrPlay() {
+  const wanted = !paused;
+  drawPaused(wanted);
+  pausing++;
+  asking = asking.then(() => steer("pause", { on: wanted })).then(() => pausing--);
+}
+
+function drawPaused(now) {
+  paused = now;
+  app?.postMessage({ paused });
+  $("toggle").firstChild.data = paused ? "Play" : "Stop";
+  $("toggle").title = paused ? "Go on from here" : "Stop here";
+  $("state").textContent = paused ? "Stopped" : "";
+}
 
 // The app shows its own menus, which know the patches and the sounds, under the button that asks.
 function openMenu(menu, button) {
@@ -1290,8 +1323,7 @@ const ACTIONS = [
   { id: "teach", group: "Play", label: "Map MIDI controls", keys: ["m"], show: ["M"], can: () => state.path,
     run: () => (state.teaching ? stopTeaching() : startTeaching()) },
   { id: "blackout", group: "Play", label: "Blackout, and back", keys: ["b"], show: ["B"], can: () => state.path, run: blackout },
-  { id: "toggle", group: "Hear", label: "Stop or play", keys: [" "], show: ["Space"], can: () => app,
-    run: () => app.postMessage({ toggle: true }) },
+  { id: "toggle", group: "Hear", label: "Stop or play", keys: [" "], show: ["Space"], can: () => state.path, run: stopOrPlay },
   { id: "again", group: "Hear", label: "Play again from the start", keys: ["r"], show: ["R"], can: () => state.path,
     run: () => ($("moment").disabled ? say("Live sound has no start to go back to") : seek(0)) },
   { id: "scene", group: "Hear", label: "Go to a scene", keys: [..."123456789"], show: ["1\u20139"],
@@ -1300,6 +1332,8 @@ const ACTIONS = [
   { id: "patch", group: "Go", label: "Choose a patch", keys: ["p"], command: true, also: ["o"], show: ["\u2318", "P"], can: () => app,
     run: () => app.postMessage({ open: true }) },
   { id: "sound", group: "Hear", label: "Choose the sound", keys: ["t"], show: ["T"], can: () => app, run: () => openMenu("sound", $("sound")) },
+  { id: "home", group: "Go", label: "Home", keys: ["h"], command: true, shift: true, show: ["\u21e7", "\u2318", "H"], can: () => app,
+    run: () => app.postMessage({ home: true }) },
   { id: "back", group: "Go", label: "Back", keys: ["["], command: true, typing: true, show: ["\u2318", "["], can: () => true, run: goBack },
   { id: "settings", group: "Go", label: "Settings", keys: [","], command: true, typing: true, show: ["\u2318", ","], can: () => true,
     run: () => toggleSettings() },
@@ -1388,7 +1422,8 @@ if (app) {
   for (const id of ["patch", "sound"]) $(id).addEventListener("click", byId[id].run);
   $("patch").classList.add("menu");
   $("patch").setAttribute("aria-haspopup", "dialog");
-  $("sound").hidden = $("toggle").hidden = false;
+  $("home").addEventListener("click", byId.home.run);
+  $("sound").hidden = $("home").hidden = false;
 } else $("patch").addEventListener("click", byId.whole.run);
 
 // -- settings --------------------------------------------------------------
@@ -1556,6 +1591,7 @@ async function follow() {
     if (document.hidden) await pause(500); // nobody looks
     else await new Promise(requestAnimationFrame);
     if (frame.number !== number_ && frame.version === state.path?.id) drawFrame(frame);
+    else if (state.frame) state.frame.status = frame.status; // a show that has stopped draws none
     if (frame.sounds !== state.sounds) {
       state.sounds = frame.sounds;
       refresh();
@@ -1927,6 +1963,7 @@ function drawState({ status, trails, fps }) {
   drawEdits(status.edits);
   drawBlackout(status.blackout);
   followTeaching(status.midi);
+  if (!pausing && Boolean(status.paused) !== paused) drawPaused(Boolean(status.paused));
   const failure = status.error;
   $("problem").hidden = !failure;
   if (failure) {
@@ -1936,12 +1973,15 @@ function drawState({ status, trails, fps }) {
   }
   if (performance.now() - told < 500) return;
   told = performance.now();
-  if (fps === undefined) {
+  if (paused) {
+    drawSound();
+    if ($("settings").open && !alone) drawSizes();
+  } else if (fps === undefined) {
     if (!state.path) $("state").textContent = "Waiting for the show";
     return;
   }
-  const words = [`${fps.toFixed(0)} fps`];
-  $("state").title = fps < 55 && trails.length ? "Trails look shorter than at 60 frames a second" : "";
+  const words = paused ? ["Stopped"] : [`${fps.toFixed(0)} fps`];
+  $("state").title = !paused && fps < 55 && trails.length ? "Trails look shorter than at 60 frames a second" : "";
   if (status.audio === "lost") words.push("sound lost");
   if (status.frozen) words.push("output frozen");
   $("state").textContent = words.join(", ");
@@ -1949,7 +1989,7 @@ function drawState({ status, trails, fps }) {
   if ($("settings").open) {
     if (!alone) drawSizes();
     const speed = $("settings-speed");
-    if (speed) speed.textContent = `Now ${fps.toFixed(0)} frames a second`;
+    if (speed) speed.textContent = paused ? "" : `Now ${fps.toFixed(0)} frames a second`;
   }
   if (status.scene && document.activeElement !== $("scene")) $("scene").value = status.scene.name;
 }

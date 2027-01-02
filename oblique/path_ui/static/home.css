@@ -1,0 +1,18 @@
+/* The home screen: over the light that falls in Oblique.app. The colours, buttons and settings are those of page.css. */
+html, body { background: none; }
+body { display: block; overflow-y: auto; cursor: default; user-select: none; -webkit-user-select: none; }
+main { position: static; width: 300px; margin: 96px 0 48px 48px; overflow: visible; background: none; }
+h1 { margin-left: 12px; font: 600 22px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.2em; }
+#notice { margin: 12px 0 0 12px; color: var(--quiet); }
+nav { margin-top: 28px; }
+nav button, #recent button {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 40px; padding: 0 12px;
+  border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer;
+}
+nav button span:first-child, #recent button { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(nav, #recent) button:hover { background: #2c2822; }
+:is(nav, #recent) button:focus-visible { outline-offset: -2px; }
+#recent { margin-top: 28px; }
+#recent h2 { margin: 0 12px 4px; color: var(--quiet); font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase; }
+#recent button { display: block; min-height: 32px; color: var(--quiet); }
+#recent button:hover { color: var(--text); }

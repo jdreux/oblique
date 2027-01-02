@@ -10,7 +10,7 @@ import sounddevice as sd
 
 from oblique.core.errors import ObliqueError
 from oblique.core.logger import debug, error, info, warning
-from oblique.core.runner import AudioClock, FrameRunner, LiveClock
+from oblique.core.runner import AudioClock, FrameRunner, Hold, LiveClock
 from oblique.inputs.audio import devices
 from oblique.inputs.audio.core.base_audio_input import BaseAudioInput
 
@@ -36,8 +36,8 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
     Start *audio_input*, play it, and make *runner* follow it instead of what it plays now.
 
     A machine with speakers of its own (``heard_elsewhere``) is followed without being played.
-    A file then keeps the time, from 0. With ``None`` the sound stops and time runs on. If the input
-    cannot be started, that is raised and nothing has changed.
+    A file then keeps the time, from 0. With ``None`` the sound stops and time runs on. In a show that stands
+    still it is heard once that goes on. If the input cannot be started, that is raised and nothing has changed.
     """
     if audio_input is not None and not audio_input.is_started:
         audio_input.start()
@@ -45,9 +45,13 @@ def play(runner: FrameRunner, audio_input: BaseAudioInput | None) -> None:
         runner.playback.stop()
         runner.playback = None
     runner.source = audio_input
-    if audio_input is None or getattr(getattr(audio_input, "source", None), "heard_elsewhere", False):
-        return
-    _play_from(runner, audio_input, 0.0)
+    plays = audio_input is not None and not getattr(getattr(audio_input, "source", None), "heard_elsewhere", False)
+    if runner.hold is not None:
+        runner.hold.sounded, runner.hold.ended = plays, False
+        if plays and not audio_input.is_live:
+            seek(runner, 0.0)
+    elif plays:
+        _play_from(runner, audio_input, 0.0)
 
 
 def seek(runner: FrameRunner, t: float) -> None:
@@ -62,21 +66,61 @@ def seek(runner: FrameRunner, t: float) -> None:
         raise ObliqueError("USAGE_ERROR", message, "Start the show with a patch that plays a file.")
     if player is not None:
         player.stop()
-    if source is not None:
-        source.advance_to(t)
-        runner.source = source  # what is heard may go back once
-    if player is not None and not player.lost:
+    _put_at(runner, t)
+    if (hold := runner.hold) is not None:
+        hold.t, hold.ended = t, False
+        hold.audio_time = t if source is None else t + runner.av_offset
+        runner.redraw()
+    elif player is not None and not player.lost:
         _play_from(runner, source, t)
     else:
         runner.playback = None
         runner.clock = LiveClock(runner.clock.fps, first=t)
 
 
+def hold(runner: FrameRunner) -> None:
+    """Stand still: the sound stops, and the last frame stays until :func:`go_on`.
+
+    Time stands with it, so what changes meanwhile, such as a value or the patch, is drawn at the same moment.
+    A device is still captured.
+    """
+    if runner.hold is not None:
+        return
+    player, last = runner.playback, runner.last
+    ended = player is not None and not player.lost and player.position() is None
+    t, audio_time = (0.0, 0.0) if last is None else (last.frame.t, last.frame.audio_time)
+    runner.hold = Hold(t, audio_time, sounded=player is not None, ended=ended)
+    if player is not None:
+        player.stop()
+        runner.playback = None
+
+
+def go_on(runner: FrameRunner) -> None:
+    """Go on from where :func:`hold` stopped. An output that was lost is tried again."""
+    held, runner.hold = runner.hold, None
+    if held is None:
+        return
+    source = runner.source
+    runner.clock = LiveClock(runner.clock.fps, first=held.t)
+    live = source is not None and source.is_live
+    if not live:
+        _put_at(runner, held.t)
+    if held.sounded and not held.ended and source is not None:
+        _play_from(runner, source, 0.0 if live else held.t)
+
+
+def _put_at(runner: FrameRunner, t: float) -> None:
+    """Move the cursor of the track, if there is one."""
+    if runner.source is not None:
+        runner.source.advance_to(t)
+        runner.source = runner.source  # what is heard may go back once
+
+
 def _play_from(runner: FrameRunner, audio_input: BaseAudioInput, start: float) -> None:
     drawn_before = runner.last  # at times that say nothing about this playback
     player = runner.playback = AudioPlayback(audio_input, start=start)
     if not audio_input.is_live:
-        runner.clock = AudioClock(player.position, runner.clock.fps)
+        runner.clock = AudioClock(player.position, runner.clock.fps, first=start)
 
         def silent(position: float) -> None:
             """No output is left: real time keeps the time from here."""

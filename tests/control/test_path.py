@@ -238,6 +238,20 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path, monkeypatch):
 
             assert request(server, "seek", {"t": 5.0})[0].status == 200
             wait_for(lambda: read(server, 0)["t"] >= 5.0)
+            assert request(server, "pause", {"on": "yes"})[0].status == 409
+            assert request(server, "pause", {"on": True})[1] == {"paused": True}
+            wait_for(lambda: read(server, 0)["status"]["paused"])
+            held = wait_for(lambda: read(server, 0)["t"])
+            time.sleep(0.2)
+            assert read(server, 0)["t"] == held == show.runner.last.frame.t
+            number = read(server, 0)["number"]
+            request(server, "set", {"key": "ring.glow", "value": 0.7})
+            request(server, "load", {"name": "warm", "morph_s": 4})  # without time to morph in, it is there at once
+            drawn = wait_for(lambda: (new := read(server, 0))["number"] > number and new)
+            assert drawn["t"] == held
+            assert request(server, "values")[1]["ring.glow"]["value"] != 0.7
+            assert request(server, "pause", {"on": False})[1] == {"paused": False}
+            wait_for(lambda: read(server, 0)["t"] > held)
             assert request(server, "scene", {"name": "two"})[0].status == 200
             wait_for(lambda: read(server, 0)["version"] != frame["version"])
             assert request(server, "scene", {"name": "none"})[0].status == 409
