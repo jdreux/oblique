@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import weakref
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -28,6 +29,7 @@ from oblique.inputs.device.elektron.machines import (
 )
 
 if TYPE_CHECKING:
+    from oblique.inputs.base_input import BaseInput
     from oblique.processing.hits import Hits
 
 _RATE = 48_000  # of every machine in Overbridge mode
@@ -72,13 +74,7 @@ class ElektronInput(SourceAudioInput):
 
     def _own_source(self) -> AudioSource:
         if devices.in_show():
-            width = MOST_INPUTS if self._given is None else self._given.inputs
-            pattern = self._given.pattern if self._given else _ANY
-            running = _sources.get(pattern)
-            if running is not None and running.is_open:
-                return running  # an edit, to the names say, does not interrupt the sound
-            _sources[pattern] = source = _MachineSource(pattern, width)
-            return source
+            return open_machine(self._given)
         message = "Outside a show the Elektron input is silent."
         hint = "Render with --audio test:groove, or with a recording of the machine."
         warning(f"{message} {hint}")
@@ -89,22 +85,15 @@ class ElektronInput(SourceAudioInput):
 
     @property
     def machine(self) -> Machine | None:
-        """The machine that was asked for, else the one that is heard, ``None`` while there is none."""
-        if self._given is not None:
-            return self._given
-        if isinstance(self._source, _MachineSource):
-            return identify(self._source.device) if self._source.device else None
-        return with_inputs(self._source.timeline.channels)
+        """The machine that is heard, else the one that was asked for, ``None`` if neither is known."""
+        if isinstance(self._source, _MachineSource):  # perhaps another than this patch was made for
+            return self._source.machine or self._given
+        return self._given or with_inputs(self._source.timeline.channels)
 
     @property
     def state(self) -> str:
         """``ok``, ``waiting`` for the machine, ``partial`` if it does not send every channel, or ``stand-in``."""
-        source = self._source
-        if not isinstance(source, _MachineSource):
-            return "stand-in"
-        if source.lost or not source.device:
-            return "waiting"
-        return "partial" if source.partial else "ok"
+        return self._source.state if isinstance(self._source, _MachineSource) else "stand-in"
 
     # -- The channels ----------------------------------------------------------
 
@@ -154,32 +143,7 @@ class ElektronInput(SourceAudioInput):
 
     def describe(self) -> dict[str, Any]:
         """The machine and its channels as JSON data, each with its loudness now."""
-        machine, source = self.machine, self._source
-        timeline = source.timeline
-        levels = np.sqrt(np.mean(timeline.read_window(timeline.head_time, 2048) ** 2, axis=0))
-        own: dict[str, list[str]] = {}
-        for given, target in self.names.items():
-            channel = machine.find(target) if machine is not None else None
-            own.setdefault(channel.name if channel is not None else target, []).append(given)
-
-        def entry(channel: Channel) -> dict[str, Any]:
-            sent = levels if len(levels) <= 2 else levels[channel.inputs[0] : channel.inputs[-1] + 1]
-            level = float(sent.max()) if len(sent) else 0.0
-            data = {
-                "name": channel.name,
-                "label": channel.label,
-                "kind": channel.kind,
-                "names": own.get(channel.name, []),
-            }
-            return {**data, "level": round(level, 4)}
-
-        return {
-            "machine": None if machine is None else machine.name,
-            "label": None if machine is None else machine.label,
-            "device": source.device if isinstance(source, _MachineSource) else None,
-            "state": self.state,
-            "channels": [] if machine is None else [entry(channel) for channel in machine.channels],
-        }
+        return HeardMachine(self.source, self.machine, self.state, self.names).describe()
 
     # -- As an audio input -----------------------------------------------------
 
@@ -307,6 +271,65 @@ class ElektronChannel(BaseAudioInput):
         return np.zeros_like(chunk) if isinstance(self.timeline, _Silence) else chunk
 
 
+def open_machine(machine: Machine | None) -> AudioSource:
+    """The sound of *machine*, or of whichever is plugged in. One that runs already is shared, not interrupted."""
+    pattern = _ANY if machine is None else machine.pattern
+    running = _sources.get(pattern)
+    if running is not None and running.is_open:
+        return running
+    _sources[pattern] = source = _MachineSource(pattern, MOST_INPUTS if machine is None else machine.inputs)
+    return source
+
+
+def heard_machines(inputs: Iterable[BaseInput]) -> list[HeardMachine]:
+    """The machines that *inputs* hear, whatever sort of input each is."""
+    own = [item for item in inputs if isinstance(item, ElektronInput)]
+    found = [HeardMachine(item.source, item.machine, item.state, item.names) for item in own]
+    sources = {id(item.source) for item in own}
+    for item in inputs:
+        source = item.source if isinstance(item, SourceAudioInput) else None
+        if isinstance(source, _MachineSource) and id(source) not in sources:
+            sources.add(id(source))
+            found.append(HeardMachine(source, source.machine, source.state, {}))
+    return found
+
+
+@dataclass(frozen=True)
+class HeardMachine:
+    source: AudioSource
+    machine: Machine | None
+    state: str  # as ElektronInput.state
+    names: Mapping[str, str]  # that the patch gave its channels
+
+    def describe(self) -> dict[str, Any]:
+        """The machine and its channels as JSON data, each with its loudness now."""
+        machine, timeline = self.machine, self.source.timeline
+        levels = np.sqrt(np.mean(timeline.read_window(timeline.head_time, 2048) ** 2, axis=0))
+        own: dict[str, list[str]] = {}
+        for given, target in self.names.items():
+            channel = machine.find(target) if machine is not None else None
+            own.setdefault(channel.name if channel is not None else target, []).append(given)
+
+        def entry(channel: Channel) -> dict[str, Any]:
+            sent = levels if len(levels) <= 2 else levels[channel.inputs[0] : channel.inputs[-1] + 1]
+            level = float(sent.max()) if len(sent) else 0.0
+            data = {
+                "name": channel.name,
+                "label": channel.label,
+                "kind": channel.kind,
+                "names": own.get(channel.name, []),
+            }
+            return {**data, "level": round(level, 4)}
+
+        return {
+            "machine": None if machine is None else machine.name,
+            "label": None if machine is None else machine.label,
+            "device": self.source.device if isinstance(self.source, _MachineSource) else None,
+            "state": self.state,
+            "channels": [] if machine is None else [entry(channel) for channel in machine.channels],
+        }
+
+
 class _Silence(ChannelView):
     """The clock of another timeline, without its sound."""
 
@@ -317,8 +340,13 @@ class _Silence(ChannelView):
 class _MachineSource(DeviceSource):
     """A machine's sound device, on a timeline that is always *width* channels wide.
 
-    What the machine does not send is silent, as when it is plugged in without Overbridge.
+    What the machine does not send is silent, as when it is plugged in without Overbridge. An input that asks
+    for no channels hears the main mix, and it is not played here: it comes out of the machine, and where the
+    computer plays into the machine, it would go round.
     """
+
+    main = [0, 1]  # on every machine
+    heard_elsewhere = True
 
     def __init__(self, pattern: str, width: int) -> None:
         self.device = ""  # its name, once it has been found
@@ -327,6 +355,17 @@ class _MachineSource(DeviceSource):
         self.timeline = AudioTimeline(self.timeline.samplerate, width, _HISTORY_SECONDS)
         if not self.device:
             self._name = "Elektron machine" if pattern == _ANY else get_machine_label(pattern)
+
+    @property
+    def machine(self) -> Machine | None:
+        """Which one it is, or is waited for. ``None`` while that can be any."""
+        return identify(self.device) or next((entry for entry in MACHINES if entry.pattern == self.pattern), None)
+
+    @property
+    def state(self) -> str:
+        if self.lost or not self.device:
+            return "waiting"
+        return "partial" if self.partial else "ok"
 
     @property
     def partial(self) -> bool:

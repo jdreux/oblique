@@ -41,6 +41,7 @@ _STATUS = (
     "midi",
     "gear",
     "edits",
+    "plugged_in",
 )  # shown by the page
 
 
@@ -118,6 +119,7 @@ class LiveShow:
         self._scenes: list[str] = []
         self._track: dict[str, Any] | None = None
         self._audio: str | None = None  # the file that the track is of, "" for none
+        self._sounds = 0  # that the show has had, so that the page knows of another
         self._heard: Heard | None = None  # with live sound, instead of the track
         self._reader = threading.Thread(target=self._follow, name="path-show", daemon=True)
         self._reader.start()
@@ -167,6 +169,7 @@ class LiveShow:
             state = {name: self._status.get(name) for name in _STATUS}
             newer = {name: sheet for name, (came, sheet) in self._sheets.items() if came > after}
             about = {"number": number, "ended": self.ended, "status": state, "trails": self._trails}
+            about["sounds"] = self._sounds
         pictures: list[bytes] = []
         if frame is not None and number != after:
             sheets = []
@@ -199,6 +202,10 @@ class LiveShow:
 
     def seek(self, t: float) -> None:
         self._client.call("seek", t=t)
+
+    def use(self, machine: str | None) -> dict[str, Any]:
+        """Hear an Elektron machine instead of the patch's own sound, or that again."""
+        return self._client.call("machine.use", name=machine)
 
     def go(self, scene: str) -> None:
         self._client.call("scene.go", name=scene)
@@ -267,6 +274,8 @@ class LiveShow:
             while len(self._paths) > _KEPT:
                 self._paths.popitem(last=False)
             self._trails, self._scenes = path["trails"], scenes
+            if audio != self._audio or path["live_audio"] != (self._heard is not None):
+                self._sounds += 1
             if not path["live_audio"]:
                 self._heard = None
             elif self._heard is None:

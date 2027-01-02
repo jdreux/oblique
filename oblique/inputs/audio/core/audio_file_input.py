@@ -30,7 +30,7 @@ class AudioFileInput(SourceAudioInput):
         super().__init__(source, chunk_size)
         self.file_path = getattr(source, "path", source.name)
         self.samplerate = source.timeline.samplerate
-        self.channels = source.timeline.channels
+        self.channels = len(self._channel_indices or range(source.timeline.channels))
 
     def read(self, channels=None) -> np.ndarray:
         """
@@ -78,7 +78,7 @@ class AudioFileInput(SourceAudioInput):
         Get a human-readable name for the input device/source.
         :return: Human-readable device name.
         """
-        return f"File: {Path(self.file_path).name}"
+        return self.source.name if self.is_live else f"File: {Path(self.file_path).name}"
 
 
 if __name__ == "__main__":

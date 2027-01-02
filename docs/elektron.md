@@ -8,6 +8,22 @@ oblique new patch my_patch --template elektron
 oblique live projects.my_patch.patch
 ```
 
+## On any patch, from the map
+
+Play a patch with `oblique path <patch>`, in Oblique.app, or with `oblique live <patch> --path`, and plug the machine in.
+Within a second or two the page says "Syntakt is plugged in." **Use its sound** puts it in the place of the patch's own sound,
+whatever that was, without touching the patch's files. The patch is not stopped. The panel then shows every channel by name,
+each with its loudness now. **Back to the patch's own sound** undoes it, and so does the end of the show. A machine that was
+turned down stays under **Inputs**.
+
+- A patch that was not written for a machine hears the **main mix**, as it would a track. One with `elektron()` has the tracks by
+  name, also if it names another machine: the names are found where the machine that is plugged in has them.
+- You hear the machine from its own outputs. Oblique does not play it a second time, here or with `elektron()`.
+- Pulled out, it is silent, and heard again when it is back.
+- From a shell: `oblique ctl machine.use name=tonverk`, and `name=null` to go back. `oblique path <patch> --audio device:tonverk`
+  starts with it.
+- On a Mac, a machine is noticed without any break in the sound that plays. Taking it can restart the sound system once.
+
 ## Tracks by name
 
 Set `USB CONFIG` to `OVERBRIDGE` on the machine, and install Elektron's Overbridge, which brings the sound driver.

@@ -37,7 +37,7 @@ class SourceAudioInput(BaseAudioInput):
     ) -> None:
         super().__init__(chunk_size=chunk_size)
         self._source = source
-        self._channel_indices = channels
+        self._channel_indices = getattr(source, "main", None) if channels is None else channels
         self._wrap_channels = wrap_channels  # override: channel i is source channel i % n
         self._cursor = 0
         self._running = False

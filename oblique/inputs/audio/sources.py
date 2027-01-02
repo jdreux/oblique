@@ -56,6 +56,8 @@ class _Source:
     """Shared by the built-in sources. Several inputs may use one source."""
 
     live = False  # True when samples arrive on their own clock
+    main: list[int] | None = None  # the channels that are the whole sound, if it also has parts of it
+    heard_elsewhere = False  # True when it has speakers of its own, so that it is not played here
     name = ""
 
     def __init__(self) -> None:
@@ -523,9 +525,16 @@ def open_source(spec: str) -> AudioSource:
         raise ValueError(f"'patch' names no source of its own. Use {SPEC_FORMS}.")
     kind, name = _parse(spec)
     if kind == "device":
+        from oblique.inputs.device.elektron.machine_input import open_machine
+        from oblique.inputs.device.elektron.machines import MACHINES, identify
+
         from .core.audio_device_input import find_audio_device_like
 
-        descriptor = find_audio_device_like(name)
+        machine = next((entry for entry in MACHINES if entry.name == name.lower()), None)
+        descriptor = find_audio_device_like(name) if machine is None else None
+        machine = machine or identify(name if descriptor is None else descriptor.name)
+        if machine is not None:
+            return open_machine(machine)
         if descriptor is None:
             if not devices.missing_ok():
                 raise AudioDeviceError(f"No audio capture device matches pattern '{name}'.")
@@ -580,6 +589,30 @@ def override(spec: str | None) -> Iterator[None]:
         yield
     finally:
         _active = previous
+
+
+def active_override() -> object:
+    """What stands for the override in force, the same for as long as it is, or ``None`` without one."""
+    return _active
+
+
+@contextmanager
+def replacing_override(other: object) -> Iterator[None]:
+    """Put *other*, a source string or what :func:`active_override` gave, in place of the override in force.
+
+    It stays after the block, unless that raises: then the one before is back.
+    """
+    global _active
+    previous = _active
+    try:
+        if isinstance(other, str):
+            set_audio_override(other)
+        else:
+            _active = cast("_Override | None", other)
+        yield
+    except BaseException:
+        _active = previous
+        raise
 
 
 def override_source() -> AudioSource | None:

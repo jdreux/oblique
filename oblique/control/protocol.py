@@ -47,6 +47,7 @@ METHODS = (
     "loop.set",
     "loop.clear",
     "machine.list",
+    "machine.use",
     "path.get",
     "path.choose",
     "path.scale",

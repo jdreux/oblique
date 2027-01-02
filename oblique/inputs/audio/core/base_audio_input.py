@@ -17,6 +17,12 @@ class BaseAudioInput(BaseInput, ABC):
         """Initialize the audio input source."""
         self.chunk_size = chunk_size
 
+    @classmethod
+    def made_under(cls) -> object:
+        from ..sources import active_override
+
+        return active_override()
+
     @property
     def source(self) -> "AudioSource":
         """Where this input's audio comes from."""
