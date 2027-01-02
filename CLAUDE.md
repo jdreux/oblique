@@ -32,9 +32,30 @@ python tools/checks.py
 also work without a display (EGL); `xvfb-run` is needed for windowed commands.
 `OBLIQUE_REQUIRE_GPU=1` turns a missing GPU context into a test failure instead of a skip.
 
+## Patch edits
+
+A change that stays inside one patch's folder under `projects/` takes the fast way. Everything else, such as a
+change to `oblique/`, `macos/` or a file that several patches use, takes the normal way with tests and a pull request.
+
+1. **Edit where the show runs.** Oblique.app and `oblique live` play the files of their checkout and take over an edit in
+   about a second. On the artist's computer, edit that checkout, not a clone or a worktree of it.
+2. **Show first.** No tests, lint, render, video, commit, pull request or install before the artist has seen the change. The reload
+   is the check: a broken edit leaves the last good picture and gives the error. How to read it, and what it does
+   not cover: [the fast loop](docs/building-together.md#the-fast-loop).
+3. **When the artist keeps it,** run `oblique check <patch> --duration 24` and the patch's own test file if it has one, such as
+   `python -m pytest tests/test_edge.py`, while you go on with the next change. Do not run `tools/checks.py`: the
+   pull request runs all core tests in CI.
+4. **Commit once, at the end of the session,** in that checkout and on the branch it is on, with only the files of the patch and its
+   test. Look at `git status` first, and leave changes that are not yours. Push the commit to a branch of its own
+   (`git push origin HEAD:refs/heads/patch-<name>-<date>`) and open a pull request. Merge it with a merge
+   commit, never a squash, so that **Update Oblique** can move the checkout forward afterwards.
+
+The test file of a patch checks that it plays through without errors or flashing. Do not write tests for how it
+looks, or for values that the artist will change.
+
 ## Tests
 
-There are two suites. **Core** is the default, and is what to run before a commit or a merge: rendering
+There are two suites. **Core** is the default, and is what to run before a commit or a merge of anything but a patch edit: rendering
 and golden frames, sound sync, reload, live control, the toolkit and errors. **Extended** adds
 the slow and the exhaustive: every reference patch, recipe, study and catalogue picture, every value of
 every module, the minute of soak and the speed limits. It runs only before a major release, such as

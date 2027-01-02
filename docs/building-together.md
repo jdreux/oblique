@@ -99,6 +99,49 @@ take it off. They take effect at once. The resolution and the MIDI inputs are ke
    does. Take the way of working from a reference, never the piece itself ([look/references.md](look/references.md)).
    Write the artist's words down with `note` (`by="artist"`).
 
+### The fast loop
+
+The artist watches the patch play while you edit its file, in the folder that the show runs from. Nothing stands
+between an edit and the picture but the reload, which takes about a second. So do not run tests, lint, `check_patch` or a
+render, and do not commit, before they have seen a change.
+
+The reload is the check. It builds the whole patch and draws two frames of the scene on screen before it swaps the
+picture, and if that fails, the last good picture stays and you get the error. That covers syntax, names, keywords,
+channels of a machine that do not exist, and shaders. It does not cover:
+
+- **Scenes that are not on screen.** They are built, but not drawn. After a change to one, run
+  `oblique check <patch> --scene <name>`, a few seconds,, or go to it with `live_scene_go`.
+- **The kind of a value given in `.to()`.** `depth="deep"` is only found when that module is drawn.
+
+Over MCP, `live_reload` says how it went. In a shell, start this once, beside the show, and read its last lines after each edit:
+
+```bash
+oblique ctl --as watch subscribe events=status,error > /tmp/oblique-events.log &
+tail -n 3 /tmp/oblique-events.log       # "reload": {"state": "ok"}, or the error with its file and line
+oblique ctl --as watch frame.grab path=/tmp/look-1.png max_width=640    # see what they see; a new name each time
+```
+
+Start it again after the show has been restarted. Always give `--as watch` or `--as agent`: without it
+`oblique ctl` acts as the artist.
+
+This works with Oblique.app too. It plays the files of its checkout, so edit them there and leave the app open. Its
+`oblique` is in `~/Library/Application Support/Oblique App/venv/bin/`. The app gives an agent the role `watch` only, so
+the `live_*` tools that change a show do not work there; change the file instead.
+
+What to run, and when:
+
+| When | Run |
+| --- | --- |
+| Each edit | Nothing. Read the reload's result |
+| They say to keep it | `oblique check <patch> --duration 24`, and the patch's own test file if it has one, while you go on with the next thing |
+| Before a set | `oblique check` for every scene, and [rehearsal](stage-checklist.md) |
+
+Get a rough version on screen first and tune it there, together. Make test sounds, pictures, videos and pages of
+documentation only when they are asked for. If the show cannot be reached, for example from a machine in the cloud,
+say so at once, and show a still from `oblique render <patch> --t 12` instead of a video.
+
+This loop is for the patch's own folder. A change to `oblique/`, or to a file that other patches use, is not a patch edit.
+
 ### A round
 
 1. **Take one thing.** Say what you will change and why, in a sentence.
@@ -161,7 +204,7 @@ A running show takes a change from its list as soon as the code has it. One that
   faults, such as clipping or flashing. It does not know what the artist is after.
 - What they turned down stays out, also in another form. If you think they are missing something, say so
   once, and show it.
-- `check_patch` before they play it: a good-looking patch can still drop frames or flash too much.
+- `check_patch` before they play it to an audience, not before each look: a good-looking patch can still drop frames or flash too much.
 
 ### Changing what is on their screen
 

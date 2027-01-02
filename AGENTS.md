@@ -7,7 +7,8 @@ To build a patch with a person who directs, follow [docs/building-together.md](d
 
 ## Rules for implementing agents
 
-These apply to every work package of the rework.
+These apply to every work package of the rework. They do not apply to a change inside one patch's folder: that
+follows "Patch edits" in [CLAUDE.md](CLAUDE.md), which shows the change first and runs no suite.
 
 **Before starting**
 
