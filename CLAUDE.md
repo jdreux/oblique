@@ -574,6 +574,9 @@ class GlowParams(BaseAVParams):
     radius: ParamFloat = param(8.0, min=0.0, max=64.0, unit="px", doc="Reach of the glow.")
 ```
 
+A value of a kind that the field's hint does not allow is refused as the patch loads (`PATCH_VALUE_KIND`, `wrong_kinds()` in
+`oblique/core/params.py`), in every scene. So hint each field with all that it takes. What a function returns is not checked.
+
 Without a declared range it is 0 to `max(1, 2 * default)`. `_resolve_param()` still resolves lists and strings, and `_resolve_resolution()` the size.
 
 ### Values Set from Outside

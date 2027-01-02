@@ -30,9 +30,10 @@ from typing import (
 import moderngl
 
 from oblique.core import building, profiler
+from oblique.core.errors import ObliqueError
 from oblique.core.frame import frame_serial
 from oblique.core.param_store import ParamEntry, active_store, module_name
-from oblique.core.params import STRUCTURAL_FIELDS
+from oblique.core.params import STRUCTURAL_FIELDS, wrong_kinds
 from oblique.core.renderer import PassUniforms, render_to_texture, target_pool
 from oblique.core.targets import DEFAULT_FORMAT, released_owners
 from oblique.processing.base_processing_operator import BaseProcessingOperator
@@ -243,6 +244,8 @@ class BaseAVModule(ABC, Generic[P, U]):
         if not hasattr(self, "frag_shader_path") or not isinstance(self.frag_shader_path, str):
             raise TypeError(f"{self.__class__.__name__} must define a class attribute 'frag_shader_path' (str)!")
         self.params = params
+        if frame_serial() is None:  # while the patch is built, so that a mistake in any scene shows at once
+            self._refuse_wrong_kinds()
 
         # First part of the keys of this module's values. The store adds _2 to a name already taken.
         self.name: str = _checked_name(getattr(params, "name", None)) or module_name(type(self))
@@ -694,6 +697,20 @@ class BaseAVModule(ABC, Generic[P, U]):
     # ------------------------------------------------------------------
     # Chainable composition API: .to() and .mix()
     # ------------------------------------------------------------------
+
+    def _refuse_wrong_kinds(self) -> None:
+        wrong = wrong_kinds(self.params)
+        if not wrong:
+            return
+        who = getattr(self.params, "name", None) or type(self).__name__
+        file, line = next(iter(building.lines_that_make(self)), (None, None))
+        raise ObliqueError(
+            "PATCH_VALUE_KIND",
+            f"{who}: " + "; ".join(f"{name} takes {wanted}, not {given}" for name, wanted, given in wrong) + ".",
+            f"'oblique describe {type(self).__name__}' lists what each value takes.",
+            file,
+            line,
+        )
 
     def to(self, module_cls: type["BaseAVModule"], **kwargs: Any) -> "BaseAVModule":
         """Chain this module's output as the primary texture input of *module_cls*.

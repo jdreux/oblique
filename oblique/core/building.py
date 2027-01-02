@@ -50,14 +50,14 @@ def recording(running: Sequence[BaseInput] = ()) -> Iterator[Built]:
 
 def note_module(module: BaseAVModule) -> None:
     if _open is not None:
-        module.made_at = _lines_that_make(module)
+        module.made_at = lines_that_make(module)
         _open.modules.append(module)
 
 
-def _lines_that_make(module: BaseAVModule) -> list[tuple[str, int]]:
+def lines_that_make(module: BaseAVModule) -> list[tuple[str, int]]:
     """The file and line of the patch that build *module*, and then those that called for it, innermost first."""
     found = []
-    frame = sys._getframe(2)  # what called the module's constructor or one that extends it
+    frame = sys._getframe(1)  # up to what called the module's constructor or one that extends it
     while frame is not None and frame.f_code.co_filename != _LOADER:
         file = frame.f_code.co_filename
         own = frame.f_code.co_name == "__init__" and frame.f_locals.get("self") is module
