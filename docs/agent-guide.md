@@ -74,7 +74,9 @@ within minutes.
    (templates: `basic`, `audio`, `elektron`, `feedback`), or copy a recipe's folder from `projects/cookbook/` to
    `projects/my_patch/`. Existing files are never overwritten by `new`. Leave `projects/personal/` alone:
    it holds one artist's own pieces, not examples.
-5. **Check:** `oblique check projects.my_patch.patch --duration 24`. Fix errors first. By default `check` covers
+5. **Check:** In a running show the reload is the check, so go on to the next step; the rest of this one waits until
+   the artist keeps the change ([the fast loop](building-together.md#the-fast-loop)). Without a show, run
+   `oblique check projects.my_patch.patch --duration 24` and fix errors first. By default `check` covers
    only the first 4 seconds, which in `test:groove` is a quiet intro.
 6. **Look at it yourself** before you show it. In a running show, `live_watch`; else
    `oblique sheet projects.my_patch.patch --start 8 --duration 4`. A passing check does not mean that the picture is
