@@ -1,15 +1,18 @@
 """``oblique path``: what the page is served, and that nobody else is served."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import HTTPConnection
+from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from oblique.cli import build_parser, main
 from oblique.core.errors import ObliqueError
-from oblique.path_ui import play, remembered
+from oblique.path_ui import play, remembered, stills
 from oblique.path_ui import server as server_module
 from oblique.path_ui.server import STATIC, PathServer
 
@@ -151,6 +154,41 @@ def test_what_the_page_keeps():
     assert remembered.recall("scale") is None and remembered.recall("midi") is None
     remembered._file().write_text("no JSON")
     assert remembered.recall("scale") is None
+
+
+def test_settings_kept_at_the_same_moment_are_all_kept():
+    with ThreadPoolExecutor(3) as pool:
+        for _ in range(50):
+            some = {"scale": 0.5, "midi": "Knobs", "panel": 400}
+            list(pool.map(remembered.remember, some, some.values()))
+            assert {name: remembered.recall(name) for name in some} == some
+            list(pool.map(remembered.remember, some, [None] * 3))
+
+
+def test_a_played_patch_leaves_its_picture(monkeypatch, tmp_path):
+    hooks, kept = [], []
+    light = np.zeros((9, 16, 4), np.uint8)
+    picture = SimpleNamespace(size=(16, 9), dtype="f1", read=light.tobytes)
+    server = SimpleNamespace(defer=lambda work, *about: kept.append(work(*about)))
+    show = SimpleNamespace(runner=SimpleNamespace(present=picture), server=server, on_frame=hooks.append)
+    stills.keep_still(show, "projects.umbra.patch")
+    assert not hooks  # only the app asks for it
+    monkeypatch.setenv("OBLIQUE_STILLS", str(tmp_path / "stills"))
+    stills.keep_still(show, "/sets/my rain.py")
+    hooks[0](stills.FIRST_S - 1)
+    hooks[0](1)
+    assert not kept  # it is dark
+    light[4, 4] = 200
+    picture.read = light.tobytes
+    hooks[0](stills.AGAIN_S)
+    hooks[0](100)
+    assert len(kept) == 1 and (tmp_path / "stills" / "_sets_my_rain.py.png").is_file()
+
+
+def test_the_pictures_that_come_along_are_of_patches():
+    root = Path(__file__).parents[1]
+    names = [file.stem for file in (root / "projects" / "stills").glob("*.png")]
+    assert names and all((root / (name.replace(".", "/") + ".py")).is_file() for name in names)
 
 
 @pytest.mark.parametrize(

@@ -239,7 +239,7 @@ oblique path                                      # follow the running show
 oblique live projects.umbra.patch --path          # both at once
 oblique path projects.studies.skin --t 12 --no-browser   # begin there; only print the link
 
-# The same in a Mac app, with menus for the patch and the sound (macos/README.md)
+# The same in a Mac app, with a list to open patches from (macos/README.md)
 macos/build.sh
 
 # The tools, with the JSON Schema of their parameters
@@ -643,7 +643,9 @@ control socket. `play_patch` plays a patch without a window and opens it. `PathS
 answer. The page is plain HTML, CSS and JavaScript without a build, sets names and messages as text only, and uses
 violet for what the sound moves and nothing else. Its keys are few and all in `ACTIONS` in `page.js`, from which the
 hints on buttons and the `?` list are drawn: plain keys play and change the patch, `⌘` is for the app (`⌘,`, `⌘[`, `⌘Z`).
-Oblique.app adds no bar of its own. The page asks it for its menus and Back by `app.postMessage`, and it answers through `window.oblique`. The chosen module or input is in the address, so Back works.
+Oblique.app adds no bar of its own. The page asks it for its menus and Back by `app.postMessage`, and it answers through `window.oblique`.
+The list that opens a patch (`open.html`, `⌘P`) is a page of its own that the app lays over the window, as it is needed
+without a show too. `stills.py` keeps the pictures in it. The chosen module or input is in the address, so Back works.
 
 The page is a map. `lay_across` places the nodes on a plane, and `lay_out` does where the window is narrow; `page.js`
 moves a camera over it (`look`, `putAll`) and keeps names and lines the same size at any distance. The panel is there

@@ -303,8 +303,12 @@ oblique path projects.umbra.patch
    passes its value. Do the same with the blackout and a pad. Press `p`, save a preset, turn a dial and load the preset over 2
    seconds. Expected: the dial glides back. Do this once in Oblique.app, where typing the name must not run any key.
 9. In Oblique.app, the new bar: nothing sits above it, the three window buttons do not cover **OBLIQUE**, and the window can be
-   dragged by it. Press `o` and `t`. Expected: the menus of the patch and the sound open under their buttons, and choosing
-   in them works. `⌘,` opens the settings and closes them, and `⌘[` closes them too. Press Space. Expected: the patch
+   dragged by it. A double click on it makes the window large, and in full
+   screen **OBLIQUE** moves to the left edge. Press `t`. Expected: the menu of the sound opens under its button, and choosing in it works.
+   Press `⌘P`, type `sho` and press Return. Expected: the list opens with a picture for each patch and the recent ones first, and
+   Shore plays. `⌘P` and Return go back to the patch before. Press `⌘O` and choose a folder with a patch in it. Expected: it
+   is in the list. Stop with Space, press `⌘P` and type a name with a space in it. Expected: the patch does not start before Return.
+   `⌘,` opens the settings and closes them, and `⌘[` closes them too. Press Space. Expected: the patch
    stops, and Space plays it again. In the settings choose a MIDI input. Expected: only that device appears under **Inputs**, also after the
    next start. The size chosen before this version is forgotten once.
 10. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.

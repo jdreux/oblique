@@ -44,6 +44,7 @@ kbd {
 }
 
 header { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 14px; border-bottom: 1px solid var(--edge); white-space: nowrap; }
+body.inset header { padding-left: 84px; } /* beside the window buttons of Oblique.app */
 #wordmark { margin-right: 8px; font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.12em; }
 header h1 { min-width: 0; font-size: 13px; }
 header h1 button { max-width: 260px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }

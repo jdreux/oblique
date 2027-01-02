@@ -496,6 +496,7 @@ window.oblique = { // what the app calls
     fromApp = about;
     drawBack();
     drawSound();
+    document.body.classList.toggle("inset", !about.fullScreen);
   },
   settings: () => byId.settings.run(),
 };
@@ -504,6 +505,14 @@ window.oblique = { // what the app calls
 function openMenu(menu, button) {
   const { left, bottom } = button.getBoundingClientRect();
   app.postMessage({ menu, x: left, y: bottom + 4 });
+}
+
+// The bar is the title bar of the app's window: it moves the window, and a double click makes that large.
+if (app) {
+  document.body.classList.add("inset");
+  document.querySelector("header").addEventListener("mousedown", (event) => {
+    if (event.button === 0 && !event.target.closest("button, select, label")) app.postMessage({ drag: event.detail });
+  });
 }
 
 // A machine that is used is heard instead of what was chosen.
@@ -1288,7 +1297,8 @@ const ACTIONS = [
   { id: "scene", group: "Hear", label: "Go to a scene", keys: [..."123456789"], show: ["1\u20139"],
     can: () => $("scene").options.length, run: (key) => goScene(Number(key) - 1) },
   { id: "inputs", group: "Hear", label: "Show what comes in", keys: ["i"], show: ["I"], can: () => state.path, run: () => showInputs() },
-  { id: "patch", group: "Go", label: "Choose a patch", keys: ["o"], show: ["O"], can: () => app, run: () => openMenu("patch", $("patch")) },
+  { id: "patch", group: "Go", label: "Choose a patch", keys: ["p"], command: true, also: ["o"], show: ["\u2318", "P"], can: () => app,
+    run: () => app.postMessage({ open: true }) },
   { id: "sound", group: "Hear", label: "Choose the sound", keys: ["t"], show: ["T"], can: () => app, run: () => openMenu("sound", $("sound")) },
   { id: "back", group: "Go", label: "Back", keys: ["["], command: true, typing: true, show: ["\u2318", "["], can: () => true, run: goBack },
   { id: "settings", group: "Go", label: "Settings", keys: [","], command: true, typing: true, show: ["\u2318", ","], can: () => true,
@@ -1377,7 +1387,7 @@ $("keys").addEventListener("click", toggleHelp);
 if (app) {
   for (const id of ["patch", "sound"]) $(id).addEventListener("click", byId[id].run);
   $("patch").classList.add("menu");
-  $("patch").setAttribute("aria-haspopup", "menu");
+  $("patch").setAttribute("aria-haspopup", "dialog");
   $("sound").hidden = $("toggle").hidden = false;
 } else $("patch").addEventListener("click", byId.whole.run);
 
@@ -2071,7 +2081,8 @@ async function start() {
   const { patch, panel } = await ask("about");
   widenPanel(panel ?? PANEL.own);
   document.title = `${patch}, light path`;
-  $("patch").textContent = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
+  const name = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
+  $("patch").textContent = name.replace(/^demo_(?=.)/, "").replaceAll("_", " ").replace(/(^| )[a-z]/g, (letter) => letter.toUpperCase()); // as in the list of the app
   if (app) $("patch").append(caps(byId.patch.show));
   $("patch").title = `${patch}: ${app ? "choose another" : "show the whole patch"}`;
   app?.postMessage({ ready: true }); // to be told what it knows
