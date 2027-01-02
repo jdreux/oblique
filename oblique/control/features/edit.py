@@ -81,6 +81,7 @@ class _Editing:
                 continue
             choices.append({"name": spec.name, "about": spec.description})
         self._show.previews = previews
+        self._show.runner.redraw()
         return {"module": module, "choices": choices}
 
     def _find(self, name: Any) -> BaseAVModule:

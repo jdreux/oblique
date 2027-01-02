@@ -302,14 +302,16 @@ oblique path projects.umbra.patch
    Press `m`, click a dial and turn a knob. Expected: the bar at the top names the knob, and the knob moves the dial once it
    passes its value. Do the same with the blackout and a pad. Press `p`, save a preset, turn a dial and load the preset over 2
    seconds. Expected: the dial glides back. Do this once in Oblique.app, where typing the name must not run any key.
-9. In Oblique.app, the new bar: nothing sits above it, the three window buttons do not cover **OBLIQUE**, and the window can be
+9. In Oblique.app, the new bar: nothing sits above it, the three window buttons do not cover the house, and the window can be
    dragged by it. A double click on it makes the window large, and in full
-   screen **OBLIQUE** moves to the left edge. Press `t`. Expected: the menu of the sound opens under its button, and choosing in it works.
+   screen the house moves to the left edge. Press `t`. Expected: the menu of the sound opens under its button, and choosing in it works.
    Press `⌘P`, type `sho` and press Return. Expected: the list opens with a picture for each patch and the recent ones first, and
    Shore plays. `⌘P` and Return go back to the patch before. Press `⌘O` and choose a folder with a patch in it. Expected: it
    is in the list. Stop with Space, press `⌘P` and type a name with a space in it. Expected: the patch does not start before Return.
-   `⌘,` opens the settings and closes them, and `⌘[` closes them too. Press Space. Expected: the patch
-   stops, and Space plays it again. In the settings choose a MIDI input. Expected: only that device appears under **Inputs**, also after the
+   `⌘,` opens the settings and closes them, and `⌘[` closes them too. Press Space. Expected: picture
+   and sound stop, and the page stays. Turn a dial. Expected: the picture shows it. Space plays on from there, with the sound in time. Press
+   `⇧⌘H` or the house. Expected: the light falls, the sound stops, and Space goes back to the patch, which plays on. Do this with a machine
+   connected too. Choose a resolution in the settings of the home screen. Expected: the patch has it. In the settings choose a MIDI input. Expected: only that device appears under **Inputs**, also after the
    next start. The size chosen before this version is forgotten once.
 10. Press Ctrl-C in the terminal. Expected: it ends within a second or two, and the page says that the show has ended.
 

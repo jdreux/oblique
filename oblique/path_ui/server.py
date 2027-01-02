@@ -29,6 +29,7 @@ site sent it.
 ``POST /<secret>/scale``                ``{"scale": 0.5}``: draw the patch at half its width and height; 2 is twice
 ``POST /<secret>/panel``                ``{"width": 560}``: the width of the side panel; ``null``: its own
 ``POST /<secret>/seek``                 ``{"t": 8.0}``: move the show in the track
+``POST /<secret>/pause``                ``{"on": true}``: stop where it is; ``false``: go on from there
 ``POST /<secret>/scene``                ``{"name": "drift"}``: fade to a scene
 ``POST /<secret>/machine``              ``{"name": "tonverk"}``: hear that machine; ``null``: the patch's own sound
 ``POST /<secret>/blackout``             ``{}``: turn the output black, or bring it back
@@ -90,6 +91,7 @@ _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "scale": lambda show, asked: _keep("scale", asked["scale"], show.scale),
     "panel": lambda show, asked: remember("panel", asked["width"]),
     "seek": lambda show, asked: show.seek(asked["t"]),
+    "pause": lambda show, asked: show.pause(asked["on"]),
     "scene": lambda show, asked: show.go(asked["name"]),
     "machine": lambda show, asked: show.use(asked["name"]),
     "blackout": lambda show, asked: show.blackout(),

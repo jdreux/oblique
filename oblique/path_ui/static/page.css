@@ -46,6 +46,9 @@ kbd {
 header { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 14px; border-bottom: 1px solid var(--edge); white-space: nowrap; }
 body.inset header { padding-left: 84px; } /* beside the window buttons of Oblique.app */
 #wordmark { margin-right: 8px; font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.12em; }
+#home { padding: 4px 6px; }
+#home svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+body.inset #wordmark { display: none; } /* it is on the home screen of the app */
 header h1 { min-width: 0; font-size: 13px; }
 header h1 button { max-width: 260px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 header h1 button:not(.menu) { padding: 4px; border-color: transparent; background: none; font-size: 15px; }
@@ -154,6 +157,7 @@ main { grid-row: 3; position: relative; min-height: 0; overflow: hidden; backgro
 .members { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
 
 footer { grid-row: 5; display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 0 20px; border-top: 1px solid var(--edge); font-variant-numeric: tabular-nums; }
+#toggle { min-width: 96px; } /* as wide with either word */
 #sound { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 #state { min-width: 5em; color: var(--quiet); font-size: 13px; text-align: right; }
 #time { min-width: 4.2em; font-weight: 600; }

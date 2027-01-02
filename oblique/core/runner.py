@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
 _PRESENT_SHADER = "shaders/present.frag"
 _FADE_SHADER = "shaders/crossfade.frag"
+_STILL_FRAMES = 3  # for a change to a show that stands still: what a patch does with the frame before settles
 _MAX_LIVE_DT = 0.1  # seconds; a stall is not one long step for what moves with dt
 _STDLIB = Path(sysconfig.get_path("stdlib"))
 # Engine code that calls into patches, modules and operators. An error is seldom its fault.
@@ -106,6 +107,17 @@ class LiveClock:
         return t, dt
 
 
+@dataclass
+class Hold:
+    """Where a show stands still, which :func:`oblique.core.playback.hold` and ``go_on`` begin and end."""
+
+    t: float
+    audio_time: float
+    sounded: bool  # a sound was playing, or had ended
+    ended: bool = False
+    due: int = 0  # frames to draw, as something has changed
+
+
 class AudioClock:
     """
     Time taken from the sound that is playing, so that the picture does not drift from it.
@@ -113,7 +125,7 @@ class AudioClock:
     *position* gives where playback is in seconds, or ``None`` once it is over (see
     :meth:`oblique.core.playback.AudioPlayback.position`). While it plays, ``t`` is that position,
     and stands still with it, without ever going back. From then on ``t`` moves on from where it
-    was in real time, by *now*. ``dt`` is at most 0.1 s.
+    was in real time, by *now*. ``dt`` is at most 0.1 s. Playback starts at *first*.
     """
 
     def __init__(
@@ -121,8 +133,10 @@ class AudioClock:
         position: Callable[[], float | None],
         fps: float = 60.0,
         now: Callable[[], float] = time.perf_counter,
+        first: float = 0.0,
     ) -> None:
         self.fps = float(fps)
+        self._first = first
         self._position = position
         self._now = now
         self._previous: tuple[float, float] | None = None  # t and now of the last frame
@@ -131,7 +145,7 @@ class AudioClock:
         now = self._now()
         position = self._position()
         if self._previous is None:
-            t, dt = position or 0.0, 1.0 / self.fps
+            t, dt = self._first if position is None else position, 1.0 / self.fps
         else:
             last_t, last_now = self._previous
             t = last_t + (now - last_now) if position is None else max(last_t, position)
@@ -216,6 +230,7 @@ class FrameRunner:
         size: tuple[int, int],
     ) -> None:
         self.scenes = scenes.SceneState()
+        self.hold: Hold | None = None  # while the show stands still
         self.patch = patch
         self.clock = clock
         self.source = source
@@ -232,6 +247,7 @@ class FrameRunner:
         self.ctx = ctx
         self.size = size
         self.last: StepResult | None = None
+        self._drawn_size = size
         self._index = 0
         self._last_frame = replace(unframed_context(), dt=1.0 / clock.fps, fps=clock.fps, seed=seed, mode=mode)
         # Filled by presented(). Whoever shows the frames may set the display's period.
@@ -261,6 +277,7 @@ class FrameRunner:
             self.scenes.adopt(patch, last_serial() + 1)
         # Errors reported since the last good frame. A new patch reports its own, even the same one.
         self._reported: set[tuple[str, str | None, int | None]] = set()
+        self.redraw()
 
     def put_back(self, patch: ObliquePatch, state: scenes.SceneState) -> None:
         """Undo setting :attr:`patch`: show *patch* again, with ``scenes`` as they were then."""
@@ -304,7 +321,10 @@ class FrameRunner:
         Raises :class:`~oblique.core.errors.ObliqueError` with ``SCENE_NOT_FOUND``, which lists the
         scenes, or with what is wrong with the scene's preset.
         """
+        if self.hold is not None:
+            fade_s = 0.0  # no time passes for a fade
         self.scenes.request(self.patch, name, fade_s, curve)
+        self.redraw()
 
     def start_scene(self, name: str) -> None:
         """Start on the scene *name* without a fade or its preset, also after :meth:`restart`."""
@@ -345,14 +365,27 @@ class FrameRunner:
         self._file_audio_time = float("-inf")
         self.scenes.reset(self.patch)
 
+    def redraw(self) -> None:
+        """Say that something has changed that the picture should show, also if the show stands still."""
+        if self.hold is not None:
+            self.hold.due = _STILL_FRAMES
+
     def step(self) -> StepResult:
-        """Draw the next frame.
+        """Draw the next frame, or none in a show that stands still, which returns the last one again.
 
         Raises :class:`~oblique.core.errors.ObliqueError` for an error in the patch when offline.
         In live mode the result carries it.
         """
         started = time.perf_counter()
-        t, dt = self.clock.next()
+        hold = self.hold if self.last is not None else None
+        if hold is not None:
+            if not hold.due and self.size == self._drawn_size:
+                return self._stand_still()
+            hold.due = max(0, hold.due - 1)
+            t, dt = hold.t, 0.0
+        else:
+            t, dt = self.clock.next()
+        self._drawn_size = self.size
         if self.mode == "offline" and self.source is not None:
             self.source.advance_to(t)
         frame = FrameContext(
@@ -360,11 +393,11 @@ class FrameRunner:
             t=t,
             dt=dt,
             fps=self.clock.fps,
-            audio_time=self._audio_time(t),
+            audio_time=self._audio_time(t) if hold is None else hold.audio_time,
             seed=self.seed,
             mode=self.mode,
             audio_delay=max(0.0, -self.av_offset) if self._hears_a_device() else 0.0,
-            gear=self.gear,
+            gear=self.gear if hold is None else self.last.frame.gear,
         )
         self._index += 1
         self._last_frame = frame
@@ -396,17 +429,26 @@ class FrameRunner:
 
         # Also after an error: a blackout has to work when the patch does not. Its fade goes on by a
         # nominal frame while patch time stands still, as it does when the sound stalls.
-        store = self.store if self.store is not None else active_store()
-        picture = self.stage.apply(
-            self.present, store, dt if dt > 0 else 1.0 / self.clock.fps, strict=self.mode == "offline"
-        )
-        self._default_fbo.use()
-
+        picture = self._to_stage(dt)
         p50, p99 = self.intervals.percentiles_ms()
         frame_ms = (time.perf_counter() - started) * 1000.0
         stats = FrameStats(frame_ms, tick_ms, render_ms, p50, p99, self.intervals.dropped, self._audio_lag() * 1000.0)
         self.last = StepResult(picture, frame, failure, stats)
         return self.last
+
+    def _stand_still(self) -> StepResult:
+        """The last frame again. A blackout and the level work on."""
+        self._default_fbo.use()
+        self.last = replace(self.last, texture=self._to_stage(0.0))
+        return self.last
+
+    def _to_stage(self, dt: float) -> moderngl.Texture:
+        store = self.store if self.store is not None else active_store()
+        picture = self.stage.apply(
+            self.present, store, dt if dt > 0 else 1.0 / self.clock.fps, strict=self.mode == "offline"
+        )
+        self._default_fbo.use()
+        return picture
 
     def panic(self) -> None:
         """Black out at once, forget what the persistent targets hold, and go to the initial scene.
@@ -420,6 +462,7 @@ class FrameRunner:
         self._default_fbo.use()
         if self.to_initial_scene is not None:
             self.to_initial_scene()
+        self.redraw()
 
     def try_out(self, patch: ObliquePatch) -> None:
         """Draw two frames of *patch* at a quarter of the width and height and keep nothing of them.

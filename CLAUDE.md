@@ -324,6 +324,10 @@ Outside a frame, for example in a unit test, `process()` computes and `render_te
 - `patch`, `clock`, `source` and `size` may be replaced between steps.
 - **Live**, an exception in the tick or a render does not stop the loop. `present` keeps the last good picture (black before the first), `error` is an `ObliqueError` (`PATCH_TICK_FAILED`) with file and line, and it is logged once until a good frame has been drawn or the patch is replaced. **Offline** the `ObliqueError` is raised, with the original exception as its cause.
 
+- **Standing still:** `hold(runner)` and `go_on(runner)` (`oblique/core/playback.py`, the method and action `pause`) stop the show in place.
+  `step()` then returns the last frame, and draws only after `redraw()`, a few frames at the same `t` with `dt` 0. Setting a value, a
+  new patch, a scene and `seek` ask for that themselves. Something else that should show in a stopped show calls `runner.redraw()`.
+
 ### Frame Pacing
 
 `oblique live` waits for the display's refresh (vsync); `--fps` below the refresh rate is held by `FrameLimiter` (`oblique/core/pacing.py`), and `--no-vsync` paces by a timer alone. While a file plays, `t` is its playback position (`AudioClock`, fed by `AudioPlayback` in `oblique/core/playback.py`), so the picture does not drift from the sound; when the file ends, or no sound card opens, `t` goes on in real time. it logs the frame intervals when it ends, and `stats.get` has them. `core/runner.py` and `core/oblique_engine.py` do not sleep or read the wall clock (`tests/core/test_pacing.py`).
@@ -645,7 +649,7 @@ violet for what the sound moves and nothing else. Its keys are few and all in `A
 hints on buttons and the `?` list are drawn: plain keys play and change the patch, `⌘` is for the app (`⌘,`, `⌘[`, `⌘Z`).
 Oblique.app adds no bar of its own. The page asks it for its menus and Back by `app.postMessage`, and it answers through `window.oblique`.
 The list that opens a patch (`open.html`, `⌘P`) is a page of its own that the app lays over the window, as it is needed
-without a show too. `stills.py` keeps the pictures in it. The chosen module or input is in the address, so Back works.
+without a show too. So is its home screen (`home.html`), which a fresh install starts on, and behind which a show stands still. `stills.py` keeps the pictures in it. The chosen module or input is in the address, so Back works.
 
 The page is a map. `lay_across` places the nodes on a plane, and `lay_out` does where the window is narrow; `page.js`
 moves a camera over it (`look`, `putAll`) and keeps names and lines the same size at any distance. The panel is there

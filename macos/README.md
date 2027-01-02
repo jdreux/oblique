@@ -15,11 +15,15 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
 
 ## Behaviour
 
-- It opens with the patch that played last, and plays at once. The first time, or when that patch is gone, it shows the list of
-  patches instead.
-- While a patch starts, the icon fills the window and its light falls away. It stands still and grey when nothing plays
-  or something went wrong, and always with macOS's Reduce Motion.
-- There is one bar, with the window buttons in it, which also moves the window: **Back**, the patch, and on the right what plays and changes it, with **Settings**
+- It opens with the patch that played last, and plays at once. The first time, or when that patch is gone, it shows the home
+  screen instead.
+- The home screen is the falling light with the way back to the patch, **Open a patch**, **Settings** and the recent patches. The
+  house in the bar, or Shift+Cmd+H, goes there. The patch stops meanwhile, and nothing that was changed is lost: Space, Escape or
+  Cmd+[ goes back to it, and it plays on from there if it was playing. Its settings are those that
+  need no open patch; the page of a patch has more, such as its MIDI mappings.
+- While a patch starts, the icon fills the window and its light falls away. It stands still and grey when something went
+  wrong, and always with macOS's Reduce Motion.
+- There is one bar, with the window buttons in it, which also moves the window: **Home**, **Back**, the patch, and on the right what plays and changes it, with **Settings**
   (Cmd+,) last. Stop and the sound are at the bottom, beside the track. Each shows its key. The menu of the sound (`t`)
   is also under File in the menu bar, for when no patch plays.
 - The patch's name, or Cmd+P, opens the list of patches: the recent ones, then all of `projects/` by folder. A few letters of a
@@ -30,7 +34,8 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
 - The sound menu replaces the patch's own sound by a test track or by a file of yours (Shift+Cmd+O).
 - **Back**, or Cmd+[, returns to the module, input or patch before. A walk with the arrow keys
   is one step. Cmd+Up and Cmd+Down play the patch above or below in the list.
-- Space stops and plays, and so does Cmd+. from anywhere. Cmd+R loads the patch again. Menu shortcuts all use Command,
+- Space stops and plays, and so does Cmd+. from anywhere. A patch that is stopped stays on the page with its last picture, where its
+  values can still be changed, and plays on from there. Cmd+R loads the patch again. Menu shortcuts all use Command,
   so plain keys go to the page, and `?` lists them. They are few, and all in `ACTIONS` in
   [page.js](../oblique/path_ui/static/page.js).
 - The patch, the sound, the resolution and the MIDI inputs stay as you chose them, from patch to patch and until the next time.

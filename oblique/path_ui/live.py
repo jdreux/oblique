@@ -41,6 +41,7 @@ _STATUS = (
     "reload",
     "audio",
     "frozen",
+    "paused",
     "blackout",
     "drawing",
     "midi",
@@ -119,6 +120,7 @@ class LiveShow:
         self._trails: list[str] = []
         self._frame: dict[str, Any] | None = None
         self._number = 0  # of the frame, from 1
+        self._turns = 0  # how often the show has stopped or gone on, which the page should know at once
         self._sheets: dict[str, tuple[int, dict[str, Any]]] = {}  # the newest of each name, with its frame's number
         self._status: dict[str, Any] = {}
         self._scenes: list[str] = []
@@ -170,7 +172,8 @@ class LiveShow:
         might never get it.
         """
         with self._changed:
-            self._changed.wait_for(lambda: self._number != after or self.ended, _WAIT_S)
+            turns = self._turns
+            self._changed.wait_for(lambda: self._number != after or self._turns != turns or self.ended, _WAIT_S)
             number, frame = self._number, self._frame
             state = {name: self._status.get(name) for name in _STATUS}
             newer = {name: sheet for name, (came, sheet) in self._sheets.items() if came > after}
@@ -212,6 +215,10 @@ class LiveShow:
 
     def seek(self, t: float) -> None:
         self._client.call("seek", t=t)
+
+    def pause(self, on: bool) -> dict[str, bool]:
+        """Stop where it is, or go on from there."""
+        return self._client.call("pause", on=on)
 
     def use(self, machine: str | None) -> dict[str, Any]:
         """Hear an Elektron machine instead of the patch's own sound, or that again."""
@@ -267,6 +274,9 @@ class LiveShow:
                 with self._changed:
                     if event.name == "status":
                         self._status |= event.data
+                        if "paused" in event.data:
+                            self._turns += 1
+                            self._changed.notify_all()
                     else:
                         self._number += 1
                         before, self._frame = self._frame, event.data
