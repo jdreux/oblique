@@ -200,6 +200,6 @@ def _in_words(hint: Any) -> str:
 
 def _class_in_words(hint: type) -> str:
     if issubclass(hint, Enum):
-        return f"a {hint.__name__}, such as {hint.__name__}.{next(iter(hint)).name}"
+        return f"{hint.__name__}, such as {hint.__name__}.{next(iter(hint)).name}"
     words = ((bool, "True or False"), ((int, float), "a number"), (str, "a text"))
-    return next((text for kind, text in words if issubclass(hint, kind)), f"a {hint.__name__}")
+    return next((text for kind, text in words if issubclass(hint, kind)), hint.__name__)

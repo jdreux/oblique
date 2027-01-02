@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Literal, Tuple
+from typing import Tuple
 
 import moderngl
 from PIL import Image
@@ -29,7 +29,7 @@ class MediaParams(BaseAVParams):
             "description": "Path to the image file to load as a texture.",
         }
     )
-    aspect_mode: AspectMode | Literal["stretch", "preserve", "cover", "fill"] = field(
+    aspect_mode: AspectMode | str = field(
         default=AspectMode.PRESERVE,
         metadata={
             "description": "How the source image is fit into the output frame.",

@@ -61,6 +61,6 @@ def test_pairs_modules_and_options_are_checked_too() -> None:
         noise().to(RatioModule, cell=5)
     with pytest.raises(ObliqueError, match="not VisualNoiseModule"):
         noise().to(BitsModule, depth=noise())
-    with pytest.raises(ObliqueError, match="a CompositeOp, such as"):
+    with pytest.raises(ObliqueError, match="takes CompositeOp, such as"):
         noise().mix(noise(), op="light")
     noise().to(RatioModule, cell=(5, 5)).mix(noise(), op=CompositeOp.LIGHT)
