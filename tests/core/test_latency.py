@@ -18,6 +18,7 @@ from oblique.core.targets import read_pixels
 from oblique.inputs.audio.core.audio_file_input import AudioFileInput
 from oblique.inputs.audio.testsignals import ensure_test_audio
 from tests.core.test_pacing import RATE, Card
+from tests.utils.waiting import wait_until
 
 SIZE = (8, 4)
 HOP = 256 / RATE
@@ -145,6 +146,62 @@ def test_seek_moves_the_sound_and_what_is_heard_both_ways(make, monkeypatch) -> 
         assert run.step().frame.t == pytest.approx(4.0, abs=0.3)
         playback.seek(run, 1.0)
         assert run.playback is None and run.step().frame.t == 1.0
+    finally:
+        if run.playback is not None:
+            run.playback.stop()
+
+
+def test_a_show_that_stands_still_goes_on_from_there(make, monkeypatch) -> None:
+    card = QuickCard()
+    monkeypatch.setattr(playback.sd, "OutputStream", card)
+    audio = AudioFileInput(str(ensure_test_audio("click120")))
+    flash = ClickFlash(BaseAVParams(*SIZE), AudioFeatures(audio))
+    run = make(ObliquePatch(audio_output=audio, tick_callback=lambda t: flash))
+    playback.play(run, audio)
+
+    def draws() -> list[float]:
+        """The times of the next five steps that drew a frame."""
+        frames = []
+        for _ in range(5):
+            before = run.last.frame
+            if (frame := run.step().frame) is not before:
+                assert frame.dt == 0.0 and frame.index == before.index + 1
+                frames.append(frame.t)
+        return frames
+
+    try:
+        wait_until(lambda: run.step().frame.t > 0.5)
+        at = run.last.frame
+        playback.hold(run)
+        assert run.playback is None
+        card.sent.clear()
+        assert draws() == [] and run.last.frame is at
+        run.redraw()
+        assert draws() == [at.t] * 3 and run.last.frame.audio_time == at.audio_time
+        run.size = (32, 18)
+        assert draws() == [at.t] and run.present.size == (32, 18)
+        assert card.sent == []
+
+        playback.go_on(run)
+        assert run.step().frame.t == pytest.approx(at.t, abs=0.3)
+        wait_until(lambda: run.step().frame.t > at.t + 0.2)
+        first = round(at.t * audio.sample_rate)
+        np.testing.assert_array_equal(card.sent[0], audio.source.timeline.slice(first, first + audio.chunk_size))
+
+        playback.hold(run)
+        playback.seek(run, 5.0)
+        assert draws() == [5.0] * 3 and run.playback is None
+        playback.play(run, audio)  # as a reload with another track does
+        assert draws() == [0.0] * 3 and run.playback is None
+        length = audio.source.length / audio.sample_rate
+        playback.seek(run, length - 0.05)
+        playback.go_on(run)
+        run.playback.join(5)
+        assert run.step().frame.t >= length - 0.06  # also if it is over before the first frame
+        playback.hold(run)
+        ended = run.last.frame.t
+        playback.go_on(run)
+        assert run.playback is None and run.step().frame.t == ended  # time goes on, and the track does not begin again
     finally:
         if run.playback is not None:
             run.playback.stop()

@@ -113,6 +113,7 @@ class _Path:
             if self._alone:
                 scale = max(1.0, scale)
         self._show.engine.render_scale = scale
+        self._runner.redraw()
 
     # -- The frames ------------------------------------------------------------
 

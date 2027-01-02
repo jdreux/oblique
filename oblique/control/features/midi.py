@@ -32,7 +32,11 @@ def install(show: Show) -> None:
     ports.open()
     ports.watch()
     mapper.set_input(_Gear(show, mapper, ports))
-    show.on_frame(mapper.poll)
+
+    def poll(dt: float) -> None:
+        mapper.poll(dt if show.runner.hold is None else None)  # no time passes: knobs move their values at once
+
+    show.on_frame(poll)
     show.on_close(ports.close)
 
     def publish() -> None:

@@ -9,6 +9,9 @@
 <body>
 <header>
   <strong id="wordmark">OBLIQUE</strong>
+  <button id="home" type="button" aria-label="Home" title="Home" aria-keyshortcuts="Shift+Meta+H" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.5l5.5 5M4 6.5v7h8v-7"/></svg>
+  </button>
   <button id="back" type="button" aria-label="Back" title="Back" aria-keyshortcuts="Meta+[">‹</button>
   <h1><button id="patch" type="button">Light path</button></h1>
   <p id="crumbs"></p>
@@ -41,7 +44,7 @@
 </main>
 <section id="inputs" aria-label="Inputs" hidden></section>
 <footer>
-  <button id="toggle" type="button" hidden>Stop</button>
+  <button id="toggle" type="button">Stop</button>
   <output id="time" for="moment"></output>
   <div id="track">
     <svg id="wave" preserveAspectRatio="none" aria-hidden="true"></svg>

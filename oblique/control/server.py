@@ -259,7 +259,8 @@ class ControlServer:
         """Apply the requests that have come, and publish what has changed. Never waits, never raises."""
         now = self._now()
         self._pumped.append(now)
-        self.ramps.advance(self._frame_time.passed())
+        passed = self._frame_time.passed()
+        self.ramps.advance(passed if self.runner.hold is None else math.inf)  # no time passes: what moves arrives
         for _ in range(len(self._requests)):  # those that come meanwhile wait for the next frame
             self._answer(*self._requests.popleft())
             if self._now() - now > _ANSWERING_SECONDS:
@@ -732,6 +733,15 @@ def number(name: str, value: Any, *, minimum: float = -math.inf) -> float:
         least = f" of at least {minimum:g}" if minimum > -math.inf else ""
         raise ObliqueError("USAGE_ERROR", f"{name} must be a number{least}, got {value!r}.")
     return float(value)
+
+
+def switch(on: bool | None, now: bool) -> bool:
+    """What a switch that is *now* on or off is set to by *on*, a handler's parameter: ``None`` turns it over."""
+    if on is None:
+        return not now
+    if not isinstance(on, bool):
+        raise ObliqueError("USAGE_ERROR", f"on must be true or false, got {on!r}.")
+    return on
 
 
 def _not_allowed(role: str, method: str, agent: bool) -> ObliqueError:

@@ -257,7 +257,7 @@ def stand_in(workdir) -> Iterator[tuple[ControlServer, str]]:
     """A control server with no show behind it, and no feature but what a test registers."""
 
     class Runner:
-        last = source = playback = None
+        last = source = playback = hold = None
 
     server = ControlServer(Runner(), ParamStore(), patch="stand-in")
     stop = threading.Event()

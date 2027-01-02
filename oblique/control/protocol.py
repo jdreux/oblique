@@ -45,6 +45,7 @@ METHODS = (
     "options.show",
     "options.keep",
     "options.drop",
+    "pause",
     "seek",
     "loop.set",
     "loop.clear",
