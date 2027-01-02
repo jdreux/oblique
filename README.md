@@ -77,7 +77,7 @@ the first module to the finished picture. Drag to move, scroll or pinch to go cl
 **Choose a module** to open its panel, with a larger picture, its dials, what feeds it and what it feeds. Turn a dial by
 dragging it up or down. It changes the running show and not the patch's files, and a double click gives the value back to
 the patch. **Full screen**, or `f`, shows the module alone at the full size of the patch, or at 1440p or 4K if
-**Drawn at** says so. In a large patch, modules of a
+**Resolution** in the settings says so. In a large patch, modules of a
 kind are stacked: choose a stack to open it.
 
 ![A chosen module, FlowField, centred on the map, with its larger picture and its dials in the panel](docs/readme/light-path-step.jpg)
@@ -88,11 +88,12 @@ backspace, takes the module out. `⌘Z` undoes either. The patch's files stay as
 
 ![Choosing what to swap FlowField for: the panel shows what fits in its place, each drawn live](docs/readme/light-path-swap.jpg)
 
-**Save state**, or `y`, marks a place to try things from, and **Reload state**, or `n`, snaps back to it: modules and values, as
+**Save state**, or `y`, marks a place to try things from, and **Reload**, or `n`, snaps back to it: modules and values, as
 often as you like, until the show ends.
 
 **Presets**, or `p`, keeps all values under a name and moves back to them, at once or over some seconds. **Blackout**, or `b`,
-turns the output black while the map goes on. To play either from a controller, or a dial, press `m`, click it, and move the
+turns the output black while the map goes on. **Settings**, or `⌘,`, has the resolution, the sound, the MIDI inputs and what is
+mapped to them. Every button shows its key, and `?` lists them all. To play either from a controller, or a dial, press `m`, click it, and move the
 knob or press the pad that should do it.
 
 **Back** returns to what you chose before, and `?` lists the keys. On the track, the sound so far is

@@ -1,7 +1,7 @@
 # Oblique.app
 
 A small native Mac app that plays patches without the terminal: one window with the
-[light path](../README.md#the-light-path), a menu for the patch and one for the sound. It runs `oblique path`.
+[light path](../README.md#the-light-path), and a menu for the patch and one for the sound on it. It runs `oblique path`.
 
 ```bash
 macos/build.sh         # everything: Python environment and app, into /Applications
@@ -18,14 +18,17 @@ code of this checkout, so the folder has to stay. Edits to a patch or shader sho
 - It opens with the patch that played last, at first `projects.studies.shore`, and plays at once.
 - While a patch starts, the icon fills the window and its light falls away. It stands still and grey when nothing plays
   or something went wrong, and always with macOS's Reduce Motion.
+- There is one bar, at the top of the page: **Back**, the patch, and on the right what plays and changes it, with **Settings**
+  (Cmd+,) last. Stop and the sound are at the bottom, beside the track. Each shows its key. The menus of the patch (`o`) and the sound (`t`)
+  are also under File in the menu bar, for when no patch plays.
 - The patch menu lists what is in `projects/`. **Open Patch File…** (Cmd+O) plays any other. The sound menu replaces
   the patch's own sound by a test track or by a file of yours (Shift+Cmd+O).
-- **Back**, the arrow at the top or Cmd+[, returns to the module, input or patch before. A walk with the arrow keys
+- **Back**, or Cmd+[, returns to the module, input or patch before. A walk with the arrow keys
   is one step. Cmd+Up and Cmd+Down play the patch above or below in the menu.
 - Space stops and plays, and so does Cmd+. from anywhere. Cmd+R loads the patch again. Menu shortcuts all use Command,
   so plain keys go to the page, and `?` lists them. They are few, and all in `ACTIONS` in
   [page.js](../oblique/path_ui/static/page.js).
-- The patch, the sound and the size that is drawn stay as you chose them, from patch to patch and until the next time.
+- The patch, the sound, the resolution and the MIDI inputs stay as you chose them, from patch to patch and until the next time.
 - Closing the window quits. The show ends with the app, even if the app crashes.
 - **Update Oblique** follows the branch `rework` until that is gone, then `main`. It only moves forward: if changes of
   yours are in the way it stops and shows what git says. Then the app opens again.

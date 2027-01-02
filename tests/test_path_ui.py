@@ -3,10 +3,13 @@
 import json
 from contextlib import contextmanager
 from http.client import HTTPConnection
+from types import SimpleNamespace
 
 import pytest
 
 from oblique.cli import build_parser, main
+from oblique.core.errors import ObliqueError
+from oblique.path_ui import play, remembered
 from oblique.path_ui import server as server_module
 from oblique.path_ui.server import STATIC, PathServer
 
@@ -132,3 +135,60 @@ def test_what_the_path_command_does_without_a_patch():
     assert args.patch is None and args.session is None
     assert main(["path", "projects.umbra.patch", "--session", "1"]) == 2
     assert main(["path", "projects.umbra.patch", "--t", "-1"]) == 2
+
+
+def test_what_the_page_keeps():
+    assert remembered.recall("scale") is None
+    remembered.remember("scale", 0.5)
+    remembered.remember("midi", "Knobs")
+    remembered.remember("panel", 400.4)
+    assert [remembered.recall(name) for name in ("scale", "midi", "panel")] == [0.5, "Knobs", 400]
+    remembered.remember("panel", None)
+    assert remembered.recall("panel") is None and remembered.recall("scale") == 0.5
+    with pytest.raises(ObliqueError, match="is from"):
+        remembered.remember("scale", 9)
+    remembered._file().write_text('{"scale": "large", "midi": 3}')  # by hand
+    assert remembered.recall("scale") is None and remembered.recall("midi") is None
+    remembered._file().write_text("no JSON")
+    assert remembered.recall("scale") is None
+
+
+@pytest.mark.parametrize(
+    ("kept", "asked", "played"),
+    [
+        ({}, {}, (1 / 3, "all")),
+        ({"scale": 2, "midi": "Knobs"}, {}, (2, "Knobs")),
+        ({"scale": 2, "midi": "Knobs"}, {"size": (3840, 2160)}, (4096 / 3840, "Knobs")),
+        ({"scale": 2, "midi": "Knobs"}, {"render_scale": 0.5, "midi": "none"}, (0.5, "none")),
+    ],
+)
+def test_a_patch_plays_with_what_was_kept(monkeypatch, kept, asked, played):
+    class Stop(Exception):
+        pass
+
+    seen = {}
+
+    class NoShow:
+        def __init__(self, patch, midi):
+            seen["midi"] = midi
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *failure):
+            return False
+
+        def load(self, *about):
+            return SimpleNamespace(patch=None)
+
+    def engine(patch, width, height, sound, render_scale):
+        seen["scale"] = render_scale
+        raise Stop
+
+    monkeypatch.setattr(play, "Show", NoShow)
+    monkeypatch.setattr(play, "HeadlessEngine", engine)
+    for name, value in kept.items():
+        remembered.remember(name, value)
+    with pytest.raises(Stop):
+        play.play_patch("a patch", **{"size": (1920, 1080), **asked})
+    assert (seen["scale"], seen["midi"]) == (pytest.approx(played[0]), played[1])

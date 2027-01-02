@@ -102,7 +102,7 @@ class _Path:
 
     def _most(self) -> float:
         """The largest scale that the page may ask for."""
-        return min(_MOST_SCALE, max(1.0, _MOST_SIDE / max(1, *self._show.engine.full_size)))
+        return most_scale(self._show.engine.full_size)
 
     def _apply(self) -> None:
         """Bring the reading and the size of the drawing in line with what the page wants."""
@@ -203,6 +203,11 @@ class _Path:
         self._packers.shutdown(wait=False, cancel_futures=True)
         if self._page is not None and self._page.poll() is None:
             self._page.terminate()
+
+
+def most_scale(size: tuple[int, int]) -> float:
+    """The largest factor on *size*, in pixels, that a show may draw at for the page."""
+    return min(_MOST_SCALE, max(1.0, _MOST_SIDE / max(1, *size)))
 
 
 def pack(frame: PathFrame) -> dict[str, Any]:

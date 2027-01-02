@@ -1,11 +1,12 @@
 """MIDI: controllers that move values and run actions, and gear whose clock and patterns the show follows.
 
-The methods are ``midi.list``, ``midi.learn``, ``midi.cancel`` and ``midi.unmap``. The clock goes to
+The methods are ``midi.list``, ``midi.inputs``, ``midi.learn``, ``midi.cancel`` and ``midi.unmap``. The clock goes to
 ``runner.gear``, and a program change to the scene that asks for that pattern.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import Future
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
@@ -60,6 +61,7 @@ def install(show: Show) -> None:
 
     _follow_reloads(show, mapper)
     _register_methods(show, mapper, ports)
+    _register_inputs(show, ports)
 
 
 class _Gear:
@@ -166,6 +168,21 @@ def _register_methods(show: Show, mapper: MidiMapper, ports: MidiPorts) -> None:
     show.server.register("midi.learn", midi_learn)
     show.server.register("midi.cancel", lambda: {"cancelled": mapper.cancel()})
     show.server.register("midi.unmap", midi_unmap)
+
+
+def _register_inputs(show: Show, ports: MidiPorts) -> None:
+    def midi_inputs(wanted: str | None = None) -> Future:
+        if wanted is not None and (not isinstance(wanted, str) or not wanted.strip()):
+            raise ObliqueError("USAGE_ERROR", "wanted must be all, none or part of an input's name.")
+
+        def choose() -> dict[str, Any]:
+            if wanted is not None:
+                ports.listen_to(wanted)
+            return {"wanted": ports.wanted, "available": ports.available()}
+
+        return show.server.defer(choose)  # the system may take its time
+
+    show.server.register("midi.inputs", midi_inputs)
 
 
 def _check_target(key: Any, action: Any, args: Any) -> None:

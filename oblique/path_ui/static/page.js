@@ -323,7 +323,7 @@ function drawCrumbs() {
       : step === null ? [nodes[node].title]
         : [make("button", { type: "button", onclick: () => choose(node) }, nodes[node].title), steps[step].name];
   $("crumbs").replaceChildren(...parts.flatMap((part) => ["/ ", part, " "]));
-  $("back").disabled = !(history.state?.depth > 0);
+  drawBack();
 }
 
 function choose(index, step = null, walking = false) {
@@ -483,8 +483,36 @@ function remember(where, walking = false) {
   app?.postMessage({ place: where && address, walking: again });
   drawCrumbs();
 }
-$("back").hidden = Boolean(app); // which has its own
-$("back").addEventListener("click", () => history.back());
+const goBack = () => (app ? app.postMessage({ back: true }) : history.back());
+const drawBack = () => { $("back").disabled = app ? !fromApp.back : !(history.state?.depth > 0); };
+
+// -- Oblique.app -----------------------------------------------------------
+
+// What only the app knows: whether there is a patch to go back to, and the name of the sound that was chosen.
+let fromApp = { back: false, sound: "" };
+const SOUND_OF_ITS_OWN = "The patch\u2019s own sound";
+window.oblique = { // what the app calls
+  tell(about) {
+    fromApp = about;
+    drawBack();
+    drawSound();
+  },
+  settings: () => byId.settings.run(),
+};
+
+// The app shows its own menus, which know the patches and the sounds, under the button that asks.
+function openMenu(menu, button) {
+  const { left, bottom } = button.getBoundingClientRect();
+  app.postMessage({ menu, x: left, y: bottom + 4 });
+}
+
+// A machine that is used is heard instead of what was chosen.
+const usedMachine = () => state.frame?.status.plugged_in?.machines.find(({ name }) => name === state.frame.status.plugged_in.used)?.label;
+function drawSound() {
+  if (!app) return;
+  const words = usedMachine() ?? fromApp.sound;
+  for (const button of document.querySelectorAll("#sound, #setting-sound")) if (button.firstChild?.textContent !== words) button.replaceChildren(words);
+}
 
 // Show the place in the address. One that is gone, as the patch was edited, is the whole patch.
 function read() {
@@ -589,6 +617,9 @@ const soundWords = (field, features) =>
 
 const DIALS = 8; // that are shown at first
 
+// A button for an action, with its key.
+const keyed = (id) => make("button", { type: "button", title: byId[id].label, onclick: byId[id].run }, byId[id].word, caps(byId[id].show));
+
 function aboutStep(number_) {
   const { path } = state;
   const step = path.steps[number_];
@@ -600,9 +631,8 @@ function aboutStep(number_) {
   const parts = [
     make("button", { type: "button", class: "face", "aria-label": "Full screen", onclick: fill }, face),
     make("div", { class: "heading" }, make("h2", {}, both ? FINISH : step.name),
-      ...(both ? [make("button", { type: "button", onclick: fill }, "Full screen", caps(byId.fill.show))] : [])),
-    ...(both ? [] : [make("div", { class: "actions" }, ...["fill", "swap", "drop", "copy"].map((id) => make("button",
-      { type: "button", title: byId[id].label, onclick: byId[id].run }, byId[id].word, caps(byId[id].show))))]),
+      keyed(both ? "fill" : "copy")),
+    ...(both ? [] : [make("div", { class: "actions" }, ...["fill", "swap", "drop"].map(keyed))]),
     ...aboutKind(step, kind),
   ];
 
@@ -722,7 +752,7 @@ function drawEdits(edits) {
   const { changes, undo, waiting, unsaved } = edits;
   const count = changes.length || waiting;
   $("undo").hidden = !undo;
-  $("reload-state").hidden = !edits.state;
+  $("reload-state").disabled = !edits.state;
   $("changes").hidden = !count && !unsaved;
   const many = `${count} ${count === 1 ? "change" : "changes"}`;
   $("changes").textContent = unsaved ? `${count ? `${many}, ` : ""}not saved` : `${many}${changes.length ? "" : " from last time"}`;
@@ -765,9 +795,8 @@ function drawChanges() {
 }
 $("changes").addEventListener("click", () => {
   drawChanges();
-  $("edits").showModal();
+  openModal($("edits"));
 });
-$("edits").addEventListener("click", (event) => event.target === $("edits") && $("edits").close());
 
 function copyOf(node) {
   const canvas = picture("path", node);
@@ -1188,7 +1217,6 @@ const blackout = () => (state.teaching ? teach({ action: "blackout" }, "Blackout
 
 function drawBlackout(on) {
   $("blackout").setAttribute("aria-pressed", Boolean(on));
-  $("blackout").lastElementChild.hidden = !on;
   $("blackout").title = on ? "The output is black. Bring it back" : "Turn the output black";
   const last = state.path?.steps.at(-1).name; // full screen, the finished picture is the output
   $("alone").classList.toggle("black", Boolean(on) && (state.node === null || state.chosen === last));
@@ -1228,8 +1256,8 @@ $("alone").addEventListener("click", () => document.exitFullscreen());
 
 // -- keys ------------------------------------------------------------------
 
-// Every key is defined here once: what it does, the caps beside a button and the list under ?. There are few,
-// each a plain key; those with Command belong to the browser or the app.
+// Every key is defined here once: what it does, the caps on its button and the list under ?. There are few. What
+// plays or changes the patch is a plain key, and what belongs to the app has Command. "also" works, and goes unsaid.
 const isModule = () => state.path && !state.input && shownStep() !== null && !(state.step === null && state.path.nodes[state.node].title === FINISH);
 const ACTIONS = [
   { id: "walk", group: "Look", label: "Follow the path", keys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"],
@@ -1244,7 +1272,9 @@ const ACTIONS = [
   { id: "drop", group: "Change", word: "Drop", label: "Drop the module", keys: ["Backspace", "Delete"], show: ["\u232b"], can: isModule,
     run: () => change("drop", { module: state.path.steps[shownStep()].name }) },
   { id: "copy", group: "Go", word: "Copy path", label: "Copy the path of the module, for an agent", keys: ["c"], show: ["C"], can: isModule, run: copyPath },
-  { id: "undo", group: "Change", label: "Undo a swap, drop or reload", keys: ["u"], show: ["U"], can: () => state.edits.undo, run: () => change("undo").then(readValues) },
+  { id: "undo", group: "Change", label: "Undo a swap, drop or reload", keys: ["z"], command: true, also: ["u"], show: ["\u2318", "Z"], can: () => state.edits.undo, run: () => change("undo").then(readValues) },
+  { id: "redo", group: "Change", label: "Redo", keys: ["z"], command: true, shift: true, show: ["\u21e7", "\u2318", "Z"],
+    can: () => state.edits.redo, run: () => change("redo").then(readValues) },
   { id: "save-state", group: "Change", label: "Save the state", keys: ["y"], show: ["Y"], can: () => state.path, run: saveState },
   { id: "reload-state", group: "Change", label: "Reload the saved state", keys: ["n"], show: ["N"], can: () => state.edits.state, run: reloadState },
   { id: "presets", group: "Play", label: "Presets", keys: ["p"], show: ["P"], can: () => state.path, run: () => showPresets() },
@@ -1258,6 +1288,11 @@ const ACTIONS = [
   { id: "scene", group: "Hear", label: "Go to a scene", keys: [..."123456789"], show: ["1\u20139"],
     can: () => $("scene").options.length, run: (key) => goScene(Number(key) - 1) },
   { id: "inputs", group: "Hear", label: "Show what comes in", keys: ["i"], show: ["I"], can: () => state.path, run: () => showInputs() },
+  { id: "patch", group: "Go", label: "Choose a patch", keys: ["o"], show: ["O"], can: () => app, run: () => openMenu("patch", $("patch")) },
+  { id: "sound", group: "Hear", label: "Choose the sound", keys: ["t"], show: ["T"], can: () => app, run: () => openMenu("sound", $("sound")) },
+  { id: "back", group: "Go", label: "Back", keys: ["["], command: true, typing: true, show: ["\u2318", "["], can: () => true, run: goBack },
+  { id: "settings", group: "Go", label: "Settings", keys: [","], command: true, typing: true, show: ["\u2318", ","], can: () => true,
+    run: () => toggleSettings() },
   { id: "help", group: "Go", label: "This list", keys: ["?"], show: ["?"], can: () => true, run: () => toggleHelp() },
 ];
 const byId = Object.fromEntries(ACTIONS.map((action) => [action.id, action]));
@@ -1266,31 +1301,43 @@ const ELSEWHERE = [ // the mouse, and the keys of the browser and the app
   { group: "Look", label: "Closer or further", show: ["Scroll"], can: () => true },
   { group: "Look", label: "Reset a dial", show: ["Double click"], can: () => true },
   { group: "Look", label: "Type a value, also past the end of the dial", show: ["Click its number"], can: () => true },
-  { group: "Change", label: "Undo, and redo", show: ["\u2318", "Z", "\u21e7"], can: () => true },
-  { group: "Go", label: "Back", show: ["\u2318", "["], can: () => true },
   { group: "Go", label: "Patch above or below in the list", show: ["\u2318", "\u2191", "\u2193"], can: () => app },
 ];
 
+// In the list under ? also while there is nothing to do them to.
+const LISTED = new Set(["swap", "drop", "copy", "undo", "redo", "reload-state"]);
+
 const caps = (keys) => make("span", { class: "caps", "aria-hidden": "true" }, ...keys.map((key) => make("kbd", {}, key)));
+
+// The action that a key press is for.
+function actionFor({ key: pressed, metaKey, ctrlKey, altKey, shiftKey, isComposing }) {
+  if (altKey || isComposing) return undefined;
+  const key = pressed.length === 1 ? pressed.toLowerCase() : pressed;
+  if (metaKey || ctrlKey) return ACTIONS.find((action) => action.command && action.keys.includes(key) && Boolean(action.shift) === shiftKey);
+  return ACTIONS.find((action) => (action.command ? action.also : action.keys)?.includes(key));
+}
 
 document.addEventListener("keydown", (event) => {
   const { target } = event;
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !target.closest("input, select, textarea")) {
+  const action = actionFor(event);
+  if (!action) return;
+  const open = document.querySelector("dialog:modal");
+  if (open) { // it has its own keys, such as Escape. Back closes it, and so does the key that opened it
+    if (action.id !== "back" && !["help", "settings"].includes(action.id)) return;
+    if (!action.typing && target.closest("input, select")) return;
     event.preventDefault();
-    if (!event.repeat) change(event.shiftKey ? "redo" : "undo").then(readValues);
+    if (event.repeat) return;
+    open.close();
+    if (action.id !== "back" && open.id !== action.id) action.run();
     return;
   }
-  if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-  if ($("edits").open || ($("help").open && event.key !== "?")) return; // its own keys, such as Escape
-  if (target.closest("input, select, textarea")) return;
+  if (target.closest("input, select, textarea") && !action.typing) return;
   // They press the button that Tab reached. On the map, Space does what it does everywhere.
-  if (event.key === "Enter" || (event.key === " " && target.closest("button, a") && !target.closest("#field"))) return;
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  const action = ACTIONS.find(({ keys }) => keys.includes(key));
-  if (!action?.can()) return;
+  if (event.key === " " && target.closest("button, a") && !target.closest("#field")) return;
+  if (!action.can()) return;
   event.preventDefault();
   if (event.repeat && !action.repeat) return;
-  action.run(key);
+  action.run(event.key.length === 1 ? event.key.toLowerCase() : event.key);
 });
 
 // Keys work after any click: a button or menu that the mouse used does not keep them.
@@ -1302,40 +1349,157 @@ const release = (control) => setTimeout(() => {
   if (document.activeElement === control && !control.closest("#field, dialog")) control.blur();
 });
 
+// A window over the page. One at a time. What the mouse clicked does not get the keyboard back when it closes.
+function openModal(dialog) {
+  const before = document.activeElement;
+  if (before && !before.matches(":focus-visible")) before.blur();
+  dialog.showModal();
+}
+for (const id of ["edits", "help", "settings"]) $(id).addEventListener("click", (event) => event.target === $(id) && $(id).close());
+
 function toggleHelp() {
   const help = $("help");
   if (help.open) return help.close();
-  const groups = Map.groupBy([...ACTIONS, ...ELSEWHERE].filter((action) => action.can()), ({ group }) => group);
-  help.replaceChildren(...[...groups].flatMap(([group, actions]) => [
-    make("h2", {}, group),
-    make("dl", {}, ...actions.map(({ label, show }) => make("div", {}, make("dt", {}, label), make("dd", {}, caps(show))))),
-  ]));
-  help.showModal();
+  const groups = Map.groupBy([...ACTIONS, ...ELSEWHERE].filter((action) => LISTED.has(action.id) || action.can()), ({ group }) => group);
+  help.replaceChildren(make("h2", {}, "Keyboard shortcuts"), make("div", {}, ...["Look", "Change", "Play", "Hear", "Go"].filter((group) => groups.has(group)).map((group) => section(group,
+    make("dl", {}, ...groups.get(group).map(({ label, show }) => make("div", {}, make("dt", {}, caps(show)), make("dd", {}, label)))),
+  ))));
+  openModal(help);
 }
-$("help").addEventListener("click", (event) => event.target === $("help") && $("help").close());
-$("keys").append(caps(byId.help.show));
+
+// Each button says its key, and does what the key does.
+for (const [button, id] of Object.entries({ back: "back", undo: "undo", "save-state": "save-state", "reload-state": "reload-state",
+  "show-presets": "presets", blackout: "blackout", "show-settings": "settings", "show-inputs": "inputs", toggle: "toggle", fit: "whole" })) {
+  $(button).append(caps(byId[id].show));
+  $(button).addEventListener("click", () => byId[id].run());
+}
 $("keys").addEventListener("click", toggleHelp);
-$("undo").addEventListener("click", byId.undo.run);
-for (const id of ["save-state", "reload-state"]) {
-  $(id).append(caps(byId[id].show));
-  $(id).addEventListener("click", byId[id].run);
-}
-$("blackout").addEventListener("click", blackout);
-$("show-presets").addEventListener("click", () => showPresets());
-$("fit").addEventListener("click", byId.whole.run);
-$("patch").addEventListener("click", byId.whole.run);
+if (app) {
+  for (const id of ["patch", "sound"]) $(id).addEventListener("click", byId[id].run);
+  $("patch").classList.add("menu");
+  $("patch").setAttribute("aria-haspopup", "menu");
+  $("sound").hidden = $("toggle").hidden = false;
+} else $("patch").addEventListener("click", byId.whole.run);
+
+// -- settings --------------------------------------------------------------
 
 const SCALES = [2, 4 / 3, 1, 1 / 2, 1 / 3, 1 / 4]; // of 1920 x 1080: 4K and 1440p first
-function drawSizes({ size, scale, most }) {
+function drawSizes() {
+  const select = $("setting-size");
+  const { drawing } = state.frame?.status ?? {};
+  if (!select || !drawing) return;
+  const { size, scale, most } = drawing;
   const scales = SCALES.filter((part) => part <= most);
   const full = size.map((side) => side / scale);
-  const words = scales.map((part) => full.map((side) => Math.round(side * part)).join(" \u00d7 "));
-  $("size-label").hidden = false;
-  if ([...$("size").options].map((option) => option.textContent).join() !== words.join()) {
-    $("size").replaceChildren(...words.map((word, index) => make("option", { value: scales[index] }, word)));
+  const words = scales.map((part) => full.map((side) => Math.round(side * part))).map(([width, height]) => (
+    `${width} \u00d7 ${height}${{ 3840: ", 4K", 2560: ", 1440p", 1920: ", full HD" }[width] ?? ""}`));
+  if ([...select.options].map((option) => option.textContent).join() !== words.join()) {
+    select.replaceChildren(...words.map((word, index) => make("option", { value: scales[index] }, word)));
   }
   const nearest = scales.reduce((a, b) => (Math.abs(b - scale) < Math.abs(a - scale) ? b : a));
-  if (document.activeElement !== $("size")) $("size").value = nearest;
+  if (document.activeElement !== select) select.value = nearest;
+}
+
+const SETTINGS_S = 2; // between two looks at what is connected, while they are open
+let asked = ""; // what the settings were drawn from
+let opened = 0;
+
+async function toggleSettings() {
+  const settings = $("settings");
+  if (settings.open) return settings.close();
+  asked = "";
+  settings.replaceChildren(make("h2", {}, "Settings"), make("p", { class: "quiet" }, "Loading"));
+  openModal(settings);
+  const turn = ++opened;
+  while (settings.open && turn === opened) {
+    await readSettings();
+    await pause(SETTINGS_S * 1000);
+  }
+}
+
+async function readSettings() {
+  const about = await ask("settings").catch((error) => say(error.message));
+  if (about && $("settings").open) drawSettings(about);
+}
+
+// Settings take effect at once, and there is nothing to save.
+function drawSettings({ midi, version }) {
+  const machines = (state.frame?.status.plugged_in?.machines ?? []).map((machine) => (
+    { ...machine, used: machine.name === state.frame.status.plugged_in.used }));
+  const now = JSON.stringify([midi, version, machines]);
+  if (now === asked) return;
+  asked = now;
+  const settings = $("settings");
+  const focused = settings.contains(document.activeElement) && document.activeElement.id;
+  const { scrollTop } = settings;
+  const button = (text, onclick, more = {}, ...inside) => make("button", { type: "button", onclick, ...more }, text, ...inside);
+  settings.replaceChildren(
+    make("h2", {}, "Settings"),
+    make("p", { id: "settings-problem", role: "alert", hidden: true }),
+    section("Picture", setting("Resolution", "More is sharper and slower. Full screen is never below the patch\u2019s own size.",
+      sizeChoice())),
+    section("Sound", ...soundSettings(machines, button)),
+    section("MIDI", ...midiSettings(midi, button)),
+    section("Oblique",
+      setting("Version", version, ...(app ? [button("Show Logs", () => app.postMessage({ logs: true }), { id: "setting-logs" }),
+        button("Update", () => app.postMessage({ update: true }), { id: "setting-update", title: "Get the newest version. Oblique opens again when it is done" })] : [])),
+      setting("Keyboard shortcuts", "Every key, and what it does.", button("Show", () => {
+        settings.close();
+        toggleHelp();
+      }, { id: "setting-keys" }, caps(byId.help.show)))),
+  );
+  $("setting-size").closest(".setting").firstChild.append(make("p", { class: "quiet", id: "settings-speed" }));
+  drawSizes();
+  drawSound();
+  settings.scrollTop = scrollTop;
+  if (focused) $(focused)?.focus({ preventScroll: true });
+}
+
+const section = (title, ...inside) => make("section", {}, make("h3", {}, title), ...inside);
+
+// What it is and does on the left, and what sets it on the right.
+const setting = (title, about, ...controls) => make("div", { class: "setting" },
+  make("div", {}, make("h4", {}, title), make("p", { class: "quiet" }, about)), make("div", { class: "controls" }, ...controls));
+
+function sizeChoice() {
+  const select = make("select", { id: "setting-size", "aria-label": "Resolution" });
+  select.addEventListener("change", () => steer("scale", { scale: Number(select.value) }));
+  return select;
+}
+
+function soundSettings(machines, button) {
+  const chosen = app ? [setting("Play to", "Another sound starts the patch again. The choice is kept for every patch.",
+    button("", () => openMenu("sound", $("setting-sound")), { id: "setting-sound", class: "menu", "aria-haspopup": "menu" }))] : [];
+  const gear = machines.map(({ name, label, used }) => setting(label,
+    used ? "The patch hears this machine until the show ends." : "Plugged in, and not used.",
+    button(used ? "Back to the patch\u2019s own sound" : "Use its sound", () => take(used ? null : name).then(readSettings), { id: `setting-${name}` })));
+  return [...chosen, ...(gear.length ? gear : [setting("Elektron machine", "None is plugged in. Plug one in to play the patch from its sound.")])];
+}
+
+function midiSettings({ wanted, available, mappings }, button) {
+  const kind = wanted.toLowerCase();
+  const choices = [["all", "All inputs"], ["none", "None"], ...available.map((name) => [name, name])];
+  if (!choices.some(([value]) => value.toLowerCase() === kind)) choices.push([wanted, `${wanted}${available.some((name) => name.toLowerCase().includes(kind)) ? "" : ", not connected"}`]);
+  const select = make("select", { id: "setting-midi", "aria-label": "Listen to" },
+    ...choices.map(([value, words_]) => make("option", { value, selected: value.toLowerCase() === kind }, words_)));
+  select.addEventListener("change", () => steer("listen", { wanted: select.value }).then(readSettings));
+  const connected = available.length ? `Connected: ${available.join(", ")}.` : "No MIDI device is connected.";
+  const rows_ = mappings.map((mapping) => {
+    const { key, action, args, device } = mapping;
+    const target = key ? { key } : { action, args };
+    const does = key ?? [action, args?.name].filter(Boolean).join(" ");
+    return make("li", {}, make("span", {}, controlName(mapping)), make("span", {}, does), make("span", { class: "quiet" }, device ?? "any device"),
+      button("\u00d7", () => steer("unmap", target).then(readSettings), { "aria-label": `Remove ${controlName(mapping)} from ${does}`, title: "Remove" }));
+  });
+  return [
+    setting("Listen to", connected, select),
+    setting("Mapped controls", mappings.length ? "Of this patch." : "None yet in this patch. Map a knob to a dial, or a pad to a preset or Blackout.",
+      button("Map a control", () => {
+        $("settings").close();
+        startTeaching();
+      }, { id: "setting-map" }, caps(byId.teach.show))),
+    ...(rows_.length ? [make("ul", { class: "mapped" }, ...rows_)] : []),
+  ];
 }
 
 function paint(canvas, name, index) {
@@ -1608,7 +1772,6 @@ function showInputs(shown = $("inputs").hidden) {
   $("show-inputs").setAttribute("aria-expanded", !$("inputs").hidden);
   if (!shown && state.input) choose(null);
 }
-$("show-inputs").addEventListener("click", () => showInputs());
 
 function chooseInput(key) {
   if (state.input === key) return choose(state.node, state.step);
@@ -1772,7 +1935,12 @@ function drawState({ status, trails, fps }) {
   if (status.audio === "lost") words.push("sound lost");
   if (status.frozen) words.push("output frozen");
   $("state").textContent = words.join(", ");
-  if (status.drawing && !alone) drawSizes(status.drawing);
+  drawSound();
+  if ($("settings").open) {
+    if (!alone) drawSizes();
+    const speed = $("settings-speed");
+    if (speed) speed.textContent = `Now ${fps.toFixed(0)} frames a second`;
+  }
   if (status.scene && document.activeElement !== $("scene")) $("scene").value = status.scene.name;
 }
 
@@ -1815,6 +1983,8 @@ async function steer(address, body) {
 
 function say(words) {
   $("state").textContent = words;
+  const problem = $("settings").open && $("settings-problem"); // they cover the line at the bottom
+  if (problem) Object.assign(problem, { textContent: words, hidden: false });
   told = performance.now() + 3000; // long enough to be read
 }
 
@@ -1885,10 +2055,6 @@ $("moment").addEventListener("change", async () => {
   moving = false;
 });
 $("scene").addEventListener("change", () => steer("scene", { name: $("scene").value }));
-$("size").addEventListener("change", async () => {
-  const scale = Number($("size").value);
-  if (await steer("scale", { scale })) app?.postMessage({ scale }); // for the patches after this one
-});
 
 new ResizeObserver(async () => {
   widenPanel(panelWidth);
@@ -1906,7 +2072,9 @@ async function start() {
   widenPanel(panel ?? PANEL.own);
   document.title = `${patch}, light path`;
   $("patch").textContent = patch.split(/[./\\]/).filter((part) => !["", "py", "patch"].includes(part)).at(-1) ?? patch;
-  $("patch").title = `${patch}: show the whole patch`;
+  if (app) $("patch").append(caps(byId.patch.show));
+  $("patch").title = `${patch}: ${app ? "choose another" : "show the whole patch"}`;
+  app?.postMessage({ ready: true }); // to be told what it knows
   if (read() === "step") state.step = 0; // show() finds which
   return follow();
 }

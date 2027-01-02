@@ -8,29 +8,22 @@
 </head>
 <body>
 <header>
-  <button id="back" type="button" class="icon" aria-label="Back" title="Back">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>
-  </button>
-  <h1><button id="patch" type="button" title="Show the whole patch">Light path</button></h1>
+  <strong id="wordmark">OBLIQUE</strong>
+  <button id="back" type="button" aria-label="Back" title="Back" aria-keyshortcuts="Meta+[">‹</button>
+  <h1><button id="patch" type="button">Light path</button></h1>
   <p id="crumbs"></p>
   <span class="gap"></span>
-  <label id="scene-label" hidden>Scene <select id="scene"></select></label>
-  <label id="size-label" hidden>Drawn at <select id="size"></select></label>
-  <button id="show-presets" type="button" aria-expanded="false" aria-controls="presets">Presets</button>
-  <button id="save-state" type="button" title="Keep the changes and values as they are now, to come back to">Save state</button>
-  <button id="reload-state" type="button" title="Go back to the saved state" hidden>Reload state</button>
-  <button id="blackout" type="button" class="icon" aria-pressed="false" aria-label="Blackout">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path class="full" d="M10 3.5a6.5 6.5 0 0 1 0 13z"/></svg>
-    <span hidden>Black</span>
-  </button>
   <button id="changes" type="button" aria-haspopup="dialog" hidden></button>
-  <button id="undo" type="button" class="icon" aria-label="Undo" title="Undo" hidden>
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4 3.5 7.5 7 11M4 7.5h8a4 4 0 0 1 0 8H8"/></svg>
-  </button>
-  <button id="fit" type="button" class="icon" aria-label="Show the whole patch" title="Show the whole patch">
-    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7V3.5H7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13"/></svg>
-  </button>
-  <button id="keys" type="button" aria-label="Keys" title="Keys"></button>
+  <button id="undo" type="button" hidden>Undo</button>
+  <label id="scene-label" hidden>Scene <select id="scene"></select></label>
+  <div class="joined" role="group" aria-label="State">
+    <button id="save-state" type="button" title="Keep the changes and values as they are now, to come back to">Save state</button>
+    <button id="reload-state" type="button" title="Go back to the saved state" disabled>Reload</button>
+  </div>
+  <button id="show-presets" type="button" aria-expanded="false" aria-controls="presets">Presets</button>
+  <button id="blackout" type="button" aria-pressed="false">Blackout</button>
+  <button id="keys" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
+  <button id="show-settings" type="button" aria-haspopup="dialog" aria-keyshortcuts="Meta+,">Settings</button>
 </header>
 <div id="bars">
 <div id="offer" hidden><p role="status"></p><div class="actions"></div></div>
@@ -42,24 +35,28 @@
     <svg id="lines" aria-hidden="true"><g id="plane"></g></svg>
     <div id="field"></div>
   </section>
+  <button id="fit" type="button" title="Show the whole patch">Whole patch</button>
   <aside id="step" aria-label="The chosen module" inert></aside>
   <div id="grip" role="separator" aria-orientation="vertical" aria-controls="step" aria-label="Width of the panel" title="Drag to make the panel wider. A double click puts it back." tabindex="0"></div>
 </main>
 <section id="inputs" aria-label="Inputs" hidden></section>
 <footer>
+  <button id="toggle" type="button" hidden>Stop</button>
   <output id="time" for="moment"></output>
   <div id="track">
     <svg id="wave" preserveAspectRatio="none" aria-hidden="true"></svg>
     <input id="moment" type="range" min="0" max="60" step="0.05" value="0" aria-label="Moment in the track">
   </div>
   <output id="end"></output>
+  <button id="sound" type="button" class="menu" aria-haspopup="menu" title="The sound it plays to" hidden></button>
   <button id="show-inputs" type="button" aria-expanded="false" aria-controls="inputs">Inputs</button>
   <p id="state" role="status"></p>
 </footer>
 <div id="alone"><canvas id="alone-picture" data-sheet="chosen" data-cell="0" role="img" aria-label="The chosen module"></canvas></div>
 <dialog id="presets" aria-label="Presets"></dialog>
 <dialog id="edits" aria-label="Changes"></dialog>
-<dialog id="help" aria-label="Keys"></dialog>
+<dialog id="help" aria-label="Keyboard shortcuts"></dialog>
+<dialog id="settings" aria-label="Settings"></dialog>
 <script src="page.js" type="module"></script>
 </body>
 </html>

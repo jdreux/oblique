@@ -97,6 +97,28 @@ class MidiPorts:
                     self.version += 1
                     info(f"MIDI input: {name}")
 
+    def available(self) -> list[str]:
+        """The names of every input that the system lists now, whether *wanted* or not."""
+        try:
+            return list(dict.fromkeys(device_name(name) for name in self._backend.get_input_names()))
+        except Exception as exc:
+            self._complain("list", f"No MIDI: the inputs cannot be listed: {type(exc).__name__}: {exc}")
+            return []
+
+    def listen_to(self, wanted: str) -> None:
+        """Open what matches *wanted* from now on, and close the rest."""
+        with self._scanning:
+            self.wanted = wanted
+            self._seen.clear()
+            part = "" if wanted.lower() == "all" else wanted.lower()
+            for name in list(self._ports):
+                if part == "none" or part not in name.lower():
+                    self._drop(name)
+            self._seen.update(self.devices)
+            self.version += 1  # what is lost may have changed too
+        self.open()
+        self.watch()
+
     def watch(self, interval: float = 1.0) -> None:
         """:meth:`open` every *interval* seconds on a thread of its own, until :meth:`close`."""
         if self.wanted.lower() == "none" or self._watcher is not None:

@@ -13,6 +13,7 @@ site sent it.
 ``GET  /<secret>/path/<version>/layout``  Where its pictures and lines go: across, or down for ``?width=<pixels>``
 ``GET  /<secret>/values``               The values that can be set, by key, each with its range
 ``GET  /<secret>/presets``              The names of the presets of the patch
+``GET  /<secret>/settings``             The MIDI inputs and what is mapped, and the version of Oblique
 ``POST /<secret>/choose``               ``{"steps": ["water"], "alone": false}``: copy these large, or nothing else
 ``POST /<secret>/set``                  ``{"key": "water.depth", "value": 0.4}``: set a value of the running show
 ``POST /<secret>/widen``                ``{"key": "water.depth", "to": 4}``: let a value go that far
@@ -34,6 +35,7 @@ site sent it.
 ``POST /<secret>/save``                 ``{"name": "warm"}``: keep the values as a preset
 ``POST /<secret>/load``                 ``{"name": "warm", "morph_s": 4}``: move the values to those of a preset
 ``POST /<secret>/learn``                ``{"key": "water.depth"}``, or an action: bind the next MIDI control moved
+``POST /<secret>/listen``               ``{"wanted": "all"}``, ``"none"`` or part of a name: the MIDI inputs to hear
 ``POST /<secret>/cancel``               ``{}``: wait for no control. ``unmap`` takes what ``learn`` does, and undoes it
 ======================================  ==========================================================
 """
@@ -54,7 +56,7 @@ from urllib.parse import parse_qs, urlsplit
 from oblique.control.client import ControlClient
 from oblique.core.errors import ObliqueError
 from oblique.path_ui.live import LiveShow
-from oblique.path_ui.remembered import remember_panel_width
+from oblique.path_ui.remembered import remember
 
 STATIC = Path(__file__).with_name("static")
 _FILES = {
@@ -75,13 +77,18 @@ _EDITS = {  # and what each needs
     "drop": ("module",),
     **dict.fromkeys(("undo", "redo", "discard", "resume", "keep", "hand", "save_state", "reload_state"), ()),
 }
+_ASK: dict[str, Callable[[LiveShow], Any]] = {
+    "values": lambda show: show.values(),
+    "presets": lambda show: show.presets(),
+    "settings": lambda show: show.settings(),
+}
 _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "choose": lambda show, asked: show.choose(asked["steps"], asked.get("alone", False)),
     "set": lambda show, asked: show.set(asked["key"], asked["value"]),
     "widen": lambda show, asked: show.widen(asked["key"], asked["to"]),
     "reset": lambda show, asked: show.reset(asked["keys"]),
-    "scale": lambda show, asked: show.scale(asked["scale"]),
-    "panel": lambda show, asked: remember_panel_width(asked["width"]),
+    "scale": lambda show, asked: _keep("scale", asked["scale"], show.scale),
+    "panel": lambda show, asked: remember("panel", asked["width"]),
     "seek": lambda show, asked: show.seek(asked["t"]),
     "scene": lambda show, asked: show.go(asked["name"]),
     "machine": lambda show, asked: show.use(asked["name"]),
@@ -89,6 +96,7 @@ _STEER: dict[str, Callable[[LiveShow, dict[str, Any]], Any]] = {
     "save": lambda show, asked: show.save_preset(asked["name"]),
     "load": lambda show, asked: show.load_preset(asked["name"], asked["morph_s"]),
     "learn": lambda show, asked: show.learn(_target(asked)),
+    "listen": lambda show, asked: _keep("midi", asked["wanted"], show.listen_to),
     "cancel": lambda show, asked: show.cancel_learning(),
     "unmap": lambda show, asked: show.unmap(_target(asked)),
 }
@@ -175,9 +183,9 @@ class _Handler(BaseHTTPRequestHandler):
             return "application/json", _json(show.about())
         if parts == ["live"]:
             return "application/octet-stream", show.newest(_number(query.get("after", ["0"])[0]))
-        if parts in (["values"], ["presets"]):
+        if len(parts) == 1 and parts[0] in _ASK:
             try:
-                return "application/json", _json(show.values() if parts == ["values"] else show.presets())
+                return "application/json", _json(_ASK[parts[0]](show))
             except ObliqueError as exc:  # it has just ended
                 raise _Refused(409, exc.message) from exc
         if parts[0] != "path" or len(parts) not in (2, 3) or parts[2:] not in ([], ["layout"]):
@@ -216,6 +224,13 @@ class _Handler(BaseHTTPRequestHandler):
 def _target(asked: dict[str, Any]) -> dict[str, Any]:
     """What a MIDI control is for: a value or an action."""
     return {name: asked[name] for name in ("key", "action", "args") if name in asked}
+
+
+def _keep(name: str, value: Any, use: Callable[[Any], Any]) -> Any:
+    """Use a setting, and keep it for the patches after this one if the show took it."""
+    answer = use(value)
+    remember(name, value)
+    return answer
 
 
 def _json(value: Any) -> bytes:

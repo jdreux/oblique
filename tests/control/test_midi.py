@@ -408,3 +408,21 @@ def test_controls_tell_what_moved_and_what_it_does() -> None:
     for number in range(20, 100):
         rig.turn(1, number=number)
     assert len(rig.mapper.controls()) == 13  # the mapped one is still there
+
+
+def test_the_inputs_can_be_chosen_while_it_runs() -> None:
+    ports = MidiPorts("all", Backend("Knobs", "Pads", "Keys 20:0"))
+    ports.open()
+    first = ports._backend.ports["Knobs"]
+    version = ports.version
+    ports.listen_to("pads")
+    assert ports.devices == ["Pads"] and first.closed and ports.version > version
+    assert ports.lost == []  # what was let go is not missing
+    assert ports.available() == ["Knobs", "Pads", "Keys"]
+    ports.listen_to("none")
+    assert ports.devices == [] and ports.state == "none"
+    ports.listen_to("Organ")
+    assert ports.lost == ["Organ"]
+    ports.listen_to("all")
+    assert ports.devices == ["Knobs", "Pads", "Keys"]
+    ports.close()

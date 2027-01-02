@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+from importlib.metadata import version
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,6 +25,7 @@ from oblique.control.show import Show
 from oblique.core.errors import ObliqueError
 from oblique.core.live_path import PathFrame, Sheet
 from oblique.path_ui.live import Heard, LiveShow
+from oblique.path_ui.remembered import recall
 from oblique.testing.headless_show import HeadlessEngine
 from oblique.toolkit import describe_module
 from tests.control.test_studio import patch  # noqa: F401 - a fixture
@@ -188,6 +190,9 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path, monkeypatch):
             assert request(server, "panel", {"width": "wide"})[0].status == 409
             assert request(server, "panel", {"width": None})[0].status == 200
             assert request(server, "about")[1]["panel"] is None
+            assert request(server, "scale", {"scale": 0.5})[0].status == 200
+            assert request(server, "scale", {"scale": 9})[0].status == 409
+            assert (recall("scale"), recall("panel")) == (0.5, None)
             assert request(server, "set", {"key": "ring.none", "value": 1})[0].status == 409
             assert request(server, "set", {"key": "ring.radius"})[0].status == 400
             inputs = read(server, 0)["inputs"]
@@ -223,6 +228,13 @@ def test_the_page_follows_the_show_and_steers_it(tmp_path, monkeypatch):
             wait_for(lambda: read(server, 0)["status"]["midi"]["learning"] is None)
             assert request(server, "unmap", {"action": "blackout"})[0].status == 200
             assert request(server, "learn", {})[0].status == 409
+            settings = request(server, "settings")[1]
+            assert settings["midi"]["wanted"] == "none" and settings["midi"]["mappings"] == []
+            assert settings["version"].startswith(version("oblique"))
+            assert request(server, "listen", {"wanted": ""})[0].status == 409
+            assert recall("midi") is None
+            assert request(server, "listen", {"wanted": "Knobs"})[1]["wanted"] == "Knobs"
+            assert recall("midi") == "Knobs"
 
             assert request(server, "seek", {"t": 5.0})[0].status == 200
             wait_for(lambda: read(server, 0)["t"] >= 5.0)

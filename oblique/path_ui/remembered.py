@@ -8,27 +8,50 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from oblique.core.av_config import config_path
 from oblique.core.errors import ObliqueError
 
-PANEL = "panel"  # the width of the side panel, in pixels
-_WIDTHS = (200, 10_000)
+
+def _between(low: float, high: float, what: str, whole: bool = False) -> Callable[[Any], float]:
+    def check(value: Any) -> float:
+        number = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        if not number or not low <= value <= high:
+            raise ObliqueError("USAGE_ERROR", f"{what} is from {low:g} to {high:g}, got {value!r}.")
+        return round(value) if whole else value
+
+    return check
 
 
-def panel_width() -> int | None:
-    """The width that the side panel was dragged to, or ``None`` if it never was."""
+def _name(value: Any) -> str:
+    if not isinstance(value, str) or not 0 < len(value.strip()) <= 200:
+        raise ObliqueError("USAGE_ERROR", f"The MIDI inputs are all, none or part of a name, got {value!r}.")
+    return value
+
+
+_CHECKS: dict[str, Callable[[Any], Any]] = {
+    "panel": _between(200, 10_000, "The width of the panel in pixels", whole=True),
+    "scale": _between(0.1, 2, "The factor on the size that is drawn"),
+    "midi": _name,  # the inputs to hear, as --midi has them
+}
+
+
+def recall(name: str) -> Any:
+    """What was kept as *name*, or ``None`` if nothing was or it is no good."""
     try:
-        width = json.loads(_file().read_text(encoding="utf-8"))[PANEL]
-        return _checked(width)
-    except (OSError, ValueError, TypeError, KeyError, ObliqueError):
+        return _CHECKS[name](_read()[name])
+    except (KeyError, ObliqueError):
         return None
 
 
-def remember_panel_width(width: float | None) -> None:
-    """Keep *width*, or with ``None`` the page's own again."""
-    kept = {} if width is None else {PANEL: _checked(width)}
+def remember(name: str, value: Any) -> None:
+    """Keep *value* as *name*, or with ``None`` nothing."""
+    kept = {other: old for other, old in _read().items() if other != name}
+    if value is not None:
+        kept[name] = _CHECKS[name](value)
     path = _file()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -36,15 +59,16 @@ def remember_panel_width(width: float | None) -> None:
         draft.write_text(json.dumps(kept) + "\n", encoding="utf-8")
         draft.replace(path)
     except OSError as exc:
-        raise ObliqueError("IO_ERROR", f"Cannot remember the width of the panel in '{path}': {exc}") from exc
+        raise ObliqueError("IO_ERROR", f"Cannot remember the settings of the page in '{path}': {exc}") from exc
+
+
+def _read() -> dict[str, Any]:
+    try:
+        kept = json.loads(_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return kept if isinstance(kept, dict) else {}
 
 
 def _file() -> Path:
     return config_path().with_name("page.json")
-
-
-def _checked(width: float) -> int:
-    number = isinstance(width, (int, float)) and not isinstance(width, bool) and math.isfinite(width)
-    if not number or not _WIDTHS[0] <= width <= _WIDTHS[1]:
-        raise ObliqueError("USAGE_ERROR", f"A width is from {_WIDTHS[0]} to {_WIDTHS[1]} pixels, got {width!r}.")
-    return round(width)

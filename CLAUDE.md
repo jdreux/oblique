@@ -642,12 +642,13 @@ control socket. `play_patch` plays a patch without a window and opens it. `PathS
 127.0.0.1, under a secret in the address, and refuses other hosts and sites: keep `_inside` in front of every
 answer. The page is plain HTML, CSS and JavaScript without a build, sets names and messages as text only, and uses
 violet for what the sound moves and nothing else. Its keys are few and all in `ACTIONS` in `page.js`, from which the
-hints on buttons and the `?` list are drawn. The chosen module or input is in the address, so Back works.
+hints on buttons and the `?` list are drawn: plain keys play and change the patch, `⌘` is for the app (`⌘,`, `⌘[`, `⌘Z`).
+Oblique.app adds no bar of its own. The page asks it for its menus and Back by `app.postMessage`, and it answers through `window.oblique`. The chosen module or input is in the address, so Back works.
 
 The page is a map. `lay_across` places the nodes on a plane, and `lay_out` does where the window is narrow; `page.js`
 moves a camera over it (`look`, `putAll`) and keeps names and lines the same size at any distance. The panel is there
 only while something is chosen. A stack opens on the map, in its own place. A dial sets a value of the running show
-(`POST set`, `params.set`), never of the patch's files. The panel is `--panel` wide, which its edge drags; `remembered.py` keeps that. While `state.teaching` is set, a click on a dial, a preset or the
+(`POST set`, `params.set`), never of the patch's files. The panel is `--panel` wide, which its edge drags; `remembered.py` keeps that, and the resolution and MIDI inputs chosen in the settings. While `state.teaching` is set, a click on a dial, a preset or the
 blackout maps the next MIDI control that moves to it (`midi.learn`).
 
 ### Debug Mode
