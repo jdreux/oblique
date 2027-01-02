@@ -187,6 +187,7 @@ class _Editing:
         with self._server.tell_all():  # the client that asked does not know the values
             for key in book.set_values(store).keys() - moment.values.keys():
                 store.clear(key)
+            store.make_room(moment.values)  # one that was past its range goes back there
             for key, value in moment.values.items():
                 store.set(key, value)
 

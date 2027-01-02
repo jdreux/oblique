@@ -316,6 +316,20 @@ def test_a_saved_state_is_gone_back_to_as_often_as_wanted(patch) -> None:
     run(patch, script)
 
 
+def test_a_saved_state_keeps_a_value_past_its_range(patch) -> None:
+    def script(show):
+        yield
+        far = show.store.entry("level.brightness").max + 3
+        call(show, "params.widen", key="level.brightness", to=far)
+        call(show, "params.set", key="level.brightness", value=far)
+        call(show, "edit.save_state")
+        call(show, "params.reset", keys=["level.brightness"])
+        call(show, "edit.reload_state")
+        assert show.store.get("level.brightness") == far
+
+    run(patch, script)
+
+
 def test_going_back_stops_what_is_on_its_way(patch) -> None:
     def script(show):
         yield
